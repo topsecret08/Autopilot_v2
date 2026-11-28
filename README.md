@@ -59,7 +59,7 @@
 
 - **Контроллер (ESP32-S3)** — узел IO/CAN/безопасности/логики процесса. Внешняя SD-карта на контроллере отключена; `storage_sd_ready()` возвращает `false`, DB на `/sdcard` не используется.
 - **HMI (Waveshare ESP32-S3-Touch-LCD-7)** — панель оператора и локальное хранилище TF-карты. Базовые каталоги: `/sdcard/help`, `/sdcard/lessons`, `/sdcard/tests`, `/sdcard/recipes`, `/sdcard/logs/...`.
-- **Текущее состояние миграции**: фундамент SD на HMI и отключение SD на контроллере выполнены; CAN-стриминг событий контроллер→HMI (LOG_POLL/LOG/ACK_LOG_END) и запись в `/sdcard/logs/events.csv` на HMI TF реализованы первым проходом. Передача рецепта/параметров по CAN: есть `RECIPE/ACK_RECIPE`, CRC16-заголовок `RCP1`, HMI sender (`hmi_can_send_recipe`/`recipe_send`), контроллер валидирует/сохраняет payload в `/spiffs/pending_recipe.json` и поддерживает `auto_start` для типа START. Полный перенос help/lessons/tests/recipes, UI/хранилище рецептов на HMI TF, просмотр/история логов и дочистка оставшихся SD-зависимостей — в работе.
+- **Текущее состояние миграции**: фундамент SD на HMI и отключение SD на контроллере выполнены; CAN-стриминг событий контроллер→HMI (LOG_POLL/LOG/ACK_LOG_END) и запись в `/sdcard/logs/events.csv` на HMI TF реализованы первым проходом. Передача рецепта/параметров по CAN: есть `RECIPE/ACK_RECIPE`, CRC16-заголовок `RCP1`, HMI sender (`hmi_can_send_recipe`/`recipe_send`), контроллер валидирует/сохраняет payload в `/spiffs/pending_recipe.json`, применяет `beer_recipe_idx`/`mode`, поддерживает `auto_start` и возвращает статус применения в ACK. Полный перенос help/lessons/tests/recipes, UI/хранилище рецептов на HMI TF, просмотр/история логов и дочистка оставшихся SD-зависимостей — в работе.
 
 ---
 

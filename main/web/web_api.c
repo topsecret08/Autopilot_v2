@@ -2352,7 +2352,7 @@ static esp_err_t h_maint_db(httpd_req_t *r) {
     }
     if (!db_is_ready()) {
         cJSON_Delete(root);
-        return send_err(r, "409 Conflict", "{\"error\":\"db not ready\"}");
+        return send_err(r, "409 Conflict", "{\"error\":\"db not ready\",\"note\":\"controller SD migrated to HMI TF\"}");
     }
 
     if (strcmp(op, "backup") == 0 || strcmp(op, "vacuum") == 0) {

@@ -26,6 +26,7 @@
 #include "hal/zmpt_rms.h"
 #include "hal/hal_lsa_pwm.h"
 #include "modes/mode_base.h"
+#include "modes/beer_recipe.h"
 #include "core/events.h"
 
 static const char *TAG = "CAN_HMI";
@@ -291,6 +292,8 @@ static uint8_t s_recipe_buf[CAN_HMI_RECIPE_MAX_BYTES];
 static size_t s_recipe_len;
 static uint16_t s_recipe_next_idx;
 static bool s_recipe_active;
+static uint8_t s_recipe_last_apply = CAN_HMI_RECIPE_APPLY_NONE;
+static uint8_t s_recipe_last_err = CAN_HMI_ERR_OK;
 
 static void send_log_response(uint8_t seq, uint8_t acked)
 {
@@ -393,58 +396,107 @@ static void handle_recipe_chunk(const uint8_t d[8], uint8_t dlc)
 
     uint8_t ack_err = CAN_HMI_ERR_OK;
     bool ack_ok = true;
+    uint8_t apply_status = CAN_HMI_RECIPE_APPLY_NONE;
     if (flags & CAN_HMI_RECIPE_F_END) {
         s_recipe_active = false;
         can_hmi_recipe_hdr_t rh;
         if (!can_hmi_recipe_validate(s_recipe_buf, s_recipe_len, &rh)) {
             ack_ok = false;
             ack_err = CAN_HMI_ERR_JSON;
+            apply_status = CAN_HMI_RECIPE_APPLY_BAD_JSON;
             ESP_LOGW(TAG, "Recipe END: invalid header/crc (len=%u)", (unsigned)s_recipe_len);
         } else {
-            const uint8_t *payload = s_recipe_buf + CAN_HMI_RECIPE_HDR_SIZE;
+            const uint8_t *pl = s_recipe_buf + CAN_HMI_RECIPE_HDR_SIZE;
             FILE *f = fopen("/spiffs/pending_recipe.json", "wb");
             if (!f) {
                 ack_ok = false;
                 ack_err = CAN_HMI_ERR_HW;
+                apply_status = CAN_HMI_RECIPE_APPLY_HW;
                 ESP_LOGW(TAG, "Recipe END: cannot write /spiffs/pending_recipe.json");
             } else {
-                size_t wr = fwrite(payload, 1, rh.payload_len, f);
+                size_t wr = fwrite(pl, 1, rh.payload_len, f);
                 fclose(f);
                 if (wr != rh.payload_len) {
                     ack_ok = false;
                     ack_err = CAN_HMI_ERR_HW;
+                    apply_status = CAN_HMI_RECIPE_APPLY_HW;
                     ESP_LOGW(TAG, "Recipe END: short write %u/%u", (unsigned)wr, (unsigned)rh.payload_len);
                 } else {
+                    apply_status = CAN_HMI_RECIPE_APPLY_STORED;
                     ESP_LOGI(TAG, "Recipe received: type=%u payload=%u bytes", (unsigned)rh.type, (unsigned)rh.payload_len);
-                    if (rh.type == CAN_HMI_RECIPE_TYPE_START) {
+                    if (rh.type == CAN_HMI_RECIPE_TYPE_START || rh.type == CAN_HMI_RECIPE_TYPE_JSON) {
                         char *json = (char *)malloc(rh.payload_len + 1);
                         if (json) {
-                            memcpy(json, payload, rh.payload_len);
+                            memcpy(json, pl, rh.payload_len);
                             json[rh.payload_len] = '\0';
                             cJSON *root = cJSON_Parse(json);
                             if (root) {
                                 const cJSON *modej = cJSON_GetObjectItemCaseSensitive(root, "mode");
                                 const cJSON *autoj = cJSON_GetObjectItemCaseSensitive(root, "auto_start");
-                                if (cJSON_IsString(modej) && modej->valuestring) {
-                                    /* store mode for next start; process_control_start can read it */
-                                    FILE *mf = fopen("/spiffs/pending_recipe_mode.txt", "wb");
-                                    if (mf) { fputs(modej->valuestring, mf); fclose(mf); }
-                                    if (cJSON_IsBool(autoj) && cJSON_IsTrue(autoj)) {
-                                        esp_err_t se = process_control_start(modej->valuestring);
-                                        if (se != ESP_OK) ESP_LOGW(TAG, "Recipe auto_start failed: %s", esp_err_to_name(se));
+                                const cJSON *beerj = cJSON_GetObjectItemCaseSensitive(root, "beer_recipe_idx");
+
+                                if (cJSON_IsNumber(beerj)) {
+                                    int bidx = beerj->valueint;
+                                    if (beer_recipe_get(bidx)) {
+                                        beer_recipe_start(bidx);
+                                        ESP_LOGI(TAG, "Recipe apply: beer_recipe_idx=%d", bidx);
+                                    } else {
+                                        ESP_LOGW(TAG, "Recipe apply: bad beer_recipe_idx=%d", bidx);
                                     }
                                 }
+
+                                if (cJSON_IsString(modej) && modej->valuestring && modej->valuestring[0]) {
+                                    FILE *mf = fopen("/spiffs/pending_recipe_mode.txt", "wb");
+                                    if (mf) { fputs(modej->valuestring, mf); fclose(mf); }
+
+                                    if (cJSON_IsBool(autoj) && cJSON_IsTrue(autoj)) {
+                                        esp_err_t se = process_control_start(modej->valuestring);
+                                        if (se == ESP_OK) {
+                                            apply_status = CAN_HMI_RECIPE_APPLY_STARTED;
+                                        } else if (se == ESP_ERR_INVALID_STATE) {
+                                            ack_ok = false;
+                                            ack_err = state_get()->is_running ? CAN_HMI_ERR_BUSY : CAN_HMI_ERR_SAFETY;
+                                            apply_status = state_get()->is_running ? CAN_HMI_RECIPE_APPLY_RUNNING
+                                                                                   : CAN_HMI_RECIPE_APPLY_SAFETY;
+                                            ESP_LOGW(TAG, "Recipe auto_start rejected: %s", esp_err_to_name(se));
+                                        } else if (se == ESP_ERR_INVALID_ARG) {
+                                            ack_ok = false;
+                                            ack_err = CAN_HMI_ERR_MODE;
+                                            apply_status = CAN_HMI_RECIPE_APPLY_BAD_MODE;
+                                            ESP_LOGW(TAG, "Recipe auto_start bad mode: %s", modej->valuestring);
+                                        } else {
+                                            ack_ok = false;
+                                            ack_err = CAN_HMI_ERR_HW;
+                                            apply_status = CAN_HMI_RECIPE_APPLY_FAILED;
+                                            ESP_LOGW(TAG, "Recipe auto_start failed: %s", esp_err_to_name(se));
+                                        }
+                                    }
+                                } else if (rh.type == CAN_HMI_RECIPE_TYPE_START) {
+                                    ack_ok = false;
+                                    ack_err = CAN_HMI_ERR_MODE;
+                                    apply_status = CAN_HMI_RECIPE_APPLY_BAD_MODE;
+                                }
                                 cJSON_Delete(root);
+                            } else {
+                                ack_ok = false;
+                                ack_err = CAN_HMI_ERR_JSON;
+                                apply_status = CAN_HMI_RECIPE_APPLY_BAD_JSON;
                             }
                             free(json);
+                        } else {
+                            ack_ok = false;
+                            ack_err = CAN_HMI_ERR_HW;
+                            apply_status = CAN_HMI_RECIPE_APPLY_HW;
                         }
                     }
                 }
             }
         }
+        s_recipe_last_apply = apply_status;
+        s_recipe_last_err = ack_err;
     }
 
-    uint8_t ackd[4] = { idx, ack_err, (uint8_t)(s_recipe_next_idx & 0xFFu), (flags & CAN_HMI_RECIPE_F_END) ? 1 : 0 };
+    uint8_t ackd[4] = { idx, ack_err, (uint8_t)(s_recipe_next_idx & 0xFFu), apply_status };
     send_ack(seq, CAN_HMI_ACK_RECIPE, ack_ok, ack_err, ackd);
 }
 

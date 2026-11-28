@@ -196,8 +196,19 @@ typedef struct {
 
 #define CAN_HMI_RECIPE_HDR_SIZE  12u
 #define CAN_HMI_RECIPE_MAGIC     "RCP1"
-#define CAN_HMI_RECIPE_TYPE_JSON 0x01u /* UTF-8 JSON payload */
-#define CAN_HMI_RECIPE_TYPE_START 0x02u /* JSON start params: {"mode":"rectify",...} */
+#define CAN_HMI_RECIPE_TYPE_JSON  0x01u /* UTF-8 JSON payload */
+#define CAN_HMI_RECIPE_TYPE_START 0x02u /* JSON start/apply params */
+
+/* ACK_RECIPE data[0]=idx, data[1]=err, data[2]=next_idx, data[3]=apply_status */
+#define CAN_HMI_RECIPE_APPLY_NONE      0x00u
+#define CAN_HMI_RECIPE_APPLY_STORED    0x01u
+#define CAN_HMI_RECIPE_APPLY_STARTED   0x02u
+#define CAN_HMI_RECIPE_APPLY_BAD_JSON  0x10u
+#define CAN_HMI_RECIPE_APPLY_BAD_MODE  0x11u
+#define CAN_HMI_RECIPE_APPLY_HW        0x12u
+#define CAN_HMI_RECIPE_APPLY_SAFETY    0x13u
+#define CAN_HMI_RECIPE_APPLY_RUNNING   0x14u
+#define CAN_HMI_RECIPE_APPLY_FAILED    0x1Fu
 
 typedef struct {
     uint8_t  type;
