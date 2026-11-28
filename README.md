@@ -216,7 +216,7 @@ cd <путь_к_папке_проекта>
 $env:PYTHONUTF8 = "1"
 idf.py set-target esp32s3
 idf.py build
-idf.py -p COM5 flash monitor
+idf.py -p COMx flash monitor
 ```
 
 ```powershell
