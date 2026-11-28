@@ -9,6 +9,7 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
+#include "freertos/semphr.h"
 #include "freertos/task.h"
 
 #include "can_hmi_proto.h"
@@ -27,6 +28,16 @@ static uint32_t s_rx_err;
 static uint32_t s_frames;
 static uint16_t s_latency_ms;
 static bool s_link;
+
+typedef struct {
+    char path[128];
+    uint8_t type;
+    esp_err_t result;
+    SemaphoreHandle_t done;
+} hmi_recipe_req_t;
+
+static hmi_recipe_req_t s_recipe_req;
+static volatile bool s_recipe_pending;
 
 static esp_err_t can_send(uint32_t id, const uint8_t data[8])
 {
@@ -218,6 +229,97 @@ static void hmi_can_recover_if_bus_off(void)
     }
 }
 
+static esp_err_t hmi_can_do_recipe_send(const hmi_recipe_req_t *req)
+{
+    if (!req || !req->path[0]) return ESP_ERR_INVALID_ARG;
+
+    FILE *f = fopen(req->path, "rb");
+    if (!f) return ESP_ERR_NOT_FOUND;
+    if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return ESP_FAIL; }
+    long flen = ftell(f);
+    if (flen < 0) { fclose(f); return ESP_FAIL; }
+    rewind(f);
+
+    size_t payload_len = (size_t)flen;
+    if (payload_len + CAN_HMI_RECIPE_HDR_SIZE > CAN_HMI_RECIPE_MAX_BYTES) {
+        fclose(f);
+        return ESP_ERR_INVALID_SIZE;
+    }
+
+    size_t total = CAN_HMI_RECIPE_HDR_SIZE + payload_len;
+    uint8_t *buf = (uint8_t *)malloc(total);
+    if (!buf) { fclose(f); return ESP_ERR_NO_MEM; }
+
+    size_t rd = fread(buf + CAN_HMI_RECIPE_HDR_SIZE, 1, payload_len, f);
+    fclose(f);
+    if (rd != payload_len) { free(buf); return ESP_FAIL; }
+
+    can_hmi_recipe_hdr_t rh = {
+        .type = req->type,
+        .flags = 0,
+        .payload_len = (uint16_t)payload_len,
+        .crc16 = can_hmi_crc16(buf + CAN_HMI_RECIPE_HDR_SIZE, payload_len),
+        .reserved = 0,
+    };
+    can_hmi_recipe_hdr_pack(buf, &rh);
+
+    size_t off = 0;
+    uint8_t idx = 0;
+    while (off < total) {
+        uint8_t chunk = (uint8_t)((total - off > 5) ? 5 : (total - off));
+        uint8_t flags = 0;
+        if (off == 0) flags |= CAN_HMI_RECIPE_F_BEGIN;
+        if (off + chunk >= total) flags |= CAN_HMI_RECIPE_F_END;
+
+        s_seq++;
+        uint8_t seq = s_seq;
+        uint8_t d[8] = {0};
+        d[0] = seq;
+        d[1] = idx;
+        d[2] = flags;
+        memcpy(&d[3], buf + off, chunk);
+        esp_err_t txe = can_send(CAN_HMI_ID_RECIPE, d);
+        if (txe != ESP_OK) { free(buf); return txe; }
+
+        bool acked = false;
+        bool ack_ok = false;
+        uint8_t ack_err = CAN_HMI_ERR_UNKNOWN;
+        int64_t deadline = esp_timer_get_time() + 500000; /* 500ms per chunk */
+        while (esp_timer_get_time() < deadline) {
+            twai_message_t msg;
+            int64_t remain_ms = (deadline - esp_timer_get_time()) / 1000;
+            if (remain_ms < 1) remain_ms = 1;
+            esp_err_t rr = twai_receive(&msg, pdMS_TO_TICKS((uint32_t)remain_ms));
+            if (rr != ESP_OK) {
+                if (rr != ESP_ERR_TIMEOUT) hmi_can_recover_if_bus_off();
+                continue;
+            }
+            if (msg.extd || msg.rtr || msg.identifier != CAN_HMI_ID_ACK || msg.data_length_code < 4) continue;
+            uint8_t raw[8] = {0};
+            memcpy(raw, msg.data, msg.data_length_code < 8 ? msg.data_length_code : 8);
+            can_hmi_ack_t ack;
+            if (!can_hmi_unpack_ack(raw, &ack)) continue;
+            if (ack.seq != seq || ack.kind != CAN_HMI_ACK_RECIPE) continue;
+            acked = true;
+            ack_ok = (ack.ok != 0 && ack.err_code == CAN_HMI_ERR_OK);
+            ack_err = ack.err_code;
+            break;
+        }
+
+        if (!acked) { free(buf); return ESP_ERR_TIMEOUT; }
+        if (!ack_ok) {
+            free(buf);
+            return (ack_err == CAN_HMI_ERR_JSON) ? ESP_ERR_INVALID_CRC : ESP_FAIL;
+        }
+
+        off += chunk;
+        idx++;
+    }
+
+    free(buf);
+    return ESP_OK;
+}
+
 static void hmi_can_task(void *arg)
 {
     (void)arg;
@@ -230,7 +332,30 @@ static void hmi_can_task(void *arg)
     while (1) {
         vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(HMI_POLL_MS));
 
+        if (s_recipe_pending) {
+            s_recipe_req.result = hmi_can_do_recipe_send(&s_recipe_req);
+            s_recipe_pending = false;
+            if (s_recipe_req.done) xSemaphoreGive(s_recipe_req.done);
+            continue;
+        }
+
         if (xQueueReceive(s_cmd_q, cmd_json, 0) == pdTRUE) {
+            if (strstr(cmd_json, "\"recipe_send\"") || strstr(cmd_json, "\"recipe_push\"")) {
+                cJSON *rj = cJSON_Parse(cmd_json);
+                const char *path = rj ? cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(rj, "path")) : NULL;
+                const cJSON *tj = rj ? cJSON_GetObjectItemCaseSensitive(rj, "type") : NULL;
+                uint8_t rtype = CAN_HMI_RECIPE_TYPE_JSON;
+                if (cJSON_IsNumber(tj)) rtype = (uint8_t)tj->valueint;
+                else if (cJSON_IsString(tj) && strcmp(tj->valuestring, "start") == 0) rtype = CAN_HMI_RECIPE_TYPE_START;
+                if (path && path[0]) {
+                    hmi_recipe_req_t rr = {0};
+                    strncpy(rr.path, path, sizeof(rr.path) - 1);
+                    rr.type = rtype;
+                    esp_err_t re = hmi_can_do_recipe_send(&rr);
+                    ESP_LOGI(TAG, "recipe_send %s type=%u -> %s", path, (unsigned)rtype, esp_err_to_name(re));
+                }
+                if (rj) cJSON_Delete(rj);
+            } else {
             can_hmi_cmd_t cmd;
             if (parse_cmd_json(cmd_json, &cmd)) {
                 s_seq++;
@@ -254,6 +379,7 @@ static void hmi_can_task(void *arg)
                         }
                     }
                 }
+            }
             }
         }
 
@@ -348,6 +474,8 @@ void hmi_can_init(void)
 
     s_cmd_q = xQueueCreate(HMI_CMD_QUEUE_LEN, HMI_CMD_STR_LEN);
     configASSERT(s_cmd_q);
+    s_recipe_req.done = xSemaphoreCreateBinary();
+    configASSERT(s_recipe_req.done);
     hmi_telemetry_reset();
     xTaskCreatePinnedToCore(hmi_can_task, "hmi_can", 4096, NULL, 5, NULL, 0);
     ESP_LOGI(TAG, "CAN HMI ready: TX=%d RX=%d %d kbps, poll %d ms",
@@ -370,4 +498,23 @@ void hmi_can_get_stats(uint32_t *rx_err, uint32_t *frames,
     if (frames) *frames = s_frames;
     if (latency_ms) *latency_ms = s_latency_ms;
     if (link) *link = s_link;
+}
+
+esp_err_t hmi_can_send_recipe(const char *path, uint8_t type, uint32_t timeout_ms)
+{
+    if (!path || !path[0] || !s_recipe_req.done) return ESP_ERR_INVALID_ARG;
+    if (s_recipe_pending) return ESP_ERR_INVALID_STATE;
+
+    strncpy(s_recipe_req.path, path, sizeof(s_recipe_req.path) - 1);
+    s_recipe_req.path[sizeof(s_recipe_req.path) - 1] = '\0';
+    s_recipe_req.type = type;
+    s_recipe_req.result = ESP_ERR_TIMEOUT;
+    xSemaphoreTake(s_recipe_req.done, 0); /* drain */
+    s_recipe_pending = true;
+
+    if (xSemaphoreTake(s_recipe_req.done, pdMS_TO_TICKS(timeout_ms)) != pdTRUE) {
+        /* task may still be processing; don't clear pending from here */
+        return ESP_ERR_TIMEOUT;
+    }
+    return s_recipe_req.result;
 }

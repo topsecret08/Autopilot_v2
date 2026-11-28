@@ -167,3 +167,49 @@ bool can_hmi_unpack_log(const uint8_t d[8], can_hmi_log_t *s) {
     memcpy(s->data, &d[4], 4);
     return true;
 }
+
+// CRC-16/CCITT-FALSE
+uint16_t can_hmi_crc16(const uint8_t *data, size_t len) {
+    uint16_t crc = 0xFFFFu;
+    for (size_t i = 0; i < len; i++) {
+        crc ^= (uint16_t)data[i] << 8;
+        for (int b = 0; b < 8; b++) {
+            if (crc & 0x8000u) crc = (uint16_t)((crc << 1) ^ 0x1021u);
+            else crc <<= 1;
+        }
+    }
+    return crc;
+}
+
+bool can_hmi_recipe_hdr_pack(uint8_t d[CAN_HMI_RECIPE_HDR_SIZE], const can_hmi_recipe_hdr_t *h) {
+    if (!d || !h) return false;
+    memcpy(d, CAN_HMI_RECIPE_MAGIC, 4);
+    d[4] = h->type;
+    d[5] = h->flags;
+    can_hmi_put_u16(&d[6], h->payload_len);
+    can_hmi_put_u16(&d[8], h->crc16);
+    can_hmi_put_u16(&d[10], h->reserved);
+    return true;
+}
+
+bool can_hmi_recipe_hdr_unpack(const uint8_t d[CAN_HMI_RECIPE_HDR_SIZE], can_hmi_recipe_hdr_t *h) {
+    if (!d || !h) return false;
+    if (memcmp(d, CAN_HMI_RECIPE_MAGIC, 4) != 0) return false;
+    h->type = d[4];
+    h->flags = d[5];
+    h->payload_len = can_hmi_u16(&d[6]);
+    h->crc16 = can_hmi_u16(&d[8]);
+    h->reserved = can_hmi_u16(&d[10]);
+    return true;
+}
+
+bool can_hmi_recipe_validate(const uint8_t *buf, size_t len, can_hmi_recipe_hdr_t *hdr_out) {
+    if (!buf || len < CAN_HMI_RECIPE_HDR_SIZE) return false;
+    can_hmi_recipe_hdr_t h;
+    if (!can_hmi_recipe_hdr_unpack(buf, &h)) return false;
+    if ((size_t)h.payload_len + CAN_HMI_RECIPE_HDR_SIZE > len) return false;
+    uint16_t crc = can_hmi_crc16(buf + CAN_HMI_RECIPE_HDR_SIZE, h.payload_len);
+    if (crc != h.crc16) return false;
+    if (hdr_out) *hdr_out = h;
+    return true;
+}
