@@ -142,6 +142,27 @@ class DeviceClient:
     def save_control(self, fields: dict) -> dict:
         return self.request_json("/api/control", "POST", fields)
 
+    def control(self) -> dict:
+        return self.request_json("/api/control")
+
+    def wifi(self, ssid: str, password: str = "") -> dict:
+        return self.request_json("/api/wifi", "POST", {"ssid": ssid, "pass": password})
+
+    def mqtt(self, uri: str = "", user: str = "", password: str = "") -> dict:
+        return self.request_json("/api/mqtt", "POST", {"uri": uri, "user": user, "pass": password})
+
+    def telegram(self, token: str = "", chat_id: str = "", webhook_secret: str = "") -> dict:
+        return self.request_json("/api/telegram", "POST", {"token": token, "chat_id": chat_id, "webhook_secret": webhook_secret})
+
+    def telegram_test(self) -> dict:
+        return self.request_json("/api/telegram/test", "POST", {})
+
+    def generate_api_key(self) -> dict:
+        return self.request_json("/api/config/generate-key", "POST", {})
+
+    def clear_api_key(self) -> dict:
+        return self.request_json("/api/config/clear-key", "POST", {})
+
     # ------------------------------------------------------------------
     def upload_firmware(self, path: str | Path,
                         progress=None,
