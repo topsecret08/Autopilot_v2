@@ -8,8 +8,8 @@
 ESP32-S3-Touch-LCD-7 (800×480): дерево меню (216 экранов), генератор LVGL,
 кириллические шрифты, минимальный ESP-IDF проект и чек-лист первого запуска.
 
-Рабочие параметры связи: **115200 8N1**, `POLL` каждые **500 мс**,
-таймаут ответа **100 мс**, 2 повтора, пауза после TX 2 мс.
+Рабочие параметры связи: **CAN 2.0A/TWAI 500 kbps**, 11-bit std, DLC=8, LE,
+`POLL` каждые **200 мс** (`HMI_POLL_MS`), протокол `CAN_HMI v2.0.0`.
 
 ## Что внутри
 
@@ -18,7 +18,7 @@ ESP32-S3-Touch-LCD-7 (800×480): дерево меню (216 экранов), г�
 - `TZ_CAN_HMI.md` — архитектура, CAN кадры, команды, безопасность, приёмка.
 - `TZ_GITHUB_MONOREPO.md` — структура монорепозитория, VERSION.json, CI, релизы.
 - `UI_ADAPTATION_800x480.md` — план адаптации, гибридные масштабы, палитра.
-- `FIRST_BOOT_CHECKLIST.md` — чек-лист на 6 декабря 2026 (RGB, GT911, CRC, FPS, safety).
+- `docs/user/FIRST_BOOT_HMI.md` — чек-лист первого запуска (RGB, GT911, CAN, TF, safety).
 - `Automatika_chat_2026-11-24.txt`, `conversation.md` — сохранённая переписка.
 
 ### Прошивка HMI (`firmware_hmi/`)
@@ -75,4 +75,4 @@ lv_timer_create(hmi_ui_tick_cb, HMI_POLL_MS, NULL);  // часы + телеме�
 - `gcc -fsyntax-only` со заглушками LVGL для всех UI-файлов → `UI OK`.
 - `gcc -fsyntax-only` для `hmi_proto.c` → без предупреждений.
 - Исправлены вызовы `lv_obj_set_height()` без аргумента-объекта.
-- Аппаратная проверка — после приезда платы 6 декабря 2026 (см. `FIRST_BOOT_CHECKLIST.md`).
+- Аппаратная проверка — после приезда платы (см. `docs/user/FIRST_BOOT_HMI.md`).
