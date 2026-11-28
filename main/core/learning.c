@@ -259,7 +259,7 @@ static lesson_t s_l6[LESSONS_PER_MODULE] = {
     {
         .title = "Схемы подключения",
         .theory_md =
-            "Схемы лежат в /sdcard/schemes/ и открываются\n"
+            "Схемы лежат на HMI TF в /sdcard/schemes/ и открываются\n"
             "в разделе «Схемы» — с подписями узлов.",
         .quiz_q = "Где хранятся схемы?",
         .quiz_a = {"/sdcard/schemes/", "/lfs/", "В NVS", "В прошивке"},

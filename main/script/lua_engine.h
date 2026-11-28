@@ -14,7 +14,7 @@
 //     E-STOP);
 //   * доступен только белый список функций — нет luaL_openlibs() (io, os,
 //     package, debug не открываются);
-//   * путь ограничен /sdcard/scripts и /lfs/scripts; размер файла —
+//   * путь ограничен /sdcard/scripts (legacy, SD контроллера отключена) и /lfs/scripts; размер файла —
 //     LUA_SCRIPT_MAX_BYTES.
 //
 // E-STOP обязателен для включения Lua-режима (см. estop.h).

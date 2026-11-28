@@ -2,6 +2,7 @@
 #include "menu_engine.h"
 #include "help_db.h"
 #include "events.h"
+#include "core/storage.h"
 #include "esp_log.h"
 #include <string.h>
 #include <stdio.h>
@@ -20,7 +21,7 @@ static void validate_item(const menu_item_t *it) {
                 found = true; break;
             }
         }
-        if (!found) {
+        if (!found && storage_sd_ready()) {
             char path[256];
             snprintf(path, sizeof(path), "/sdcard/help/%s.md", it->help_id);
             FILE *f = fopen(path, "r");
