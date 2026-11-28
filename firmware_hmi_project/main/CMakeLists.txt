@@ -3,6 +3,7 @@ idf_component_register(
         "main.c"
         "hmi_can.c"
         "hmi_storage.c"
+        "hmi_data_store.c"
         "hmi_telemetry.c"
         "ai/screen_registry.c"
         "ai/page_predictor.c"

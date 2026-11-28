@@ -49,6 +49,7 @@
 #define CAN_HMI_CMD_PING            0x06u
 #define CAN_HMI_CMD_GET_CONFIG      0x07u
 #define CAN_HMI_CMD_SET_PARAM       0x08u
+#define CAN_HMI_CMD_GET_STORAGE     0x09u /* query storage ownership/status */
 
 /* SET_PARAM p0: param id, p1-p2: int16 value_x100 LE */
 #define CAN_HMI_PARAM_T_FIX         0x01u
@@ -62,6 +63,7 @@
 #define CAN_HMI_ACK_CONFIG          0x04u
 #define CAN_HMI_ACK_LOG_END         0x05u  /* end of log poll response; data[0]=events, data[1]=more */
 #define CAN_HMI_ACK_RECIPE          0x06u  /* recipe chunk ack; data[0]=idx, data[1]=status */
+#define CAN_HMI_ACK_STORAGE         0x07u  /* data[0]=ctrl_sd_ready data[1]=hmi_tf_owner data[2]=db_ready data[3]=verify_db_ready */
 
 /* ACK error codes (ACK frame byte 3) */
 #define CAN_HMI_ERR_OK              0x00u

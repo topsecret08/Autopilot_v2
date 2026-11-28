@@ -21,6 +21,9 @@
 #include "control/ctrl_safety.h"
 #include "control/safety_gate.h"
 #include "control/fraction_periodic.h"
+#include "core/storage.h"
+#include "db/db_manager.h"
+#include "verify/verify_db.h"
 #include "hal/hal_safety_relay.h"
 #include "hal/pressure_xgzp6897d.h"
 #include "hal/pressure_pt506.h"
@@ -295,6 +298,16 @@ static void handle_cmd(const can_hmi_cmd_t *cmd)
             err = ok ? CAN_HMI_ERR_OK : CAN_HMI_ERR_VALUE;
         }
         break;
+    }
+    case CAN_HMI_CMD_GET_STORAGE: {
+        uint8_t data4[4] = {
+            storage_sd_ready() ? 1u : 0u,
+            1u, /* hmi_tf is storage owner */
+            db_is_ready() ? 1u : 0u,
+            verify_db_is_ready() ? 1u : 0u,
+        };
+        send_ack(cmd->seq, CAN_HMI_ACK_STORAGE, true, CAN_HMI_ERR_OK, data4);
+        return;
     }
     default:
         err = CAN_HMI_ERR_UNKNOWN;
