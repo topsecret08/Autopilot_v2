@@ -1,5 +1,6 @@
 #include "hmi_can.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -101,6 +102,23 @@ static bool parse_cmd_json(const char *json, can_hmi_cmd_t *out)
         out->cmd = CAN_HMI_CMD_SAFETY_RESET;
     } else if (strcmp(cmd, "ping") == 0) {
         out->cmd = CAN_HMI_CMD_PING;
+    } else if (strcmp(cmd, "set_param") == 0) {
+        out->cmd = CAN_HMI_CMD_SET_PARAM;
+        const cJSON *pj = cJSON_GetObjectItemCaseSensitive(root, "param");
+        const cJSON *vj = cJSON_GetObjectItemCaseSensitive(root, "value");
+        const char *param = cJSON_IsString(pj) ? pj->valuestring : "";
+        if (strcmp(param, "t_fix") == 0) out->p0 = CAN_HMI_PARAM_T_FIX;
+        else if (strcmp(param, "open_s") == 0 || strcmp(param, "open_time_sec") == 0) out->p0 = CAN_HMI_PARAM_OPEN_S;
+        else if (strcmp(param, "close_s") == 0 || strcmp(param, "close_time_sec") == 0) out->p0 = CAN_HMI_PARAM_CLOSE_S;
+        else ok = false;
+        if (ok) {
+            if (!cJSON_IsNumber(vj)) ok = false;
+            else {
+                float v = (float)vj->valuedouble;
+                int16_t raw = (int16_t)lroundf(v * 100.0f);
+                can_hmi_put_i16(&out->p1, raw);
+            }
+        }
     } else {
         ok = false;
     }

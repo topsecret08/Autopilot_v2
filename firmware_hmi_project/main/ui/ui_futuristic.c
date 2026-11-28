@@ -1,8 +1,9 @@
 #include "ui_futuristic.h"
 #include "ui_fonts.h"
 #include "ui_metrics.h"
-#include <time.h>
+#include <math.h>
 #include <stdio.h>
+#include <time.h>
 
 static lv_obj_t *s_clock;
 static uint32_t s_clock_epoch;
@@ -216,4 +217,179 @@ void ui_fut_clock_tick(void)
     }
     lv_label_set_text_fmt(s_clock, "%02d:%02d:%02d",
                           tmv.tm_hour, tmv.tm_min, tmv.tm_sec);
+}
+
+/* ===== Numeric edit popup (last-digit step) ===== */
+
+typedef struct {
+    lv_obj_t *overlay;
+    lv_obj_t *value_lbl;
+    float value;
+    float min;
+    float max;
+    float step;
+    int decimals;
+    char suffix[16];
+    ui_fut_value_apply_cb_t on_apply;
+    void *user_data;
+} edit_popup_t;
+
+static edit_popup_t s_edit;
+
+static void edit_fmt_value(char *buf, size_t n, float v, int decimals, const char *suffix)
+{
+    char num[32];
+    snprintf(num, sizeof(num), "%.*f", decimals, (double)v);
+    if (suffix && suffix[0]) snprintf(buf, n, "%s%s", num, suffix);
+    else snprintf(buf, n, "%s", num);
+}
+
+static void edit_update_label(void)
+{
+    if (!s_edit.value_lbl) return;
+    char buf[48];
+    edit_fmt_value(buf, sizeof(buf), s_edit.value, s_edit.decimals, s_edit.suffix);
+    lv_label_set_text(s_edit.value_lbl, buf);
+}
+
+static void edit_close(void)
+{
+    if (s_edit.overlay) {
+        lv_obj_del(s_edit.overlay);
+        s_edit.overlay = NULL;
+        s_edit.value_lbl = NULL;
+    }
+}
+
+static void edit_cancel_cb(lv_event_t *e)
+{
+    (void)e;
+    edit_close();
+}
+
+static void edit_noop_cb(lv_event_t *e)
+{
+    (void)e;
+}
+
+static void edit_apply_cb(lv_event_t *e)
+{
+    (void)e;
+    ui_fut_value_apply_cb_t cb = s_edit.on_apply;
+    void *ud = s_edit.user_data;
+    float v = s_edit.value;
+    edit_close();
+    if (cb) cb(v, ud);
+}
+
+static void edit_delta_cb(lv_event_t *e)
+{
+    intptr_t dir = (intptr_t)lv_event_get_user_data(e);
+    float v = s_edit.value + (float)dir * s_edit.step;
+    if (v < s_edit.min) v = s_edit.min;
+    if (v > s_edit.max) v = s_edit.max;
+    /* avoid float drift */
+    float p = powf(10.f, (float)s_edit.decimals);
+    v = roundf(v * p) / p;
+    s_edit.value = v;
+    edit_update_label();
+}
+
+void ui_fut_edit_value(const char *title, float value, float min, float max,
+                       int decimals, const char *suffix,
+                       ui_fut_value_apply_cb_t on_apply, void *user_data)
+{
+    ensure_colors();
+    edit_close();
+
+    if (decimals < 0) decimals = 0;
+    if (decimals > 6) decimals = 6;
+    float step = 1.f;
+    for (int i = 0; i < decimals; i++) step /= 10.f;
+    if (max < min) { float t = min; min = max; max = t; }
+    if (value < min) value = min;
+    if (value > max) value = max;
+    float p = powf(10.f, (float)decimals);
+    value = roundf(value * p) / p;
+
+    s_edit.value = value;
+    s_edit.min = min;
+    s_edit.max = max;
+    s_edit.step = step;
+    s_edit.decimals = decimals;
+    s_edit.on_apply = on_apply;
+    s_edit.user_data = user_data;
+    snprintf(s_edit.suffix, sizeof(s_edit.suffix), "%s", suffix ? suffix : "");
+
+    lv_obj_t *layer = lv_layer_top();
+    s_edit.overlay = lv_obj_create(layer);
+    lv_obj_set_size(s_edit.overlay, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_style_bg_color(s_edit.overlay, lv_color_hex(0x000000), 0);
+    lv_obj_set_style_bg_opa(s_edit.overlay, LV_OPA_60, 0);
+    lv_obj_set_style_border_width(s_edit.overlay, 0, 0);
+    lv_obj_set_style_radius(s_edit.overlay, 0, 0);
+    lv_obj_clear_flag(s_edit.overlay, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_event_cb(s_edit.overlay, edit_cancel_cb, LV_EVENT_CLICKED, NULL);
+
+    lv_obj_t *panel = ui_fut_panel_active(s_edit.overlay);
+    lv_obj_set_size(panel, 360, 220);
+    lv_obj_center(panel);
+    lv_obj_clear_flag(panel, LV_OBJ_FLAG_SCROLLABLE);
+    /* stop click propagation to overlay */
+    lv_obj_add_event_cb(panel, edit_noop_cb, LV_EVENT_CLICKED, NULL);
+
+    lv_obj_t *t = ui_fut_label(panel, title ? title : "ЗНАЧЕНИЕ", &cyr_20, c_white);
+    lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 4);
+
+    char vbuf[48];
+    edit_fmt_value(vbuf, sizeof(vbuf), s_edit.value, s_edit.decimals, s_edit.suffix);
+    s_edit.value_lbl = ui_fut_label(panel, vbuf, &cyr_32, c_cyan);
+    lv_obj_align(s_edit.value_lbl, LV_ALIGN_CENTER, 0, -18);
+
+    char stepbuf[32];
+    snprintf(stepbuf, sizeof(stepbuf), "ШАГ %.*f", decimals, (double)step);
+    lv_obj_t *sl = ui_fut_label(panel, stepbuf, &cyr_14, c_muted);
+    lv_obj_align(sl, LV_ALIGN_CENTER, 0, 18);
+
+    lv_obj_t *btn_minus = lv_btn_create(panel);
+    lv_obj_set_size(btn_minus, 72, 52);
+    lv_obj_align(btn_minus, LV_ALIGN_LEFT_MID, 8, -18);
+    lv_obj_set_style_bg_color(btn_minus, lv_color_hex(0x1B3A66), 0);
+    lv_obj_set_style_border_color(btn_minus, c_cyan, 0);
+    lv_obj_set_style_border_width(btn_minus, 1, 0);
+    lv_obj_add_event_cb(btn_minus, edit_delta_cb, LV_EVENT_CLICKED, (void *)(intptr_t)-1);
+    lv_obj_t *lm = lv_label_create(btn_minus);
+    lv_label_set_text(lm, LV_SYMBOL_MINUS);
+    lv_obj_center(lm);
+
+    lv_obj_t *btn_plus = lv_btn_create(panel);
+    lv_obj_set_size(btn_plus, 72, 52);
+    lv_obj_align(btn_plus, LV_ALIGN_RIGHT_MID, -8, -18);
+    lv_obj_set_style_bg_color(btn_plus, lv_color_hex(0x1B3A66), 0);
+    lv_obj_set_style_border_color(btn_plus, c_cyan, 0);
+    lv_obj_set_style_border_width(btn_plus, 1, 0);
+    lv_obj_add_event_cb(btn_plus, edit_delta_cb, LV_EVENT_CLICKED, (void *)(intptr_t)1);
+    lv_obj_t *lp = lv_label_create(btn_plus);
+    lv_label_set_text(lp, LV_SYMBOL_PLUS);
+    lv_obj_center(lp);
+
+    lv_obj_t *btn_ok = lv_btn_create(panel);
+    lv_obj_set_size(btn_ok, 120, 40);
+    lv_obj_align(btn_ok, LV_ALIGN_BOTTOM_RIGHT, -10, -8);
+    lv_obj_set_style_bg_color(btn_ok, lv_color_hex(0x0E5A3A), 0);
+    lv_obj_set_style_border_color(btn_ok, c_green, 0);
+    lv_obj_set_style_border_width(btn_ok, 1, 0);
+    lv_obj_add_event_cb(btn_ok, edit_apply_cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *lok = ui_fut_label(btn_ok, "OK", &cyr_18, c_white);
+    lv_obj_center(lok);
+
+    lv_obj_t *btn_cancel = lv_btn_create(panel);
+    lv_obj_set_size(btn_cancel, 120, 40);
+    lv_obj_align(btn_cancel, LV_ALIGN_BOTTOM_LEFT, 10, -8);
+    lv_obj_set_style_bg_color(btn_cancel, lv_color_hex(0x3A1B1B), 0);
+    lv_obj_set_style_border_color(btn_cancel, lv_color_hex(0xFF6B6B), 0);
+    lv_obj_set_style_border_width(btn_cancel, 1, 0);
+    lv_obj_add_event_cb(btn_cancel, edit_cancel_cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *lc = ui_fut_label(btn_cancel, "ОТМЕНА", &cyr_16, c_white);
+    lv_obj_center(lc);
 }

@@ -7,7 +7,10 @@
 #include "ui_fonts.h"
 #include "ui_futuristic.h"
 #include "ui_metrics.h"
+#include "hmi_can.h"
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 static lv_obj_t *s_scr;
 static lv_obj_t *s_steam;
@@ -23,6 +26,42 @@ static lv_obj_t *s_strength;
 static lv_obj_t *s_chart;
 static lv_chart_series_t *s_kub;
 static lv_chart_series_t *s_par;
+
+static float s_cur_t_fix = 78.50f;
+static float s_cur_open_s = 5.0f;
+static float s_cur_close_s = 10.0f;
+
+typedef struct {
+    const char *title;
+    const char *param;
+    const char *suffix;
+    float min;
+    float max;
+    int decimals;
+    float *current;
+} param_edit_t;
+
+static const param_edit_t P_T_FIX  = { "T ФИКСАЦИИ", "t_fix",  "°", 0.f, 150.f, 2, &s_cur_t_fix };
+static const param_edit_t P_OPEN_S = { "ВРЕМЯ ОТКРЫТ", "open_s", " с", 0.1f, 3600.f, 2, &s_cur_open_s };
+static const param_edit_t P_CLOSE_S= { "ВРЕМЯ ЗАКРЫТ", "close_s"," с", 0.1f, 3600.f, 2, &s_cur_close_s };
+
+static void param_apply_cb(float value, void *ud)
+{
+    const param_edit_t *p = (const param_edit_t *)ud;
+    if (!p) return;
+    if (p->current) *p->current = value;
+    char cmd[96];
+    snprintf(cmd, sizeof(cmd), "{\"cmd\":\"set_param\",\"param\":\"%s\",\"value\":%.2f}", p->param, (double)value);
+    hmi_can_enqueue_cmd(cmd);
+}
+
+static void param_click_cb(lv_event_t *e)
+{
+    const param_edit_t *p = (const param_edit_t *)lv_event_get_user_data(e);
+    if (!p) return;
+    float cur = p->current ? *p->current : 0.f;
+    ui_fut_edit_value(p->title, cur, p->min, p->max, p->decimals, p->suffix, param_apply_cb, (void *)p);
+}
 
 static lv_color_t c_white, c_muted, c_cyan, c_blue, c_green, c_yellow, c_orange;
 
@@ -51,7 +90,7 @@ static lv_obj_t *make_small_card(lv_obj_t *parent, const char *cap)
 
 static lv_obj_t *make_row(lv_obj_t *parent, const char *name,
                           const lv_font_t *font, lv_color_t color,
-                          bool editable)
+                          bool editable, const param_edit_t *edit)
 {
     lv_obj_t *r = lv_obj_create(parent);
     lv_obj_set_width(r, LV_PCT(100));
@@ -78,6 +117,10 @@ static lv_obj_t *make_row(lv_obj_t *parent, const char *name,
     lv_obj_t *v = ui_fut_label(right, "—", font, color);
     if (editable)
         ui_fut_label(right, LV_SYMBOL_EDIT, &lv_font_montserrat_14, c_cyan);
+    if (editable && edit) {
+        lv_obj_add_flag(r, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_event_cb(r, param_click_cb, LV_EVENT_CLICKED, (void *)edit);
+    }
     return v;
 }
 
@@ -147,16 +190,16 @@ lv_obj_t *ui_screen_rectification_create(void)
 
     /* ОТБОР */
     lv_obj_t *c2 = make_small_card(cards, "ОТБОР");
-    s_tfix   = make_row(c2, "T ФИКСАЦИИ", &cyr_16, c_yellow, true);
-    s_open   = make_row(c2, "ВРЕМЯ ОТКРЫТ", &cyr_16, c_white, true);
-    s_remain = make_row(c2, "до закрытия", &cyr_16, c_muted, false);
-    s_close  = make_row(c2, "ВРЕМЯ ЗАКРЫТ", &cyr_16, c_white, true);
+    s_tfix   = make_row(c2, "T ФИКСАЦИИ", &cyr_16, c_yellow, true, &P_T_FIX);
+    s_open   = make_row(c2, "ВРЕМЯ ОТКРЫТ", &cyr_16, c_white, true, &P_OPEN_S);
+    s_remain = make_row(c2, "до закрытия", &cyr_16, c_muted, false, NULL);
+    s_close  = make_row(c2, "ВРЕМЯ ЗАКРЫТ", &cyr_16, c_white, true, &P_CLOSE_S);
 
     /* СОСТОЯНИЕ */
     lv_obj_t *c3 = make_small_card(cards, "СОСТОЯНИЕ");
-    s_valve   = make_row(c3, "КЛАПАН", &cyr_16, c_green, false);
-    s_alcohol = make_row(c3, "ОСТАТОК СПИРТА", &cyr_16, c_white, false);
-    s_strength= make_row(c3, "КРЕПОСТЬ", &cyr_16, c_white, false);
+    s_valve   = make_row(c3, "КЛАПАН", &cyr_16, c_green, false, NULL);
+    s_alcohol = make_row(c3, "ОСТАТОК СПИРТА", &cyr_16, c_white, false, NULL);
+    s_strength= make_row(c3, "КРЕПОСТЬ", &cyr_16, c_white, false, NULL);
 
     /* --- график --- */
     lv_obj_t *plot_panel = ui_fut_panel(s_scr);
@@ -243,6 +286,9 @@ void ui_screen_rectification_update(const rect_state_t *s)
     lv_label_set_text_fmt(s_steam_set, "УСТ %.1f°", s->steam_set);
     lv_label_set_text_fmt(s_steam_fix, "T ФИКС %.2f°", s->steam_fix);
 
+    s_cur_t_fix = s->t_fix;
+    s_cur_open_s = s->open_s;
+    s_cur_close_s = s->close_s;
     lv_label_set_text_fmt(s_tfix, "%.2f°", s->t_fix);
     lv_label_set_text_fmt(s_open, "%.2f с", s->open_s);
     lv_label_set_text_fmt(s_remain, "%.2f с", s->remain_s);

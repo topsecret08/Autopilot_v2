@@ -20,6 +20,7 @@
 #include "control/ctrl_heater.h"
 #include "control/ctrl_safety.h"
 #include "control/safety_gate.h"
+#include "control/fraction_periodic.h"
 #include "hal/hal_safety_relay.h"
 #include "hal/pressure_xgzp6897d.h"
 #include "hal/pressure_pt506.h"
@@ -276,6 +277,24 @@ static void handle_cmd(const can_hmi_cmd_t *cmd)
                              (uint8_t)HMI_PROTO_VERSION_PATCH, (uint8_t)CAN_HMI_TLM_FRAMES };
         send_ack(cmd->seq, CAN_HMI_ACK_CONFIG, ok, err, data4);
         return;
+    }
+    case CAN_HMI_CMD_SET_PARAM: {
+        int16_t raw = can_hmi_i16(&cmd->p1);
+        float value = (float)raw / 100.0f;
+        const char *name = NULL;
+        switch (cmd->p0) {
+        case CAN_HMI_PARAM_T_FIX:   name = "t_fix"; break;
+        case CAN_HMI_PARAM_OPEN_S:  name = "open_time_sec"; break;
+        case CAN_HMI_PARAM_CLOSE_S: name = "close_time_sec"; break;
+        default: break;
+        }
+        if (!name) { err = CAN_HMI_ERR_UNKNOWN; }
+        else {
+            esp_err_t e = fsel_set_param(name, value);
+            ok = (e == ESP_OK);
+            err = ok ? CAN_HMI_ERR_OK : CAN_HMI_ERR_VALUE;
+        }
+        break;
     }
     default:
         err = CAN_HMI_ERR_UNKNOWN;

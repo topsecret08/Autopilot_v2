@@ -27,3 +27,9 @@ void ui_fut_set_overlay_cb(ui_fut_overlay_cb_t cb);
 void ui_fut_clock_tick(void);
 /* Если время берётся из telemetry, а не из локального RTC. */
 void ui_fut_clock_set_epoch(uint32_t epoch);
+
+/* Popup ручного ввода: +/- по последнему разряду (step = 10^-decimals). */
+typedef void (*ui_fut_value_apply_cb_t)(float value, void *user_data);
+void ui_fut_edit_value(const char *title, float value, float min, float max,
+                       int decimals, const char *suffix,
+                       ui_fut_value_apply_cb_t on_apply, void *user_data);
