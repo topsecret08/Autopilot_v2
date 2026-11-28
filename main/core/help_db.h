@@ -3,7 +3,7 @@
 #include <stddef.h>
 
 // Встроенная справка (работает без SD-карты).
-// Полный набор статей (100+) лежит на SD: /sdcard/help/<id>.md
+// Полный набор статей (100+) на HMI TF: /sdcard/help/<id>.md (SD контроллера отключена)
 
 typedef struct {
     const char *id;          // совпадает с help_id в menu_tree.c

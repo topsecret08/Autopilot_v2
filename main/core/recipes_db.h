@@ -2,7 +2,7 @@
 #include <stddef.h>
 
 // Встроенные рецепты. Полные наборы лежат на SD:
-// /sdcard/recipes/{spirits,mash,beer}.json
+// /sdcard/recipes/{spirits,mash,beer}.json (HMI TF; SD контроллера отключена)
 
 typedef struct {
     const char *id;

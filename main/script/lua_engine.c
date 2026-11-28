@@ -258,7 +258,7 @@ static void open_libs(lua_State *l) {
 }
 
 // ------------------------------------------------------------------
-// Путь скрипта: только /sdcard/scripts/... и /lfs/scripts/...
+// Путь скрипта: только /sdcard/scripts/... (legacy, SD контроллера отключена) и /lfs/scripts/...
 // ------------------------------------------------------------------
 static bool path_allowed(const char *path) {
     if (!path || !path[0]) return false;

@@ -66,7 +66,7 @@ void ui_help_article_list(void) {
     for (int i = 0; i < sd_n && n < 100; i++) {
         items[n].icon = "📄";
         items[n].title = names[i];
-        items[n].subtitle = "SD-статья";
+        items[n].subtitle = "HMI TF";
         items[n].on_click = cb_help_sd;
         items[n].ctx = names[i];
         n++;

@@ -221,7 +221,7 @@ void ui_show_heatmap(void) {
 void ui_show_scheme(void) {
     lv_obj_t *c = ui_make_page("Схема установки");
     lv_obj_t *l = lv_label_create(c);
-    lv_label_set_text(l, "Схема установки\n\n(см. /sdcard/schemes/)");
+    lv_label_set_text(l, "Схема установки\n\n(контент на HMI TF: /sdcard/schemes/)");
     lv_obj_center(l);
 }
 
