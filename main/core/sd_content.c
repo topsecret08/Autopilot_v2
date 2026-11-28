@@ -33,16 +33,16 @@ static const char *s_ext[CT_COUNT] = {
 
 esp_err_t sd_content_init(void) {
     if (!storage_sd_ready()) {
-        ESP_LOGW(TAG, "SD-карта контроллера отключена — контент перенесён на HMI TF");
+        ESP_LOGW(TAG, "SD content unavailable on controller; storage migrated to HMI TF");
         return ESP_ERR_INVALID_STATE;
     }
     for (content_type_t t = 0; t < CT_COUNT; t++) {
         struct stat st;
         if (stat(s_paths[t], &st) != 0) {
-            ESP_LOGW(TAG, "Нет раздела %s", s_paths[t]);
+            ESP_LOGW(TAG, "No dir: %s", s_paths[t]);
         }
     }
-    ESP_LOGI(TAG, "Контент SD готов");
+    ESP_LOGI(TAG, "SD content ready");
     return ESP_OK;
 }
 
