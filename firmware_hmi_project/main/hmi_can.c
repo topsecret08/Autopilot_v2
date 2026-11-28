@@ -229,7 +229,7 @@ static void hmi_can_recover_if_bus_off(void)
     }
 }
 
-static esp_err_t hmi_can_do_recipe_send(const hmi_recipe_req_t *req)
+static esp_err_t hmi_can_do_recipe_send(const hmi_recipe_req_t *req, uint8_t *apply_out)
 {
     if (!req || !req->path[0]) return ESP_ERR_INVALID_ARG;
 
@@ -284,6 +284,7 @@ static esp_err_t hmi_can_do_recipe_send(const hmi_recipe_req_t *req)
         bool acked = false;
         bool ack_ok = false;
         uint8_t ack_err = CAN_HMI_ERR_UNKNOWN;
+        uint8_t ack_apply = CAN_HMI_RECIPE_APPLY_NONE;
         int64_t deadline = esp_timer_get_time() + 500000; /* 500ms per chunk */
         while (esp_timer_get_time() < deadline) {
             twai_message_t msg;
@@ -303,14 +304,17 @@ static esp_err_t hmi_can_do_recipe_send(const hmi_recipe_req_t *req)
             acked = true;
             ack_ok = (ack.ok != 0 && ack.err_code == CAN_HMI_ERR_OK);
             ack_err = ack.err_code;
+            ack_apply = ack.data[3];
             break;
         }
 
         if (!acked) { free(buf); return ESP_ERR_TIMEOUT; }
         if (!ack_ok) {
+            if (apply_out) *apply_out = ack_apply;
             free(buf);
             return (ack_err == CAN_HMI_ERR_JSON) ? ESP_ERR_INVALID_CRC : ESP_FAIL;
         }
+        if (apply_out) *apply_out = ack_apply;
 
         off += chunk;
         idx++;
@@ -333,7 +337,9 @@ static void hmi_can_task(void *arg)
         vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(HMI_POLL_MS));
 
         if (s_recipe_pending) {
-            s_recipe_req.result = hmi_can_do_recipe_send(&s_recipe_req);
+            uint8_t apply = CAN_HMI_RECIPE_APPLY_NONE;
+            s_recipe_req.result = hmi_can_do_recipe_send(&s_recipe_req, &apply);
+            ESP_LOGI(TAG, "recipe_send apply_status=%u result=%s", (unsigned)apply, esp_err_to_name(s_recipe_req.result));
             s_recipe_pending = false;
             if (s_recipe_req.done) xSemaphoreGive(s_recipe_req.done);
             continue;
@@ -351,8 +357,9 @@ static void hmi_can_task(void *arg)
                     hmi_recipe_req_t rr = {0};
                     strncpy(rr.path, path, sizeof(rr.path) - 1);
                     rr.type = rtype;
-                    esp_err_t re = hmi_can_do_recipe_send(&rr);
-                    ESP_LOGI(TAG, "recipe_send %s type=%u -> %s", path, (unsigned)rtype, esp_err_to_name(re));
+                    uint8_t apply = CAN_HMI_RECIPE_APPLY_NONE;
+                    esp_err_t re = hmi_can_do_recipe_send(&rr, &apply);
+                    ESP_LOGI(TAG, "recipe_send %s type=%u -> %s apply=%u", path, (unsigned)rtype, esp_err_to_name(re), (unsigned)apply);
                 }
                 if (rj) cJSON_Delete(rj);
             } else {
