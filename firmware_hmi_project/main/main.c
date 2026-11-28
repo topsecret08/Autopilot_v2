@@ -20,6 +20,7 @@
 #include "hmi_proto.h"
 #include "hmi_can.h"
 #include "hmi_storage.h"
+#include "hmi_data_store.h"
 #include "hmi_telemetry.h"
 
 #include "ai/page_predictor.h"
@@ -140,6 +141,11 @@ void app_main(void)
     esp_err_t sd_err = hmi_storage_init();
     if (sd_err != ESP_OK) {
         ESP_LOGW(TAG, "HMI SD not available: %s (continuing without SD)", esp_err_to_name(sd_err));
+    } else {
+        esp_err_t ds_err = hmi_data_store_init();
+        if (ds_err != ESP_OK) {
+            ESP_LOGW(TAG, "HMI data store init failed: %s", esp_err_to_name(ds_err));
+        }
     }
 
     lv_init();

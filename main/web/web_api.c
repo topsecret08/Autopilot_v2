@@ -207,7 +207,8 @@ static esp_err_t h_state(httpd_req_t *r) {
         "\"mpc_target\":%.2f,\"mpc_pred\":%.2f,\"mpc_power\":%.1f,"
         "\"conf_cube\":%.2f,\"conf_col\":%.2f,\"conf_pres\":%.2f,\"conf_scale\":%.2f,"
         "\"mb_abv\":%.2f,\"mb_alcohol_ml\":%.1f,\"mb_loss_pct\":%.2f,"
-        "\"quality\":%.1f,\"quality_warn\":%u}",
+        "\"quality\":%.1f,\"quality_warn\":%u,"
+        "\"sd_ready\":%s,\"storage_owner\":\"hmi_tf\",\"storage_migrated_to_hmi\":true}",
         (int)s->type, (int)s->stage, s->cube_temp, s->column_temp,
         ctrl_heater_get_percent(), ctrl_heater_get_auto_percent(),
         ctrl_heater_manual_active() ? 1 : 0,
@@ -247,7 +248,8 @@ static esp_err_t h_state(httpd_req_t *r) {
         (double)s->fusion_pressure_conf, (double)s->fusion_scale_conf,
         (double)s->mass_balance_abv_pct, (double)s->mass_balance_alcohol_ml,
         (double)s->mass_balance_loss_pct,
-        (double)s->quality_score, (unsigned)s->quality_warnings);
+        (double)s->quality_score, (unsigned)s->quality_warnings,
+        storage_sd_ready() ? "true" : "false");
     return send_json(r, json);
 }
 
