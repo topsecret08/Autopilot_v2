@@ -2354,22 +2354,23 @@ static esp_err_t h_maint_db(httpd_req_t *r) {
     }
     if (!db_is_ready()) {
         cJSON_Delete(root);
-        return send_err(r, "409 Conflict", "{\"error\":\"db not ready\",\"note\":\"controller SD migrated to HMI TF\"}");
+        return send_err(r, "409 Conflict",
+            "{\"error\":\"db not ready\",\"storage_owner\":\"hmi_tf\",\"storage_migrated_to_hmi\":true,\"note\":\"Controller DB unavailable; source of truth is HMI TF\"}");
     }
 
     if (strcmp(op, "backup") == 0 || strcmp(op, "vacuum") == 0) {
         bool ok = strcmp(op, "backup") == 0 ? db_backup("/sdcard/backups/db_auto.db") : db_vacuum();
         events_log(EVENT_USER_ACTION, "Web: db %s %s", op, ok ? "ok" : "failed");
         cJSON_Delete(root);
-        return ok ? send_json(r, "{\"ok\":true}")
-                  : send_err(r, "500 Internal Server Error", "{\"error\":\"db op failed\"}");
+        return ok ? send_json(r, "{\"ok\":true,\"storage_owner\":\"hmi_tf\"}")
+                  : send_err(r, "500 Internal Server Error", "{\"error\":\"db op failed\",\"storage_owner\":\"hmi_tf\"}");
     }
     if (strcmp(op, "export") == 0) {
         bool ok = db_export_all_csv("/sdcard");
         events_log(EVENT_USER_ACTION, "Web: db export %s", ok ? "ok" : "failed");
         cJSON_Delete(root);
-        return ok ? send_json(r, "{\"ok\":true,\"file\":\"/sdcard/processes.csv\"}")
-                  : send_err(r, "500 Internal Server Error", "{\"error\":\"export failed\"}");
+        return ok ? send_json(r, "{\"ok\":true,\"file\":\"/sdcard/processes.csv\",\"storage_owner\":\"hmi_tf\",\"note\":\"legacy controller path\"}")
+                  : send_err(r, "500 Internal Server Error", "{\"error\":\"export failed\",\"storage_owner\":\"hmi_tf\"}");
     }
     if (strcmp(op, "stats") == 0) {
         char text[256];
@@ -2575,6 +2576,23 @@ static esp_err_t h_run_report(httpd_req_t *r) {
     char buf[768];
     run_report_json(&snap, buf, sizeof(buf));
     return send_json(r, buf);
+}
+
+static esp_err_t h_storage_status(httpd_req_t *r) {
+    if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
+    char json[384];
+    snprintf(json, sizeof(json),
+        "{\"storage_owner\":\"hmi_tf\","
+        "\"storage_migrated_to_hmi\":true,"
+        "\"controller_sd_ready\":%s,"
+        "\"controller_db_ready\":%s,"
+        "\"controller_verify_db_ready\":%s,"
+        "\"source_of_truth\":\"hmi_tf\","
+        "\"note\":\"Controller local SD/DB disabled; HMI TF owns content/logs/history\"}",
+        storage_sd_ready() ? "true" : "false",
+        db_is_ready() ? "true" : "false",
+        verify_db_is_ready() ? "true" : "false");
+    return send_json(r, json);
 }
 
 static esp_err_t h_preflight(httpd_req_t *r) {
@@ -3271,6 +3289,7 @@ void web_api_register(httpd_handle_t srv) {
         { .uri="/api/alerts",              .method=HTTP_GET,  .handler=h_alerts },
         { .uri="/api/alerts/ack",          .method=HTTP_POST, .handler=h_alerts_ack },
         { .uri="/api/run/report",          .method=HTTP_GET,  .handler=h_run_report },
+        { .uri="/api/storage/status",      .method=HTTP_GET,  .handler=h_storage_status },
         { .uri="/api/preflight",           .method=HTTP_GET,  .handler=h_preflight },
         { .uri="/api/planner/calc",        .method=HTTP_POST, .handler=h_planner_calc },
 { .uri="/api/calib/sensors/abort", .method=HTTP_POST, .handler=h_calib_sensors_abort },
