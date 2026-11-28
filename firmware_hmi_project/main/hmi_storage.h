@@ -33,6 +33,9 @@ size_t hmi_storage_read_file(const char *path, char *buf, size_t max_len);
 /* Write whole buffer to file (overwrite). */
 bool hmi_storage_write_file(const char *path, const void *data, size_t len);
 
+/* List files in directory (non-recursive). Returns count, fills names up to max. */
+int hmi_storage_list_dir(const char *dir, char names[][64], int max);
+
 #ifdef __cplusplus
 }
 #endif

@@ -185,3 +185,20 @@ bool hmi_storage_write_file(const char *path, const void *data, size_t len)
     fclose(f);
     return n == len;
 }
+
+int hmi_storage_list_dir(const char *dir, char names[][64], int max)
+{
+    if (!s_sd_ready || !dir || !names || max <= 0) return 0;
+    DIR *d = opendir(dir);
+    if (!d) return 0;
+    struct dirent *e;
+    int n = 0;
+    while ((e = readdir(d)) != NULL && n < max) {
+        if (e->d_name[0] == '.') continue;
+        strncpy(names[n], e->d_name, 63);
+        names[n][63] = '\0';
+        n++;
+    }
+    closedir(d);
+    return n;
+}
