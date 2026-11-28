@@ -194,6 +194,19 @@ typedef struct {
 #define CAN_HMI_RECIPE_F_ABORT 0x04u
 #define CAN_HMI_RECIPE_MAX_BYTES 2048u
 
+#define CAN_HMI_RECIPE_HDR_SIZE  12u
+#define CAN_HMI_RECIPE_MAGIC     "RCP1"
+#define CAN_HMI_RECIPE_TYPE_JSON 0x01u /* UTF-8 JSON payload */
+#define CAN_HMI_RECIPE_TYPE_START 0x02u /* JSON start params: {"mode":"rectify",...} */
+
+typedef struct {
+    uint8_t  type;
+    uint8_t  flags;
+    uint16_t payload_len;
+    uint16_t crc16;
+    uint16_t reserved;
+} can_hmi_recipe_hdr_t;
+
 typedef struct {
     uint8_t seq;    /* poll seq */
     uint8_t rec;    /* record index within response */
@@ -260,3 +273,8 @@ bool can_hmi_pack_cmd(uint8_t d[8], const can_hmi_cmd_t *s);
 bool can_hmi_unpack_cmd(const uint8_t d[8], can_hmi_cmd_t *s);
 bool can_hmi_pack_log(uint8_t d[8], const can_hmi_log_t *s);
 bool can_hmi_unpack_log(const uint8_t d[8], can_hmi_log_t *s);
+
+uint16_t can_hmi_crc16(const uint8_t *data, size_t len);
+bool can_hmi_recipe_hdr_pack(uint8_t d[CAN_HMI_RECIPE_HDR_SIZE], const can_hmi_recipe_hdr_t *h);
+bool can_hmi_recipe_hdr_unpack(const uint8_t d[CAN_HMI_RECIPE_HDR_SIZE], can_hmi_recipe_hdr_t *h);
+bool can_hmi_recipe_validate(const uint8_t *buf, size_t len, can_hmi_recipe_hdr_t *hdr_out);
