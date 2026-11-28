@@ -49,7 +49,7 @@ uint32_t rate_limit_rejected(void) { return s_rejected; }
 // ------------------------------------------------------------------
 // Регистрация обработчиков через обёртку с кодом 429.
 // ------------------------------------------------------------------
-#define RL_MAX_HANDLERS 96
+#define RL_MAX_HANDLERS 160
 
 static esp_err_t (*s_handlers[RL_MAX_HANDLERS])(httpd_req_t *);
 static int s_handler_count = 0;
@@ -78,10 +78,20 @@ esp_err_t rate_limit_register(httpd_handle_t srv, const httpd_uri_t *uri) {
     // WebSocket-апгрейд нельзя оборачивать: httpd проверяет флаги сам.
     if (uri->is_websocket) return httpd_register_uri_handler(srv, uri);
 
-    if (s_handler_count >= RL_MAX_HANDLERS) return ESP_ERR_NO_MEM;
-
-    int idx = s_handler_count++;
-    s_handlers[idx] = uri->handler;
+    // Один handler может регистрироваться на нескольких серверах (HTTP/HTTPS)
+    // и на разных URI/методах — переиспользуем слот, чтобы не исчерпать таблицу.
+    int idx = -1;
+    for (int i = 0; i < s_handler_count; i++) {
+        if (s_handlers[i] == uri->handler) {
+            idx = i;
+            break;
+        }
+    }
+    if (idx < 0) {
+        if (s_handler_count >= RL_MAX_HANDLERS) return ESP_ERR_NO_MEM;
+        idx = s_handler_count++;
+        s_handlers[idx] = uri->handler;
+    }
 
     httpd_uri_t copy = *uri;
     copy.handler = rl_dispatch;

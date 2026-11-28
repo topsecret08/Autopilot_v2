@@ -44,6 +44,8 @@ extern const uint8_t swipe_delete_js_start[] asm("_binary_swipe_delete_js_start"
 extern const uint8_t swipe_delete_js_end[]   asm("_binary_swipe_delete_js_end");
 extern const uint8_t pull_refresh_js_start[] asm("_binary_pull_refresh_js_start");
 extern const uint8_t pull_refresh_js_end[]   asm("_binary_pull_refresh_js_end");
+extern const uint8_t session_widget_js_start[] asm("_binary_session_widget_js_start");
+extern const uint8_t session_widget_js_end[]   asm("_binary_session_widget_js_end");
 extern const uint8_t uplot_js_start[] asm("_binary_uPlot_iife_min_js_start");
 extern const uint8_t uplot_js_end[]   asm("_binary_uPlot_iife_min_js_end");
 extern const uint8_t uplot_css_start[] asm("_binary_uPlot_min_css_start");
@@ -144,6 +146,10 @@ static esp_err_t h_swipedeletejs(httpd_req_t *r) {
 static esp_err_t h_pullrefreshjs(httpd_req_t *r) {
     return send_embedded(r, "/js/pull-refresh.js", "application/javascript; charset=utf-8",
                          pull_refresh_js_start, pull_refresh_js_end);
+}
+static esp_err_t h_sessionwidgetjs(httpd_req_t *r) {
+    return send_embedded(r, "/js/session-widget.js", "application/javascript; charset=utf-8",
+                         session_widget_js_start, session_widget_js_end);
 }
 static esp_err_t h_uplotjs(httpd_req_t *r) {
     return send_embedded(r, "/vendor/uPlot.iife.min.js",
@@ -366,6 +372,7 @@ static void register_static(httpd_handle_t srv) {
         { .uri="/js/tab-swipe.js", .method=HTTP_GET, .handler=h_tabswipejs },
         { .uri="/js/swipe-delete.js", .method=HTTP_GET, .handler=h_swipedeletejs },
         { .uri="/js/pull-refresh.js", .method=HTTP_GET, .handler=h_pullrefreshjs },
+        { .uri="/js/session-widget.js", .method=HTTP_GET, .handler=h_sessionwidgetjs },
         { .uri="/vendor/uPlot.iife.min.js", .method=HTTP_GET, .handler=h_uplotjs },
         { .uri="/vendor/uPlot.min.css",     .method=HTTP_GET, .handler=h_uplotcss },
         { .uri="/app.js",        .method=HTTP_GET, .handler=h_appjs },
@@ -432,7 +439,7 @@ void web_start(void *arg) {
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     // Обработчиков стало больше (PWA + HTTPS-дубль), поэтому запас по слотам.
     // Сокеты: 4 HTTP + 3 HTTPS + Telegram/MQTT оставляют запас в LWIP (10).
-    cfg.max_uri_handlers = 160;
+    cfg.max_uri_handlers = 192;
     cfg.max_open_sockets = 4;
     cfg.stack_size = 8192;
     cfg.lru_purge_enable = true;
