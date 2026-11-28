@@ -1,6 +1,7 @@
 #include "storage.h"
 #include "esp_log.h"
 #include "esp_spiffs.h"
+#include <string.h>
 
 static bool lfs_ok = false;
 
@@ -30,7 +31,13 @@ esp_err_t storage_remount(void) {
 
 sdmmc_card_t* storage_get_sd_card(void) { return NULL; }
 
+static bool is_sd_path(const char *path) {
+    return path && strncmp(path, "/sdcard", 7) == 0 &&
+           (path[7] == '\0' || path[7] == '/');
+}
+
 bool storage_write_file(const char *path, const void *data, size_t len) {
+    if (is_sd_path(path)) return false;  /* controller SD migrated to HMI TF */
     FILE *f = fopen(path, "wb");
     if (!f) return false;
     size_t wr = fwrite(data, 1, len, f);
@@ -39,6 +46,7 @@ bool storage_write_file(const char *path, const void *data, size_t len) {
 }
 
 size_t storage_read_file(const char *path, void *buf, size_t max) {
+    if (is_sd_path(path)) return 0;  /* controller SD migrated to HMI TF */
     FILE *f = fopen(path, "rb");
     if (!f) return 0;
     size_t n = fread(buf, 1, max, f);
