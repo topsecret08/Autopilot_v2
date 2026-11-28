@@ -2584,13 +2584,14 @@ static esp_err_t h_preflight(httpd_req_t *r) {
     bool zmpt_ok = !zmpt_rms_fault();
     bool estop_ok = !estop_actions_blocked();
     bool sd_ok = storage_sd_ready();
-    int warn = (!col_ok ? 1:0) + (!scale_ok ? 1:0) + (!zmpt_ok ? 1:0) + (!sd_ok ? 1:0);
+    /* Controller SD is intentionally disabled; storage migrated to HMI TF. */
+    int warn = (!col_ok ? 1:0) + (!scale_ok ? 1:0) + (!zmpt_ok ? 1:0);
     bool ok = cube_ok && estop_ok;
-    char json[512];
+    char json[576];
     snprintf(json, sizeof(json),
         "{\"ok\":%s,\"ready\":%s,\"checks\":{"
         "\"cube_sensor\":%s,\"column_sensor\":%s,\"scale\":%s,"
-        "\"zmpt\":%s,\"estop_clear\":%s,\"sd\":%s,\"running\":%s},"
+        "\"zmpt\":%s,\"estop_clear\":%s,\"sd\":%s,\"sd_migrated_to_hmi\":true,\"running\":%s},"
         "\"warnings\":%d}",
         ok?"true":"false", (ok && warn==0)?"true":"false",
         cube_ok?"true":"false", col_ok?"true":"false", scale_ok?"true":"false",
