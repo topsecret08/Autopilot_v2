@@ -156,7 +156,10 @@ static esp_err_t start_provisioning(void) {
 
     // Используем внешний httpd (наш web server), чтобы не конфликтовать на :80.
     if (s_ext_httpd) {
-        wifi_prov_scheme_softap_set_httpd_handle(s_ext_httpd);
+        // ESP-IDF 5.3.2 protocomm_httpd expects data.handle to be a pointer to
+        // httpd_handle_t storage, but wifi_prov_scheme_softap_set_httpd_handle()
+        // forwards the value as-is. Pass &s_ext_httpd so deref yields the handle.
+        wifi_prov_scheme_softap_set_httpd_handle((void *)&s_ext_httpd);
         ESP_LOGI(TAG, "provisioning using external httpd handle");
     } else {
         ESP_LOGW(TAG, "no external httpd handle; provisioning may conflict on :80");
