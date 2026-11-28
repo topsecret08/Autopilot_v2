@@ -48,6 +48,12 @@
 #define CAN_HMI_CMD_SAFETY_RESET    0x05u
 #define CAN_HMI_CMD_PING            0x06u
 #define CAN_HMI_CMD_GET_CONFIG      0x07u
+#define CAN_HMI_CMD_SET_PARAM       0x08u
+
+/* SET_PARAM p0: param id, p1-p2: int16 value_x100 LE */
+#define CAN_HMI_PARAM_T_FIX         0x01u
+#define CAN_HMI_PARAM_OPEN_S        0x02u
+#define CAN_HMI_PARAM_CLOSE_S       0x03u
 
 /* ACK kinds (ACK frame byte 1) */
 #define CAN_HMI_ACK_ACK             0x01u
