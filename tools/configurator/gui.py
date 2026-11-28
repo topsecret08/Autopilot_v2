@@ -813,5 +813,3 @@ def run(argv: list[str] | None = None) -> int:
     app.mainloop()
     return 0
 
-pathlib.Path(r'C:\automatika_v2\tools\configurator\gui.py').write_text(out, encoding='utf-8')
-print('ok', out.count('\n'))
