@@ -210,17 +210,19 @@
 
 Требования: **ESP-IDF v5.3.x**, target **esp32s3**, Python 3.x.
 
-```bash
+```powershell
 # Контроллер
+cd <путь_к_папке_проекта>
+$env:PYTHONUTF8 = "1"
 idf.py set-target esp32s3
 idf.py build
 idf.py -p COM5 flash monitor
 ```
 
-> Windows PowerShell: перед сборкой/скриптами Python выполните `$env:PYTHONUTF8 = "1"`.
-
-```bash
+```powershell
 # HMI-панель
+cd <путь_к_папке_проекта>
+$env:PYTHONUTF8 = "1"
 idf.py -C firmware_hmi_project set-target esp32s3
 idf.py -C firmware_hmi_project build
 idf.py -C firmware_hmi_project -p COMx flash monitor
