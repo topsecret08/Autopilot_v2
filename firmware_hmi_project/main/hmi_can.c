@@ -17,6 +17,7 @@
 #include "hmi_proto.h"
 #include "hmi_telemetry.h"
 #include "hmi_storage.h"
+#include "hmi_data_store.h"
 
 static const char *TAG = "hmi_can";
 
@@ -349,6 +350,7 @@ static void hmi_can_task(void *arg)
     char cmd_json[HMI_CMD_STR_LEN];
     int misses = 0;
     int log_div = 0;
+    int storage_div = 59; /* query on first cycle */
     uint8_t log_acked = 0;
 
     while (1) {
@@ -429,9 +431,20 @@ static void hmi_can_task(void *arg)
                 continue;
             }
             if (msg.extd || msg.rtr || msg.data_length_code < 2) continue;
-            if (msg.data[0] != poll_seq) continue;
             uint8_t d[8] = {0};
             memcpy(d, msg.data, msg.data_length_code < 8 ? msg.data_length_code : 8);
+            bool seq_match = (d[0] == poll_seq);
+            if (!seq_match) {
+                /* Accept async/storage ACKs outside poll seq. */
+                if (msg.identifier == CAN_HMI_ID_ACK) {
+                    can_hmi_ack_t ack;
+                    if (can_hmi_unpack_ack(d, &ack) && ack.kind == CAN_HMI_ACK_STORAGE) {
+                        hmi_data_store_set_controller_storage(ack.data[0] != 0, ack.data[1] != 0, ack.data[2] != 0, ack.data[3] != 0);
+                        s_frames++;
+                    }
+                }
+                continue;
+            }
             s_frames++;
             switch (msg.identifier) {
             case CAN_HMI_ID_TLM_A: got_a = can_hmi_unpack_tlm_a(d, &ta); break;
@@ -443,10 +456,16 @@ static void hmi_can_task(void *arg)
             case CAN_HMI_ID_TLM_G: got_g = can_hmi_unpack_tlm_g(d, &tg); break;
             case CAN_HMI_ID_ACK: {
                 can_hmi_ack_t ack;
-                if (can_hmi_unpack_ack(d, &ack) && ack.kind == CAN_HMI_ACK_SNAPSHOT) {
-                    heap_kb = can_hmi_u16(&ack.data[0]);
-                    elapsed_s = can_hmi_u16(&ack.data[2]);
-                    got_snap = true;
+                if (can_hmi_unpack_ack(d, &ack)) {
+                    if (ack.kind == CAN_HMI_ACK_SNAPSHOT) {
+                        heap_kb = can_hmi_u16(&ack.data[0]);
+                        elapsed_s = can_hmi_u16(&ack.data[2]);
+                        got_snap = true;
+                    } else if (ack.kind == CAN_HMI_ACK_STORAGE) {
+                        hmi_data_store_set_controller_storage(
+                            ack.data[0] != 0, ack.data[1] != 0,
+                            ack.data[2] != 0, ack.data[3] != 0);
+                    }
                 }
                 break;
             }
@@ -472,6 +491,18 @@ static void hmi_can_task(void *arg)
             log_div = 0;
             s_seq++;
             log_acked = hmi_can_poll_logs(s_seq, log_acked);
+        }
+
+        if (++storage_div >= 60) {
+            storage_div = 0;
+            s_seq++;
+            can_hmi_cmd_t scmd = {0};
+            scmd.seq = s_seq;
+            scmd.cmd = CAN_HMI_CMD_GET_STORAGE;
+            uint8_t sd8[8];
+            if (can_hmi_pack_cmd(sd8, &scmd)) {
+                can_send(CAN_HMI_ID_CMD, sd8);
+            }
         }
     }
 }

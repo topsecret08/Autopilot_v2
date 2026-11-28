@@ -105,7 +105,7 @@ esp_err_t fota_flash_from_sd(const char *path) {
         p->failed = true;
         p->in_progress = false;
         snprintf(p->error, sizeof(p->error), err == ESP_ERR_NOT_FOUND ? "Image not signed" : "Signature invalid");
-        events_log(EVENT_ERROR, "FOTA SD: %s, прошивка не изменена", p->error);
+        events_log(EVENT_ERROR, "FOTA SD: %s, update not applied", p->error);
         return err;
     }
 

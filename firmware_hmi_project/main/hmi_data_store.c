@@ -12,6 +12,7 @@
 
 static const char *TAG = "hmi_data_store";
 static bool s_ready = false;
+static hmi_controller_storage_t s_ctrl_storage = {0};
 
 static int count_files(const char *dir)
 {
@@ -58,14 +59,35 @@ esp_err_t hmi_data_store_refresh_manifest(void)
     return ESP_OK;
 }
 
+void hmi_data_store_set_controller_storage(bool ctrl_sd, bool hmi_owner, bool db_ready, bool verify_ready)
+{
+    s_ctrl_storage.controller_sd_ready = ctrl_sd;
+    s_ctrl_storage.hmi_tf_owner = hmi_owner;
+    s_ctrl_storage.controller_db_ready = db_ready;
+    s_ctrl_storage.controller_verify_db_ready = verify_ready;
+    s_ctrl_storage.valid = true;
+}
+
+hmi_controller_storage_t hmi_data_store_get_controller_storage(void)
+{
+    return s_ctrl_storage;
+}
+
 esp_err_t hmi_data_store_get_status_json(char *buf, size_t len)
 {
     if (!buf || len == 0) return ESP_ERR_INVALID_ARG;
     bool ready = hmi_storage_sd_ready();
+    hmi_controller_storage_t cs = s_ctrl_storage;
     int n = snprintf(buf, len,
-                     "{\"storage_owner\":\"hmi_tf\",\"controller_sd_enabled\":false,\"hmi_sd_ready\":%s,\"manifest\":\"%s\"}",
+                     "{\"storage_owner\":\"hmi_tf\",\"controller_sd_enabled\":false,\"hmi_sd_ready\":%s,\"manifest\":\"%s\","
+                     "\"controller\":{\"valid\":%s,\"sd_ready\":%s,\"hmi_tf_owner\":%s,\"db_ready\":%s,\"verify_db_ready\":%s}}",
                      ready ? "true" : "false",
-                     ready ? HMI_SD_MOUNT_POINT "/manifest.json" : "");
+                     ready ? HMI_SD_MOUNT_POINT "/manifest.json" : "",
+                     cs.valid ? "true" : "false",
+                     cs.controller_sd_ready ? "true" : "false",
+                     cs.hmi_tf_owner ? "true" : "false",
+                     cs.controller_db_ready ? "true" : "false",
+                     cs.controller_verify_db_ready ? "true" : "false");
     if (n < 0 || (size_t)n >= len) return ESP_ERR_INVALID_SIZE;
     return ESP_OK;
 }

@@ -2,7 +2,7 @@
 
 Сгенерировано `tools/gen_api_docs.py` из таблицы маршрутов `main/web/web_api.c`.
 
-Всего маршрутов: 107.
+Всего маршрутов: 108.
 
 | Метод | Путь | Обработчик | Авторизация |
 |---|---|---|---|
@@ -98,6 +98,7 @@
 | `GET` | `/api/stepper` | `h_stepper` | ключ |
 | `POST` | `/api/stepper` | `h_stepper` | ключ |
 | `POST` | `/api/stop` | `h_stop` | ключ |
+| `GET` | `/api/storage/status` | `h_storage_status` | ключ |
 | `POST` | `/api/telegram` | `h_telegram` | ключ |
 | `POST` | `/api/telegram/test` | `h_telegram_test` | ключ |
 | `GET` | `/api/trust` | `h_trust` | ключ |
