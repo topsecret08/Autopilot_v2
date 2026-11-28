@@ -1349,7 +1349,12 @@ static esp_err_t h_config_export(httpd_req_t *r) {
     }
 
     esp_err_t err = config_backup_export(path, secrets);
-    if (err != ESP_OK) return send_err(r, "400 Bad Request", "{\"error\":\"export\"}");
+    if (err != ESP_OK) {
+        char json[256];
+        snprintf(json, sizeof(json), "{\"error\":\"export\",\"info\":\"%s\",\"storage_owner\":\"hmi_tf\"}",
+                 config_backup_info());
+        return send_err(r, "400 Bad Request", json);
+    }
 
     char json[256];
     snprintf(json, sizeof(json), "{\"status\":\"ok\",\"info\":\"%s\"}",
@@ -1379,7 +1384,12 @@ static esp_err_t h_config_import(httpd_req_t *r) {
     }
 
     esp_err_t err = config_backup_import(path);
-    if (err != ESP_OK) return send_err(r, "400 Bad Request", "{\"error\":\"import\"}");
+    if (err != ESP_OK) {
+        char json[256];
+        snprintf(json, sizeof(json), "{\"error\":\"import\",\"info\":\"%s\",\"storage_owner\":\"hmi_tf\"}",
+                 config_backup_info());
+        return send_err(r, "400 Bad Request", json);
+    }
 
     char json[256];
     snprintf(json, sizeof(json), "{\"status\":\"ok\",\"info\":\"%s\"}",
@@ -2800,7 +2810,7 @@ static esp_err_t h_recipe_get(httpd_req_t *r) {
         return send_err(r, "400 Bad Request", "{\"error\":\"id required\"}");
     }
     const recipe_t *rc = recipes_find(id);
-    if (!rc) return send_err(r, "404 Not Found", "{\"error\":\"unknown recipe\"}");
+    if (!rc) return send_err(r, "404 Not Found", "{\"error\":\"unknown recipe\",\"storage_owner\":\"hmi_tf\",\"storage_migrated_to_hmi\":true}");
 
     cJSON *o = cJSON_CreateObject();
     if (!o) return send_err(r, "500 Internal Server Error", "{\"error\":\"memory\"}");

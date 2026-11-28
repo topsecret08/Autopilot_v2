@@ -6,6 +6,7 @@
 #include <sys/stat.h>
 
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "cJSON.h"
 
 #include "hmi_storage.h"
@@ -37,9 +38,21 @@ esp_err_t hmi_data_store_refresh_manifest(void)
 
     cJSON *root = cJSON_CreateObject();
     if (!root) return ESP_ERR_NO_MEM;
-    cJSON_AddStringToObject(root, "schema", "hmi_data_manifest_v1");
+    cJSON_AddStringToObject(root, "schema", "hmi_data_manifest_v2");
+    cJSON_AddNumberToObject(root, "schema_version", 2);
     cJSON_AddStringToObject(root, "storage_owner", "hmi_tf");
+    cJSON_AddStringToObject(root, "service", "hmi_data_store");
     cJSON_AddBoolToObject(root, "controller_sd_enabled", false);
+    cJSON_AddNumberToObject(root, "updated_ms", (double)(esp_timer_get_time() / 1000ULL));
+
+    cJSON *dirs = cJSON_AddObjectToObject(root, "dirs");
+    cJSON_AddStringToObject(dirs, "help", HMI_SD_MOUNT_POINT "/help");
+    cJSON_AddStringToObject(dirs, "lessons", HMI_SD_MOUNT_POINT "/lessons");
+    cJSON_AddStringToObject(dirs, "tests", HMI_SD_MOUNT_POINT "/tests");
+    cJSON_AddStringToObject(dirs, "recipes", HMI_SD_MOUNT_POINT "/recipes");
+    cJSON_AddStringToObject(dirs, "logs", HMI_SD_MOUNT_POINT "/logs");
+    cJSON_AddStringToObject(dirs, "verify", HMI_SD_MOUNT_POINT "/verify");
+    cJSON_AddStringToObject(dirs, "history", HMI_SD_MOUNT_POINT "/history");
 
     cJSON *counts = cJSON_AddObjectToObject(root, "counts");
     cJSON_AddNumberToObject(counts, "help", count_files(HMI_SD_MOUNT_POINT "/help"));
@@ -47,6 +60,8 @@ esp_err_t hmi_data_store_refresh_manifest(void)
     cJSON_AddNumberToObject(counts, "tests", count_files(HMI_SD_MOUNT_POINT "/tests"));
     cJSON_AddNumberToObject(counts, "recipes", count_files(HMI_SD_MOUNT_POINT "/recipes"));
     cJSON_AddNumberToObject(counts, "logs", count_files(HMI_SD_MOUNT_POINT "/logs"));
+    cJSON_AddNumberToObject(counts, "verify", count_files(HMI_SD_MOUNT_POINT "/verify"));
+    cJSON_AddNumberToObject(counts, "history", count_files(HMI_SD_MOUNT_POINT "/history"));
 
     char *json = cJSON_PrintUnformatted(root);
     cJSON_Delete(root);
