@@ -14,7 +14,6 @@ from . import store
 
 REPO = "topsecret08/automatika_v2"
 LATEST_API = f"https://api.github.com/repos/{REPO}/releases/latest"
-ASSET_PREFIX = "automatika-"
 ASSET_SUFFIX = ".zip"
 SUMS_NAME = "SHA256SUMS.txt"
 
@@ -39,16 +38,37 @@ def fetch_latest_release(api_url: str = LATEST_API, timeout: float = 15.0) -> di
 
 
 def pick_release_asset(release: dict) -> tuple[str, str, str]:
-    """(тег, имя архива, ссылка) для архива прошивки из релиза."""
+    """(версия, имя архива, ссылка) для архива прошивки из релиза."""
     tag = str(release.get("tag_name", "")).strip()
-    for asset in release.get("assets", []) or []:
+    assets = release.get("assets", []) or []
+    candidates = []
+    for asset in assets:
         name = str(asset.get("name", ""))
-        if name.startswith(ASSET_PREFIX) and name.endswith(ASSET_SUFFIX):
-            url = str(asset.get("browser_download_url", ""))
-            if not url.startswith("https://"):
-                raise DeviceError("ссылка релиза не HTTPS")
-            return tag, name, url
-    raise DeviceError("в последнем релизе нет архива прошивки")
+        lower = name.lower()
+        if not lower.endswith(ASSET_SUFFIX):
+            continue
+        if "license" in lower:
+            continue
+        url = str(asset.get("browser_download_url", ""))
+        if not url.startswith("https://"):
+            raise DeviceError("Ссылка релиза не HTTPS")
+        score = 0
+        if "firmware" in lower:
+            score += 3
+        if "automatika" in lower:
+            score += 2
+        if lower.startswith("automatika-"):
+            score += 1
+        candidates.append((score, name, url))
+    if candidates:
+        candidates.sort(key=lambda x: (-x[0], x[1]))
+        _, name, url = candidates[0]
+        return tag, name, url
+    names = [str(a.get("name", "")) for a in assets]
+    hint = f" Доступные assets: {', '.join(names[:8])}" if names else ""
+    raise DeviceError(
+        f"В релизе {tag or 'latest'} нет архива прошивки (.zip).{hint} "
+        "Скачайте ZIP прошивки вручную и выберите папку.")
 
 
 def download(url: str, dest: Path, timeout: float = 60.0) -> Path:
