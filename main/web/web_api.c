@@ -2675,7 +2675,12 @@ static esp_err_t h_help_get(httpd_req_t *r) {
             content = sd_buf;
         }
     }
-    if (!content) return send_err(r, "404 Not Found", "{\"error\":\"unknown article\"}");
+    if (!content) {
+        if (!storage_sd_ready()) {
+            return send_err(r, "404 Not Found", "{\"error\":\"unknown article\",\"note\":\"controller SD migrated to HMI TF\"}");
+        }
+        return send_err(r, "404 Not Found", "{\"error\":\"unknown article\"}");
+    }
 
     cJSON *o = cJSON_CreateObject();
     if (!o) return send_err(r, "500 Internal Server Error", "{\"error\":\"memory\"}");
