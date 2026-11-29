@@ -48,13 +48,18 @@ fun MaintenanceCard(kind: MaintKind, vm: AutopilotViewModel) {
         status = "Сброшено."
     }
 
-    fun dbOp(op: String) = vm.execute { api ->
+        fun dbOp(op: String) = vm.execute { api ->
         val body = api.postJson("/api/maint/db", JSONObject().put("op", op))
-        status = when (op) {
-            "backup" -> "Копия создана: /sdcard/backups/db_auto.db"
-            "vacuum" -> "База оптимизирована."
-            "export" -> "Экспорт готов: /sdcard/processes.csv"
-            else -> body.optString("text", "")
+        val code = body.optString("code", body.optString("reason", ""))
+        val storage = body.optJSONObject("storage")
+        val migrated = code == "storage_migrated_to_hmi" ||
+            storage?.optBoolean("migrated_to_hmi", false) == true
+        status = when {
+            migrated -> body.optString("info", "������ ������ �� HMI TF; ���������� SD ����������� ����������.")
+            op == "backup" -> body.optString("file", body.optString("info", "����� �������."))
+            op == "vacuum" -> body.optString("info", "���� ��������������.")
+            op == "export" -> body.optString("file", body.optString("info", "������� ��������."))
+            else -> body.optString("text", body.optString("info", body.toString()))
         }
     }
 
