@@ -173,14 +173,18 @@ static esp_err_t h_file(httpd_req_t *req)
         return send_err(req, "503 Service Unavailable", "hmi_data_service_unavailable", "hmi_tf_not_ready");
     }
 
-    char query[256];
+    char query[320];
     char domain[32] = {0};
     char rel[160] = {0};
+    char off_s[24] = {0};
+    char len_s[24] = {0};
     if (httpd_req_get_url_query_str(req, query, sizeof(query)) != ESP_OK ||
         httpd_query_key_value(query, "domain", domain, sizeof(domain)) != ESP_OK ||
         httpd_query_key_value(query, "path", rel, sizeof(rel)) != ESP_OK) {
         return send_err(req, "400 Bad Request", "path_namespace_invalid", "domain_and_path_required");
     }
+    httpd_query_key_value(query, "offset", off_s, sizeof(off_s));
+    httpd_query_key_value(query, "len", len_s, sizeof(len_s));
 
     const char *base = domain_to_dir(domain);
     if (!base) {
@@ -204,25 +208,60 @@ static esp_err_t h_file(httpd_req_t *req)
     if (stat(path, &st) != 0 || !S_ISREG(st.st_mode)) {
         return send_err(req, "404 Not Found", "file_not_found", "file_not_found");
     }
-    if (st.st_size > 64 * 1024) {
-        return send_err(req, "413 Payload Too Large", "bulk_transfer_unavailable", "file_too_large_use_chunked_endpoint");
+
+    size_t file_size = (size_t)st.st_size;
+    size_t offset = 0;
+    size_t max_chunk = 16 * 1024;
+    size_t req_len = file_size;
+    if (off_s[0]) {
+        char *endp = NULL;
+        unsigned long v = strtoul(off_s, &endp, 10);
+        if (!endp || *endp != '\0') return send_err(req, "400 Bad Request", "bad_request", "invalid_offset");
+        offset = (size_t)v;
     }
+    if (offset > file_size) {
+        return send_err(req, "416 Range Not Satisfiable", "offset_out_of_range", "offset_out_of_range");
+    }
+    if (len_s[0]) {
+        char *endp = NULL;
+        unsigned long v = strtoul(len_s, &endp, 10);
+        if (!endp || *endp != '\0' || v == 0) return send_err(req, "400 Bad Request", "bad_request", "invalid_len");
+        req_len = (size_t)v;
+    } else {
+        req_len = file_size - offset;
+    }
+    if (req_len > max_chunk) req_len = max_chunk;
+    size_t remaining = (offset + req_len > file_size) ? (file_size - offset) : req_len;
 
     FILE *f = fopen(path, "rb");
     if (!f) {
         return send_err(req, "404 Not Found", "file_not_found", "file_open_failed");
     }
+    if (offset > 0 && fseek(f, (long)offset, SEEK_SET) != 0) {
+        fclose(f);
+        return send_err(req, "500 Internal Server Error", "hmi_data_service_error", "seek_failed");
+    }
 
     httpd_resp_set_type(req, guess_content_type(path));
     httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    char hdr[96];
+    snprintf(hdr, sizeof(hdr), "%u", (unsigned)file_size);
+    httpd_resp_set_hdr(req, "X-HMI-File-Size", hdr);
+    snprintf(hdr, sizeof(hdr), "%u", (unsigned)offset);
+    httpd_resp_set_hdr(req, "X-HMI-Offset", hdr);
+    snprintf(hdr, sizeof(hdr), "%u", (unsigned)remaining);
+    httpd_resp_set_hdr(req, "X-HMI-Length", hdr);
 
     char buf[1024];
-    size_t n;
     esp_err_t err = ESP_OK;
-    while ((n = fread(buf, 1, sizeof(buf), f)) > 0) {
+    while (remaining > 0) {
+        size_t to_read = remaining < sizeof(buf) ? remaining : sizeof(buf);
+        size_t n = fread(buf, 1, to_read, f);
+        if (n == 0) break;
         err = httpd_resp_send_chunk(req, buf, n);
         if (err != ESP_OK) break;
+        remaining -= n;
     }
     fclose(f);
     if (err != ESP_OK) return err;
