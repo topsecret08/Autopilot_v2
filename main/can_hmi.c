@@ -7,6 +7,7 @@
 
 #include "cJSON.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "esp_system.h"
 #include "driver/twai.h"
 #include "freertos/FreeRTOS.h"
@@ -53,6 +54,7 @@ static const char *TAG = "CAN_HMI";
 #define CAN_HMI_RX_TIMEOUT_MS 100
 
 static bool s_ready;
+static volatile uint32_t s_last_cmd_ms;
 
 static const struct { const char *id; process_type_t type; } HMI_MODES[] = {
     {"distill", PROCESS_DISTILL}, {"rectify", PROCESS_RECTIFY},
@@ -637,3 +639,10 @@ esp_err_t can_hmi_init(void)
 }
 
 bool can_hmi_ready(void) { return s_ready; }
+
+uint32_t can_hmi_last_cmd_age_ms(void)
+{
+    if (!s_ready || s_last_cmd_ms == 0) return UINT32_MAX;
+    uint32_t now = (uint32_t)(esp_timer_get_time() / 1000ULL);
+    return now - s_last_cmd_ms;
+}
