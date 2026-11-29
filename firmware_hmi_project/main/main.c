@@ -24,6 +24,7 @@
 #include "hmi_storage.h"
 #include "hmi_data_store.h"
 #include "hmi_data_service.h"
+#include "hmi_wifi.h"
 #include "hmi_telemetry.h"
 
 #include "ai/page_predictor.h"
