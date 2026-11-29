@@ -6,128 +6,15 @@
 
 ## 1. Сигналы и модули
 
-```mermaid
-flowchart LR
-  subgraph CTRL["Контроллер ESP32-S3 N16R8 (U1, headless)"]
-    ESP["ESP32-S3 N16R8<br/>GPIO8=SDA, GPIO9=SCL"]
-    BUS["I2C-шина<br/>GPIO8 SDA / GPIO9 SCL<br/>400 кГц, pull-up 4.7 кОм"]
-    IO["Прямые GPIO"]
-    CANCTL["CAN/TWAI<br/>TX GPIO17 / RX GPIO18<br/>500 кбит/с"]
-    WIFICTL["Wi-Fi API<br/>HTTP / MQTT / PWA"]
-    ESP --- BUS
-    ESP --- IO
-    ESP --- CANCTL
-    ESP --- WIFICTL
-  end
+![Схема подключения всех модулей](diagrams/connections_all.png)
 
-  subgraph SENS["Датчики"]
-    DS18["DS18B20 ×2<br/>GPIO4, 4.7 кОм → 3.3 В<br/>куб + колонна"]
-    HX711["HX711<br/>DOUT GPIO5 / SCK GPIO6<br/>тензодатчик"]
-    ESTOP["E-STOP NC → GND<br/>GPIO7, pull-up, active high"]
-    FLOAT["Поплавок уровня<br/>GPIO40, active low"]
-    ADC1["ADS1115 #1 0x48<br/>A0 давление 4–20 мА<br/>A1 вакуум 0.5–4.5 В<br/>A2 пролив<br/>A3 пары MQ-3"]
-    ADC2["ADS1115 #2 0x49<br/>A0 PT-506 через 165 Ом<br/>A1–A3 ZMPT101B фазы"]
-    BMP["BMP280 0x77<br/>давление/температура"]
-    XGZP["XGZP6897D 0x6D<br/>давление куба / захлёб"]
-    XKC["XKC-Y25-V ×2<br/>5 В → 10к/22к + RC → GPB0/GPB1"]
-    REED["Геркон флегмы<br/>сухой контакт → GPB2"]
-  end
-
-  subgraph EXP["I2C-модули расширения"]
-    MCP["MCP23017 0x21<br/>GPA0–GPA7 SSR<br/>GPB0–GPB2 входы уровня"]
-    PCA["PCA9685 0x40<br/>клапаны 0–2<br/>рефлюкс 3"]
-    GSSR["Grove 4-ch SSR 0x11<br/>реле 0–3"]
-    DAC["MCP4725 0x60<br/>0–3.3 В → вход нагрева"]
-    STEPI2C["I2C-stepper 0x20<br/>опция: дозатор/мешалка"]
-  end
-
-  subgraph ACT["Исполнительные устройства"]
-    SSR8["8-канальный SSR<br/>головы/тело/хвосты/мешалка/<br/>охлаждение/флегма/3ф ТЭН/резерв"]
-    VALVES["Клапаны HEADS/BODY/TAILS<br/>серво дефлегматора"]
-    GLOAD["Насос охлаждения,<br/>клапан воды, мешалка, резерв"]
-    HEAT["Нагрев 220 В<br/>SSR-40DA или Finglai SSVR"]
-    REGPWM["GPIO14 PWM 1 кГц<br/>альтернатива DAC"]
-    LSA["GPIO38 PWM 2 кГц<br/>→ PWM/0–5(10)В → LSA-TH3P40Y"]
-    STEP["A4988 + NEMA17<br/>STEP GPIO15 / EN GPIO16 / DIR GPIO39"]
-    SOL["Соленоид<br/>GPIO41, 25 Гц"]
-    BUZZ["Зуммер<br/>GPIO42 через транзистор"]
-    RELAY["Safety relay<br/>GPIO47"]
-    WDT["Внешний watchdog DONE<br/>GPIO48"]
-  end
-
-  subgraph HMI["Внешняя HMI-панель"]
-    HMIESP["Waveshare ESP32-S3-Touch-LCD-7<br/>LVGL 800×480"]
-    CANHMI["На борту панели TJA1051<br/>GPIO19 TXD / GPIO20 RXD<br/>CANH/CANL"]
-    TF["TF-карта HMI<br/>MOSI 11 / SCK 12 / MISO 13<br/>CS = CH422G EXIO4"]
-    HMISVC["HMI data service<br/>Wi-Fi HTTP /sdcard"]
-  end
-
-  CLIENT["Телефон / ПК<br/>PWA, Android, конфигуратор"]
-
-  BUS --> ADC1
-  BUS --> ADC2
-  BUS --> MCP
-  BUS --> PCA
-  BUS --> GSSR
-  BUS --> DAC
-  BUS --> BMP
-  BUS --> XGZP
-  BUS --> STEPI2C
-
-  IO --> DS18
-  IO --> HX711
-  IO --> ESTOP
-  IO --> FLOAT
-  IO --> REGPWM
-  IO --> LSA
-  IO --> STEP
-  IO --> SOL
-  IO --> BUZZ
-  IO --> RELAY
-  IO --> WDT
-
-  XKC --> MCP
-  REED --> MCP
-  MCP --> SSR8
-  PCA --> VALVES
-  GSSR --> GLOAD
-  DAC --> HEAT
-  REGPWM -.->|"альтернатива"| HEAT
-  STEPI2C -.->|"вместо GPIO-шаговика"| STEP
-
-  CANCTL -->|"CANH / CANL, 120 Ом на концах"| CANHMI
-  CANHMI --> HMIESP
-  HMIESP --> TF
-  HMIESP --> HMISVC
-
-  WIFICTL <-->|"HTTP API"| CLIENT
-  HMISVC <-->|"статус/манифест/файлы"| CLIENT
-```
+Нажмите на изображение, чтобы открыть его в полном размере.
 
 ## 2. Питание и безопасность
 
-```mermaid
-flowchart LR
-  MAINS["220 В AC"] --> FUSE["Предохранитель 5 A"] --> RV["Варистор 275 В"] --> EMI["EMI-фильтр"] --> ESTOPHW["Механический E-STOP<br/>разрыв фазы"]
-  ESTOPHW --> HEATERPOWER["Нагреватель / SSR"]
-  ESTOPHW --> PSU5["Импульсный БП 5 В"]
-  PSU5 --> LDO["3.3 В<br/>AMS1117 / DC-DC"]
-  LDO --> LOGIC["ESP32, датчики,<br/>I2C-модули"]
-  PSU5 --> ACT5["Отдельные 5/12 В<br/>клапаны, реле, насосы, вентиляторы"]
+![Питание и безопасность](diagrams/power_safety.png)
 
-  GPIO7["GPIO7: только сигнал<br/>E-STOP в прошивку"]
-  RL["GPIO47: разрешение реле"]
-  WDT["GPIO48: DONE<br/>каждые 100 мс"]
-  EXTWDT["Внешний TPL5010/аналог<br/>RSTn"]
-  COIL["Катушка safety-реле"]
-  HEATERPOWER --- COIL
-
-  RL --> AND["Разрешение нагрева"]
-  EXTWDT --> AND
-  AND --> COIL
-  EXTWDT -->|"RSTn = 0 при таймауте"| RESET["Снять питание катушки"]
-  RESET --> COIL
-```
+Нажмите на изображение, чтобы открыть его в полном размере.
 
 > Механический E-STOP обязателен. GPIO7 — только для логики/журнала/UI, а не аппаратная защита. Внешний watchdog — эталонная схема из [`INDEPENDENT_WATCHDOG.md`](INDEPENDENT_WATCHDOG.md), перед включением нужна стендовая проверка.
 
