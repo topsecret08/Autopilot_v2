@@ -2615,17 +2615,22 @@ static hmi_ds_probe_cache_t s_hmi_ds_probe = {0};
 
 static void hmi_data_service_probe(const char *base_url, const char **status, const char **reason, bool *available)
 {
+    if (!base_url || !base_url[0]) {
+        if (status) *status = "unavailable";
+        if (reason) *reason = "hmi_data_service_not_implemented";
+        if (available) *available = false;
+        return;
+    }
+
     static const int64_t PROBE_TTL_US = 15LL * 1000000LL;
     const int64_t now = esp_timer_get_time();
-    if (base_url && base_url[0]) {
-        if (s_hmi_ds_probe.base_url[0] &&
-            strcmp(s_hmi_ds_probe.base_url, base_url) == 0 &&
-            (now - s_hmi_ds_probe.checked_us) < PROBE_TTL_US) {
-            *status = s_hmi_ds_probe.status;
-            *reason = s_hmi_ds_probe.reason;
-            *available = s_hmi_ds_probe.ok;
-            return;
-        }
+    if (s_hmi_ds_probe.base_url[0] &&
+        strcmp(s_hmi_ds_probe.base_url, base_url) == 0 &&
+        (now - s_hmi_ds_probe.checked_us) < PROBE_TTL_US) {
+        *status = s_hmi_ds_probe.status;
+        *reason = s_hmi_ds_probe.reason;
+        *available = s_hmi_ds_probe.ok;
+        return;
     }
 
     char url[HMI_DATA_SERVICE_BASE_URL_MAX + 32];
