@@ -4,7 +4,7 @@ Status: **draft, PR D in progress**. Purpose: define the contract for moving con
 
 Implementation status:
 - Controller discovery bridge landed (`/api/storage/status` + configurable `hmi_data_service_base_url`).
-- HMI skeleton landed: `GET /api/hmi-storage/status`, `GET /api/hmi-storage/manifest`, `GET /api/hmi-storage/file?domain=&path=` (read-only, domain allowlist, path traversal guard, 64KB cap, auth-gated when key configured; Wi-Fi IP event driven).
+- HMI skeleton landed: `GET /api/hmi-storage/status`, `GET /api/hmi-storage/manifest`, `GET /api/hmi-storage/file?domain=&path=&offset=&len=` (read-only, domain allowlist, path traversal guard, 16KB chunk cap, X-HMI-File-Size/Offset/Length headers, auth-gated when key configured; Wi-Fi IP event driven).
 - HMI Wi-Fi bringup landed: STA creds in NVS (`hmi_wifi`), connect/retry/fallback AP `Automatika-HMI-Setup`, `GET/POST /api/hmi-storage/wifi` for status/config (auth-gated same as service). No full captive provisioning UI yet.
 
 ## Context
