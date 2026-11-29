@@ -264,37 +264,37 @@ static esp_err_t h_wifi_config(httpd_req_t *req)
     char body[256];
     int n = httpd_req_recv(req, body, sizeof(body) - 1);
     if (n <= 0) return send_err(req, "400 Bad Request", "bad_request", "body_required");
-    body[n] = ' ';
+    body[n] = '\0';
     /* minimal JSON parse without cJSON dependency in HMI: expect "ssid":"...","password":"..." */
     char ssid[33] = {0};
     char pass[65] = {0};
-    char *sp = strstr(body, ""ssid"");
-    char *pp = strstr(body, ""password"");
+    char *sp = strstr(body, "\"ssid\"");
+    char *pp = strstr(body, "\"password\"");
     if (!sp) return send_err(req, "400 Bad Request", "bad_request", "ssid_required");
     char *sq = strchr(sp, ':'); if (!sq) return send_err(req, "400 Bad Request", "bad_request", "invalid_json");
     sq = strchr(sq, '"'); if (!sq) return send_err(req, "400 Bad Request", "bad_request", "invalid_json");
     sq++;
     size_t i = 0;
     while (*sq && *sq != '"' && i < sizeof(ssid) - 1) ssid[i++] = *sq++;
-    ssid[i] = ' ';
+    ssid[i] = '\0';
     if (pp) {
         char *pq = strchr(pp, ':');
         if (pq) pq = strchr(pq, '"');
         if (pq) {
             pq++; i = 0;
             while (*pq && *pq != '"' && i < sizeof(pass) - 1) pass[i++] = *pq++;
-            pass[i] = ' ';
+            pass[i] = '\0';
         }
     }
     if (!ssid[0]) return send_err(req, "400 Bad Request", "bad_request", "ssid_empty");
-    if (strstr(body, ""clear"") && strstr(body, "true")) {
+    if (strstr(body, "\"clear\"") && strstr(body, "true")) {
         esp_err_t err = hmi_wifi_clear_credentials();
         if (err != ESP_OK) return send_err(req, "500 Internal Server Error", "hmi_data_service_error", "clear_failed");
-        return send_json(req, "{"ok":true,"cleared":true}");
+        return send_json(req, "{\"ok\":true,\"cleared\":true}");
     }
     esp_err_t err = hmi_wifi_set_credentials(ssid, pass);
     if (err != ESP_OK) return send_err(req, "400 Bad Request", "bad_request", "set_credentials_failed");
-    return send_json(req, "{"ok":true,"connecting":true}");
+    return send_json(req, "{\"ok\":true,\"connecting\":true}");
 }
 
 static const httpd_uri_t s_uri_wifi = {
