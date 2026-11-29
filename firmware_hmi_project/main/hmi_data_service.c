@@ -16,6 +16,7 @@
 
 #include "hmi_data_store.h"
 #include "hmi_storage.h"
+#include "hmi_wifi.h"
 
 static const char *TAG = "hmi_ds";
 
@@ -76,24 +77,23 @@ static esp_err_t h_status(httpd_req_t *req)
     if (!check_auth(req)) {
         return send_err(req, "401 Unauthorized", "hmi_data_service_unauthorized", "missing_or_invalid_auth");
     }
-    char json[512];
-    esp_err_t err = hmi_data_store_get_status_json(json, sizeof(json));
-    if (err != ESP_OK) {
-        return send_err(req, "500 Internal Server Error", "hmi_data_service_error", "status_unavailable");
-    }
-    /* hmi_data_store_get_status_json returns a flat object; wrap/extend with service fields */
-    /* Build enriched response */
     bool ready = hmi_storage_sd_ready();
     hmi_controller_storage_t cs = hmi_data_store_get_controller_storage();
-    char resp[768];
+    char wifi_json[192];
+    if (hmi_wifi_get_status_json(wifi_json, sizeof(wifi_json)) != ESP_OK) {
+        snprintf(wifi_json, sizeof(wifi_json), "{}");
+    }
+    char resp[1024];
     snprintf(resp, sizeof(resp),
              "{\"storage_owner\":\"hmi_tf\",\"service\":\"hmi_data_service\",\"version\":1,"
              "\"status\":\"%s\",\"hmi_sd_ready\":%s,"
              "\"manifest\":\"%s\","
+             "\"wifi\":%s,"
              "\"controller\":{\"valid\":%s,\"sd_ready\":%s,\"hmi_tf_owner\":%s,\"db_ready\":%s,\"verify_db_ready\":%s}}",
              ready ? "available" : "degraded",
              ready ? "true" : "false",
              ready ? HMI_SD_MOUNT_POINT "/manifest.json" : "",
+             wifi_json,
              cs.valid ? "true" : "false",
              cs.controller_sd_ready ? "true" : "false",
              cs.hmi_tf_owner ? "true" : "false",
@@ -245,6 +245,69 @@ static const httpd_uri_t s_uri_file = {
     .handler = h_file,
 };
 
+static esp_err_t h_wifi(httpd_req_t *req)
+{
+    if (!check_auth(req)) {
+        return send_err(req, "401 Unauthorized", "hmi_data_service_unauthorized", "missing_or_invalid_auth");
+    }
+    char json[256];
+    esp_err_t err = hmi_wifi_get_status_json(json, sizeof(json));
+    if (err != ESP_OK) return send_err(req, "500 Internal Server Error", "hmi_data_service_error", "wifi_status_unavailable");
+    return send_json(req, json);
+}
+
+static esp_err_t h_wifi_config(httpd_req_t *req)
+{
+    if (!check_auth(req)) {
+        return send_err(req, "401 Unauthorized", "hmi_data_service_unauthorized", "missing_or_invalid_auth");
+    }
+    char body[256];
+    int n = httpd_req_recv(req, body, sizeof(body) - 1);
+    if (n <= 0) return send_err(req, "400 Bad Request", "bad_request", "body_required");
+    body[n] = ' ';
+    /* minimal JSON parse without cJSON dependency in HMI: expect "ssid":"...","password":"..." */
+    char ssid[33] = {0};
+    char pass[65] = {0};
+    char *sp = strstr(body, ""ssid"");
+    char *pp = strstr(body, ""password"");
+    if (!sp) return send_err(req, "400 Bad Request", "bad_request", "ssid_required");
+    char *sq = strchr(sp, ':'); if (!sq) return send_err(req, "400 Bad Request", "bad_request", "invalid_json");
+    sq = strchr(sq, '"'); if (!sq) return send_err(req, "400 Bad Request", "bad_request", "invalid_json");
+    sq++;
+    size_t i = 0;
+    while (*sq && *sq != '"' && i < sizeof(ssid) - 1) ssid[i++] = *sq++;
+    ssid[i] = ' ';
+    if (pp) {
+        char *pq = strchr(pp, ':');
+        if (pq) pq = strchr(pq, '"');
+        if (pq) {
+            pq++; i = 0;
+            while (*pq && *pq != '"' && i < sizeof(pass) - 1) pass[i++] = *pq++;
+            pass[i] = ' ';
+        }
+    }
+    if (!ssid[0]) return send_err(req, "400 Bad Request", "bad_request", "ssid_empty");
+    if (strstr(body, ""clear"") && strstr(body, "true")) {
+        esp_err_t err = hmi_wifi_clear_credentials();
+        if (err != ESP_OK) return send_err(req, "500 Internal Server Error", "hmi_data_service_error", "clear_failed");
+        return send_json(req, "{"ok":true,"cleared":true}");
+    }
+    esp_err_t err = hmi_wifi_set_credentials(ssid, pass);
+    if (err != ESP_OK) return send_err(req, "400 Bad Request", "bad_request", "set_credentials_failed");
+    return send_json(req, "{"ok":true,"connecting":true}");
+}
+
+static const httpd_uri_t s_uri_wifi = {
+    .uri = "/api/hmi-storage/wifi",
+    .method = HTTP_GET,
+    .handler = h_wifi,
+};
+static const httpd_uri_t s_uri_wifi_cfg = {
+    .uri = "/api/hmi-storage/wifi",
+    .method = HTTP_POST,
+    .handler = h_wifi_config,
+};
+
 static void update_base_url(void)
 {
     s_base_url[0] = '\0';
@@ -268,11 +331,13 @@ static void ip_event_handler(void *arg, esp_event_base_t base, int32_t id, void 
             cfg.server_port = 80;
             cfg.uri_match_fn = httpd_uri_match_wildcard;
             cfg.lru_purge_enable = true;
-            cfg.max_uri_handlers = 8;
+            cfg.max_uri_handlers = 10;
             if (httpd_start(&s_server, &cfg) == ESP_OK) {
                 httpd_register_uri_handler(s_server, &s_uri_status);
                 httpd_register_uri_handler(s_server, &s_uri_manifest);
                 httpd_register_uri_handler(s_server, &s_uri_file);
+                httpd_register_uri_handler(s_server, &s_uri_wifi);
+                httpd_register_uri_handler(s_server, &s_uri_wifi_cfg);
                 ESP_LOGI(TAG, "HMI data service started on port 80");
             } else {
                 ESP_LOGW(TAG, "failed to start HTTP server");

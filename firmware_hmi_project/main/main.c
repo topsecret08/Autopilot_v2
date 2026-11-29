@@ -137,6 +137,11 @@ void app_main(void)
     esp_err_t loop_err = esp_event_loop_create_default();
     if (loop_err != ESP_ERR_INVALID_STATE) ESP_ERROR_CHECK(loop_err);
 
+    esp_err_t wifi_err = hmi_wifi_init();
+    if (wifi_err != ESP_OK) {
+        ESP_LOGW(TAG, "HMI Wi-Fi init failed: %s", esp_err_to_name(wifi_err));
+    }
+
     hmi_predictor_init();
 
     s_lvgl_mux = xSemaphoreCreateRecursiveMutex();
