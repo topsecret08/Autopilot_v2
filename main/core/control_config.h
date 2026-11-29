@@ -114,3 +114,10 @@ esp_err_t       control_config_set_adaptive_pid(bool on);
 // нагрев отключается (защита от отсутствия потока воды/охлаждения).
 float           control_config_get_tsa_threshold_c(void);
 esp_err_t       control_config_set_tsa_threshold_c(float c);
+
+// --- HMI data service discovery (SD/HMI migration) -------------------
+// Base URL for HMI TF data service (Wi-Fi HTTP primary). Empty = not configured.
+#define HMI_DATA_SERVICE_BASE_URL_MAX 128
+void            control_config_get_hmi_data_service_base_url(char *out, size_t out_len);
+esp_err_t       control_config_set_hmi_data_service_base_url(const char *url);
+bool            control_config_hmi_data_service_configured(void);

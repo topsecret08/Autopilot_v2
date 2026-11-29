@@ -536,7 +536,11 @@ UART подключается только через оптронную раз�
 - `hmi_data_service` — состояние сервиса данных HMI (`available|unavailable|unknown`). Пока отдельный HMI data service не реализован, контроллер возвращает `unavailable`.
 - `hmi_data_service_transport` — транспорт (`wifi_http|usb|none|unknown`); CAN для bulk не используется.
 - `bulk_transfer` — доступность bulk file/DB transfer (`available|unavailable`).
-- `data_service` — discovery-блок (additive); legacy top-level поля сохраняются. `reason` — машинно-читаемая причина недоступности сервиса; `base_url/auth` — discovery для будущего HMI data service (`null`, пока не реализовано); `can_last_cmd_age_ms` — возраст последней CAN-команды HMI или `null`, если команд не было.
+- `data_service` — discovery-блок (additive); legacy top-level поля сохраняются. `reason` — машинно-читаемая причина; `base_url/auth` — discovery для HMI data service. Если `hmi_data_service_base_url` настроен в контроллере, discovery возвращает `configured`/`wifi_http`/`endpoint_configured_not_probed` и configured `base_url`; реальный probe/health будет добавлен при реализации HMI data service. `can_last_cmd_age_ms` — возраст последней CAN-команды HMI или `null`, если команд не было.
+
+Настройка endpoint (controller-side bridge, additive):
+- `GET /api/config` включает `hmi_data_service_base_url`.
+- `POST /api/control` принимает `hmi_data_service_base_url` (строка `http(s)://...` или `""` для очистки), сохраняет в NVS.
 
 ## 16. Верификация и теневой режим
 

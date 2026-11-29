@@ -19,6 +19,7 @@ static SemaphoreHandle_t s_mtx = NULL;
 static bool              s_ready = false;
 
 static char             s_api_key[API_KEY_LEN];
+static char             s_hmi_data_service_base_url[HMI_DATA_SERVICE_BASE_URL_MAX];
 static control_mode_t   s_mode = CONTROL_MODE_PID;
 static output_device_t  s_out = OUTPUT_DEVICE_VALVE;
 static float            s_hys = HYS;
@@ -62,6 +63,12 @@ static void load(void) {
     s_api_key[0] = '\0';
     if (nvs_get_str(s_nvs, API_KEY_NVS_KEY, s_api_key, &len) != ESP_OK) {
         s_api_key[0] = '\0';
+    }
+
+    len = sizeof(s_hmi_data_service_base_url);
+    s_hmi_data_service_base_url[0] = '\0';
+    if (nvs_get_str(s_nvs, "hmi_ds_url", s_hmi_data_service_base_url, &len) != ESP_OK) {
+        s_hmi_data_service_base_url[0] = '\0';
     }
 
     uint8_t u8 = 0;
@@ -596,5 +603,59 @@ esp_err_t control_config_set_tsa_threshold_c(float c) {
     unlock();
 
     ESP_LOGI(TAG, "TSA threshold: %.1f C", c);
+    return err;
+}
+
+void control_config_get_hmi_data_service_base_url(char *out, size_t out_len)
+{
+    if (!out || out_len == 0) return;
+    out[0] = '\0';
+    lock();
+    if (s_ready) {
+        snprintf(out, out_len, "%s", s_hmi_data_service_base_url);
+    }
+    unlock();
+}
+
+bool control_config_hmi_data_service_configured(void)
+{
+    char buf[HMI_DATA_SERVICE_BASE_URL_MAX];
+    control_config_get_hmi_data_service_base_url(buf, sizeof(buf));
+    return buf[0] != '\0';
+}
+
+esp_err_t control_config_set_hmi_data_service_base_url(const char *url)
+{
+    if (!s_ready) return ESP_ERR_INVALID_STATE;
+    const char *val = url ? url : "";
+    while (*val == ' ' || *val == '\t' || *val == '\r' || *val == '\n') val++;
+    size_t len = strlen(val);
+    while (len > 0 && (val[len - 1] == ' ' || val[len - 1] == '\t' || val[len - 1] == '\r' || val[len - 1] == '\n')) len--;
+    if (len >= HMI_DATA_SERVICE_BASE_URL_MAX) return ESP_ERR_INVALID_SIZE;
+    char tmp[HMI_DATA_SERVICE_BASE_URL_MAX];
+    memcpy(tmp, val, len);
+    tmp[len] = '\0';
+    if (tmp[0] != '\0' &&
+        strncmp(tmp, "http://", 7) != 0 &&
+        strncmp(tmp, "https://", 8) != 0) {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    lock();
+    esp_err_t err;
+    if (tmp[0] == '\0') {
+        err = nvs_erase_key(s_nvs, "hmi_ds_url");
+        if (err == ESP_ERR_NVS_NOT_FOUND) err = ESP_OK;
+    } else {
+        err = nvs_set_str(s_nvs, "hmi_ds_url", tmp);
+    }
+    if (err == ESP_OK) err = nvs_commit(s_nvs);
+    if (err == ESP_OK) {
+        snprintf(s_hmi_data_service_base_url, sizeof(s_hmi_data_service_base_url), "%s", tmp);
+    }
+    unlock();
+    if (err == ESP_OK) {
+        ESP_LOGI(TAG, "HMI data service base_url: %s", tmp[0] ? tmp : "(cleared)");
+    }
     return err;
 }

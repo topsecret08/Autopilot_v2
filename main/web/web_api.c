@@ -550,6 +550,9 @@ static esp_err_t h_control(httpd_req_t *r) {
     v = cJSON_GetObjectItemCaseSensitive(root, "tsa_threshold_c");
     if (err == ESP_OK && cJSON_IsNumber(v))
         err = control_config_set_tsa_threshold_c((float)v->valuedouble);
+    v = cJSON_GetObjectItemCaseSensitive(root, "hmi_data_service_base_url");
+    if (err == ESP_OK && cJSON_IsString(v) && v->valuestring)
+        err = control_config_set_hmi_data_service_base_url(v->valuestring);
 
     // Настройки регулятора применяются одной транзакцией: сначала новый
     // выход инициализируется, затем сохраняется в NVS. При ошибке старый
@@ -1407,7 +1410,9 @@ static esp_err_t h_config(httpd_req_t *r) {
         if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
         regulator_settings_t rs;
         control_config_get_regulator_settings(&rs);
-        char json[896];
+        char hmi_ds[HMI_DATA_SERVICE_BASE_URL_MAX];
+        control_config_get_hmi_data_service_base_url(hmi_ds, sizeof(hmi_ds));
+        char json[1024];
         snprintf(json, sizeof(json),
                  "{\"schema\":%u,\"ctrl_mode\":%d,\"out_dev\":%d,\"hys\":%.2f,"
                  "\"rate_mlmin\":%.2f,\"flow_mlmin\":%.2f,\"steps_per_ml\":%u,"
@@ -1418,7 +1423,8 @@ static esp_err_t h_config(httpd_req_t *r) {
                  "\"analog_min_pct\":%.2f,\"analog_max_pct\":%.2f,"
                  "\"ssvr_power_sqrt\":%d,\"regulator_ready\":%d,"
                  "\"regulator_error\":\"%s\","
-                 "\"tsa_threshold_c\":%.1f}",
+                 "\"tsa_threshold_c\":%.1f,"
+                 "\"hmi_data_service_base_url\":\"%s\"}",
                  (unsigned)nvs_migration_schema_version(),
                  (int)control_config_get_mode(),
                  (int)control_config_get_output_device(),
@@ -1441,7 +1447,8 @@ static esp_err_t h_config(httpd_req_t *r) {
                  rs.ssvr_power_sqrt ? 1 : 0,
                  regulator_is_ready() ? 1 : 0,
                  regulator_last_error(),
-                 (double)control_config_get_tsa_threshold_c());
+                 (double)control_config_get_tsa_threshold_c(),
+                 hmi_ds);
         return send_json(r, json);
     }
 
@@ -2602,15 +2609,27 @@ static esp_err_t h_storage_status(httpd_req_t *r) {
     const bool hmi_can_ready = can_hmi_ready();
     const uint32_t hmi_can_age_ms = can_hmi_last_cmd_age_ms();
     const bool hmi_can_seen = hmi_can_age_ms != UINT32_MAX;
-    const char *hmi_data_service = "unavailable";
-    const char *hmi_data_transport = "none";
-    const char *hmi_data_status = "unavailable";
-    const char *hmi_data_reason = "hmi_data_service_not_implemented";
-    const char *bulk_transfer = "unavailable";
+    char hmi_ds_base_url[HMI_DATA_SERVICE_BASE_URL_MAX] = {0};
+    control_config_get_hmi_data_service_base_url(hmi_ds_base_url, sizeof(hmi_ds_base_url));
+    const bool hmi_ds_configured = hmi_ds_base_url[0] != '\0';
+    const char *hmi_data_service = hmi_ds_configured ? "configured" : "unavailable";
+    const char *hmi_data_transport = hmi_ds_configured ? "wifi_http" : "none";
+    const char *hmi_data_status = hmi_ds_configured ? "configured" : "unavailable";
+    const char *hmi_data_reason = hmi_ds_configured ? "endpoint_configured_not_probed" : "hmi_data_service_not_implemented";
+    const char *bulk_transfer = hmi_ds_configured ? "unknown" : "unavailable";
     char age_buf[24];
     if (hmi_can_seen) snprintf(age_buf, sizeof(age_buf), "%lu", (unsigned long)hmi_can_age_ms);
     else snprintf(age_buf, sizeof(age_buf), "null");
-    char json[1280];
+    char base_url_json[HMI_DATA_SERVICE_BASE_URL_MAX + 4];
+    char auth_json[16];
+    if (hmi_ds_configured) {
+        snprintf(base_url_json, sizeof(base_url_json), "\"%s\"", hmi_ds_base_url);
+        snprintf(auth_json, sizeof(auth_json), "\"bearer\"");
+    } else {
+        snprintf(base_url_json, sizeof(base_url_json), "null");
+        snprintf(auth_json, sizeof(auth_json), "null");
+    }
+    char json[1536];
     snprintf(json, sizeof(json),
         "{"
         "\"storage_owner\":\"hmi_tf\","
@@ -2640,8 +2659,8 @@ static esp_err_t h_storage_status(httpd_req_t *r) {
           "\"reason\":\"%s\","
           "\"can_control_ready\":%s,"
           "\"can_last_cmd_age_ms\":%s,"
-          "\"base_url\":null,"
-          "\"auth\":null,"
+          "\"base_url\":%s,"
+          "\"auth\":%s,"
           "\"version\":1"
         "},"
         "\"note\":\"Controller local SD/DB disabled; HMI TF owns content/logs/history. CAN is control-plane only; bulk file/DB transfer requires HMI data service.\""
@@ -2660,7 +2679,9 @@ static esp_err_t h_storage_status(httpd_req_t *r) {
         hmi_data_status,
         hmi_data_reason,
         hmi_can_ready ? "true" : "false",
-        age_buf);
+        age_buf,
+        base_url_json,
+        auth_json);
     return send_json(r, json);
 }
 
