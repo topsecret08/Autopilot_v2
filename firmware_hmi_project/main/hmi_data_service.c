@@ -24,21 +24,39 @@ static httpd_handle_t s_server = NULL;
 static char s_base_url[96] = {0};
 static char s_api_key[65] = {0};  /* optional bearer/x-api-key; empty = no auth (local dev only) */
 
+static bool s_auth_required = false;
+
 static esp_err_t load_api_key(void)
 {
     nvs_handle_t h;
     esp_err_t err = nvs_open("hmi_ds", NVS_READONLY, &h);
-    if (err != ESP_OK) return err;
+    if (err != ESP_OK) {
+        s_api_key[0] = '\0';
+        s_auth_required = false;
+        return err;
+    }
     size_t len = sizeof(s_api_key);
     err = nvs_get_str(h, "api_key", s_api_key, &len);
-    nvs_close(h);
     if (err != ESP_OK) s_api_key[0] = '\0';
-    return err;
+    char ar[8] = {0};
+    size_t arlen = sizeof(ar);
+    if (nvs_get_str(h, "auth_req", ar, &arlen) == ESP_OK) {
+        s_auth_required = (strcmp(ar, "1") == 0);
+    } else {
+        s_auth_required = false;
+    }
+    nvs_close(h);
+    if (s_auth_required && s_api_key[0] == '\0') {
+        ESP_LOGW(TAG, "HMI data service auth required but no key configured; requests will be rejected");
+    } else if (s_api_key[0] == '\0') {
+        ESP_LOGW(TAG, "No HMI data service API key configured; endpoints are open (bringup only)");
+    }
+    return ESP_OK;
 }
 
 static bool check_auth(httpd_req_t *req)
 {
-    if (s_api_key[0] == '\0') return true; /* no key configured - allow for local bringup; tighten later */
+    if (!s_auth_required && s_api_key[0] == '\0') return true; /* bringup only: no key configured */
 
     char buf[128];
     if (httpd_req_get_hdr_value_str(req, "X-API-Key", buf, sizeof(buf)) == ESP_OK) {
@@ -326,11 +344,37 @@ static esp_err_t h_wifi_config(httpd_req_t *req)
         }
     }
     if (!ssid[0]) return send_err(req, "400 Bad Request", "bad_request", "ssid_empty");
+    /* optional: api_key/auth_required for HMI data service */
+    char api_key[96] = {0};
+    char *ak = strstr(body, "\"api_key\"");
+    if (ak) {
+        char *aq = strchr(ak, ':');
+        if (aq) aq = strchr(aq, '"');
+        if (aq) {
+            aq++; size_t j = 0;
+            while (*aq && *aq != '"' && j < sizeof(api_key) - 1) api_key[j++] = *aq++;
+            api_key[j] = '\0';
+        }
+    }
+    bool set_auth_req = strstr(body, "\"auth_required\"") && strstr(body, "true");
+
     if (strstr(body, "\"clear\"") && strstr(body, "true")) {
         esp_err_t err = hmi_wifi_clear_credentials();
         if (err != ESP_OK) return send_err(req, "500 Internal Server Error", "hmi_data_service_error", "clear_failed");
         return send_json(req, "{\"ok\":true,\"cleared\":true}");
     }
+
+    if (api_key[0] || set_auth_req) {
+        nvs_handle_t nvh;
+        if (nvs_open("hmi_ds", NVS_READWRITE, &nvh) == ESP_OK) {
+            if (api_key[0]) nvs_set_str(nvh, "api_key", api_key);
+            if (set_auth_req) nvs_set_str(nvh, "auth_req", "1");
+            nvs_commit(nvh);
+            nvs_close(nvh);
+            load_api_key();
+        }
+    }
+
     esp_err_t err = hmi_wifi_set_credentials(ssid, pass);
     if (err != ESP_OK) return send_err(req, "400 Bad Request", "bad_request", "set_credentials_failed");
     return send_json(req, "{\"ok\":true,\"connecting\":true}");

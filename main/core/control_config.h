@@ -121,3 +121,6 @@ esp_err_t       control_config_set_tsa_threshold_c(float c);
 void            control_config_get_hmi_data_service_base_url(char *out, size_t out_len);
 esp_err_t       control_config_set_hmi_data_service_base_url(const char *url);
 bool            control_config_hmi_data_service_configured(void);
+void            control_config_get_hmi_data_service_api_key(char *out, size_t out_len);
+esp_err_t       control_config_set_hmi_data_service_api_key(const char *key);
+bool            control_config_hmi_data_service_api_key_configured(void);

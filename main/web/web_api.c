@@ -555,6 +555,13 @@ static esp_err_t h_control(httpd_req_t *r) {
     v = cJSON_GetObjectItemCaseSensitive(root, "hmi_data_service_base_url");
     if (err == ESP_OK && cJSON_IsString(v) && v->valuestring)
         err = control_config_set_hmi_data_service_base_url(v->valuestring);
+    else if (err == ESP_OK && cJSON_IsNull(v))
+        err = control_config_set_hmi_data_service_base_url("");
+    v = cJSON_GetObjectItemCaseSensitive(root, "hmi_data_service_api_key");
+    if (err == ESP_OK && cJSON_IsString(v) && v->valuestring)
+        err = control_config_set_hmi_data_service_api_key(v->valuestring);
+    else if (err == ESP_OK && cJSON_IsNull(v))
+        err = control_config_set_hmi_data_service_api_key("");
 
     // Настройки регулятора применяются одной транзакцией: сначала новый
     // выход инициализируется, затем сохраняется в NVS. При ошибке старый
@@ -1414,6 +1421,7 @@ static esp_err_t h_config(httpd_req_t *r) {
         control_config_get_regulator_settings(&rs);
         char hmi_ds[HMI_DATA_SERVICE_BASE_URL_MAX];
         control_config_get_hmi_data_service_base_url(hmi_ds, sizeof(hmi_ds));
+        bool hmi_ds_key_cfg = control_config_hmi_data_service_api_key_configured();
         char json[1024];
         snprintf(json, sizeof(json),
                  "{\"schema\":%u,\"ctrl_mode\":%d,\"out_dev\":%d,\"hys\":%.2f,"
@@ -1426,7 +1434,9 @@ static esp_err_t h_config(httpd_req_t *r) {
                  "\"ssvr_power_sqrt\":%d,\"regulator_ready\":%d,"
                  "\"regulator_error\":\"%s\","
                  "\"tsa_threshold_c\":%.1f,"
-                 "\"hmi_data_service_base_url\":\"%s\"}",
+                 ""hmi_data_service_base_url":"%s",
+                 ""hmi_data_service_api_key_configured":%s}",
+                 \"hmi_data_service_api_key_configured\":%s}",
                  (unsigned)nvs_migration_schema_version(),
                  (int)control_config_get_mode(),
                  (int)control_config_get_output_device(),
@@ -1450,7 +1460,8 @@ static esp_err_t h_config(httpd_req_t *r) {
                  regulator_is_ready() ? 1 : 0,
                  regulator_last_error(),
                  (double)control_config_get_tsa_threshold_c(),
-                 hmi_ds);
+                 hmi_ds,
+                 hmi_ds_key_cfg ? "true" : "false");
         return send_json(r, json);
     }
 
@@ -2613,7 +2624,7 @@ typedef struct {
 
 static hmi_ds_probe_cache_t s_hmi_ds_probe = {0};
 
-static void hmi_data_service_probe(const char *base_url, const char **status, const char **reason, bool *available)
+static void hmi_data_service_probe(const char *base_url, const char *api_key, const char **status, const char **reason, bool *available)
 {
     if (!base_url || !base_url[0]) {
         if (status) *status = "unavailable";
@@ -2624,8 +2635,11 @@ static void hmi_data_service_probe(const char *base_url, const char **status, co
 
     static const int64_t PROBE_TTL_US = 15LL * 1000000LL;
     const int64_t now = esp_timer_get_time();
+    static char s_cached_key[128] = {0};
+    const char *key = api_key ? api_key : "";
     if (s_hmi_ds_probe.base_url[0] &&
         strcmp(s_hmi_ds_probe.base_url, base_url) == 0 &&
+        strcmp(s_cached_key, key) == 0 &&
         (now - s_hmi_ds_probe.checked_us) < PROBE_TTL_US) {
         *status = s_hmi_ds_probe.status;
         *reason = s_hmi_ds_probe.reason;
@@ -2646,6 +2660,11 @@ static void hmi_data_service_probe(const char *base_url, const char **status, co
     const char *st = "configured";
     const char *rsn = "endpoint_configured_not_probed";
     if (c) {
+        if (api_key && api_key[0]) {
+            char auth_hdr[192];
+            snprintf(auth_hdr, sizeof(auth_hdr), "Bearer %s", api_key);
+            esp_http_client_set_header(c, "Authorization", auth_hdr);
+        }
         esp_err_t err = esp_http_client_open(c, 0);
         if (err == ESP_OK) {
             (void)esp_http_client_fetch_headers(c);
@@ -2682,6 +2701,7 @@ static void hmi_data_service_probe(const char *base_url, const char **status, co
     snprintf(s_hmi_ds_probe.base_url, sizeof(s_hmi_ds_probe.base_url), "%s", base_url);
     snprintf(s_hmi_ds_probe.status, sizeof(s_hmi_ds_probe.status), "%s", st);
     snprintf(s_hmi_ds_probe.reason, sizeof(s_hmi_ds_probe.reason), "%s", rsn);
+    snprintf(s_cached_key, sizeof(s_cached_key), "%s", key);
     s_hmi_ds_probe.checked_us = now;
     s_hmi_ds_probe.ok = ok;
     *status = s_hmi_ds_probe.status;
@@ -2706,8 +2726,10 @@ static esp_err_t h_storage_status(httpd_req_t *r) {
     const char *hmi_data_reason = hmi_ds_configured ? "endpoint_configured_not_probed" : "hmi_data_service_not_implemented";
     const char *bulk_transfer = hmi_ds_configured ? "unknown" : "unavailable";
     bool hmi_ds_available = false;
+    char hmi_ds_api_key[API_KEY_LEN] = {0};
+    control_config_get_hmi_data_service_api_key(hmi_ds_api_key, sizeof(hmi_ds_api_key));
     if (hmi_ds_configured) {
-        hmi_data_service_probe(hmi_ds_base_url, &hmi_data_status, &hmi_data_reason, &hmi_ds_available);
+        hmi_data_service_probe(hmi_ds_base_url, hmi_ds_api_key, &hmi_data_status, &hmi_data_reason, &hmi_ds_available);
         hmi_data_service = hmi_ds_available ? "available" : hmi_data_service;
         bulk_transfer = hmi_ds_available ? "available" : "unavailable";
     }
@@ -2715,14 +2737,17 @@ static esp_err_t h_storage_status(httpd_req_t *r) {
     if (hmi_can_seen) snprintf(age_buf, sizeof(age_buf), "%lu", (unsigned long)hmi_can_age_ms);
     else snprintf(age_buf, sizeof(age_buf), "null");
     char base_url_json[HMI_DATA_SERVICE_BASE_URL_MAX + 4];
-    char auth_json[16];
     if (hmi_ds_configured) {
         snprintf(base_url_json, sizeof(base_url_json), "\"%s\"", hmi_ds_base_url);
-        snprintf(auth_json, sizeof(auth_json), "\"bearer\"");
     } else {
         snprintf(base_url_json, sizeof(base_url_json), "null");
-        snprintf(auth_json, sizeof(auth_json), "null");
     }
+    const bool hmi_ds_auth_cfg = hmi_ds_api_key[0] != '\0';
+    char auth_obj[96];
+    snprintf(auth_obj, sizeof(auth_obj),
+             "{\"type\":\"%s\",\"required\":%s}",
+             hmi_ds_auth_cfg ? "bearer" : "none",
+             hmi_ds_auth_cfg ? "true" : "false");
     char json[1536];
     snprintf(json, sizeof(json),
         "{"
@@ -2775,7 +2800,7 @@ static esp_err_t h_storage_status(httpd_req_t *r) {
         hmi_can_ready ? "true" : "false",
         age_buf,
         base_url_json,
-        auth_json);
+        auth_obj);
     return send_json(r, json);
 }
 
