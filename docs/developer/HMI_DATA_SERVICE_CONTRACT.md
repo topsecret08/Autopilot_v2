@@ -1,0 +1,129 @@
+# HMI TF Data Service Contract (draft for PR C)
+
+Status: **draft**. Purpose: define the contract for moving content/logs/history/backup ownership to HMI TF while keeping the controller as IO/CAN node.
+
+## Context
+
+- Controller local SD is disabled; `/api/storage/status` reports `storage_owner=hmi_tf`, `storage_migrated_to_hmi=true`.
+- Controller DB/verify DB may be unavailable on controller; API must degrade with machine-readable reasons.
+- CAN is suitable for control/telemetry/small events, **not** for bulk file/DB/history/content serving.
+- Current clients: PWA/web, Windows configurator, Android app, HMI panel.
+
+## Goals
+
+1. Make HMI TF the single source of truth for bulk data.
+2. Give all clients a stable capability contract.
+3. Avoid silent fallback to controller-local `/sdcard`.
+4. Allow incremental rollout with compatibility aliases.
+
+## Non-goals
+
+- No bulk data transfer over CAN.
+- No blind removal of legacy controller `/sdcard` constants before client/runtime gating.
+- No security downgrade; data service must reuse existing auth/device pairing model.
+
+## Capability model
+
+`GET /api/storage/status` remains the discovery endpoint. Planned fields:
+
+```json
+{
+  "storage_owner": "hmi_tf",
+  "storage_migrated_to_hmi": true,
+  "controller_sd_ready": false,
+  "controller_db_ready": false,
+  "controller_verify_db_ready": false,
+  "source_of_truth": "hmi_tf",
+  "capabilities": {
+    "controller_local_sd": false,
+    "controller_db": false,
+    "controller_verify_db": false,
+    "hmi_tf_owner": true,
+    "hmi_data_service": "available|unavailable|unknown",
+    "hmi_data_service_transport": "wifi_http|usb|none|unknown",
+    "bulk_transfer": "available|unavailable"
+  },
+  "paths": {
+    "controller_local": "/sdcard (disabled on controller)",
+    "hmi_tf": "hmi_tf:/"
+  },
+  "data_service": {
+    "owner": "hmi_tf",
+    "base_url": "http://<hmi-host>/api/hmi-storage",
+    "auth": "bearer_device_session",
+    "version": 1
+  }
+}
+```
+
+Compatibility: keep existing top-level fields until clients migrate. New fields are additive.
+
+## Transport decision
+
+| Transport | Use | Verdict |
+|---|---|---|
+| CAN | commands, telemetry, small status/events, recipe apply ack | Keep; no bulk payloads |
+| Wi-Fi HTTP (LAN/AP) | bulk content, manifests, logs/history chunks, backup upload/download | **Primary candidate** |
+| USB (HMI/PC service) | local maintenance/export/import, offline recovery | Secondary candidate |
+| SD card physical swap | manual recovery only | Out of contract |
+
+Recommendation: **Wi-Fi HTTP data service on HMI**, discoverable through controller `/api/storage/status`. Controller may proxy small metadata requests; bulk bytes should go direct client <-> HMI when possible.
+
+## Data domains
+
+| Domain | Owner | Examples | Access pattern |
+|---|---|---|---|
+| Content | HMI TF | help, lessons, recipes, schemes, calc, images, lang | read-mostly, manifest + file fetch |
+| Runtime logs | HMI TF | events.csv, process logs, screenshots | append/read, chunked download |
+| History/DB | HMI TF | automatika.db, verify runs/traces, exports | query/chunked export, backup/restore |
+| Config backup | HMI TF or client download | cfg.json, secrets opt-in | explicit export/import |
+| Controller runtime config | Controller NVS/LFS | control params, Wi-Fi, calibration state | existing controller API |
+
+## Minimal HMI data service API (proposed)
+
+All endpoints require auth. Responses include `storage_owner=hmi_tf`.
+
+- `GET /api/hmi-storage/status` — ready, mount, free space, manifest version, db availability.
+- `GET /api/hmi-storage/manifest` — domain manifests/counts/versions/hashes.
+- `GET /api/hmi-storage/file?domain=...&path=...` — bounded file read, content-type, ETag/hash.
+- `PUT /api/hmi-storage/file?...` — controlled write for allowed domains (recipes/content/backup), role-gated.
+- `GET /api/hmi-storage/logs?domain=events|process&from=&to=&cursor=` — chunked log read.
+- `GET /api/hmi-storage/db/export?table=...&format=csv|jsonl` — chunked export, no raw full DB over constrained channels by default.
+- `POST /api/hmi-storage/db/backup` / `GET /api/hmi-storage/db/backup/:id` — backup artifacts.
+- `POST /api/hmi-storage/import` — validated import bundle.
+
+## Error/reason codes
+
+Machine-readable `code`/`reason` values:
+
+- `storage_migrated_to_hmi` — controller local storage is not the owner.
+- `hmi_data_service_unavailable` — HMI TF owner known, service unreachable.
+- `hmi_data_service_unauthorized` — service reachable, auth missing/invalid.
+- `bulk_transfer_unavailable` — requested bulk operation has no supported transport.
+- `path_namespace_invalid` — caller used controller-local `/sdcard` path where HMI namespace is required.
+- `db_op_not_supported_on_controller` — controller cannot execute DB operation after migration.
+
+Compatibility: keep `storage_owner`, `storage_migrated_to_hmi` booleans/strings already emitted.
+
+## Security
+
+- Reuse device API key/session/JWT model; no anonymous bulk reads outside local trusted provisioning flow.
+- Role gate writes/backup/import/verify DB operations.
+- Validate domain/path; reject traversal and absolute controller `/sdcard` paths.
+- Audit log: who requested export/import/delete/backup, domain, result, reason code.
+- Secrets in config export remain opt-in and redacted by default.
+
+## Migration phases
+
+1. **PR A done**: capability discovery in `/api/storage/status`.
+2. **PR B in progress**: reason codes/compatibility in controller endpoints.
+3. **PR C**: finalize this contract, add `hmi_data_service` capability fields, client adapters read capabilities.
+4. **PR D**: implement HMI data service endpoints and direct client access over Wi-Fi HTTP.
+5. **PR E**: controller endpoint proxy/gating cleanup; remove legacy `/sdcard` assumptions from UI/runtime where safe.
+
+## Open questions
+
+- Auth bridge: does controller issue a short-lived token for direct HMI data service access?
+- Discovery: HMI IP/hostname from controller state, mDNS, or static config?
+- DB access: raw SQLite download allowed only for maintenance bundle, or export-only API?
+- Offline mode: when HMI TF absent, which domains are read-only cached on controller LFS?
