@@ -11,7 +11,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from . import release, store, usb
 from .core import DeviceClient, DeviceError, file_sha256
-from .theme import ACCENT, BG, BORDER, CARD, DANGER, FONT_FAMILY, MONO_FALLBACK, MUTED, SIDEBAR, SUCCESS, TEXT, WARNING, apply_theme, card
+from .theme import ACCENT, BG, BORDER, CARD, CARD_ALT, DANGER, FONT_FAMILY, MONO_FALLBACK, MUTED, SIDEBAR, SUCCESS, TEXT, WARNING, apply_theme, card
 
 ICON_PATH = (Path(sys._MEIPASS) / "tools" if getattr(sys, "frozen", False)
              else Path(__file__).resolve().parent.parent) / "automatika.ico"
