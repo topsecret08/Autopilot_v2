@@ -51,6 +51,7 @@
 
 - **Web/PWA** — управление с телефона/ПК, `http://automatika.local/` или по IP.
 - **HMI по CAN (TWAI, TJA1051)** — отдельная панель оператора; логика процесса и безопасность остаются на контроллере. HMI хранит пользовательские данные (help/lessons/tests/recipes/logs) на TF-карте.
+- **HMI data service по Wi-Fi** — read-only доступ к TF-карте через `/api/hmi-storage/*`; discovery с контроллера через `/api/storage/status`. Контроллер остаётся узлом IO/CAN/безопасности.
 - **Windows-конфигуратор** — USB-поиск платы, прошивка, обновление, чтение ключа, настройки.
 - **Android-приложение** — мобильный клиент.
 - **API/WS/интеграции** — REST API, WebSocket телеметрия, MQTT/Telegram/Blynk по конфигурации.
@@ -59,7 +60,7 @@
 
 - **Контроллер (ESP32-S3)** — узел IO/CAN/безопасности/логики процесса. Внешняя SD-карта на контроллере отключена; `storage_sd_ready()` возвращает `false`, DB на `/sdcard` не используется.
 - **HMI (Waveshare ESP32-S3-Touch-LCD-7)** — панель оператора и локальное хранилище TF-карты. Базовые каталоги: `/sdcard/help`, `/sdcard/lessons`, `/sdcard/tests`, `/sdcard/recipes`, `/sdcard/logs/...`.
-- **Текущее состояние миграции**: фундамент SD на HMI и отключение SD на контроллере выполнены; CAN-стриминг событий контроллер→HMI (LOG_POLL/LOG/ACK_LOG_END) и запись в `/sdcard/logs/events.csv` на HMI TF реализованы первым проходом. Передача рецепта/параметров по CAN: есть `RECIPE/ACK_RECIPE`, CRC16-заголовок `RCP1`, HMI sender (`hmi_can_send_recipe`/`recipe_send`), контроллер валидирует/сохраняет payload в `/spiffs/pending_recipe.json`, применяет `beer_recipe_idx`/`mode`, поддерживает `auto_start` и возвращает статус применения в ACK. Добавлен каркас HMI data service по Wi-Fi HTTP (`GET /api/hmi-storage/status`, `/manifest`, `/file`) и discovery-мост на контроллере через `/api/storage/status` (`capabilities.*`, `data_service.base_url`); provisioning/UI для него пока нет. Полный перенос help/lessons/tests/recipes, UI/хранилище рецептов на HMI TF, просмотр/история логов и дочистка оставшихся SD-зависимостей — в работе.
+- **Текущее состояние миграции**: фундамент SD на HMI и отключение SD на контроллере выполнены; CAN-стриминг событий контроллер→HMI (LOG_POLL/LOG/ACK_LOG_END) и запись в `/sdcard/logs/events.csv` на HMI TF реализованы первым проходом. Передача рецепта/параметров по CAN: есть `RECIPE/ACK_RECIPE`, CRC16-заголовок `RCP1`, HMI sender (`hmi_can_send_recipe`/`recipe_send`), контроллер валидирует/сохраняет payload в `/spiffs/pending_recipe.json`, применяет `beer_recipe_idx`/`mode`, поддерживает `auto_start` и возвращает статус применения в ACK. Добавлен каркас HMI data service по Wi-Fi HTTP (`GET /api/hmi-storage/status`, `/manifest`, `/file`) и discovery-мост на контроллере через `/api/storage/status` (`capabilities.*`, `data_service.base_url`). На HMI есть Wi-Fi bringup: STA-креденшелы в NVS, fallback AP `Automatika-HMI-Setup`, настройка через `GET/POST /api/hmi-storage/wifi`; полноценного provisioning/captive-UI пока нет. Полный перенос help/lessons/tests/recipes, UI/хранилище рецептов на HMI TF, просмотр/история логов и дочистка оставшихся SD-зависимостей — в работе.
 
 ---
 
@@ -252,20 +253,30 @@ idf.py -C firmware_hmi_project -p COMx flash monitor
 3. Укажите SSID/пароль вашей сети 2.4 ГГц и PoP-код (по умолчанию `automatika-setup`; перед эксплуатацией смените его в прошивке).
 4. После подключения откройте `http://automatika.local/` или IP устройства.
 
-### 2. API-ключ и доступ
+### 2. HMI: Wi-Fi и хранилище
+
+1. Если HMI не подключён к сети, подключитесь к его AP `Automatika-HMI-Setup`.
+2. Откройте `GET /api/hmi-storage/wifi` — статус (configured, connected, ap_mode, ssid, ip) и `GET /api/hmi-storage/status`.
+3. Задайте STA-креденшелы через `POST /api/hmi-storage/wifi` (JSON `ssid`/`password`); они сохраняются в NVS. Endpoint защищён тем же ключом, что и data service.
+4. После подключения HMI data service доступен по его IP; контроллер обнаруживает его через `/api/storage/status` (`data_service.base_url`).
+5. TF-карта HMI: `/sdcard/help`, `/sdcard/lessons`, `/sdcard/tests`, `/sdcard/recipes`, `/sdcard/logs/...`. Схема — [`docs/hardware/CONNECTIONS_ALL.md`](docs/hardware/CONNECTIONS_ALL.md).
+
+> Полноценного captive-портала для HMI пока нет: настройка идёт через HTTP endpoint. Не используйте AP `Automatika-HMI-Setup` как постоянный режим — это только fallback.
+
+### 3. API-ключ и доступ
 
 1. Откройте **Система → API-ключ** в веб-интерфейсе.
 2. Сгенерируйте ключ. После создания ключ требуется для защищённых API/WS-операций.
 3. Сохраните ключ в конфигураторе/клиенте.
 
-### 3. Карта оборудования и датчики
+### 4. Карта оборудования и датчики
 
 1. Проверьте обнаружение DS18B20, ADS1115, BMP280, HX711, MCP23017 и др.
 2. Назначьте роли датчиков: куб, царга, ТСА, доп. датчики.
 3. Проверьте, что датчик куба валиден там, где он обязателен для старта.
 4. Проверьте E-STOP, safety relay, buzzer, уровни/overflow, насос/клапаны в безопасном режиме.
 
-### 4. Калибровки
+### 5. Калибровки
 
 | Что калибровать | Где | Зачем |
 |---|---|---|
@@ -276,7 +287,7 @@ idf.py -C firmware_hmi_project -p COMx flash monitor
 | XGZP6897D | стендовая проверка | Давление куба/захлёб |
 | Температурные поправки | настройки датчиков | Компенсация смещения датчиков |
 
-### 5. Рекомендуемая первая проверка (без нагрузки)
+### 6. Рекомендуемая первая проверка (без нагрузки)
 
 1. Включите `SENSOR_ONLY_BENCH` или убедитесь, что исполнительные действия заблокированы безопасно.
 2. Проверьте телеметрию: температуры, давление, весы, статусы health/alerts.

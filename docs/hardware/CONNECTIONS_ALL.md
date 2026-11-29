@@ -4,6 +4,8 @@
 
 > Контроллер работает **headless**: локальный LVGL-дисплей отключён (`CONFIG_HMI_EXTERNAL_UI=y`). Интерфейс — внешняя HMI-панель по CAN/TWAI. Часть данных отдаётся по Wi-Fi (PWA/Android/конфигуратор и HMI data service).
 
+Легенда цветов и типов линий приведена внизу каждого изображения. PNG пересобираются скриптом [`diagrams/render.py`](diagrams/render.py); инструкция — [`diagrams/README.md`](diagrams/README.md).
+
 ## 1. Сигналы и модули
 
 ![Схема подключения всех модулей](diagrams/connections_all.png)
@@ -66,7 +68,9 @@
 | Терминация | 120 Ом на каждом конце | 120 Ом на каждом конце |
 | Скорость | 500 кбит/с (`CONFIG_HMI_CAN_BITRATE_KBPS`) | 500 кбит/с (`HMI_CAN_BITRATE_KBPS`) |
 
-HMI TF-карта: `MOSI=GPIO11`, `SCK=GPIO12`, `MISO=GPIO13`, `CS=CH422G EXIO4` (active low). Это файлы help/lessons/tests/recipes/logs на стороне панели.
+HMI TF-карта: `MOSI=GPIO11`, `SCK=GPIO12`, `MISO=GPIO13`, `CS=CH422G EXIO4` (active low). Это файлы help/lessons/tests/recipes/logs на стороне панели; **на контроллере GPIO11–13 свободны**.
+
+HMI поднимает STA по креденшелам из NVS; если их нет — fallback AP `Automatika-HMI-Setup`. Настройка Wi-Fi: `GET/POST /api/hmi-storage/wifi` (доступ защищён так же, как data service). Полноценного captive-UI пока нет.
 
 ## 6. Известные расхождения в старых документах
 
