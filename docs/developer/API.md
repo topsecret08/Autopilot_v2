@@ -489,6 +489,48 @@ NVS-ключи: `reg_type`, `reg_gpio`, `reg_freq`, `reg_res`, `reg_inv`,
 UART подключается только через оптронную развязку; при `-1` драйвер
 не активируется.
 
+## 15.1 Storage status (SD/HMI migration)
+
+`GET /api/storage/status` — capability endpoint для клиентов (PWA/configurator/Android/HMI). Контроллер не является владельцем bulk-контента.
+
+```json
+{
+  "storage_owner": "hmi_tf",
+  "storage_migrated_to_hmi": true,
+  "controller_sd_ready": false,
+  "controller_db_ready": false,
+  "controller_verify_db_ready": false,
+  "source_of_truth": "hmi_tf",
+  "capabilities": {
+    "controller_local_sd": false,
+    "controller_db": false,
+    "controller_verify_db": false,
+    "hmi_tf_owner": true,
+    "hmi_data_service": "unknown",
+    "hmi_data_service_transport": "unknown",
+    "bulk_transfer": "unavailable"
+  },
+  "paths": {
+    "controller_local": "/sdcard (disabled on controller)",
+    "hmi_tf": "hmi_tf:/ (owner)"
+  },
+  "data_service": {
+    "owner": "hmi_tf",
+    "transport": "unknown",
+    "status": "unknown",
+    "version": 1
+  }
+}
+```
+
+Семантика:
+- `controller_sd_ready` — локальная SD контроллера; при миграции ожидаемо `false`.
+- `controller_db_ready`/`controller_verify_db_ready` — локальные БД контроллера; не источник истины при HMI TF.
+- `hmi_data_service` — состояние сервиса данных HMI (`available|unavailable|unknown`).
+- `hmi_data_service_transport` — транспорт (`wifi_http|usb|none|unknown`); CAN для bulk не используется.
+- `bulk_transfer` — доступность bulk file/DB transfer (`available|unavailable`).
+- `data_service` — discovery-блок (additive); legacy top-level поля сохраняются.
+
 ## 16. Верификация и теневой режим
 
 | Метод | Путь | Доступ | Описание |

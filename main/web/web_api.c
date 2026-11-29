@@ -2597,7 +2597,7 @@ static esp_err_t h_storage_status(httpd_req_t *r) {
     const bool controller_sd_ready = storage_sd_ready();
     const bool controller_db_ready = db_is_ready();
     const bool controller_verify_db_ready = verify_db_is_ready();
-    char json[640];
+    char json[896];
     snprintf(json, sizeof(json),
         "{"
         "\"storage_owner\":\"hmi_tf\","
@@ -2612,11 +2612,18 @@ static esp_err_t h_storage_status(httpd_req_t *r) {
           "\"controller_verify_db\":%s,"
           "\"hmi_tf_owner\":true,"
           "\"hmi_data_service\":\"unknown\","
+          "\"hmi_data_service_transport\":\"unknown\","
           "\"bulk_transfer\":\"unavailable\""
         "},"
         "\"paths\":{"
           "\"controller_local\":\"/sdcard (disabled on controller)\","
           "\"hmi_tf\":\"hmi_tf:/ (owner)\""
+        "},"
+        "\"data_service\":{"
+          "\"owner\":\"hmi_tf\","
+          "\"transport\":\"unknown\","
+          "\"status\":\"unknown\","
+          "\"version\":1"
         "},"
         "\"note\":\"Controller local SD/DB disabled; HMI TF owns content/logs/history. Bulk file/DB transfer requires separate data service contract.\""
         "}",
