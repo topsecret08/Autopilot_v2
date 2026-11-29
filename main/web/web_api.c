@@ -6,6 +6,8 @@
 
 #include "core/config_backup.h"
 #include "core/control_config.h"
+#include "esp_http_client.h"
+#include "esp_timer.h"
 #include "core/estop.h"
 #include "core/event_log.h"
 #include "core/health.h"
@@ -2601,6 +2603,92 @@ static esp_err_t h_run_report(httpd_req_t *r) {
     return send_json(r, buf);
 }
 
+typedef struct {
+    char base_url[HMI_DATA_SERVICE_BASE_URL_MAX];
+    char status[24];
+    char reason[48];
+    int64_t checked_us;
+    bool ok;
+} hmi_ds_probe_cache_t;
+
+static hmi_ds_probe_cache_t s_hmi_ds_probe = {0};
+
+static void hmi_data_service_probe(const char *base_url, const char **status, const char **reason, bool *available)
+{
+    if (!base_url || !base_url[0]) {
+        if (status) *status = "unavailable";
+        if (reason) *reason = "hmi_data_service_not_implemented";
+        if (available) *available = false;
+        return;
+    }
+
+    static const int64_t PROBE_TTL_US = 15LL * 1000000LL;
+    const int64_t now = esp_timer_get_time();
+    if (s_hmi_ds_probe.base_url[0] &&
+        strcmp(s_hmi_ds_probe.base_url, base_url) == 0 &&
+        (now - s_hmi_ds_probe.checked_us) < PROBE_TTL_US) {
+        *status = s_hmi_ds_probe.status;
+        *reason = s_hmi_ds_probe.reason;
+        *available = s_hmi_ds_probe.ok;
+        return;
+    }
+
+    char url[HMI_DATA_SERVICE_BASE_URL_MAX + 32];
+    snprintf(url, sizeof(url), "%s/status", base_url);
+    esp_http_client_config_t cfg = {
+        .url = url,
+        .method = HTTP_METHOD_GET,
+        .timeout_ms = 800,
+        .disable_auto_redirect = true,
+    };
+    esp_http_client_handle_t c = esp_http_client_init(&cfg);
+    bool ok = false;
+    const char *st = "configured";
+    const char *rsn = "endpoint_configured_not_probed";
+    if (c) {
+        esp_err_t err = esp_http_client_open(c, 0);
+        if (err == ESP_OK) {
+            (void)esp_http_client_fetch_headers(c);
+            int code = esp_http_client_get_status_code(c);
+            char buf[256];
+            int n = esp_http_client_read_response(c, buf, sizeof(buf) - 1);
+            if (n < 0) n = 0;
+            buf[n] = '\0';
+            esp_http_client_close(c);
+            if (code == 200 && strstr(buf, "\"service\":\"hmi_data_service\"")) {
+                ok = true;
+                st = "available";
+                rsn = "ok";
+            } else if (code == 401 || code == 403) {
+                st = "unauthorized";
+                rsn = "hmi_data_service_unauthorized";
+            } else if (code > 0) {
+                st = "degraded";
+                rsn = "hmi_data_service_bad_response";
+            } else {
+                st = "unavailable";
+                rsn = "hmi_data_service_unreachable";
+            }
+        } else {
+            st = "unavailable";
+            rsn = "hmi_data_service_unreachable";
+        }
+        esp_http_client_cleanup(c);
+    } else {
+        st = "unavailable";
+        rsn = "hmi_data_service_unreachable";
+    }
+
+    snprintf(s_hmi_ds_probe.base_url, sizeof(s_hmi_ds_probe.base_url), "%s", base_url);
+    snprintf(s_hmi_ds_probe.status, sizeof(s_hmi_ds_probe.status), "%s", st);
+    snprintf(s_hmi_ds_probe.reason, sizeof(s_hmi_ds_probe.reason), "%s", rsn);
+    s_hmi_ds_probe.checked_us = now;
+    s_hmi_ds_probe.ok = ok;
+    *status = s_hmi_ds_probe.status;
+    *reason = s_hmi_ds_probe.reason;
+    *available = s_hmi_ds_probe.ok;
+}
+
 static esp_err_t h_storage_status(httpd_req_t *r) {
     if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     const bool controller_sd_ready = storage_sd_ready();
@@ -2617,6 +2705,12 @@ static esp_err_t h_storage_status(httpd_req_t *r) {
     const char *hmi_data_status = hmi_ds_configured ? "configured" : "unavailable";
     const char *hmi_data_reason = hmi_ds_configured ? "endpoint_configured_not_probed" : "hmi_data_service_not_implemented";
     const char *bulk_transfer = hmi_ds_configured ? "unknown" : "unavailable";
+    bool hmi_ds_available = false;
+    if (hmi_ds_configured) {
+        hmi_data_service_probe(hmi_ds_base_url, &hmi_data_status, &hmi_data_reason, &hmi_ds_available);
+        hmi_data_service = hmi_ds_available ? "available" : hmi_data_service;
+        bulk_transfer = hmi_ds_available ? "available" : "unavailable";
+    }
     char age_buf[24];
     if (hmi_can_seen) snprintf(age_buf, sizeof(age_buf), "%lu", (unsigned long)hmi_can_age_ms);
     else snprintf(age_buf, sizeof(age_buf), "null");
