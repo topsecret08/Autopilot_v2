@@ -2590,18 +2590,38 @@ static esp_err_t h_run_report(httpd_req_t *r) {
 
 static esp_err_t h_storage_status(httpd_req_t *r) {
     if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
-    char json[384];
+    const bool controller_sd_ready = storage_sd_ready();
+    const bool controller_db_ready = db_is_ready();
+    const bool controller_verify_db_ready = verify_db_is_ready();
+    char json[640];
     snprintf(json, sizeof(json),
-        "{\"storage_owner\":\"hmi_tf\","
+        "{"
+        "\"storage_owner\":\"hmi_tf\","
         "\"storage_migrated_to_hmi\":true,"
         "\"controller_sd_ready\":%s,"
         "\"controller_db_ready\":%s,"
         "\"controller_verify_db_ready\":%s,"
         "\"source_of_truth\":\"hmi_tf\","
-        "\"note\":\"Controller local SD/DB disabled; HMI TF owns content/logs/history\"}",
-        storage_sd_ready() ? "true" : "false",
-        db_is_ready() ? "true" : "false",
-        verify_db_is_ready() ? "true" : "false");
+        "\"capabilities\":{"
+          "\"controller_local_sd\":%s,"
+          "\"controller_db\":%s,"
+          "\"controller_verify_db\":%s,"
+          "\"hmi_tf_owner\":true,"
+          "\"hmi_data_service\":\"unknown\","
+          "\"bulk_transfer\":\"unavailable\""
+        "},"
+        "\"paths\":{"
+          "\"controller_local\":\"/sdcard (disabled on controller)\","
+          "\"hmi_tf\":\"hmi_tf:/ (owner)\""
+        "},"
+        "\"note\":\"Controller local SD/DB disabled; HMI TF owns content/logs/history. Bulk file/DB transfer requires separate data service contract.\""
+        "}",
+        controller_sd_ready ? "true" : "false",
+        controller_db_ready ? "true" : "false",
+        controller_verify_db_ready ? "true" : "false",
+        controller_sd_ready ? "true" : "false",
+        controller_db_ready ? "true" : "false",
+        controller_verify_db_ready ? "true" : "false");
     return send_json(r, json);
 }
 
