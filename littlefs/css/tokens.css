@@ -1,7 +1,7 @@
-/* Automatika — glass design tokens.
+/* Automatika — design tokens, aligned with design/tokens.json.
  *
- * 8pt-сетка, концентрические радиусы, системный шрифт system font.
- * Тёмная тема включается через prefers-color-scheme.
+ * 8pt grid, concentric radii, Inter/system font stack.
+ * Dark theme by default.
  */
 :root {
   /* 8pt grid */
