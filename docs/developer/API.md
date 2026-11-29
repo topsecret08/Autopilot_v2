@@ -519,8 +519,11 @@ UART подключается только через оптронную раз�
     "owner": "hmi_tf",
     "transport": "none",
     "status": "unavailable",
+    "reason": "hmi_data_service_not_implemented",
     "can_control_ready": true,
     "can_last_cmd_age_ms": 1234,
+    "base_url": null,
+    "auth": null,
     "version": 1
   }
 }
@@ -533,7 +536,7 @@ UART подключается только через оптронную раз�
 - `hmi_data_service` — состояние сервиса данных HMI (`available|unavailable|unknown`). Пока отдельный HMI data service не реализован, контроллер возвращает `unavailable`.
 - `hmi_data_service_transport` — транспорт (`wifi_http|usb|none|unknown`); CAN для bulk не используется.
 - `bulk_transfer` — доступность bulk file/DB transfer (`available|unavailable`).
-- `data_service` — discovery-блок (additive); legacy top-level поля сохраняются. `can_last_cmd_age_ms` — возраст последней CAN-команды HMI или `null`, если команд не было.
+- `data_service` — discovery-блок (additive); legacy top-level поля сохраняются. `reason` — машинно-читаемая причина недоступности сервиса; `base_url/auth` — discovery для будущего HMI data service (`null`, пока не реализовано); `can_last_cmd_age_ms` — возраст последней CAN-команды HMI или `null`, если команд не было.
 
 ## 16. Верификация и теневой режим
 
