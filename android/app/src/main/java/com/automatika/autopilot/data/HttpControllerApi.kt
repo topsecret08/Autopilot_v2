@@ -79,16 +79,24 @@ class HttpControllerApi(
                 val stream = if (code in 200..299) connection.inputStream else connection.errorStream
                 val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
                 if (code !in 200..299) {
+                    val bodyJson = runCatching { JSONObject(text) }.getOrNull()
+                    val codeStr = bodyJson?.optString("code", bodyJson.optString("reason", "")) ?: ""
+                    val storage = bodyJson?.optJSONObject("storage")
+                    val migrated = codeStr == "storage_migrated_to_hmi" ||
+                        storage?.optBoolean("migrated_to_hmi", false) == true
+                    if (migrated) {
+                        throw ControllerException(bodyJson?.optString("info", "���������� ��������� �� HMI TF.") ?: "���������� ��������� �� HMI TF.")
+                    }
                     throw ControllerException(
                         when (code) {
-                            401 -> "неверный API-ключ"
-                            403 -> "недостаточно прав (роль)"
-                            409 -> "контроллер не готов: ${errorText(text)}"
+                            401 -> "�������� API-����"
+                            403 -> "������������ ���� (����)"
+                            409 -> "���������� �� �����: ${errorText(text)}"
                             else -> "HTTP $code: ${errorText(text)}"
                         }
                     )
                 }
-                text
+                                text
             } catch (e: IOException) {
                 throw ControllerException("нет связи с $base")
             } finally {
