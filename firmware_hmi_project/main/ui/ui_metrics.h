@@ -36,24 +36,24 @@
 #define UI_CARD_R       12
 #define UI_ROW_R        10
 
-/* Цвета (тёмная тема HMI) */
-#define UI_BG           0x0B1020
-#define UI_CARD         0x151B2E
-#define UI_CARD_ALT     0x1B2340
-#define UI_TEXT         0xE8EEF7
-#define UI_MUTED        0x93A4BD
-#define UI_BLUE         0x2E7CF6
-#define UI_GREEN        0x28C76F
-#define UI_RED          0xFF4D4F
-#define UI_AMBER        0xFFA726
+/* Цвета (тёмная тема HMI) — выровнено с design/tokens.json */
+#define UI_BG           0x121820
+#define UI_CARD         0x1A242B
+#define UI_CARD_ALT     0x212D36
+#define UI_TEXT         0xF2F5F7
+#define UI_MUTED        0xAAB5BC
+#define UI_BLUE         0x2F8CFF
+#define UI_GREEN        0x2ECC71
+#define UI_RED          0xE05252
+#define UI_AMBER        0xF5A524
 
-/* Futuristic industrial palette */
-#define UI_NEON_CYAN    0x22D3EE
-#define UI_NEON_BLUE    0x2E7CF6
-#define UI_BRIGHT_GREEN 0x39FF88
-#define UI_WARN_YELLOW  0xFFC857
-#define UI_WARN_ORANGE  0xFF8A3D
-#define UI_WHITE        0xF5FAFF
-#define UI_MUTED_BLUE   0x8AA0BC
-#define UI_GLASS        0x0C182C
-#define UI_GLASS_ALT    0x101F38
+/* Futuristic industrial palette (mapped to unified tokens) */
+#define UI_NEON_CYAN    0x2F8CFF
+#define UI_NEON_BLUE    0x2F8CFF
+#define UI_BRIGHT_GREEN 0x2ECC71
+#define UI_WARN_YELLOW  0xF5A524
+#define UI_WARN_ORANGE  0xF5A524
+#define UI_WHITE        0xF2F5F7
+#define UI_MUTED_BLUE   0xAAB5BC
+#define UI_GLASS        0x1A242B
+#define UI_GLASS_ALT    0x212D36
