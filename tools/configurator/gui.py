@@ -11,7 +11,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from . import release, store, usb
 from .core import DeviceClient, DeviceError, file_sha256
-from .theme import ACCENT, BG, BORDER, CARD, FONT_FAMILY, MONO_FALLBACK, MUTED, SIDEBAR, TEXT, apply_theme, card
+from .theme import ACCENT, BG, BORDER, CARD, FONT_FAMILY, MONO_FALLBACK, MUTED, SIDEBAR, SUCCESS, TEXT, apply_theme, card
 
 ICON_PATH = (Path(sys._MEIPASS) / "tools" if getattr(sys, "frozen", False)
              else Path(__file__).resolve().parent.parent) / "automatika.ico"
@@ -91,6 +91,9 @@ class App(tk.Tk):
         self.release_dir: Path | None = None
         self.port_var = tk.StringVar()
         self.cancel_event = threading.Event()
+        self.monitor_after = None
+        self.monitor_enabled = tk.BooleanVar(value=False)
+        self.monitor_power = tk.StringVar(value="0")
 
         self.client = DeviceClient(self.host_var.get(), self.key_var.get())
         self._pages: dict[str, tk.Frame] = {}
@@ -136,12 +139,13 @@ class App(tk.Tk):
         nav = tk.Frame(self.sidebar, bg=SIDEBAR)
         nav.pack(fill="x", padx=10)
         items = [
-            ("quick", "⚡  Быстрый старт"),
-            ("device", "◉  Устройство"),
-            ("setup", "⚙  Первичная настройка"),
-            ("firmware", "↑  Прошивка"),
-            ("params", "☰  Параметры"),
-            ("events", "▤  Журнал"),
+            ("quick", "?  ??????? ?????"),
+            ("monitor", "?  ??????????"),
+            ("device", "??  ??????????"),
+            ("setup", "?  ????????? ?????????"),
+            ("firmware", "?  ????????"),
+            ("params", "?  ?????????"),
+            ("events", "?  ??????"),
         ]
         for key, label in items:
             btn = tk.Button(nav, text=label, anchor="w", relief="flat", bd=0,
@@ -204,6 +208,7 @@ class App(tk.Tk):
         container.grid_columnconfigure(0, weight=1)
         for name, builder in [
             ("quick", self._build_quick_page),
+            ("monitor", self._build_monitor_page),
             ("device", self._build_device_page),
             ("setup", self._build_setup_page),
             ("firmware", self._build_firmware_page),
@@ -222,9 +227,11 @@ class App(tk.Tk):
         page.tkraise()
         for key, btn in self._nav_buttons.items():
             active = key == name
-            btn.configure(bg="#2A2A30" if active else SIDEBAR,
+            btn.configure(bg="#212D36" if active else SIDEBAR,
                           fg=TEXT if active else MUTED,
                           font=_font(10, "bold" if active else "normal"))
+        if name == "monitor" and self.monitor_enabled.get():
+            self.refresh_monitor()
     # ------------------------------------------------------------------
     # UI helpers
     # ------------------------------------------------------------------
@@ -800,6 +807,146 @@ class App(tk.Tk):
                     self.events_text.insert("end", f"{item}\n")
         self._async(work, done)
 
+
+    # ------------------------------------------------------------------
+    # Monitor
+    # ------------------------------------------------------------------
+    def _build_monitor_page(self, parent) -> None:
+        page = self._scroll_page(parent)
+        _, body = self._card(page, "Мониторинг", "Телеметрия и управление устройством по HTTP API (аналогично web/PWA).")
+        top = tk.Frame(body, bg=CARD)
+        top.pack(fill="x")
+        tk.Checkbutton(top, text="Автообновление (2 с)", variable=self.monitor_enabled,
+                       command=self._toggle_monitor, bg=CARD, fg=TEXT, selectcolor="#151E27",
+                       activebackground=CARD, activeforeground=TEXT, highlightthickness=0,
+                       font=_font(9)).pack(side="left")
+        self._btn(top, "Обновить", self.refresh_monitor).pack(side="left", padx=8)
+        self.monitor_status = tk.Label(top, text="Нет данных", bg=CARD, fg=MUTED, font=_font(9))
+        self.monitor_status.pack(side="left", padx=8)
+
+        grid = tk.Frame(body, bg=CARD)
+        grid.pack(fill="x", pady=(12, 0))
+        self.monitor_vars = {}
+        fields = [
+            ("running", "Состояние"), ("stage", "Этап"), ("ts", "Пар, °C"), ("tc", "Колонна, °C"),
+            ("tw", "Вода, °C"), ("p", "Мощность, %"), ("flow", "Поток, мл/мин"), ("abv", "Крепость, %"),
+        ]
+        for i, (key, label) in enumerate(fields):
+            cell = tk.Frame(grid, bg="#151E27", highlightbackground=BORDER, highlightthickness=1)
+            cell.grid(row=i // 4, column=i % 4, padx=4, pady=4, sticky="nsew")
+            tk.Label(cell, text=label, bg="#151E27", fg=MUTED, font=_font(9)).pack(anchor="w", padx=10, pady=(8, 0))
+            var = tk.StringVar(value="—")
+            self.monitor_vars[key] = var
+            tk.Label(cell, textvariable=var, bg="#151E27", fg=TEXT, font=_font(14, "bold")).pack(anchor="w", padx=10, pady=(2, 8))
+        for c in range(4):
+            grid.grid_columnconfigure(c, weight=1)
+
+        _, ctrl = self._card(page, "Управление", "Команды отправляются через REST API с X-API-Key.")
+        controls = tk.Frame(ctrl, bg=CARD)
+        controls.pack(fill="x")
+        self._btn(controls, "Старт", lambda: self._monitor_action("start"), accent=True).pack(side="left")
+        self._btn(controls, "Стоп", lambda: self._monitor_action("stop")).pack(side="left", padx=8)
+        self._btn(controls, "Сброс safety", lambda: self._monitor_action("safety")).pack(side="left")
+        power_row = tk.Frame(ctrl, bg=CARD)
+        power_row.pack(fill="x", pady=(12, 0))
+        tk.Label(power_row, text="Мощность, %", bg=CARD, fg=MUTED, font=_font(9)).pack(side="left")
+        tk.Entry(power_row, textvariable=self.monitor_power, width=8, bg="#151E27", fg=TEXT,
+                 insertbackground=TEXT, relief="flat", highlightthickness=1,
+                 highlightbackground=BORDER, font=_font(10)).pack(side="left", padx=8, ipady=4)
+        self._btn(power_row, "Установить", self._monitor_set_power).pack(side="left")
+
+        _, raw = self._card(page, "Сырые данные /api/state", "Для диагностики и проверки полей.")
+        self.monitor_raw = tk.Text(raw, height=14, wrap="word", bg="#151E27", fg=TEXT,
+                                   insertbackground=TEXT, relief="flat", highlightthickness=1,
+                                   highlightbackground=BORDER, font=_mono(10))
+        self.monitor_raw.pack(fill="both", expand=True)
+
+    def _toggle_monitor(self) -> None:
+        if self.monitor_enabled.get():
+            self.refresh_monitor()
+        elif self.monitor_after:
+            self.after_cancel(self.monitor_after)
+            self.monitor_after = None
+
+    def refresh_monitor(self) -> None:
+        if getattr(self, "_monitor_polling", False):
+            return
+        self._monitor_polling = True
+        def runner():
+            try:
+                result = self._client().state()
+                err = None
+            except Exception as exc:
+                result, err = None, exc
+            def done():
+                self._monitor_polling = False
+                if err:
+                    if hasattr(self, "monitor_status"):
+                        self.monitor_status.configure(text=f"Ошибка: {err}", fg="#E05252")
+                elif result is not None:
+                    self._apply_monitor(result)
+                if self.monitor_enabled.get():
+                    self.monitor_after = self.after(2000, self.refresh_monitor)
+            self.after(0, done)
+        threading.Thread(target=runner, daemon=True).start()
+
+    def _apply_monitor(self, data: dict) -> None:
+        if not hasattr(self, "monitor_vars"):
+            return
+        mapping = {
+            "running": "RUN" if data.get("running") else "STOP",
+            "stage": str(data.get("stage", "—")),
+            "ts": self._fmt_num(data.get("ts")),
+            "tc": self._fmt_num(data.get("tc")),
+            "tw": self._fmt_num(data.get("tw")),
+            "p": self._fmt_num(data.get("p") if data.get("p") is not None else data.get("power")),
+            "flow": self._fmt_num(data.get("flow") if data.get("flow") is not None else data.get("flow_mlmin")),
+            "abv": self._fmt_num(data.get("abv")),
+        }
+        for k, v in mapping.items():
+            if k in self.monitor_vars:
+                self.monitor_vars[k].set(v)
+        self.monitor_status.configure(text="Обновлено", fg=SUCCESS)
+        if hasattr(self, "monitor_raw"):
+            import json
+            self.monitor_raw.delete("1.0", "end")
+            self.monitor_raw.insert("1.0", json.dumps(data, ensure_ascii=False, indent=2))
+
+    @staticmethod
+    def _fmt_num(value) -> str:
+        if value is None:
+            return "—"
+        try:
+            f = float(value)
+            if abs(f - round(f)) < 0.01 and abs(f) < 10000:
+                return str(int(round(f)))
+            return f"{f:.2f}"
+        except Exception:
+            return str(value)
+
+    def _monitor_action(self, name: str) -> None:
+        def work():
+            client = self._client()
+            if name == "start":
+                return client.start()
+            if name == "stop":
+                return client.stop()
+            if name == "safety":
+                return client.reset_safety()
+            raise DeviceError(f"unknown action: {name}")
+        def done(result):
+            self.monitor_status.configure(text=f"OK: {name}", fg=SUCCESS)
+            self.refresh_monitor()
+        self._async(work, done)
+
+    def _monitor_set_power(self) -> None:
+        raw = self.monitor_power.get().strip()
+        def work():
+            return self._client().power(raw)
+        def done(result):
+            self.monitor_status.configure(text=f"Мощность: {raw}", fg=SUCCESS)
+            self.refresh_monitor()
+        self._async(work, done)
 
 def run(argv: list[str] | None = None) -> int:
     import argparse
