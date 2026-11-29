@@ -1350,8 +1350,9 @@ static esp_err_t h_config_export(httpd_req_t *r) {
 
     esp_err_t err = config_backup_export(path, secrets);
     if (err != ESP_OK) {
-        char json[256];
-        snprintf(json, sizeof(json), "{\"error\":\"export\",\"info\":\"%s\",\"storage_owner\":\"hmi_tf\"}",
+        char json[320];
+        snprintf(json, sizeof(json),
+                 "{\"error\":\"export\",\"code\":\"storage_migrated_to_hmi\",\"reason\":\"storage_migrated_to_hmi\",\"info\":\"%s\",\"storage_owner\":\"hmi_tf\",\"storage\":{\"owner\":\"hmi_tf\",\"migrated_to_hmi\":true}}",
                  config_backup_info());
         return send_err(r, "400 Bad Request", json);
     }
@@ -2365,22 +2366,25 @@ static esp_err_t h_maint_db(httpd_req_t *r) {
     if (!db_is_ready()) {
         cJSON_Delete(root);
         return send_err(r, "409 Conflict",
-            "{\"error\":\"db not ready\",\"storage_owner\":\"hmi_tf\",\"storage_migrated_to_hmi\":true,\"note\":\"Controller DB unavailable; source of truth is HMI TF\"}");
+            "{\"error\":\"db not ready\",\"code\":\"storage_migrated_to_hmi\",\"reason\":\"storage_migrated_to_hmi\","
+            "\"storage_owner\":\"hmi_tf\",\"storage_migrated_to_hmi\":true,"
+            "\"storage\":{\"owner\":\"hmi_tf\",\"migrated_to_hmi\":true,\"controller_db\":false},"
+            "\"note\":\"Controller DB unavailable; source of truth is HMI TF\"}");
     }
 
     if (strcmp(op, "backup") == 0 || strcmp(op, "vacuum") == 0) {
         bool ok = strcmp(op, "backup") == 0 ? db_backup("/sdcard/backups/db_auto.db") : db_vacuum();
         events_log(EVENT_USER_ACTION, "Web: db %s %s", op, ok ? "ok" : "failed");
         cJSON_Delete(root);
-        return ok ? send_json(r, "{\"ok\":true,\"storage_owner\":\"hmi_tf\"}")
-                  : send_err(r, "500 Internal Server Error", "{\"error\":\"db op failed\",\"storage_owner\":\"hmi_tf\"}");
+        return ok ? send_json(r, "{\"ok\":true,\"storage_owner\":\"hmi_tf\",\"storage\":{\"owner\":\"hmi_tf\",\"migrated_to_hmi\":true}}")
+                  : send_err(r, "500 Internal Server Error", "{\"error\":\"db op failed\",\"code\":\"db_op_failed\",\"reason\":\"db_op_failed\",\"storage_owner\":\"hmi_tf\",\"storage\":{\"owner\":\"hmi_tf\",\"migrated_to_hmi\":true}}");
     }
     if (strcmp(op, "export") == 0) {
         bool ok = db_export_all_csv("/sdcard");
         events_log(EVENT_USER_ACTION, "Web: db export %s", ok ? "ok" : "failed");
         cJSON_Delete(root);
-        return ok ? send_json(r, "{\"ok\":true,\"file\":\"/sdcard/processes.csv\",\"storage_owner\":\"hmi_tf\",\"note\":\"legacy controller path\"}")
-                  : send_err(r, "500 Internal Server Error", "{\"error\":\"export failed\",\"storage_owner\":\"hmi_tf\"}");
+        return ok ? send_json(r, "{\"ok\":true,\"file\":\"/sdcard/processes.csv\",\"storage_owner\":\"hmi_tf\",\"storage\":{\"owner\":\"hmi_tf\",\"migrated_to_hmi\":true,\"path_namespace\":\"controller_legacy\"},\"note\":\"legacy controller path\"}")
+                  : send_err(r, "500 Internal Server Error", "{\"error\":\"export failed\",\"code\":\"export_failed\",\"reason\":\"export_failed\",\"storage_owner\":\"hmi_tf\",\"storage\":{\"owner\":\"hmi_tf\",\"migrated_to_hmi\":true}}");
     }
     if (strcmp(op, "stats") == 0) {
         char text[256];
@@ -2637,16 +2641,17 @@ static esp_err_t h_preflight(httpd_req_t *r) {
     /* Controller SD is intentionally disabled; storage migrated to HMI TF. */
     int warn = (!col_ok ? 1:0) + (!scale_ok ? 1:0) + (!zmpt_ok ? 1:0);
     bool ok = cube_ok && estop_ok;
-    char json[576];
+    char json[768];
     snprintf(json, sizeof(json),
         "{\"ok\":%s,\"ready\":%s,\"checks\":{"
         "\"cube_sensor\":%s,\"column_sensor\":%s,\"scale\":%s,"
         "\"zmpt\":%s,\"estop_clear\":%s,\"sd\":%s,\"sd_migrated_to_hmi\":true,\"running\":%s},"
+        "\"storage\":{\"owner\":\"hmi_tf\",\"migrated_to_hmi\":true,\"controller_local_sd\":%s,\"reason\":\"storage_migrated_to_hmi\"},"
         "\"warnings\":%d}",
         ok?"true":"false", (ok && warn==0)?"true":"false",
         cube_ok?"true":"false", col_ok?"true":"false", scale_ok?"true":"false",
         zmpt_ok?"true":"false", estop_ok?"true":"false", sd_ok?"true":"false",
-        st->is_running?"true":"false", warn);
+        st->is_running?"true":"false", sd_ok?"true":"false", warn);
     return send_json(r, json);
 }
 
@@ -2830,7 +2835,7 @@ static esp_err_t h_recipe_get(httpd_req_t *r) {
         return send_err(r, "400 Bad Request", "{\"error\":\"id required\"}");
     }
     const recipe_t *rc = recipes_find(id);
-    if (!rc) return send_err(r, "404 Not Found", "{\"error\":\"unknown recipe\",\"storage_owner\":\"hmi_tf\",\"storage_migrated_to_hmi\":true}");
+    if (!rc) return send_err(r, "404 Not Found", "{\"error\":\"unknown recipe\",\"code\":\"recipe_not_found\",\"reason\":\"recipe_not_found\",\"storage_owner\":\"hmi_tf\",\"storage_migrated_to_hmi\":true,\"storage\":{\"owner\":\"hmi_tf\",\"migrated_to_hmi\":true}}");
 
     cJSON *o = cJSON_CreateObject();
     if (!o) return send_err(r, "500 Internal Server Error", "{\"error\":\"memory\"}");
