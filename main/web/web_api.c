@@ -39,6 +39,7 @@
 #include "core/loop_verify.h"
 #include "core/hw_profile.h"
 #include "core/storage.h"
+#include "can_hmi.h"
 #include "hal/zmpt_rms.h"
 #include "core/watchdog.h"
 #include "hal/hal_safety_relay.h"
@@ -90,6 +91,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include <string.h>
+#include <limits.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -2597,7 +2599,14 @@ static esp_err_t h_storage_status(httpd_req_t *r) {
     const bool controller_sd_ready = storage_sd_ready();
     const bool controller_db_ready = db_is_ready();
     const bool controller_verify_db_ready = verify_db_is_ready();
-    char json[896];
+    const bool hmi_can_ready = can_hmi_ready();
+    const uint32_t hmi_can_age_ms = can_hmi_last_cmd_age_ms();
+    const bool hmi_can_seen = hmi_can_age_ms != UINT32_MAX;
+    const char *hmi_data_service = "unavailable";
+    const char *hmi_data_transport = "none";
+    const char *hmi_data_status = "unavailable";
+    const char *bulk_transfer = "unavailable";
+    char json[1152];
     snprintf(json, sizeof(json),
         "{"
         "\"storage_owner\":\"hmi_tf\","
@@ -2611,9 +2620,10 @@ static esp_err_t h_storage_status(httpd_req_t *r) {
           "\"controller_db\":%s,"
           "\"controller_verify_db\":%s,"
           "\"hmi_tf_owner\":true,"
-          "\"hmi_data_service\":\"unknown\","
-          "\"hmi_data_service_transport\":\"unknown\","
-          "\"bulk_transfer\":\"unavailable\""
+          "\"hmi_can_control\":%s,"
+          "\"hmi_data_service\":\"%s\","
+          "\"hmi_data_service_transport\":\"%s\","
+          "\"bulk_transfer\":\"%s\""
         "},"
         "\"paths\":{"
           "\"controller_local\":\"/sdcard (disabled on controller)\","
@@ -2621,18 +2631,28 @@ static esp_err_t h_storage_status(httpd_req_t *r) {
         "},"
         "\"data_service\":{"
           "\"owner\":\"hmi_tf\","
-          "\"transport\":\"unknown\","
-          "\"status\":\"unknown\","
+          "\"transport\":\"%s\","
+          "\"status\":\"%s\","
+          "\"can_control_ready\":%s,"
+          "\"can_last_cmd_age_ms\":%s,"
           "\"version\":1"
         "},"
-        "\"note\":\"Controller local SD/DB disabled; HMI TF owns content/logs/history. Bulk file/DB transfer requires separate data service contract.\""
+        "\"note\":\"Controller local SD/DB disabled; HMI TF owns content/logs/history. CAN is control-plane only; bulk file/DB transfer requires HMI data service.\""
         "}",
         controller_sd_ready ? "true" : "false",
         controller_db_ready ? "true" : "false",
         controller_verify_db_ready ? "true" : "false",
         controller_sd_ready ? "true" : "false",
         controller_db_ready ? "true" : "false",
-        controller_verify_db_ready ? "true" : "false");
+        controller_verify_db_ready ? "true" : "false",
+        hmi_can_ready ? "true" : "false",
+        hmi_data_service,
+        hmi_data_transport,
+        bulk_transfer,
+        hmi_data_transport,
+        hmi_data_status,
+        hmi_can_ready ? "true" : "false",
+        age_buf);
     return send_json(r, json);
 }
 

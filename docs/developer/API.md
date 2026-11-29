@@ -506,8 +506,9 @@ UART подключается только через оптронную раз�
     "controller_db": false,
     "controller_verify_db": false,
     "hmi_tf_owner": true,
-    "hmi_data_service": "unknown",
-    "hmi_data_service_transport": "unknown",
+    "hmi_can_control": true,
+    "hmi_data_service": "unavailable",
+    "hmi_data_service_transport": "none",
     "bulk_transfer": "unavailable"
   },
   "paths": {
@@ -516,8 +517,10 @@ UART подключается только через оптронную раз�
   },
   "data_service": {
     "owner": "hmi_tf",
-    "transport": "unknown",
-    "status": "unknown",
+    "transport": "none",
+    "status": "unavailable",
+    "can_control_ready": true,
+    "can_last_cmd_age_ms": 1234,
     "version": 1
   }
 }
@@ -526,10 +529,11 @@ UART подключается только через оптронную раз�
 Семантика:
 - `controller_sd_ready` — локальная SD контроллера; при миграции ожидаемо `false`.
 - `controller_db_ready`/`controller_verify_db_ready` — локальные БД контроллера; не источник истины при HMI TF.
-- `hmi_data_service` — состояние сервиса данных HMI (`available|unavailable|unknown`).
+- `hmi_can_control` — CAN control-plane контроллера инициализирован.
+- `hmi_data_service` — состояние сервиса данных HMI (`available|unavailable|unknown`). Пока отдельный HMI data service не реализован, контроллер возвращает `unavailable`.
 - `hmi_data_service_transport` — транспорт (`wifi_http|usb|none|unknown`); CAN для bulk не используется.
 - `bulk_transfer` — доступность bulk file/DB transfer (`available|unavailable`).
-- `data_service` — discovery-блок (additive); legacy top-level поля сохраняются.
+- `data_service` — discovery-блок (additive); legacy top-level поля сохраняются. `can_last_cmd_age_ms` — возраст последней CAN-команды HMI или `null`, если команд не было.
 
 ## 16. Верификация и теневой режим
 

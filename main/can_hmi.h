@@ -1,6 +1,7 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stdint.h>
 #include "esp_err.h"
 
 /**
@@ -10,3 +11,4 @@
  */
 esp_err_t can_hmi_init(void);
 bool can_hmi_ready(void);
+uint32_t can_hmi_last_cmd_age_ms(void);
