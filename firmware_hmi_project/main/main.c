@@ -12,6 +12,8 @@
 
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "esp_event.h"
+#include "esp_netif.h"
 #include "nvs_flash.h"
 #include "lvgl.h"
 
@@ -21,6 +23,7 @@
 #include "hmi_can.h"
 #include "hmi_storage.h"
 #include "hmi_data_store.h"
+#include "hmi_data_service.h"
 #include "hmi_telemetry.h"
 
 #include "ai/page_predictor.h"
@@ -130,6 +133,10 @@ void app_main(void)
     }
     ESP_ERROR_CHECK(nvs_err);
 
+    ESP_ERROR_CHECK(esp_netif_init());
+    esp_err_t loop_err = esp_event_loop_create_default();
+    if (loop_err != ESP_ERR_INVALID_STATE) ESP_ERROR_CHECK(loop_err);
+
     hmi_predictor_init();
 
     s_lvgl_mux = xSemaphoreCreateRecursiveMutex();
@@ -146,6 +153,11 @@ void app_main(void)
         if (ds_err != ESP_OK) {
             ESP_LOGW(TAG, "HMI data store init failed: %s", esp_err_to_name(ds_err));
         }
+    }
+
+    esp_err_t svc_err = hmi_data_service_init();
+    if (svc_err != ESP_OK) {
+        ESP_LOGW(TAG, "HMI data service init failed: %s", esp_err_to_name(svc_err));
     }
 
     lv_init();

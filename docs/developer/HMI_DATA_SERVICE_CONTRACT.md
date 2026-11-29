@@ -1,6 +1,10 @@
 # HMI TF Data Service Contract (draft for PR C)
 
-Status: **draft**. Purpose: define the contract for moving content/logs/history/backup ownership to HMI TF while keeping the controller as IO/CAN node.
+Status: **draft, PR D in progress**. Purpose: define the contract for moving content/logs/history/backup ownership to HMI TF while keeping the controller as IO/CAN node.
+
+Implementation status:
+- Controller discovery bridge landed (`/api/storage/status` + configurable `hmi_data_service_base_url`).
+- HMI skeleton landed: `GET /api/hmi-storage/status`, `GET /api/hmi-storage/manifest` (read-only, auth-gated when key configured; Wi-Fi IP event driven). No Wi-Fi provisioning/UI yet; service starts when network gets IP.
 
 ## Context
 

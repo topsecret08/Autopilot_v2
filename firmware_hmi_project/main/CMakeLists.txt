@@ -4,6 +4,7 @@ idf_component_register(
         "hmi_can.c"
         "hmi_storage.c"
         "hmi_data_store.c"
+        "hmi_data_service.c"
         "hmi_telemetry.c"
         "ai/screen_registry.c"
         "ai/page_predictor.c"
@@ -31,9 +32,13 @@ idf_component_register(
     REQUIRES
         driver
         can_hmi
+        esp_event
+        esp_http_server
         esp_lcd
         esp_timer
         esp_pm
+        esp_wifi
+        esp_netif
         fatfs
         json
         nvs_flash
