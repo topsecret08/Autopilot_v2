@@ -2,7 +2,9 @@
 
 #include <string.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <sys/stat.h>
+#include <ctype.h>
 
 #include "esp_log.h"
 #include "esp_event.h"
@@ -100,6 +102,47 @@ static esp_err_t h_status(httpd_req_t *req)
     return send_json(req, resp);
 }
 
+static bool path_is_safe_rel(const char *p)
+{
+    if (!p || !p[0]) return false;
+    if (p[0] == '/' || p[0] == '\\') return false;
+    if (strstr(p, "..")) return false;
+    if (strchr(p, ':')) return false;
+    for (const unsigned char *q = (const unsigned char *)p; *q; ++q) {
+        if (*q < 32) return false;
+        if (*q == '\\') return false;
+    }
+    return true;
+}
+
+static const char *domain_to_dir(const char *domain)
+{
+    if (!domain) return NULL;
+    if (strcmp(domain, "help") == 0) return HMI_SD_MOUNT_POINT "/help";
+    if (strcmp(domain, "lessons") == 0) return HMI_SD_MOUNT_POINT "/lessons";
+    if (strcmp(domain, "tests") == 0) return HMI_SD_MOUNT_POINT "/tests";
+    if (strcmp(domain, "recipes") == 0) return HMI_SD_MOUNT_POINT "/recipes";
+    if (strcmp(domain, "logs") == 0) return HMI_SD_MOUNT_POINT "/logs";
+    if (strcmp(domain, "verify") == 0) return HMI_SD_MOUNT_POINT "/verify";
+    if (strcmp(domain, "history") == 0) return HMI_SD_MOUNT_POINT "/history";
+    if (strcmp(domain, "manifest") == 0) return HMI_SD_MOUNT_POINT;
+    return NULL;
+}
+
+static const char *guess_content_type(const char *path)
+{
+    const char *ext = strrchr(path, '.');
+    if (!ext) return "application/octet-stream";
+    if (strcmp(ext, ".json") == 0) return "application/json";
+    if (strcmp(ext, ".csv") == 0) return "text/csv";
+    if (strcmp(ext, ".txt") == 0 || strcmp(ext, ".log") == 0) return "text/plain";
+    if (strcmp(ext, ".html") == 0) return "text/html";
+    if (strcmp(ext, ".png") == 0) return "image/png";
+    if (strcmp(ext, ".jpg") == 0 || strcmp(ext, ".jpeg") == 0) return "image/jpeg";
+    if (strcmp(ext, ".svg") == 0) return "image/svg+xml";
+    return "application/octet-stream";
+}
+
 static esp_err_t h_manifest(httpd_req_t *req)
 {
     if (!check_auth(req)) {
@@ -108,11 +151,9 @@ static esp_err_t h_manifest(httpd_req_t *req)
     if (!hmi_storage_sd_ready()) {
         return send_err(req, "503 Service Unavailable", "hmi_data_service_unavailable", "hmi_tf_not_ready");
     }
-    /* Serve manifest.json from SD */
     char buf[2048];
     size_t n = hmi_storage_read_file(HMI_SD_MOUNT_POINT "/manifest.json", buf, sizeof(buf) - 1);
     if (n == 0) {
-        /* try to refresh */
         hmi_data_store_refresh_manifest();
         n = hmi_storage_read_file(HMI_SD_MOUNT_POINT "/manifest.json", buf, sizeof(buf) - 1);
     }
@@ -121,6 +162,71 @@ static esp_err_t h_manifest(httpd_req_t *req)
     }
     buf[n] = '\0';
     return send_json(req, buf);
+}
+
+static esp_err_t h_file(httpd_req_t *req)
+{
+    if (!check_auth(req)) {
+        return send_err(req, "401 Unauthorized", "hmi_data_service_unauthorized", "missing_or_invalid_auth");
+    }
+    if (!hmi_storage_sd_ready()) {
+        return send_err(req, "503 Service Unavailable", "hmi_data_service_unavailable", "hmi_tf_not_ready");
+    }
+
+    char query[256];
+    char domain[32] = {0};
+    char rel[160] = {0};
+    if (httpd_req_get_url_query_str(req, query, sizeof(query)) != ESP_OK ||
+        httpd_query_key_value(query, "domain", domain, sizeof(domain)) != ESP_OK ||
+        httpd_query_key_value(query, "path", rel, sizeof(rel)) != ESP_OK) {
+        return send_err(req, "400 Bad Request", "path_namespace_invalid", "domain_and_path_required");
+    }
+
+    const char *base = domain_to_dir(domain);
+    if (!base) {
+        return send_err(req, "400 Bad Request", "path_namespace_invalid", "unknown_domain");
+    }
+    if (strcmp(domain, "manifest") == 0) {
+        if (strcmp(rel, "manifest.json") != 0) {
+            return send_err(req, "403 Forbidden", "path_namespace_invalid", "manifest_domain_only_manifest_json");
+        }
+    } else if (!path_is_safe_rel(rel)) {
+        return send_err(req, "400 Bad Request", "path_namespace_invalid", "unsafe_path");
+    }
+
+    char path[320];
+    int pn = snprintf(path, sizeof(path), "%s/%s", base, rel);
+    if (pn < 0 || (size_t)pn >= sizeof(path)) {
+        return send_err(req, "400 Bad Request", "path_namespace_invalid", "path_too_long");
+    }
+
+    struct stat st;
+    if (stat(path, &st) != 0 || !S_ISREG(st.st_mode)) {
+        return send_err(req, "404 Not Found", "file_not_found", "file_not_found");
+    }
+    if (st.st_size > 64 * 1024) {
+        return send_err(req, "413 Payload Too Large", "bulk_transfer_unavailable", "file_too_large_use_chunked_endpoint");
+    }
+
+    FILE *f = fopen(path, "rb");
+    if (!f) {
+        return send_err(req, "404 Not Found", "file_not_found", "file_open_failed");
+    }
+
+    httpd_resp_set_type(req, guess_content_type(path));
+    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+
+    char buf[1024];
+    size_t n;
+    esp_err_t err = ESP_OK;
+    while ((n = fread(buf, 1, sizeof(buf), f)) > 0) {
+        err = httpd_resp_send_chunk(req, buf, n);
+        if (err != ESP_OK) break;
+    }
+    fclose(f);
+    if (err != ESP_OK) return err;
+    return httpd_resp_send_chunk(req, NULL, 0);
 }
 
 static const httpd_uri_t s_uri_status = {
@@ -132,6 +238,11 @@ static const httpd_uri_t s_uri_manifest = {
     .uri = "/api/hmi-storage/manifest",
     .method = HTTP_GET,
     .handler = h_manifest,
+};
+static const httpd_uri_t s_uri_file = {
+    .uri = "/api/hmi-storage/file",
+    .method = HTTP_GET,
+    .handler = h_file,
 };
 
 static void update_base_url(void)
@@ -161,6 +272,7 @@ static void ip_event_handler(void *arg, esp_event_base_t base, int32_t id, void 
             if (httpd_start(&s_server, &cfg) == ESP_OK) {
                 httpd_register_uri_handler(s_server, &s_uri_status);
                 httpd_register_uri_handler(s_server, &s_uri_manifest);
+                httpd_register_uri_handler(s_server, &s_uri_file);
                 ESP_LOGI(TAG, "HMI data service started on port 80");
             } else {
                 ESP_LOGW(TAG, "failed to start HTTP server");

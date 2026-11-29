@@ -4,7 +4,7 @@ Status: **draft, PR D in progress**. Purpose: define the contract for moving con
 
 Implementation status:
 - Controller discovery bridge landed (`/api/storage/status` + configurable `hmi_data_service_base_url`).
-- HMI skeleton landed: `GET /api/hmi-storage/status`, `GET /api/hmi-storage/manifest` (read-only, auth-gated when key configured; Wi-Fi IP event driven). No Wi-Fi provisioning/UI yet; service starts when network gets IP.
+- HMI skeleton landed: `GET /api/hmi-storage/status`, `GET /api/hmi-storage/manifest`, `GET /api/hmi-storage/file?domain=&path=` (read-only, domain allowlist, path traversal guard, 64KB cap, auth-gated when key configured; Wi-Fi IP event driven). No Wi-Fi provisioning/UI yet; service starts when network gets IP.
 
 ## Context
 
