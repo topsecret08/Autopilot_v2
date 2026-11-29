@@ -11,7 +11,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from . import release, store, usb
 from .core import DeviceClient, DeviceError, file_sha256
-from .theme import ACCENT, BG, BORDER, CARD, FONT_FAMILY, MONO_FALLBACK, MUTED, SIDEBAR, SUCCESS, TEXT, apply_theme, card
+from .theme import ACCENT, BG, BORDER, CARD, DANGER, FONT_FAMILY, MONO_FALLBACK, MUTED, SIDEBAR, SUCCESS, TEXT, WARNING, apply_theme, card
 
 ICON_PATH = (Path(sys._MEIPASS) / "tools" if getattr(sys, "frozen", False)
              else Path(__file__).resolve().parent.parent) / "automatika.ico"
@@ -100,6 +100,39 @@ class App(tk.Tk):
         self._nav_buttons: dict[str, tk.Button] = {}
         self._build()
 
+    # ------------------------------------------------------------------
+    # Icons / visuals
+    # ------------------------------------------------------------------
+    def _icon_path(self, name: str) -> Path:
+        base = Path(sys._MEIPASS) / "tools" / "configurator" / "assets" / "icons" / "lucide" if getattr(sys, "frozen", False) else Path(__file__).resolve().parent / "assets" / "icons" / "lucide"
+        return base / f"{name}.svg"
+
+    def _set_icon(self, widget, name: str, size: int = 18, color: str = "#F2F5F7") -> None:
+        if not hasattr(self, "_icons"):
+            self._icons = {}
+        key = (name, size, color)
+        if key not in self._icons:
+            path = self._icon_path(name)
+            if not path.exists():
+                self._icons[key] = None
+            else:
+                try:
+                    import tksvg
+                    svg = path.read_text(encoding="utf-8")
+                    svg = svg.replace("currentColor", color)
+                    self._icons[key] = tksvg.SvgImage(data=svg.encode("utf-8"), scaletoheight=size)
+                except Exception:
+                    self._icons[key] = None
+        img = self._icons.get(key)
+        if img is not None:
+            try:
+                widget.configure(image=img, compound="left")
+                if not hasattr(widget, "_icon_refs"):
+                    widget._icon_refs = []
+                widget._icon_refs.append(img)
+            except Exception:
+                pass
+
     def _client(self) -> DeviceClient:
         self.client = DeviceClient(
             self.host_var.get().strip(), self.key_var.get().strip(),
@@ -139,20 +172,21 @@ class App(tk.Tk):
         nav = tk.Frame(self.sidebar, bg=SIDEBAR)
         nav.pack(fill="x", padx=10)
         items = [
-            ("quick", "?  ??????? ?????"),
-            ("monitor", "?  ??????????"),
-            ("device", "??  ??????????"),
-            ("setup", "?  ????????? ?????????"),
-            ("firmware", "?  ????????"),
-            ("params", "?  ?????????"),
-            ("events", "?  ??????"),
+            ("quick", "Быстрый старт", "zap"),
+            ("monitor", "Мониторинг", "monitor"),
+            ("device", "Устройство", "cpu"),
+            ("setup", "Первичная настройка", "settings"),
+            ("firmware", "Прошивка", "upload"),
+            ("params", "Параметры", "sliders-horizontal"),
+            ("events", "События", "scroll-text"),
         ]
-        for key, label in items:
-            btn = tk.Button(nav, text=label, anchor="w", relief="flat", bd=0,
+        for key, label, icon in items:
+            btn = tk.Button(nav, text=f"  {label}", anchor="w", relief="flat", bd=0,
                             bg=SIDEBAR, fg=MUTED, activebackground="#2A2A30",
                             activeforeground=TEXT, font=_font(10),
-                            padx=12, pady=10, cursor="hand2",
+                            padx=12, pady=10, cursor="hand2", compound="left",
                             command=lambda k=key: self.show_page(k))
+            self._set_icon(btn, icon, size=18)
             btn.pack(fill="x", pady=2)
             self._nav_buttons[key] = btn
 
@@ -183,8 +217,8 @@ class App(tk.Tk):
 
         actions = tk.Frame(inner, bg=CARD)
         actions.grid(row=1, column=2, padx=(12, 0), pady=(4, 0), sticky="e")
-        self._btn(actions, "Найти", self.discover).pack(side="left", padx=(0, 6))
-        self._btn(actions, "Подключить", self.refresh_device, accent=True).pack(side="left")
+        self._btn(actions, "Найти", self.discover, icon="wifi").pack(side="left", padx=(0, 6))
+        self._btn(actions, "Подключить", self.refresh_device, accent=True, icon="play").pack(side="left")
 
         opts = tk.Frame(inner, bg=CARD)
         opts.grid(row=2, column=0, columnspan=3, sticky="w", pady=(10, 0))
@@ -227,22 +261,33 @@ class App(tk.Tk):
         page.tkraise()
         for key, btn in self._nav_buttons.items():
             active = key == name
+            color = TEXT if active else MUTED
             btn.configure(bg="#212D36" if active else SIDEBAR,
-                          fg=TEXT if active else MUTED,
+                          fg=color,
                           font=_font(10, "bold" if active else "normal"))
+            icon = getattr(btn, "_icon_name", None)
+            if icon:
+                self._set_icon(btn, icon, size=18, color=color)
         if name == "monitor" and self.monitor_enabled.get():
             self.refresh_monitor()
     # ------------------------------------------------------------------
     # UI helpers
     # ------------------------------------------------------------------
-    def _btn(self, parent, text, command, accent=False):
-        bg = ACCENT if accent else "#323238"
-        fg = "#FFFFFF" if accent else TEXT
-        abg = "#2563EB" if accent else "#3A3A42"
-        return tk.Button(parent, text=text, command=command, relief="flat", bd=0,
-                         bg=bg, fg=fg, activebackground=abg, activeforeground=fg,
-                         font=_font(10), padx=12, pady=7, cursor="hand2",
-                         highlightthickness=1, highlightbackground=BORDER)
+    def _btn(self, parent, text, command, accent=False, kind="default", icon=None):
+        styles = {
+            "default": {"bg": CARD_ALT, "fg": TEXT, "abg": "#314250", "icon": TEXT},
+            "accent": {"bg": ACCENT, "fg": "#FFFFFF", "abg": "#1E7AE6", "icon": "#FFFFFF"},
+            "danger": {"bg": "#3A2226", "fg": "#FFB4B4", "abg": "#4A282D", "icon": "#FFB4B4"},
+        }
+        style = styles["accent" if accent else kind]
+        btn = tk.Button(parent, text=text, command=command, relief="flat", bd=0,
+                        bg=style["bg"], fg=style["fg"], activebackground=style["abg"],
+                        activeforeground=style["fg"], font=_font(10, "bold" if accent or kind == "accent" else "normal"),
+                        padx=12, pady=7, cursor="hand2",
+                        highlightthickness=1, highlightbackground=BORDER)
+        if icon:
+            self._set_icon(btn, icon, size=16, color=style["icon"])
+        return btn
 
     def _entry(self, parent, textvariable=None, show=None, width=None):
         kw = dict(bg="#1E1E22", fg=TEXT, insertbackground=TEXT, relief="flat",
@@ -301,13 +346,13 @@ class App(tk.Tk):
         tk.Label(row, text="Порт прошивки", bg=CARD, fg=MUTED, font=_font(9)).pack(side="left")
         self.port_box = ttk.Combobox(row, textvariable=self.port_var, width=16, state="readonly")
         self.port_box.pack(side="left", padx=8)
-        self._btn(row, "Обновить порты", self.refresh_ports).pack(side="left", padx=(0, 6))
-        self._btn(row, "Найти плату", self.find_usb).pack(side="left")
+        self._btn(row, "Обновить порты", self.refresh_ports, icon="refresh-cw").pack(side="left", padx=(0, 6))
+        self._btn(row, "Найти плату", self.find_usb, icon="cpu").pack(side="left")
         actions = tk.Frame(body, bg=CARD)
         actions.pack(fill="x", pady=(12, 0))
-        self._btn(actions, "Обновить с последнего релиза", self.quick_update, accent=True).pack(side="left")
-        self._btn(actions, "Скачать последний релиз", self.download_release).pack(side="left", padx=8)
-        self._btn(actions, "Выбрать папку прошивки", self.pick_release_folder).pack(side="left")
+        self._btn(actions, "Обновить с последнего релиза", self.quick_update, accent=True, icon="refresh-cw").pack(side="left")
+        self._btn(actions, "Скачать последний релиз", self.download_release, icon="folder-open").pack(side="left", padx=8)
+        self._btn(actions, "Выбрать папку прошивки", self.pick_release_folder, icon="folder-open").pack(side="left")
         _, log_body = self._card(page, "Лог", "Сообщения USB, скачивания и прошивки.")
         self.quick_log = tk.Text(log_body, height=16, wrap="word", bg="#1E1E22", fg=TEXT,
                                  insertbackground=TEXT, relief="flat", highlightthickness=1,
@@ -324,8 +369,8 @@ class App(tk.Tk):
         self.device_info.pack(fill="both", expand=True)
         actions = tk.Frame(body, bg=CARD)
         actions.pack(fill="x", pady=(12, 0))
-        self._btn(actions, "Старт", lambda: self._action("start")).pack(side="left")
-        self._btn(actions, "Стоп", lambda: self._action("stop")).pack(side="left", padx=8)
+        self._btn(actions, "Старт", lambda: self._action("start"), accent=True, icon="play").pack(side="left")
+        self._btn(actions, "Стоп", lambda: self._action("stop"), kind="danger", icon="square").pack(side="left", padx=8)
         self._btn(actions, "Сброс safety", lambda: self._action("safety")).pack(side="left")
         self._btn(actions, "Обновить", self.refresh_device, accent=True).pack(side="left", padx=8)
 
@@ -844,8 +889,8 @@ class App(tk.Tk):
         _, ctrl = self._card(page, "Управление", "Команды отправляются через REST API с X-API-Key.")
         controls = tk.Frame(ctrl, bg=CARD)
         controls.pack(fill="x")
-        self._btn(controls, "Старт", lambda: self._monitor_action("start"), accent=True).pack(side="left")
-        self._btn(controls, "Стоп", lambda: self._monitor_action("stop")).pack(side="left", padx=8)
+        self._btn(controls, "Старт", lambda: self._monitor_action("start"), accent=True, icon="play").pack(side="left")
+        self._btn(controls, "Стоп", lambda: self._monitor_action("stop"), kind="danger", icon="square").pack(side="left", padx=8)
         self._btn(controls, "Сброс safety", lambda: self._monitor_action("safety")).pack(side="left")
         power_row = tk.Frame(ctrl, bg=CARD)
         power_row.pack(fill="x", pady=(12, 0))
