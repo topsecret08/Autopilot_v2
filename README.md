@@ -59,7 +59,7 @@
 
 - **Контроллер (ESP32-S3)** — узел IO/CAN/безопасности/логики процесса. Внешняя SD-карта на контроллере отключена; `storage_sd_ready()` возвращает `false`, DB на `/sdcard` не используется.
 - **HMI (Waveshare ESP32-S3-Touch-LCD-7)** — панель оператора и локальное хранилище TF-карты. Базовые каталоги: `/sdcard/help`, `/sdcard/lessons`, `/sdcard/tests`, `/sdcard/recipes`, `/sdcard/logs/...`.
-- **Текущее состояние миграции**: фундамент SD на HMI и отключение SD на контроллере выполнены; CAN-стриминг событий контроллер→HMI (LOG_POLL/LOG/ACK_LOG_END) и запись в `/sdcard/logs/events.csv` на HMI TF реализованы первым проходом. Передача рецепта/параметров по CAN: есть `RECIPE/ACK_RECIPE`, CRC16-заголовок `RCP1`, HMI sender (`hmi_can_send_recipe`/`recipe_send`), контроллер валидирует/сохраняет payload в `/spiffs/pending_recipe.json`, применяет `beer_recipe_idx`/`mode`, поддерживает `auto_start` и возвращает статус применения в ACK. Полный перенос help/lessons/tests/recipes, UI/хранилище рецептов на HMI TF, просмотр/история логов и дочистка оставшихся SD-зависимостей — в работе.
+- **Текущее состояние миграции**: фундамент SD на HMI и отключение SD на контроллере выполнены; CAN-стриминг событий контроллер→HMI (LOG_POLL/LOG/ACK_LOG_END) и запись в `/sdcard/logs/events.csv` на HMI TF реализованы первым проходом. Передача рецепта/параметров по CAN: есть `RECIPE/ACK_RECIPE`, CRC16-заголовок `RCP1`, HMI sender (`hmi_can_send_recipe`/`recipe_send`), контроллер валидирует/сохраняет payload в `/spiffs/pending_recipe.json`, применяет `beer_recipe_idx`/`mode`, поддерживает `auto_start` и возвращает статус применения в ACK. Добавлен каркас HMI data service по Wi-Fi HTTP (`GET /api/hmi-storage/status`, `/manifest`, `/file`) и discovery-мост на контроллере через `/api/storage/status` (`capabilities.*`, `data_service.base_url`); provisioning/UI для него пока нет. Полный перенос help/lessons/tests/recipes, UI/хранилище рецептов на HMI TF, просмотр/история логов и дочистка оставшихся SD-зависимостей — в работе.
 
 ---
 
@@ -70,9 +70,9 @@
 | Пользователь | [`docs/user/QUICK_START.md`](docs/user/QUICK_START.md) | быстрый старт, PWA, FAQ, руководство новичка, конфигуратор |
 | Сервис/монтаж | [`docs/service/SERVICE_MANUAL.md`](docs/service/SERVICE_MANUAL.md) | обслуживание, тесты, диагностика, дерево неисправностей |
 | Разработчик | [`docs/developer/ARCHITECTURE.md`](docs/developer/ARCHITECTURE.md) | архитектура, API, C API, сборка, OTA-подпись, структура кода |
-| Железо | [`docs/hardware/pinout.md`](docs/hardware/pinout.md) | распиновка, BOM, подключения, заметки по HMI/CAN/TF |
+| Железо | [`docs/hardware/CONNECTIONS_ALL.md`](docs/hardware/CONNECTIONS_ALL.md) | сводная схема всех модулей, распиновка, BOM, питание, CAN, HMI/TF |
 
-Дополнительно: [`docs/README.md`](docs/README.md) — индекс документации; [`docs/KNOWN_LIMITATIONS.md`](docs/KNOWN_LIMITATIONS.md) — известные ограничения; [`docs/RELEASES.md`](docs/RELEASES.md) — релизы; [`docs/verify.md`](docs/verify.md) — verify/shadow режим (учитывайте текущий статус SD→HMI миграции).
+Дополнительно: [`docs/README.md`](docs/README.md) — индекс документации; [`docs/KNOWN_LIMITATIONS.md`](docs/KNOWN_LIMITATIONS.md) — известные ограничения; [`docs/RELEASES.md`](docs/RELEASES.md) — релизы; [`docs/developer/HMI_DATA_SERVICE_CONTRACT.md`](docs/developer/HMI_DATA_SERVICE_CONTRACT.md) — контракт HMI TF data service; [`docs/verify.md`](docs/verify.md) — verify/shadow режим (учитывайте текущий статус SD→HMI миграции).
 
 ---
 
@@ -190,7 +190,7 @@
 7. **Подключите CAN к HMI** при наличии панели: контроллер GPIO17(TX)/GPIO18(RX) -> TJA1051, CANH/CANL к панели (на Waveshare 7" CAN на GPIO19/20 через onboard TJA1051), общий GND, 120 Ом на концах.
 8. **Перед подачей 220 В на нагрузку** выполните «сухую» проверку: логика, датчики, E-STOP, состояния реле, отсутствие ложных включений.
 
-Подробные схемы: [`docs/hardware/pinout.md`](docs/hardware/pinout.md), [`docs/hardware/WIRING_DIAGRAM.md`](docs/hardware/WIRING_DIAGRAM.md), [`docs/hardware/SENSORS_ACTUATORS.md`](docs/hardware/SENSORS_ACTUATORS.md), [`docs/hardware/SCHEMATIC_MODULES.md`](docs/hardware/SCHEMATIC_MODULES.md).
+Подробные схемы: [`docs/hardware/CONNECTIONS_ALL.md`](docs/hardware/CONNECTIONS_ALL.md) (сводная), [`docs/hardware/pinout.md`](docs/hardware/pinout.md), [`docs/hardware/WIRING_DIAGRAM.md`](docs/hardware/WIRING_DIAGRAM.md), [`docs/hardware/SENSORS_ACTUATORS.md`](docs/hardware/SENSORS_ACTUATORS.md), [`docs/hardware/SCHEMATIC_MODULES.md`](docs/hardware/SCHEMATIC_MODULES.md).
 
 ---
 

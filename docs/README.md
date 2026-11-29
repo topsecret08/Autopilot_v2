@@ -8,7 +8,7 @@
 | [Пользователь](user/QUICK_START.md) | Владелец аппарата | быстрый старт, PWA на телефон, FAQ, видео |
 | [Сервис](service/SERVICE_MANUAL.md) | Монтажник, ремонтник | разборка, замена узлов, тесты, дерево поиска неисправностей |
 | [Разработчик](developer/ARCHITECTURE.md) | Программист | архитектура, API, сборка, тесты |
-| [Железо](hardware/pinout.md) | Инженер-схемотехник | распиновка, BOM, принципиальная схема |
+| [Железо](hardware/CONNECTIONS_ALL.md) | Инженер-схемотехник | сводная схема всех модулей, распиновка, BOM, питание, CAN/TF |
 
 ## Быстрые ссылки
 
@@ -23,8 +23,10 @@
 - [BUILD.md](developer/BUILD.md) — `idf.py build`, тесты, littlefs-образ.
 - [LVGL9_MIGRATION.md](developer/LVGL9_MIGRATION.md) — проверенные версии
   LVGL/esp_lvgl_port и план перехода с LVGL 8.
-- [wiring_diagram.svg](hardware/wiring_diagram.svg) — схема подключения.
+- [CONNECTIONS_ALL.md](hardware/CONNECTIONS_ALL.md) — полная сводная схема подключения всех модулей.
+- [wiring_diagram.svg](hardware/wiring_diagram.svg) — прежняя SVG-схема подключения.
 - [bom.csv](hardware/bom.csv) — спецификация компонентов.
+- [HMI_DATA_SERVICE_CONTRACT.md](developer/HMI_DATA_SERVICE_CONTRACT.md) — контракт HMI TF data service по Wi-Fi HTTP.
 - [PRODUCTION_MODULES.md](PRODUCTION_MODULES.md) — обзор production-модулей
   прошивки и отличий от исходного ТЗ.
 - [INDEPENDENT_WATCHDOG.md](hardware/INDEPENDENT_WATCHDOG.md) — аппаратная
