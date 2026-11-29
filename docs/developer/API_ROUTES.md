@@ -98,7 +98,7 @@
 | `GET` | `/api/stepper` | `h_stepper` | ключ |
 | `POST` | `/api/stepper` | `h_stepper` | ключ |
 | `POST` | `/api/stop` | `h_stop` | ключ |
-| `GET` | `/api/storage/status` | `h_storage_status` | ключ | Capability/ownership: controller SD off, HMI TF owner; includes capabilities/paths. |
+| `GET` | `/api/storage/status` | `h_storage_status` | ключ |
 | `POST` | `/api/telegram` | `h_telegram` | ключ |
 | `POST` | `/api/telegram/test` | `h_telegram_test` | ключ |
 | `GET` | `/api/trust` | `h_trust` | ключ |
