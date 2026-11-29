@@ -2605,11 +2605,12 @@ static esp_err_t h_storage_status(httpd_req_t *r) {
     const char *hmi_data_service = "unavailable";
     const char *hmi_data_transport = "none";
     const char *hmi_data_status = "unavailable";
+    const char *hmi_data_reason = "hmi_data_service_not_implemented";
     const char *bulk_transfer = "unavailable";
     char age_buf[24];
     if (hmi_can_seen) snprintf(age_buf, sizeof(age_buf), "%lu", (unsigned long)hmi_can_age_ms);
     else snprintf(age_buf, sizeof(age_buf), "null");
-    char json[1152];
+    char json[1280];
     snprintf(json, sizeof(json),
         "{"
         "\"storage_owner\":\"hmi_tf\","
@@ -2636,8 +2637,11 @@ static esp_err_t h_storage_status(httpd_req_t *r) {
           "\"owner\":\"hmi_tf\","
           "\"transport\":\"%s\","
           "\"status\":\"%s\","
+          "\"reason\":\"%s\","
           "\"can_control_ready\":%s,"
           "\"can_last_cmd_age_ms\":%s,"
+          "\"base_url\":null,"
+          "\"auth\":null,"
           "\"version\":1"
         "},"
         "\"note\":\"Controller local SD/DB disabled; HMI TF owns content/logs/history. CAN is control-plane only; bulk file/DB transfer requires HMI data service.\""
@@ -2654,6 +2658,7 @@ static esp_err_t h_storage_status(httpd_req_t *r) {
         bulk_transfer,
         hmi_data_transport,
         hmi_data_status,
+        hmi_data_reason,
         hmi_can_ready ? "true" : "false",
         age_buf);
     return send_json(r, json);
