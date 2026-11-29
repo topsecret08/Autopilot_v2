@@ -71,8 +71,8 @@ Instruments). По datasheet:
 
 ## 4. Прошивка
 
-- `EXT_WDT_DONE_GPIO` в `main/config.h` — вывод DONE. По умолчанию `-1`:
-  плата работает как раньше, линия не задействована.
+- `EXT_WDT_DONE_GPIO` в `main/config.h` — вывод DONE. Сейчас задан `48`.
+  Значение `-1` отключает линию (режим без внешнего watchdog).
 - `hal_ext_watchdog_init()` вызывается при старте, `hal_ext_watchdog_kick()` —
   из задачи safety каждые 100 мс.
 - Интервал таймера должен быть больше периода задачи safety с запасом. Для

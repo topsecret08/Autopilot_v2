@@ -26,7 +26,7 @@ Level float ◄────────────┼── GPIO40             
 Buzzer ◄─────────────────┼── GPIO42                                 │
 SSR/MOSFET heat ◄────────┼── GPIO14 (REG_SSR_GPIO)                  │
 Stepper STEP/EN/DIR ◄────┼── GPIO15 / GPIO16 / GPIO39               │
-CAN HMI TX/RX/DE ◄─────┼── GPIO17 / GPIO18 / GPIO21               │
+CAN HMI TX/RX ◄─────────┼── GPIO17 / GPIO18 (DE/RE не используется) │
 LSA PWM->0-10V ◄─────────┼── GPIO38                                 │
 Solenoid PWM ◄───────────┼── GPIO41                                 │
 Safety relay ◄───────────┼── GPIO47                                 │

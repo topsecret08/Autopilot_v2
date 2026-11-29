@@ -72,10 +72,10 @@ HMI TF-карта: `MOSI=GPIO11`, `SCK=GPIO12`, `MISO=GPIO13`, `CS=CH422G EXIO4`
 
 HMI поднимает STA по креденшелам из NVS; если их нет — fallback AP `Automatika-HMI-Setup`. Настройка Wi-Fi: `GET/POST /api/hmi-storage/wifi` (доступ защищён так же, как data service). Полноценного captive-UI пока нет.
 
-## 6. Известные расхождения в старых документах
+## 6. Смежные документы
 
-- `docs/hardware/bom.csv`: A4988 указан как `STEP 25 / ENABLE 26`, но актуальный `main/config.h` использует **15/16/39**. BOM требует правки.
-- `docs/hardware/WIRING_DIAGRAM.md`: указан `DE GPIO21`; в актуальной распиновке GPIO21 свободен, DE/RE не используется.
-- `docs/hardware/INDEPENDENT_WATCHDOG.md`: написано, что `EXT_WDT_DONE_GPIO` по умолчанию `-1`; в `main/config.h` сейчас **48**. Документ описывает эталонную схему, не проверенное изделие.
+- [`bom.csv`](bom.csv) — спецификация; A4988 указан как `GPIO15/16/39` (STEP/EN/DIR).
+- [`WIRING_DIAGRAM.md`](WIRING_DIAGRAM.md) — старая текстовая схема; DE/RE не используется.
+- [`INDEPENDENT_WATCHDOG.md`](INDEPENDENT_WATCHDOG.md) — эталонная схема внешнего WDT; в `main/config.h` `EXT_WDT_DONE_GPIO=48`, но документ описывает эталон, а не проверенное изделие.
 
 Эту схему нужно считать сводной; при расхождении с отдельными файлами проверять `main/config.h` и `sdkconfig`.
