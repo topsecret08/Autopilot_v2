@@ -1434,8 +1434,8 @@ static esp_err_t h_config(httpd_req_t *r) {
                  "\"ssvr_power_sqrt\":%d,\"regulator_ready\":%d,"
                  "\"regulator_error\":\"%s\","
                  "\"tsa_threshold_c\":%.1f,"
-                 ""hmi_data_service_base_url":"%s",
-                 ""hmi_data_service_api_key_configured":%s}",
+                 "\"hmi_data_service_base_url\":\"%s\",
+                 "\"hmi_data_service_api_key_configured\":%s}",
                  (unsigned)nvs_migration_schema_version(),
                  (int)control_config_get_mode(),
                  (int)control_config_get_output_device(),
