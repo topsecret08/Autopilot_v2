@@ -2606,6 +2606,9 @@ static esp_err_t h_storage_status(httpd_req_t *r) {
     const char *hmi_data_transport = "none";
     const char *hmi_data_status = "unavailable";
     const char *bulk_transfer = "unavailable";
+    char age_buf[24];
+    if (hmi_can_seen) snprintf(age_buf, sizeof(age_buf), "%lu", (unsigned long)hmi_can_age_ms);
+    else snprintf(age_buf, sizeof(age_buf), "null");
     char json[1152];
     snprintf(json, sizeof(json),
         "{"
