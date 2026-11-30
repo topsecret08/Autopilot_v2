@@ -106,7 +106,7 @@ static bool hmi_write_gate(void)
 typedef struct {
     bool active;
     char id[HMI_UPLOAD_ID_LEN + 1];
-    char domain[24];
+    char domain[32];
     char rel[160];
     char path[360];
     char tmp[400];
@@ -780,7 +780,7 @@ static esp_err_t h_upload_commit(httpd_req_t *req)
     u->f = NULL;
     if (rename(u->tmp, u->path) != 0) {
         unlink(u->tmp);
-        char domain[24], rel[160];
+        char domain[32], rel[160];
         snprintf(domain, sizeof(domain), "%s", u->domain);
         snprintf(rel, sizeof(rel), "%s", u->rel);
         size_t size = u->expected;
@@ -789,7 +789,7 @@ static esp_err_t h_upload_commit(httpd_req_t *req)
         return send_err(req, "500 Internal Server Error", "hmi_data_service_error", "upload_commit_failed");
     }
 
-    char domain[24], rel[160];
+    char domain[32], rel[160];
     snprintf(domain, sizeof(domain), "%s", u->domain);
     snprintf(rel, sizeof(rel), "%s", u->rel);
     size_t size = u->expected;
@@ -814,7 +814,7 @@ static esp_err_t h_upload_abort(httpd_req_t *req)
     if (!u) {
         return send_err(req, "404 Not Found", "upload_not_found", "upload_session_unknown");
     }
-    char domain[24], rel[160];
+    char domain[32], rel[160];
     snprintf(domain, sizeof(domain), "%s", u->domain);
     snprintf(rel, sizeof(rel), "%s", u->rel);
     size_t written = u->written;
