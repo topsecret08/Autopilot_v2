@@ -110,6 +110,29 @@ def test_parameter_editor_opens_and_closes(make_page, base_url):
     )
 
 
+def test_parameter_editor_step_matches_last_digit(make_page, base_url):
+    cases = [
+        ("t_fix", 78.5, "0.01", 78.51),
+        ("hysteresis", 1.25, "0.01", 1.26),
+        ("reflux", 2.3, "0.1", 2.4),
+        ("decrement", 12, "1", 13),
+    ]
+    page = make_page()
+    page.goto(base_url + "/?page=dashboard")
+    for name, initial, step, after_plus in cases:
+        page.locator(f'[data-param="{name}"]').click()
+        page.wait_for_selector("#param-modal.open")
+        inp = page.locator("#param-input")
+        assert float(inp.input_value()) == initial, name
+        assert inp.get_attribute("step") == step, name
+        page.locator("#param-plus").click()
+        assert abs(float(inp.input_value()) - after_plus) < 1e-6, name
+        page.keyboard.press("Escape")
+        page.wait_for_function(
+            "!document.querySelector('#param-modal').classList.contains('open')"
+        )
+
+
 def test_dark_theme_is_default(context, base_url):
     page = context.new_page()
     page.goto(base_url + "/?page=dashboard")

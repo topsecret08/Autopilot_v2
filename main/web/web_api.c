@@ -3149,14 +3149,15 @@ static esp_err_t h_param_get(httpd_req_t *r) {
         const param_def_t *p = param_get_at(i);
         if (!p) continue;
         bool locked = param_is_locked((param_id_t)i);
+        int d = p->decimals;
         off += snprintf(json + off, sizeof(json) - (size_t)off,
                         "%s{\"id\":\"%s\",\"label\":\"%s\",\"unit\":\"%s\","
-                        "\"value\":%.2f,\"min\":%.2f,\"max\":%.2f,\"step\":%.2f,"
-                        "\"editable\":%d,\"editable_running\":%d}",
+                        "\"value\":%.*f,\"min\":%.*f,\"max\":%.*f,\"step\":%.*f,"
+                        "\"decimals\":%u,\"editable\":%d,\"editable_running\":%d}",
                         i ? "," : "", p->id, p->label, p->unit,
-                        (double)param_read((param_id_t)i),
-                        (double)p->min, (double)p->max, (double)p->step,
-                        locked ? 0 : 1, p->editable_running ? 1 : 0);
+                        d, (double)param_read((param_id_t)i),
+                        d, (double)p->min, d, (double)p->max, d, (double)p->step,
+                        (unsigned)d, locked ? 0 : 1, p->editable_running ? 1 : 0);
     }
 
     if (off > 0 && off < (int)sizeof(json) - 3) {

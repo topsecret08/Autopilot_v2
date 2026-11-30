@@ -1,7 +1,9 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stdint.h>
 #include "esp_err.h"
+#include "param_step.h"
 
 // Единый реестр редактируемых параметров для REST, LCD и Telegram.
 //
@@ -36,6 +38,7 @@ typedef struct {
     bool        editable_running;
     float     (*get)(void);
     void      (*set)(float);
+    uint8_t   decimals;          // знаков после запятой; шаг = 10^-decimals
 } param_def_t;
 
 void               param_registry_init(void);
@@ -43,6 +46,8 @@ const param_def_t *param_get_def(param_id_t id);
 const param_def_t *param_get_by_name(const char *name);
 const param_def_t *param_get_at(int index);
 int                param_count(void);
+uint8_t            param_edit_decimals(param_id_t id);
+float              param_edit_step(param_id_t id);
 
 bool  param_can_edit(param_id_t id);
 bool  param_is_locked(param_id_t id);
