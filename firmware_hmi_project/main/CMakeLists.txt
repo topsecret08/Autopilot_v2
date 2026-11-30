@@ -12,6 +12,7 @@ idf_component_register(
         "ui/ui_futuristic.c"
         "ui/ui_screen_home.c"
         "ui/ui_screen_menu.c"
+        "ui/ui_screen_modes.c"
         "ui/ui_screen_rectification.c"
         "ui/ui_screens_modes.c"
         "ui/ui_generated.c"
