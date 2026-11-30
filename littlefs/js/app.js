@@ -3123,6 +3123,14 @@ async function renderNetwork() {
   const app = $('#app');
   if (!app) return;
 
+  const labels = {
+    off: 'выключен',
+    connecting: 'подключение…',
+    connected: 'подключено',
+    provisioning: 'точка доступа настройки',
+    'fallback-ap': 'точка доступа (сеть недоступна)'
+  };
+
   app.innerHTML = `
     <section class="section">
       <div class="card">
@@ -3130,8 +3138,17 @@ async function renderNetwork() {
           <div class="card-row-main">
             <div class="card-row-title">Wi-Fi</div>
             <div class="card-row-sub" id="wifi-status">Загрузка…</div>
+            <div class="card-row-sub" id="wifi-rssi">RSSI: —</div>
           </div>
         </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-title">Сканирование сетей</div>
+      <div class="card">
+        <button id="wifi-scan" class="btn btn-secondary btn-block" type="button">Сканировать сети</button>
+        <div id="wifi-networks" class="mt-8"><div class="hint">Список сетей появится после сканирования.</div></div>
       </div>
     </section>
 
@@ -3149,30 +3166,115 @@ async function renderNetwork() {
         <button class="btn btn-primary btn-block" type="submit">Подключиться</button>
       </form>
       <p class="hint mt-8">
-        MQTT, Telegram и статический IP настраиваются через соответствующие
-        API; этот экран меняет только Wi-Fi STA.
+        Креденшелы применяются сразу, без перезагрузки. MQTT, Telegram и
+        статический IP настраиваются отдельно; этот экран меняет только Wi-Fi STA.
       </p>
     </section>
   `;
 
+  const setStatus = (data) => {
+    const node = $('#wifi-status');
+    if (!node) return;
+    const state = labels[data.state] || data.state || '—';
+    const ssid = data.ssid ? ` · ${data.ssid}` : '';
+    const ip = data.connected ? ` · ${data.ip || ''}` : '';
+    node.textContent = `${state}${ssid}${ip}`;
+  };
+
+  const showNetworks = (data, emptyText) => {
+    const list = $('#wifi-networks');
+    if (!list) return;
+    list.textContent = '';
+    if (!emptyText && data.error) emptyText = `Ошибка сканирования: ${data.error}`;
+    const nets = Array.isArray(data.networks) ? data.networks : [];
+    if (!nets.length) {
+      const hint = document.createElement('div');
+      hint.className = 'hint';
+      hint.textContent = emptyText || 'Сети не найдены';
+      list.appendChild(hint);
+      return;
+    }
+    nets.forEach((net) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn btn-secondary btn-block wifi-network';
+      btn.dataset.ssid = net.ssid || '';
+      btn.textContent = `${net.ssid || '[скрытая]'} · ${net.rssi} dBm · к${net.channel}`;
+      btn.addEventListener('click', () => {
+        const field = $('#wifi-ssid');
+        if (field) field.value = net.ssid || '';
+        toast('SSID подставлен');
+      });
+      list.appendChild(btn);
+    });
+  };
+
+  try {
+    const response = await api('/api/wifi/status');
+    if (response.ok) setStatus(await response.json());
+    else setStatus({ state: 'недоступен' });
+  } catch (_) {
+    setStatus({ state: 'недоступен' });
+  }
+
   try {
     const response = await fetch('/api/health');
     const data = await response.json();
-    $('#wifi-status').textContent = `${data.wifi_rssi || 0} dBm · ${data.level || '—'}`;
+    const node = $('#wifi-rssi');
+    if (node) node.textContent = `RSSI: ${data.wifi_rssi || 0} dBm`;
   } catch (_) {
-    $('#wifi-status').textContent = 'Нет данных';
+    const node = $('#wifi-rssi');
+    if (node) node.textContent = 'RSSI: нет данных';
   }
+
+  $('#wifi-scan')?.addEventListener('click', async () => {
+    const button = $('#wifi-scan');
+    button.disabled = true;
+    button.textContent = 'Сканирование…';
+    showNetworks({ networks: [] }, 'Поиск сетей…');
+    try {
+      const started = await api('/api/wifi/scan', { method: 'POST' });
+      if (!started.ok) {
+        const err = await started.json().catch(() => ({}));
+        throw new Error(err.error || `HTTP ${started.status}`);
+      }
+      let done = false;
+      for (let i = 0; i < 12; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 800));
+        const response = await api('/api/wifi/scan');
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const data = await response.json();
+        if (!data.scanning) {
+          showNetworks(data);
+          done = true;
+          break;
+        }
+      }
+      if (!done) showNetworks({ networks: [] }, 'Сканирование дольше ожидания — попробуйте ещё раз');
+    } catch (err) {
+      showNetworks({ networks: [] }, `Ошибка сканирования: ${err.message}`);
+      toast('Не удалось просканировать Wi-Fi');
+    } finally {
+      button.disabled = false;
+      button.textContent = 'Сканировать сети';
+    }
+  });
 
   $('#wifi-form')?.addEventListener('submit', async (event) => {
     event.preventDefault();
     const ssid = ($('#wifi-ssid')?.value || '').trim();
     const pass = $('#wifi-pass')?.value || '';
     if (!ssid) { toast('Укажите SSID'); return; }
+    if (pass && pass.length < 8) { toast('Пароль WPA2 должен быть не короче 8 символов'); return; }
     try {
       const response = await postJson('/api/wifi', { ssid, pass });
-      if (!response.ok) throw new Error(String(response.status));
-      toast('Устройство переподключается к Wi-Fi');
-    } catch (_) { toast('Не удалось изменить Wi-Fi'); }
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+      setStatus({ state: data.state || 'connecting', ssid, connected: false });
+      toast('Wi-Fi применён, подключение…');
+    } catch (err) {
+      toast(`Не удалось изменить Wi-Fi: ${err.message}`);
+    }
   });
 }
 

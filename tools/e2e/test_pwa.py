@@ -80,6 +80,34 @@ def test_hardware_page_lists_roles(make_page, base_url):
     assert page.locator("select").count() >= 4
 
 
+def test_network_scan_and_manual_connect(make_page, base_url, api_requests):
+    page = make_page(api_key="E2E-KEY-123")
+    page.goto(base_url + "/?page=network")
+    page.wait_for_selector("#wifi-scan")
+    assert "Old-Net" in page.locator("#wifi-status").inner_text()
+
+    page.locator("#wifi-scan").click()
+    page.wait_for_selector('[data-ssid="Home-2.4"]')
+    assert page.locator(".wifi-network").count() == 2
+
+    page.locator('[data-ssid="Home-2.4"]').click()
+    assert page.locator("#wifi-ssid").input_value() == "Home-2.4"
+    page.locator("#wifi-pass").fill("password123")
+    page.locator("#wifi-form button[type=submit]").click()
+    page.wait_for_function(
+        "document.querySelector('#wifi-status')?.textContent.includes('Home-2.4')"
+    )
+    posts = [r for r in api_requests
+             if r["path"] == "/api/wifi" and r["method"] == "POST"]
+    assert posts, "PWA не отправила POST /api/wifi"
+    assert json.loads(posts[-1]["body"]) == {
+        "ssid": "Home-2.4", "pass": "password123",
+    }
+    assert any(r["path"] == "/api/wifi/scan" and r["method"] == "POST"
+               for r in api_requests)
+    assert posts[-1]["headers"].get("x-api-key") == "E2E-KEY-123"
+
+
 def test_health_shows_hmi_storage_capability(make_page, base_url, api_requests):
     page = make_page()
     page.goto(base_url + "/?page=health")

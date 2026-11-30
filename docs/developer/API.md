@@ -136,7 +136,10 @@ Rate limit: 10 запросов/с, burst 20 (на все `/api/*`).
 | Метод | Путь | Доступ | Описание |
 |---|---|---|---|
 | POST | `/api/settings` | 🔑 | `{"key":"...","value":...}` |
-| POST | `/api/wifi` | 🔑 | `{"ssid":"...","pass":"..."}` |
+| GET | `/api/wifi/status` | 🔓 | состояние STA: `state`, `ssid`, `ip`, `connected` |
+| GET | `/api/wifi/scan` | 🔓 | результат асинхронного сканирования: `scanning`, `networks[]` |
+| POST | `/api/wifi/scan` | 🔑 | запустить сканирование 2.4 ГГц |
+| POST | `/api/wifi` | 🔑 | `{"ssid":"...","pass":"..."}` — применить сразу, без ребута |
 | POST | `/api/mqtt` | 🔑 | параметры MQTT |
 | POST | `/api/telegram` | 🔑 | токен и chat_id |
 | POST | `/api/telegram/test` | 🔑 | тестовое уведомление |
@@ -151,6 +154,8 @@ Rate limit: 10 запросов/с, burst 20 (на все `/api/*`).
 | POST | `/api/config/generate-key` | 🔑/bootstrap | создать или rotate ключ |
 | POST | `/api/config/clear-key` | 🔑 | удалить ключ |
 | POST | `/api/backup/telegram` | 🔑 | отправить резервную копию |
+
+`POST /api/wifi` возвращает `{"status":"ok","applied":true,"reboot_required":false,"state":"connecting"}`. Креденшелы записываются в STA-конфигурацию IDF (`nvs.net80211`), provisioning/AP останавливается и выполняется переподключение без перезагрузки; если ответ уходит через setup AP, выключение AP откладывается на ~2 с. `GET /api/wifi/status` и `GET /api/wifi/scan` доступны с ключом или до первичной настройки ключа (read-auth); `POST /api/wifi/scan` требует ключ. Результат сканирования: до 12 сетей с `ssid`, `rssi`, `channel`, `auth`; повторный запуск во время сканирования даёт `409 scan_in_progress`.
 
 ## 8. Диагностика приводов
 
