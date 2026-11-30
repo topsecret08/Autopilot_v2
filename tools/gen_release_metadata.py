@@ -22,7 +22,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION_H = ROOT / "main" / "version.h"
+VERSION_JSON = ROOT / "VERSION.json"
 MANAGED = ROOT / "managed_components"
 APP_LICENSE = "MIT"
 
@@ -36,9 +36,9 @@ def sha256(path: Path) -> str:
 
 
 def project_version() -> str:
-    text = VERSION_H.read_text(encoding="utf-8", errors="replace")
-    match = re.search(r'FW_VERSION\s+"([^"]+)"', text)
-    return match.group(1) if match else "unknown"
+    # VERSION.json — единственный источник истины; version.h генерируется из него.
+    data = json.loads(VERSION_JSON.read_text(encoding="utf-8"))
+    return data["controller"]["version"]
 
 
 def git_sha() -> str:

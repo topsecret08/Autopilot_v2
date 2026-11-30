@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+"""Проверка согласованности версий проекта.
+
+VERSION.json — единственный источник истины. Скрипт проверяет:
+  * сам JSON (версия/тег/совместимость);
+  * сгенерированный main/version.h;
+  * отсутствие дублей FW_VERSION в main/config.h;
+  * что gen_release_metadata.py берёт версию из JSON;
+  * что artifact firmware в CI использует версию из JSON.
+
+Запуск: python tools/check_versions.py --check
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+try:  # и при `python tools/check_versions.py`, и при импорте как пакета
+    from .gen_version_header import numeric_version
+except ImportError:  # pragma: no cover - прямой запуск скрипта
+    from gen_version_header import numeric_version
+
+ROOT = Path(__file__).resolve().parents[1]
+VERSION_JSON = ROOT / "VERSION.json"
+VERSION_H = ROOT / "main" / "version.h"
+CONFIG_H = ROOT / "main" / "config.h"
+META_PY = ROOT / "tools" / "gen_release_metadata.py"
+BUILD_YML = ROOT / ".github" / "workflows" / "build.yml"
+
+
+def check() -> list[str]:
+    errors: list[str] = []
+    data = json.loads(VERSION_JSON.read_text(encoding="utf-8"))
+    ctrl = data["controller"]
+    hmi = data["hmi"]
+    compat = data["compatibility"]
+
+    try:
+        ctrl_numeric = numeric_version(ctrl["version"])
+        tag_numeric = numeric_version(ctrl["tag"])
+    except ValueError as exc:
+        errors.append(str(exc))
+        ctrl_numeric = tag_numeric = (0, 0, 0)
+
+    if ctrl_numeric != tag_numeric:
+        errors.append(
+            f"controller.version {ctrl['version']} != tag {ctrl['tag']}")
+    if compat["controller_min"] != ctrl["version"]:
+        errors.append("compatibility.controller_min != controller.version")
+    if not hmi["version"].startswith(f"{hmi['tag'].lstrip('vV')}"):
+        errors.append(f"hmi.version {hmi['version']} != tag {hmi['tag']}")
+    if compat["hmi_min"] != hmi["version"]:
+        errors.append("compatibility.hmi_min != hmi.version")
+    if compat["protocol"] != data["protocol"]["version"]:
+        errors.append("compatibility.protocol != protocol.version")
+
+    header = VERSION_H.read_text(encoding="utf-8")
+    match = re.search(r'^#define FW_VERSION\s+"([^"]+)"', header, re.M)
+    if not match or match.group(1) != ctrl["version"]:
+        errors.append("main/version.h FW_VERSION != VERSION.json controller.version")
+    for macro, expected in (("FW_VERSION_MAJOR", ctrl_numeric[0]),
+                            ("FW_VERSION_MINOR", ctrl_numeric[1]),
+                            ("FW_VERSION_PATCH", ctrl_numeric[2])):
+        found = re.search(rf"^#define {macro}\s+(\d+)", header, re.M)
+        if not found or int(found.group(1)) != expected:
+            errors.append(f"main/version.h {macro} != {expected}")
+
+    config = CONFIG_H.read_text(encoding="utf-8")
+    if re.search(r"^#define FW_VERSION\b", config, re.M):
+        errors.append("main/config.h redefines FW_VERSION; include version.h instead")
+    if '#include "version.h"' not in config:
+        errors.append("main/config.h must include version.h")
+
+    meta = META_PY.read_text(encoding="utf-8")
+    if "VERSION.json" not in meta or "project_version" not in meta:
+        errors.append("gen_release_metadata.py must read VERSION.json")
+
+    workflow = BUILD_YML.read_text(encoding="utf-8")
+    if not re.search(r"name:\s*automatika-\$\{\{\s*steps\.ver\.outputs\.version\s*\}\}",
+                     workflow):
+        errors.append("firmware artifact name must come from VERSION.json")
+    if "espressif/idf:v6.1" not in workflow:
+        errors.append("IDF 6.1 canary job is missing")
+
+    return errors
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--check", action="store_true", required=True)
+    parser.parse_args(argv)
+
+    errors = check()
+    if errors:
+        for error in errors:
+            print(f"FAIL: {error}")
+        return 1
+    print("versions are consistent (VERSION.json is the source of truth)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
