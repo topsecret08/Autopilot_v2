@@ -1,0 +1,61 @@
+# Валидация миграции SD контроллера → HMI TF
+
+Чеклист для реального стенда. Без железа эти проверки не считаются пройденными.
+
+**Важно:** прошивка, перезапуск и отправка любых команд в COM-порт выполняются
+только после явного подтверждения пользователя. Перед отправкой показывается
+точная команда. GPIO 15 (TXD) / 16 (RXD) панели не трогать.
+
+## 1. Сборка и прошивка
+
+- [ ] `idf.py build` для контроллера зелёный в каталоге без кириллицы.
+- [ ] `idf.py build` для `firmware_hmi_project` зелёный.
+- [ ] Прошивка контроллера и HMI выполнена с подтверждением; версии совпадают с целевым коммитом.
+- [ ] После перезагрузки нет `ESP_ERR_NO_MEM`, watchdog/I2C/CAN стартуют без ошибок.
+
+## 2. Хранилище и discovery
+
+- [ ] HMI TF смонтирован: в логе HMI `hmi_storage: SD OK`, каталоги `help`, `lessons`, `tests`, `recipes`, `logs`, `verify`, `history` существуют.
+- [ ] `GET http://<controller>/api/storage/status` → `storage_owner=hmi_tf`, `storage_migrated_to_hmi=true`, `capabilities.hmi_tf_owner=true`, `capabilities.hmi_can_control=true`.
+- [ ] При настроенном `hmi_data_service_base_url` и успешном probe: `capabilities.bulk_transfer=available`, `data_service.status=available`, `data_service.auth` — объект `{type,required}`.
+- [ ] При недоступном HMI: `bulk_transfer=unavailable`, machine-readable `reason` не пустой; PWA/Windows/Android показывают причину, а не «SD готова».
+- [ ] CAN остаётся control-plane: в логах нет попыток передавать файлы/DB через CAN.
+
+Команды для проверки (только чтение):
+
+```sh
+curl -sS http://<controller>/api/storage/status | python -m json.tool
+curl -sS http://<controller>/api/preflight | python -m json.tool
+```
+
+## 3. HMI data service
+
+- [ ] `GET http://<hmi>/api/hmi-storage/status` → `storage_owner=hmi_tf`, `status=available`, `capabilities.file_read=true`, `capabilities.logs=true`, `capabilities.db_export=false`.
+- [ ] В `status` есть `free_kb`/`total_kb`, `auth.required` соответствует NVS `hmi_ds/auth_req` и наличию `hmi_ds/api_key`.
+- [ ] `GET /api/hmi-storage/manifest` возвращает список доменов/файлов.
+- [ ] `GET /api/hmi-storage/file?domain=help&path=01.md&offset=0&len=4096` возвращает ровно запрошенный диапазон и заголовки `X-HMI-File-Size`, `X-HMI-Offset`, `X-HMI-Length`.
+- [ ] Запрос с `len>16384` или путём `../` отклоняется.
+- [ ] `GET /api/hmi-storage/logs?file=events.csv&cursor=0&limit=16384` возвращает `X-HMI-Next-Cursor` и `X-HMI-Has-More`; повтор с новым cursor читает продолжение без потери строк.
+- [ ] При включённом auth запрос без ключа получает `401 hmi_data_service_unauthorized`, с `Authorization: Bearer <key>` — успех.
+
+## 4. Legacy-пути контроллера
+
+- [ ] `POST /api/config/export {"path":"/sdcard/cfg.json"}` → `409` с `code=storage_migrated_to_hmi`, `reason`, `storage.path_namespace=controller_legacy`.
+- [ ] `POST /api/config/import {"path":"/sdcard/cfg.json"}` → та же форма ответа.
+- [ ] `POST /api/maint/db {"op":"backup"}` и `{"op":"export"}` → `409` с `code=db_op_not_supported_on_controller`.
+- [ ] `GET /api/help?id=<несуществующая>` → `404` с `code=content_migrated_to_hmi`.
+- [ ] UI/FOTA на контроллере не предлагает экспорт/backup/прошивку с локальной SD; сообщения указывают на HMI TF.
+- [ ] HMI-local `/sdcard` не затронут: сервис HMI продолжает читать/писать свои каталоги.
+
+## 5. Клиенты
+
+- [ ] PWA: страница «Состояние» показывает владельца `HMI TF`, транспорт и причину degraded; мок e2e зелёный.
+- [ ] Windows-конфигуратор: карточка «Состояние устройства» показывает capability-сводку и причину недоступности bulk.
+- [ ] Android: maintenance-операции не пытаются писать в контроллер при `bulkAvailable=false`.
+- [ ] Единые токены дизайн-системы (`design/tokens.json`) используются в PWA/Windows/Android/HMI; ручной ввод по тапу открывает popup `+/-` по последнему разряду.
+
+## 6. Критерий завершения
+
+Все пункты 2–5 отмечены, логи/ответы сохранены в issue проверки. Остатки
+`/sdcard` в коде контроллера допустимы только как legacy-константы за guard'ами;
+новые bulk-операции идут напрямую клиент↔HMI по Wi-Fi HTTP.

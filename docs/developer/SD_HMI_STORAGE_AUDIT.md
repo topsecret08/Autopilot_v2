@@ -103,7 +103,7 @@
 - `python -m py_compile tools/configurator/gui.py` (если затронут конфигуратор).
 - Host/unit tests, затронутые web/storage/db контрактами.
 - `idf.py build` только в корректном окружении/пути без кириллицы (не запускать из этой папки).
-- Для железа: boot log, `/api/storage/status`, `/api/preflight`, отсутствие `ESP_ERR_NO_MEM`, provisioning/AP, watchdog/I2C.
+- Для железа: boot log, `/api/storage/status`, `/api/preflight`, отсутствие `ESP_ERR_NO_MEM`, provisioning/AP, watchdog/I2C. Полный чеклист — [HMI_SD_VALIDATION.md](HMI_SD_VALIDATION.md); команды в COM-порт отправляются только после явного подтверждения.
 
 ## Критерий готовности миграции
 
