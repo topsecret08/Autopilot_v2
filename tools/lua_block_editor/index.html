@@ -1,0 +1,582 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Конструктор Lua-сценариев — automatika_v2</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #16213d;
+      --panel-2: #1d2b4d;
+      --text: #e8eefc;
+      --muted: #9fb0d0;
+      --accent: #5eead4;
+      --accent-2: #38bdf8;
+      --danger: #fb7185;
+      --warn: #fbbf24;
+      --ok: #4ade80;
+      --border: #2b3b63;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    header {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      background: linear-gradient(90deg, #12203c, #16213d);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+    }
+    h1 { font-size: 18px; margin: 0; font-weight: 650; }
+    .tag { color: var(--muted); font-size: 12px; }
+    .header-actions { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+    button, select, input {
+      font: inherit;
+      color: var(--text);
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 10px;
+    }
+    button { cursor: pointer; }
+    button:hover { border-color: var(--accent-2); }
+    button.primary { background: #134e4a; border-color: #14b8a6; color: #d7fff8; }
+    button.danger { background: #4c1d2b; border-color: #9f1239; }
+    button.mini { padding: 4px 8px; font-size: 12px; }
+    button:disabled { opacity: .35; cursor: not-allowed; }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 230px minmax(360px, 1fr) minmax(360px, 1fr);
+      gap: 12px;
+      padding: 12px;
+      align-items: start;
+    }
+    @media (max-width: 1100px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+    }
+    .panel h2 {
+      font-size: 14px;
+      margin: 0 0 10px;
+      color: var(--accent);
+      letter-spacing: .02em;
+    }
+    .group { margin-bottom: 14px; }
+    .group-title {
+      font-size: 11px;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin: 8px 0 6px;
+    }
+    .palette-btn {
+      width: 100%;
+      text-align: left;
+      margin-bottom: 6px;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .palette-btn .ic { width: 20px; text-align: center; }
+
+    .path-row { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+    .path-row input { flex: 1; min-width: 220px; }
+    .canvas-toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+
+    .block-list { display: flex; flex-direction: column; gap: 8px; }
+    .block {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--accent-2);
+      border-radius: 10px;
+      padding: 9px;
+    }
+    .block-датчики { border-left-color: #60a5fa; }
+    .block-время { border-left-color: #fbbf24; }
+    .block-нагрев { border-left-color: #fb7185; }
+    .block-дозатор { border-left-color: #38bdf8; }
+    .block-логика { border-left-color: #a78bfa; }
+    .block-служебное { border-left-color: #94a3b8; }
+
+    .block-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+    .block-head .icon { font-size: 16px; }
+    .block-head .title { font-weight: 600; flex: 1; }
+    .block-head .tools { display: flex; gap: 4px; }
+    .fields { display: grid; gap: 6px; }
+    .field { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .field label { font-size: 12px; color: var(--muted); min-width: 130px; }
+    .field input, .field select { flex: 1; min-width: 120px; padding: 5px 8px; }
+    .hint { font-size: 11px; color: var(--muted); }
+    .inner {
+      margin-top: 8px;
+      padding: 8px;
+      border: 1px dashed var(--border);
+      border-radius: 8px;
+      background: rgba(255,255,255,.02);
+    }
+    .inner-label { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+    .add-row { display: flex; gap: 6px; margin-top: 8px; }
+    .add-row select { flex: 1; min-width: 120px; padding: 5px 8px; }
+    .empty { color: var(--muted); font-size: 13px; padding: 10px; text-align: center; border: 1px dashed var(--border); border-radius: 8px; }
+
+    .tabs { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
+    .tab { padding: 6px 10px; font-size: 13px; }
+    .tab.active { background: #134e4a; border-color: #14b8a6; }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+    pre {
+      margin: 0;
+      padding: 12px;
+      background: #0b1223;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: auto;
+      max-height: 60vh;
+      font-size: 12px;
+      line-height: 1.45;
+      white-space: pre;
+    }
+    .report-line { margin: 6px 0; font-size: 13px; line-height: 1.4; }
+    .report-line.error { color: var(--danger); }
+    .report-line.warn { color: var(--warn); }
+    .report-line.ok { color: var(--ok); }
+    .chip {
+      display: inline-block;
+      padding: 3px 8px;
+      margin: 3px 4px 3px 0;
+      border-radius: 999px;
+      background: #1e3a5f;
+      border: 1px solid #2b6cb0;
+      font-size: 11px;
+    }
+    .meter { height: 7px; background: #0b1223; border-radius: 99px; overflow: hidden; border: 1px solid var(--border); margin: 6px 0 10px; }
+    .meter > div { height: 100%; background: var(--ok); width: 0; }
+    code.inline { background: #0b1223; padding: 1px 5px; border-radius: 4px; }
+    ol, ul { padding-left: 20px; }
+    .how li { margin-bottom: 8px; line-height: 1.45; }
+  </style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>🧱 Конструктор Lua-сценариев</h1>
+    <div class="tag">automatika_v2 · без зависимостей · работает офлайн</div>
+  </div>
+  <div class="header-actions">
+    <button id="btnExample">Пример</button>
+    <button id="btnClear" class="danger">Очистить</button>
+    <button id="btnSelftest">Самопроверка</button>
+  </div>
+</header>
+
+<div class="layout">
+  <aside class="panel">
+    <h2>Блоки</h2>
+    <div id="palette"></div>
+    <div class="hint" style="margin-top:12px">
+      Нажмите на блок, чтобы добавить его в конец сценария. Внутри блоков «Если» и «Повторить» можно добавлять вложенные действия.
+    </div>
+  </aside>
+
+  <section class="panel">
+    <h2>Сценарий</h2>
+    <div class="path-row">
+      <input id="scriptPath" value="/lfs/scripts/demo.lua" spellcheck="false" aria-label="Путь скрипта">
+    </div>
+    <div class="canvas-toolbar">
+      <span class="hint">Путь должен начинаться с <code class="inline">/lfs/scripts/</code> и заканчиваться на <code class="inline">.lua</code>.</span>
+    </div>
+    <div id="blocks"></div>
+  </section>
+
+  <aside class="panel">
+    <h2>Результат</h2>
+    <div class="tabs">
+      <button class="tab active" data-panel="code">Lua-код</button>
+      <button class="tab" data-panel="report">Проверка</button>
+      <button class="tab" data-panel="how">Как запустить</button>
+    </div>
+
+    <div class="tab-panel active" id="panel-code">
+      <div class="canvas-toolbar">
+        <button class="primary" id="btnCopy">Копировать</button>
+        <button class="primary" id="btnDownload">Скачать .lua</button>
+      </div>
+      <pre><code id="code"></code></pre>
+    </div>
+
+    <div class="tab-panel" id="panel-report">
+      <div class="meter"><div id="meterFill"></div></div>
+      <div id="report"></div>
+    </div>
+
+    <div class="tab-panel how" id="panel-how">
+      <ol>
+        <li>Скачайте файл <code class="inline">.lua</code> кнопкой «Скачать».</li>
+        <li>Положите его в LittleFS контроллера по пути, указанному сверху:
+          <code class="inline">/lfs/scripts/имя.lua</code>.</li>
+        <li>Включите Lua через <code class="inline">POST /api/script/enable</code> с сервисным доступом.</li>
+        <li>Запустите:
+          <pre>curl -H "X-API-Key: ВАШ_КЛЮЧ" \
+  -H "Content-Type: application/json" \
+  -d '{"path":"/lfs/scripts/demo.lua"}' \
+  http://ADRES/api/script/run</pre>
+        </li>
+        <li>Посмотрите результат: <code class="inline">GET /api/script/state</code>.</li>
+      </ol>
+      <p class="hint">
+        Ограничения прошивки: скрипт выполняется один раз, не дольше 15 секунд,
+        одна задержка не более 5 секунд, размер файла до 8 КБ. Нагрев и дозатор
+        могут быть отклонены safety/E-STOP — это нормально.
+      </p>
+    </div>
+  </aside>
+</div>
+
+<script src="generator.js"></script>
+<script>
+(function () {
+  'use strict';
+  var G = window.LuaBlockGen;
+  var STORAGE_KEY = 'automatika_lua_blocks_v1';
+
+  var state = { path: '/lfs/scripts/demo.lua', blocks: [] };
+
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined && text !== null) n.textContent = text;
+    return n;
+  }
+
+  function save() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+  }
+
+  function load() {
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return false;
+      var parsed = JSON.parse(raw);
+      if (!parsed || !Array.isArray(parsed.blocks)) return false;
+      state = { path: parsed.path || state.path, blocks: parsed.blocks };
+      return true;
+    } catch (e) { return false; }
+  }
+
+  function demoBlocks() {
+    var b = [];
+    var t = G.makeBlock('temp_log'); t.params.sensor = 'cube'; b.push(t);
+    var w0 = G.makeBlock('wait'); w0.params.seconds = 2; b.push(w0);
+    var p = G.makeBlock('power'); p.params.percent = 60; b.push(p);
+    var loop = G.makeBlock('while_temp');
+    loop.params.sensor = 'cube';
+    loop.params.op = '<';
+    loop.params.value = 85;
+    loop.params.max = 10;
+    loop.params.delaySec = 1;
+    var innerWait = G.makeBlock('wait');
+    innerWait.params.seconds = 1;
+    loop.params.children.push(innerWait);
+    b.push(loop);
+    b.push(G.makeBlock('power_off'));
+    b.push(G.makeBlock('state_log'));
+    return b;
+  }
+
+  function renderPalette() {
+    var host = document.getElementById('palette');
+    host.innerHTML = '';
+    var order = ['Датчики', 'Время', 'Нагрев', 'Дозатор', 'Логика', 'Служебное'];
+    order.forEach(function (group) {
+      var g = el('div', 'group');
+      g.appendChild(el('div', 'group-title', group));
+      G.BLOCK_DEFS.filter(function (d) { return d.group === group; }).forEach(function (def) {
+        var btn = el('button', 'palette-btn');
+        btn.type = 'button';
+        btn.appendChild(el('span', 'ic', def.icon));
+        btn.appendChild(el('span', '', def.label));
+        btn.onclick = function () {
+          state.blocks.push(G.makeBlock(def.type));
+          renderAll();
+        };
+        g.appendChild(btn);
+      });
+      host.appendChild(g);
+    });
+  }
+
+  function renderList(arr, host) {
+    var list = el('div', 'block-list');
+    if (!arr.length) {
+      list.appendChild(el('div', 'empty', 'Пока пусто. Добавьте блок из списка слева.'));
+    }
+    arr.forEach(function (block, index) {
+      list.appendChild(renderBlock(block, arr, index));
+    });
+    host.appendChild(list);
+  }
+
+  function renderBlock(block, arr, index) {
+    var def = G.DEF_BY_TYPE[block.type];
+    if (!def) return el('div', 'block', 'Неизвестный блок');
+
+    var card = el('div', 'block block-' + def.group.toLowerCase());
+    var head = el('div', 'block-head');
+    head.appendChild(el('span', 'icon', def.icon));
+    head.appendChild(el('span', 'title', def.label));
+
+    var tools = el('div', 'tools');
+    var up = el('button', 'mini', '↑');
+    up.title = 'Выше';
+    up.disabled = index === 0;
+    up.onclick = function () { move(arr, index, -1); };
+    var down = el('button', 'mini', '↓');
+    down.title = 'Ниже';
+    down.disabled = index === arr.length - 1;
+    down.onclick = function () { move(arr, index, +1); };
+    var del = el('button', 'mini danger', '✕');
+    del.title = 'Удалить';
+    del.onclick = function () { arr.splice(index, 1); renderAll(); };
+    tools.appendChild(up); tools.appendChild(down); tools.appendChild(del);
+    head.appendChild(tools);
+    card.appendChild(head);
+
+    var fields = el('div', 'fields');
+    def.fields.forEach(function (f) {
+      var row = el('div', 'field');
+      row.appendChild(el('label', '', f.label));
+      var input;
+      if (f.type === 'select') {
+        input = el('select');
+        (f.options || []).forEach(function (opt) {
+          var o = el('option', '', opt[1]);
+          o.value = opt[0];
+          input.appendChild(o);
+        });
+        input.value = block.params[f.key];
+      } else {
+        input = el('input');
+        input.type = f.type === 'number' ? 'number' : 'text';
+        if (f.type === 'number') {
+          if (f.min !== undefined) input.min = f.min;
+          if (f.max !== undefined) input.max = f.max;
+          if (f.step !== undefined) input.step = f.step;
+        }
+        input.value = block.params[f.key];
+      }
+      input.oninput = function () {
+        block.params[f.key] = f.type === 'number' ? input.value : input.value;
+        refresh();
+      };
+      if (input.tagName === 'SELECT') {
+        input.onchange = function () { block.params[f.key] = input.value; refresh(); };
+      }
+      row.appendChild(input);
+      if (f.hint) row.appendChild(el('span', 'hint', f.hint));
+      fields.appendChild(row);
+    });
+    card.appendChild(fields);
+
+    if (def.container === 'list') {
+      var inner = el('div', 'inner');
+      inner.appendChild(el('div', 'inner-label', 'Действия внутри:'));
+      renderList(block.params.children, inner);
+      addChildControl(block.params.children, inner);
+      card.appendChild(inner);
+    } else if (def.container === 'if') {
+      var innerThen = el('div', 'inner');
+      innerThen.appendChild(el('div', 'inner-label', 'Если условие выполняется:'));
+      renderList(block.params.children.then, innerThen);
+      addChildControl(block.params.children.then, innerThen);
+      card.appendChild(innerThen);
+
+      var innerElse = el('div', 'inner');
+      innerElse.appendChild(el('div', 'inner-label', 'Иначе:'));
+      renderList(block.params.children.otherwise, innerElse);
+      addChildControl(block.params.children.otherwise, innerElse);
+      card.appendChild(innerElse);
+    }
+
+    return card;
+  }
+
+  function addChildControl(arr, host) {
+    var row = el('div', 'add-row');
+    var sel = el('select');
+    G.BLOCK_DEFS.forEach(function (def) {
+      var o = el('option', '', def.icon + ' ' + def.label);
+      o.value = def.type;
+      sel.appendChild(o);
+    });
+    sel.value = 'log';
+    var btn = el('button', 'mini', '＋ Добавить');
+    btn.onclick = function () {
+      arr.push(G.makeBlock(sel.value));
+      renderAll();
+    };
+    row.appendChild(sel);
+    row.appendChild(btn);
+    host.appendChild(row);
+  }
+
+  function move(arr, index, delta) {
+    var j = index + delta;
+    if (j < 0 || j >= arr.length) return;
+    var tmp = arr[index];
+    arr[index] = arr[j];
+    arr[j] = tmp;
+    renderAll();
+  }
+
+  function renderReport(result) {
+    var host = document.getElementById('report');
+    host.innerHTML = '';
+
+    if (result.errors.length) {
+      result.errors.forEach(function (msg) {
+        host.appendChild(el('div', 'report-line error', '✖ ' + msg));
+      });
+    }
+    result.warnings.forEach(function (msg) {
+      host.appendChild(el('div', 'report-line warn', '⚠ ' + msg));
+    });
+    if (!result.errors.length && !result.warnings.length) {
+      host.appendChild(el('div', 'report-line ok', '✓ Всё хорошо: скрипт готов к сохранению.'));
+    }
+
+    host.appendChild(el('div', 'report-line', 'Размер: ' + result.bytes + ' / ' + G.LIMITS.SCRIPT_MAX_BYTES + ' байт'));
+    host.appendChild(el('div', 'report-line', 'Сумма задержек: ' + (result.totalDelayMs / 1000).toFixed(1) + ' с / 15 с'));
+
+    var caps = el('div', 'report-line');
+    caps.appendChild(document.createTextNode('Разрешения (@requires): '));
+    if (!result.caps.length) {
+      caps.appendChild(el('span', 'chip', 'нет — только журнал/время/логика'));
+    } else {
+      result.caps.forEach(function (cap) { caps.appendChild(el('span', 'chip', cap)); });
+    }
+    host.appendChild(caps);
+
+    document.getElementById('meterFill').style.width =
+      Math.min(100, result.bytes / G.LIMITS.SCRIPT_MAX_BYTES * 100) + '%';
+  }
+
+  function refresh() {
+    var result = G.validate(state.blocks, { path: state.path });
+    document.getElementById('code').textContent = result.code;
+    renderReport(result);
+    save();
+    return result;
+  }
+
+  function renderAll() {
+    var host = document.getElementById('blocks');
+    host.innerHTML = '';
+    renderList(state.blocks, host);
+    refresh();
+  }
+
+  function activatePanel(name) {
+    document.querySelectorAll('.tab-panel').forEach(function (p) { p.classList.remove('active'); });
+    document.querySelectorAll('.tab').forEach(function (t) { t.classList.remove('active'); });
+    var panel = document.getElementById('panel-' + name);
+    if (panel) panel.classList.add('active');
+    document.querySelector('.tab[data-panel="' + name + '"]').classList.add('active');
+  }
+
+  function currentCode() {
+    return G.validate(state.blocks, { path: state.path }).code;
+  }
+
+  function fileName() {
+    var parts = state.path.split('/');
+    return parts[parts.length - 1] || 'script.lua';
+  }
+
+  document.querySelectorAll('.tab').forEach(function (tab) {
+    tab.onclick = function () { activatePanel(tab.dataset.panel); };
+  });
+
+  document.getElementById('scriptPath').oninput = function (e) {
+    state.path = e.target.value;
+    refresh();
+  };
+
+  document.getElementById('btnExample').onclick = function () {
+    state.blocks = demoBlocks();
+    state.path = '/lfs/scripts/demo.lua';
+    document.getElementById('scriptPath').value = state.path;
+    renderAll();
+  };
+
+  document.getElementById('btnClear').onclick = function () {
+    if (!confirm('Очистить сценарий?')) return;
+    state.blocks = [];
+    renderAll();
+  };
+
+  document.getElementById('btnCopy').onclick = function () {
+    var code = currentCode();
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(code).catch(function () { fallbackCopy(code); });
+    } else {
+      fallbackCopy(code);
+    }
+  };
+
+  function fallbackCopy(code) {
+    var ta = el('textarea');
+    ta.value = code;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); } catch (e) {}
+    document.body.removeChild(ta);
+  }
+
+  document.getElementById('btnDownload').onclick = function () {
+    var blob = new Blob([currentCode()], { type: 'text/plain;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var a = el('a');
+    a.href = url;
+    a.download = fileName();
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  document.getElementById('btnSelftest').onclick = function () {
+    activatePanel('report');
+    var results = G.runSelfTests();
+    var host = document.getElementById('report');
+    host.innerHTML = '';
+    results.forEach(function (r) {
+      host.appendChild(el('div', 'report-line ' + (r.ok ? 'ok' : 'error'),
+        (r.ok ? '✓ ' : '✖ ') + r.name + (r.detail ? ' — ' + r.detail : '')));
+    });
+    var failed = results.filter(function (r) { return !r.ok; }).length;
+    host.appendChild(el('div', 'report-line', 'Итого: ' + (results.length - failed) + ' / ' + results.length + ' проверок пройдено.'));
+  };
+
+  renderPalette();
+  if (!load()) state.blocks = demoBlocks();
+  document.getElementById('scriptPath').value = state.path;
+  renderAll();
+})();
+</script>
+</body>
+</html>
