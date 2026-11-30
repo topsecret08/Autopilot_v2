@@ -149,3 +149,13 @@ def test_manifest_and_offline_assets(base_url, context):
     offline = context.request.get(base_url + "/offline.html")
     assert offline.ok
     assert re.search(r"offline|офлайн|сеть", offline.text(), re.IGNORECASE)
+
+
+def test_generated_design_tokens_are_served(base_url, context):
+    tokens = context.request.get(base_url + "/css/tokens.css")
+    assert tokens.ok
+    assert "tokens.generated.css" in tokens.text()
+
+    generated = context.request.get(base_url + "/css/tokens.generated.css")
+    assert generated.ok
+    assert "--ds-color-accent" in generated.text()

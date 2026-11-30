@@ -52,6 +52,8 @@ extern const uint8_t uplot_css_start[] asm("_binary_uPlot_min_css_start");
 extern const uint8_t uplot_css_end[]   asm("_binary_uPlot_min_css_end");
 extern const uint8_t tokens_css_start[] asm("_binary_tokens_css_start");
 extern const uint8_t tokens_css_end[]   asm("_binary_tokens_css_end");
+extern const uint8_t tokens_generated_css_start[] asm("_binary_tokens_generated_css_start");
+extern const uint8_t tokens_generated_css_end[]   asm("_binary_tokens_generated_css_end");
 extern const uint8_t components_css_start[] asm("_binary_components_css_start");
 extern const uint8_t components_css_end[]   asm("_binary_components_css_end");
 extern const uint8_t charts_js_start[]  asm("_binary_charts_js_start");
@@ -163,6 +165,12 @@ static esp_err_t h_uplotcss(httpd_req_t *r) {
 static esp_err_t h_tokens(httpd_req_t *r) {
     return send_embedded(r, "/css/tokens.css", "text/css; charset=utf-8",
                          tokens_css_start, tokens_css_end);
+}
+// tokens.css imports this generated file: it must be served too, otherwise
+// every var(--ds-*) in the PWA resolves to nothing on the device.
+static esp_err_t h_tokens_generated(httpd_req_t *r) {
+    return send_embedded(r, "/css/tokens.generated.css", "text/css; charset=utf-8",
+                         tokens_generated_css_start, tokens_generated_css_end);
 }
 static esp_err_t h_components(httpd_req_t *r) {
     return send_embedded(r, "/css/components.css", "text/css; charset=utf-8",
@@ -377,6 +385,7 @@ static void register_static(httpd_handle_t srv) {
         { .uri="/vendor/uPlot.min.css",     .method=HTTP_GET, .handler=h_uplotcss },
         { .uri="/app.js",        .method=HTTP_GET, .handler=h_appjs },
         { .uri="/css/tokens.css",     .method=HTTP_GET, .handler=h_tokens },
+        { .uri="/css/tokens.generated.css", .method=HTTP_GET, .handler=h_tokens_generated },
         { .uri="/css/components.css", .method=HTTP_GET, .handler=h_components },
         { .uri="/style.css",          .method=HTTP_GET, .handler=h_components },
         { .uri="/charts.js",     .method=HTTP_GET, .handler=h_charts },

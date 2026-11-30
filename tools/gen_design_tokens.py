@@ -27,6 +27,19 @@ ARTIFACTS = {
     "c": ROOT / "firmware_hmi_project" / "main" / "design_tokens.h",
 }
 
+# tokens.css imports tokens.generated.css, so the generated file must also be
+# embedded into the firmware, routed by the web server and cached offline.
+# Otherwise every var(--ds-*) is undefined on the device even though --check
+# reports the artifacts as current.
+INTEGRATION = {
+    ROOT / "main" / "CMakeLists.txt": ("${WEB_DIR}/css/tokens.generated.css",),
+    ROOT / "main" / "web" / "web_server.c": (
+        "_binary_tokens_generated_css_start",
+        '.uri="/css/tokens.generated.css"',
+    ),
+    ROOT / "littlefs" / "sw.js": ("/css/tokens.generated.css",),
+}
+
 PY_COLOR_MAP = {
     "BG": "bg",
     "BG_ELEVATED": "bgElevated",
@@ -234,6 +247,17 @@ def generate(data: dict[str, Any]) -> dict[Path, str]:
     }
 
 
+def check_integration() -> list[str]:
+    """Verify generated CSS is reachable from the firmware PWA."""
+    problems = []
+    for path, needles in INTEGRATION.items():
+        text = path.read_text(encoding="utf-8") if path.exists() else ""
+        for needle in needles:
+            if needle not in text:
+                problems.append(f"{path.relative_to(ROOT)}: missing {needle}")
+    return problems
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--write", action="store_true", help="regenerate tracked files")
@@ -257,13 +281,19 @@ def main(argv: list[str] | None = None) -> int:
         actual = path.read_text(encoding="utf-8") if path.exists() else ""
         if actual.replace("\r\n", "\n") != content:
             stale.append(str(path.relative_to(ROOT)))
+    problems = check_integration()
     if stale:
         print("Design token artifacts are stale:", file=sys.stderr)
         for name in stale:
             print(f"  {name}", file=sys.stderr)
         print("Run: python tools/gen_design_tokens.py --write", file=sys.stderr)
+    if problems:
+        print("Generated CSS is not wired into the firmware PWA:", file=sys.stderr)
+        for problem in problems:
+            print(f"  {problem}", file=sys.stderr)
+    if stale or problems:
         return 1
-    print("Design token artifacts are up to date")
+    print("Design token artifacts are up to date and wired into PWA")
     return 0
 
 
