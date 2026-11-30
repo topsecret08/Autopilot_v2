@@ -5,9 +5,9 @@
 #include "esp_err.h"
 
 /**
- * CAN (TWAI) slave interface for external HMI panel.
- * HMI is bus master for application protocol: it polls/commands, controller responds.
- * Safety logic and E-STOP remain on controller.
+ * Интерфейс CAN (TWAI) ведомого для внешней HMI-панели.
+ * В прикладном протоколе ведущая — HMI: она опрашивает и посылает команды,
+ * контроллер отвечает. Логика безопасности и E-STOP остаются на контроллере.
  */
 esp_err_t can_hmi_init(void);
 bool can_hmi_ready(void);

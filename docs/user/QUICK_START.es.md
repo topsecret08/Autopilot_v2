@@ -71,7 +71,8 @@ capa offline y tiene accesos directos a «Panel», «Registro» y «Ajustes».
 3. Para el modo automático, configura un perfil y el PID (ver
    [USER_GUIDE.md](USER_GUIDE.md), sección «Perfiles y PID»).
 4. Inicio: pulsa **«Inicio»** y luego la tarjeta del modo (rectificación, destilación,
-   cerveza, PVK, NBK, destilación al vacío). Parada: **«Parada»**.
+   cerveza, PVK, NBK, destilación al vacío, doble destilación, método Gabriel,
+   fermentación). Parada: **«Parada»**.
 5. Sigue el registro: pestaña **«Registro»** (necesita la clave API).
 
 ## 7. Si algo sale mal

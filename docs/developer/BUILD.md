@@ -18,7 +18,7 @@
 . $IDF_PATH/export.sh
 
 # Windows (PowerShell)
-C:\Espressif\frameworks\esp-idf-v5.3.2\export.ps1
+C:\Espressif\v5.3.2\esp-idf\export.ps1
 $env:PYTHONUTF8 = "1"
 ```
 
@@ -89,12 +89,13 @@ build/littlefs_py_venv/Scripts/littlefs-python.exe create littlefs build/assets.
 
 ### Почему не `littlefs_create_partition_image` из компонента
 
-Функция `joltwallet/littlefs` ставит `littlefs-python==0.11.0` из sdist.
+Функция `joltwallet/littlefs` ставит `littlefs-python==0.11.0` из исходного
+дистрибутива (`sdist`).
 На Python 3.14 у 0.11.0 нет wheel, и pip пытается собрать модуль через
 MSVC. Если MSVC нет, команда падает, а ninja, не записав успешный результат
 в `.ninja_log`, запускает её на каждой сборке.
 
-Поэтому проект ставит `littlefs-python==0.19.0` (есть wheel
+Поэтому проект ставит `littlefs-python==0.19.0` (есть готовый wheel
 `cp314-win_amd64`) и собирает образ собственной целью
 `automatika_littlefs_image()`, повторяющей интеграцию с `idf.py flash`.
 CLI `create` совместим; образ получается ровно 1 МиБ.

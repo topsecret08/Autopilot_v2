@@ -3,7 +3,7 @@
 Версия: 1.0
 Дата: 2026-11-24
 Статус: проект
-Связано с: `docs/developer/CAN_PROTOCOL.md` (legacy, см. CAN_HMI)
+Связано с: `docs/developer/CAN_PROTOCOL.md` (устаревший, см. CAN_HMI)
 
 ---
 
@@ -84,7 +84,7 @@ automatika_v2/
 │  ├─ can_hmi_ids.h            # (в can_hmi_proto.h) IDs/команды/флаги
 │  ├─ crc16.c/.h                  # CRC-16/CCITT-FALSE
 │  ├─ component/CMakeLists.txt    # компонент can_hmi
-│  ├─ tests/                      # golden vectors, corrupt frame, timeout
+│  ├─ tests/                      # тестовые векторы, повреждённый кадр, таймаут
 │  └─ generated/protocol_version.h# ГЕНЕРИРУЕТСЯ из VERSION.json
 │
 ├─ docs/
@@ -124,25 +124,33 @@ automatika_v2/
 
 ```json
 {
-  "product": "0.9.6",
-  "protocol": { "name": "can-hmi", "version": 1 },
-  "firmwares": {
-    "controller": {
-      "version": "0.9.6",
-      "project_name": "automatika_v2",
-      "artifact": "Automatika-Controller-v0.9.6.zip",
-      "min_protocol": 1
-    },
-    "hmi": {
-      "version": "1.0.0",
-      "project_name": "automatika_hmi",
-      "artifact": "Automatika-HMI-v1.0.0.zip",
-      "min_protocol": 1
-    }
+  "schema": 1,
+  "generated": "2026-11-26",
+  "repository": "topsecret08/automatika_v2",
+  "controller": {
+    "name": "automatika_v2",
+    "version": "V1.0.1",
+    "tag": "v1.0.1-ctrl1",
+    "target": "esp32s3",
+    "path": "."
+  },
+  "hmi": {
+    "name": "automatika_hmi",
+    "version": "0.9.6-hmi1",
+    "tag": "v0.9.6-hmi1",
+    "target": "esp32s3",
+    "path": "firmware_hmi_project",
+    "display": "Waveshare ESP32-S3-Touch-LCD-7, RGB 800x480, GT911"
+  },
+  "protocol": {
+    "version": "2.0.0",
+    "path": "protocol",
+    "component": "can_hmi"
   },
   "compatibility": {
-    "hmi_1_0_requires_controller": ">=0.9.6",
-    "controller_0_9_6_requires_hmi": ">=1.0.0"
+    "controller_min": "V1.0.1",
+    "hmi_min": "0.9.6-hmi1",
+    "protocol": "2.0.0"
   }
 }
 ```
@@ -151,36 +159,38 @@ automatika_v2/
 
 | Объект | Правило |
 |---|---|
-| Продукт / тег GitHub | `v0.9.6` — синхронный релиз пары прошивок |
-| Контроллер | семвер, совпадает с продуктовым при релизе |
-| HMI | **независимый семвер** `1.0.0`, `1.0.1`, `1.1.0` |
-| Протокол CAN | отдельное целое число `1`, `2`, … |
-| HMI-only hotfix | новый тег `v0.9.6-hmi1`, в манифесте меняется только `firmwares.hmi.version` |
-| Controller-only hotfix | новый тег `v1.0.1-ctrl1`, меняется только `firmwares.controller.version` |
+| Продукт / тег GitHub | `v1.0.1-ctrl1` — релиз контроллера; `v0.9.6-hmi1` — релиз HMI |
+| Контроллер | семвер, текущая версия `V1.0.1` |
+| HMI | **независимый семвер**, текущая версия `0.9.6-hmi1` |
+| Протокол CAN | семвер, текущая версия `2.0.0` |
+| Хотфикс только HMI | новый тег `v0.9.6-hmi1`, в манифесте меняется только `hmi.version` |
+| Хотфикс только контроллера | новый тег `v1.0.1-ctrl1`, меняется только `controller.version` |
 
-### 4.3. Generating header
+### 4.3. Генерация заголовка
 
-`tools/gen_protocol_version.py` читает `VERSION.json` и пишет:
+`protocol/tools/gen_protocol_version.py` читает `VERSION.json` и пишет:
 
 ```c
 // protocol/generated/protocol_version.h — НЕ редактировать вручную
-#define CAN_PROTOCOL_NAME    "can-hmi"
-#define CAN_PROTOCOL_VERSION 1
+#define HMI_PROTO_VERSION_MAJOR 2
+#define HMI_PROTO_VERSION_MINOR 0
+#define HMI_PROTO_VERSION_PATCH 0
+#define HMI_PROTO_VERSION_STR   "2.0.0"
 ```
 
-CI проверяет: если header отличается от сгенерированного — сборка падает.
+CI проверяет: если заголовок отличается от сгенерированного — сборка падает.
 
-### 4.4. матрица совместимости
+### 4.4. Матрица совместимости
 
 `docs/COMPATIBILITY.md` — обязательная таблица:
 
-| HMI | Controller | Протокол | Статус |
+| HMI | Контроллер | Протокол | Статус |
 |---|---|---|---|
-| 1.0.0 | 0.9.6+ | 1 | ✅ рекомендуется |
-| 1.0.0 | <0.9.6 | — | ❌ HMI покажет `CONTROLLER UNSUPPORTED` |
-| <1.0.0 | 0.9.6 | 1 | ❌ ревизия кадра неизвестна |
+| `0.9.6-hmi1` | `V1.0.1` | `2.0.0` | ✅ рекомендуется |
+| `0.9.6-hmi1` | <`V1.0.1` | — | ❌ HMI покажет `CONTROLLER UNSUPPORTED` |
+| <`0.9.6-hmi1` | `V1.0.1` | — | ❌ ревизия кадра неизвестна |
 
-HMI при `PING/GET_CONFIG` сверяет `protocol_version`. Контроллер при несовместимом version отвечает `ACK{"ok":false,"err":"proto_mismatch"}`.
+HMI при `PING/GET_CONFIG` сверяет `protocol_version`. Контроллер при несовместимой версии отвечает `ACK{"ok":false,"err":"proto_mismatch"}`.
 
 ---
 
@@ -209,7 +219,7 @@ HMI при `PING/GET_CONFIG` сверяет `protocol_version`. Контролл
 [tools]  ...   скрипты сборки/прошивки
 ```
 
-Пример: `[proto] bump CAN protocol to 2 and update both firmwares`.
+Пример: `[proto] обновить протокол CAN до 2 и обе прошивки`.
 
 ### 5.3. Pull Request
 
@@ -231,7 +241,7 @@ HMI при `PING/GET_CONFIG` сверяет `protocol_version`. Контролл
 - [ ] controller-firmware зелёный
 - [ ] hmi-firmware зелёный
 - [ ] protocol-tests зелёный
-- [ ] golden vectors добавлены при изменении кадра
+- [ ] тестовые векторы добавлены при изменении кадра
 
 ## Прошивка
 - [ ] Описано, куда прошивать новый bin (контроллер / HMI / оба)
@@ -259,9 +269,9 @@ HMI при `PING/GET_CONFIG` сверяет `protocol_version`. Контролл
 
 | Файл | Ответственность |
 |---|---|
-| `can_hmi_proto.h` | CAN IDs, pack/unpack helpers |
+| `can_hmi_proto.h` | CAN IDs, функции упаковки/распаковки |
 | `crc16.c/.h` | CRC-16/CCITT-FALSE, poly `0x1021`, init `0xFFFF` |
-| `can_hmi_proto.h` | command/ack/flag constants |
+| `can_hmi_proto.h` | константы `CMD`/`ACK`/флагов |
 | `generated/protocol_version.h` | версия протокола |
 | `tests/` | тесты кадра на host (CRC, LEN, SEQ, NODE, TYPE, timeout) |
 
@@ -275,7 +285,7 @@ set(EXTRA_COMPONENT_DIRS "${CMAKE_CURRENT_LIST_DIR}/../protocol/can_hmi")
 REQUIRES ... can_hmi
 ```
 
-В `main/can_hmi.c` — только транспорт (UART2, DE, задача, диспетчер команд), **не своя CRC**.
+В `main/can_hmi.c` — только транспорт (TWAI, задача, диспетчер команд), **не своя CRC**.
 
 ### 6.3. Подключение к HMI
 
@@ -315,7 +325,7 @@ REQUIRES ... can_hmi
 ```text
 controller : OK  2.65 MB / 3.00 MB  (12% free)
 hmi        : OK  1.81 MB / 3.00 MB  (40% free)
-protocol   : v1  OK
+protocol   : 2.0.0 OK
 ```
 
 ### 7.2. Защита от перепрошивки
@@ -326,7 +336,7 @@ protocol   : v1  OK
 | `board_id` | в `VERSION.json` и в NVS: `CTRL_BOARD_V1`, `WAVESHARE_7` |
 | OTA guard | перед записью проверить `project_name` и `board_id` из манифеста |
 | USB-конфигуратор | выпадающий список «Controller / HMI», не один общий `flash` |
-| Имя bin | `automatika_v2.bin` vs `automatika_hmi.bin` — never interchangeable |
+| Имя bin | `automatika_v2.bin` vs `automatika_hmi.bin` — не взаимозаменяемы |
 
 При несовпадении: `ESP_ERR_INVALID_ARG`, в лог `WRONG_FIRMWARE_FOR_BOARD`, обновление прервано, прежняя прошивка сохранена.
 
@@ -360,7 +370,7 @@ protocol   : v1  OK
 |---|---|
 | `controller-firmware` | существующий `firmware`, переименовать, artifact `controller-${sha}` |
 | `hmi-firmware` | `idf.py -C firmware_hmi ...`, artifact `hmi-${sha}` |
-| `protocol-tests` | `pytest protocol/tests`, проверка golden vectors |
+| `protocol-tests` | `pytest protocol/tests`, проверка тестовых векторов |
 | `version-check` | сгенерировать `protocol_version.h`, сравнить, проверить `VERSION.json` |
 | `compat-check` | проверить, что версии в `VERSION.json`, `docs/COMPATIBILITY.md` и прошивках совпадают |
 
@@ -422,26 +432,26 @@ protocol   : v1  OK
 - `controller-firmware` — при `controller` или `protocol`.
 - `hmi-firmware` — при `hmi` или `protocol`.
 
-### 8.3. Branch protection `main`
+### 8.3. Защита ветки `main`
 
-- Require PR, 1 approval.
-- Required checks: `controller-firmware`, `hmi-firmware`, `protocol-tests`, `version-check`.
-- Require branches up to date before merge.
-- No force push, no direct commit.
+- Обязательный PR, 1 одобрение.
+- Обязательные проверки: `controller-firmware`, `hmi-firmware`, `protocol-tests`, `version-check`.
+- Перед слиянием ветка должна быть актуальной.
+- Без force push и прямых коммитов.
 
 ---
 
 ## 9. Релизы
 
-### 9.1. Один тег — два артефакта
+### 9.1. Теги и артефакты релиза
 
-Тег `v0.9.6` публикует GitHub Release с файлами:
+Теги `v1.0.1-ctrl1` и `v0.9.6-hmi1` публикуют GitHub Release с файлами:
 
 ```text
-Automatika-Controller-v0.9.6.zip
-Automatika-HMI-v1.0.0.zip
-Automatika-v0.9.6.exe          # существующий конфигуратор
-Autopilot-v0.9.6.apk           # существующее Android-приложение
+Automatika-Controller-v1.0.1.zip
+Automatika-HMI-v0.9.6-hmi1.zip
+Automatika-v1.0.1-ctrl1.exe    # существующий конфигуратор
+Autopilot-v1.0.1.apk           # существующее Android-приложение (versionName 1.0.1, versionCode 11)
 manifest.json                  # из VERSION.json
 sbom-controller.spdx.json
 sbom-hmi.spdx.json
@@ -456,14 +466,14 @@ SHA256SUMS-apk.txt
 ### 9.2. Изменения в `release.yml`
 
 1. Сохранить `SOURCE_DATE_EPOCH` из `git log -1 --format=%ct` — он уже есть, применить к обеим сборкам.
-2. Собрать контролдер командой `idf.py build`.
+2. Собрать контроллер командой `idf.py build`.
 3. Собрать HMI командой `idf.py -C firmware_hmi build`.
 4. Вызвать `tools/gen_release_metadata.py` дважды:
    - с `--target controller`;
    - с `--target hmi`.
 5. Упаковать `dist/controller/` и `dist/hmi/` в отдельные zip.
 6. Сгенерировать `manifest.json` из `VERSION.json`, добавить в него `git_sha` и `sha256` обоих zip.
-7. Прикрепить всё к одному релизу через `softprops/action-gh-release@v2`.
+7. Прикрепить всё к релизу через `softprops/action-gh-release@v2`.
 
 ### 9.3. Проверка релиза
 
@@ -488,8 +498,8 @@ SHA256SUMS-apk.txt
 | Файл | Содержание |
 |---|---|
 | `docs/developer/MONOREPO.md` | этот ТЗ, структура, правила работы |
-| `docs/developer/CAN_PROTOCOL.md` | CAN IDs, бинарные кадры, telemetry/commands |
-| `docs/developer/RELEASING.md` | чек-лист релиза: bump → PR → tag → проверить assetы |
+| `docs/developer/CAN_PROTOCOL.md` | CAN IDs, бинарные кадры, телеметрия/команды |
+| `docs/developer/RELEASING.md` | чек-лист релиза: bump → PR → tag → проверить ресурсы |
 | `docs/COMPATIBILITY.md` | матрица версий прошивок и протокола |
 | `docs/FLASHING.md` | таблица «плата → bin → команда» |
 | `README.md` | добавить строку скачивания HMI рядом с контроллером |
@@ -506,7 +516,7 @@ SHA256SUMS-apk.txt
 
 | Уровень | Что проверяем |
 |---|---|
-| Host `protocol/tests` | CRC, LEN, SEQ, NODE, TYPE, corrupt frame, таймаут |
+| Host `protocol/tests` | CRC, LEN, SEQ, NODE, TYPE, повреждённый кадр, таймаут |
 | Host-тесты HMI | парсер telemetry, отображение экранов 800×480 |
 | Host-тесты контроллера | существующие `test/host` + новый `can_hmi_dispatcher` |
 | QEMU | существующие Unity-тесты контроллера |
@@ -521,7 +531,7 @@ SHA256SUMS-apk.txt
 | `release.yml` | по тегу публикуются оба zip и manifest |
 | Перекрёстная прошивка | отклоняется с `WRONG_FIRMWARE_FOR_BOARD` |
 | Протокол | версия совпадает в обоих `build-info.json` |
-| HMI без CAN | показывает `NO LINK`, контроллер продолжает работу |
+| HMI без CAN | показывает «НЕТ СВЯЗИ», контроллер продолжает работу |
 | Документация | `README`, `COMPATIBILITY`, `FLASHING` обновлены |
 | OTA | оба канала обновляются независимо, rollback работает |
 
@@ -535,7 +545,7 @@ SHA256SUMS-apk.txt
 | Controller maintainer | PR в `main/`, `components/`, `tools/` |
 | HMI maintainer | PR в `firmware_hmi/` |
 | Protocol reviewer | обязателен на `protocol/` и `VERSION.json` |
-| CI bot | запись artifact-ов, публикация релиза по тегу |
+| CI-бот | запись артефактов, публикация релиза по тегу |
 
 ---
 

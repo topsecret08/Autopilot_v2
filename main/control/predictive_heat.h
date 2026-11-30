@@ -26,5 +26,5 @@ typedef struct {
 
 void predictive_heat_init(void);
 pred_heat_out_t predictive_heat_limit(const pred_heat_in_t *in);
-// Full MPC: returns recommended power [0..max_power_pct].
+// Полный MPC: возвращает рекомендованную мощность [0..max_power_pct].
 float predictive_heat_mpc_power(const pred_heat_in_t *in, float ambient_c);
