@@ -20,6 +20,7 @@ static bool              s_ready = false;
 
 static char             s_api_key[API_KEY_LEN];
 static char             s_hmi_data_service_base_url[HMI_DATA_SERVICE_BASE_URL_MAX];
+static char             s_hmi_data_service_api_key[API_KEY_LEN];
 static control_mode_t   s_mode = CONTROL_MODE_PID;
 static output_device_t  s_out = OUTPUT_DEVICE_VALVE;
 static float            s_hys = HYS;
@@ -69,6 +70,11 @@ static void load(void) {
     s_hmi_data_service_base_url[0] = '\0';
     if (nvs_get_str(s_nvs, "hmi_ds_url", s_hmi_data_service_base_url, &len) != ESP_OK) {
         s_hmi_data_service_base_url[0] = '\0';
+    }
+    len = sizeof(s_hmi_data_service_api_key);
+    s_hmi_data_service_api_key[0] = '\0';
+    if (nvs_get_str(s_nvs, "hmi_ds_key", s_hmi_data_service_api_key, &len) != ESP_OK) {
+        s_hmi_data_service_api_key[0] = '\0';
     }
 
     uint8_t u8 = 0;
@@ -657,5 +663,45 @@ esp_err_t control_config_set_hmi_data_service_base_url(const char *url)
     if (err == ESP_OK) {
         ESP_LOGI(TAG, "HMI data service base_url: %s", tmp[0] ? tmp : "(cleared)");
     }
+    return err;
+}
+
+void control_config_get_hmi_data_service_api_key(char *out, size_t out_len)
+{
+    if (!out || out_len == 0) return;
+    out[0] = '\0';
+    lock();
+    if (s_ready) snprintf(out, out_len, "%s", s_hmi_data_service_api_key);
+    unlock();
+}
+
+bool control_config_hmi_data_service_api_key_configured(void)
+{
+    char buf[API_KEY_LEN];
+    control_config_get_hmi_data_service_api_key(buf, sizeof(buf));
+    return buf[0] != '\0';
+}
+
+esp_err_t control_config_set_hmi_data_service_api_key(const char *key)
+{
+    if (!s_ready) return ESP_ERR_INVALID_STATE;
+    const char *val = key ? key : "";
+    while (*val == ' ' || *val == '\t' || *val == '\r' || *val == '\n') val++;
+    size_t len = strlen(val);
+    while (len > 0 && (val[len - 1] == ' ' || val[len - 1] == '\t' || val[len - 1] == '\r' || val[len - 1] == '\n')) len--;
+    if (len >= API_KEY_LEN) return ESP_ERR_INVALID_SIZE;
+
+    lock();
+    memset(s_hmi_data_service_api_key, 0, sizeof(s_hmi_data_service_api_key));
+    if (len > 0) memcpy(s_hmi_data_service_api_key, val, len);
+    esp_err_t err;
+    if (s_hmi_data_service_api_key[0] == '\0') {
+        err = nvs_erase_key(s_nvs, "hmi_ds_key");
+        if (err == ESP_ERR_NVS_NOT_FOUND) err = ESP_OK;
+    } else {
+        err = nvs_set_str(s_nvs, "hmi_ds_key", s_hmi_data_service_api_key);
+    }
+    if (err == ESP_OK) err = nvs_commit(s_nvs);
+    unlock();
     return err;
 }

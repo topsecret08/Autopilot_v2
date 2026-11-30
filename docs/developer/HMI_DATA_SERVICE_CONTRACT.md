@@ -6,6 +6,7 @@ Implementation status:
 - Controller discovery bridge landed (`/api/storage/status` + configurable `hmi_data_service_base_url`).
 - HMI skeleton landed: `GET /api/hmi-storage/status`, `GET /api/hmi-storage/manifest`, `GET /api/hmi-storage/file?domain=&path=&offset=&len=` (read-only, domain allowlist, path traversal guard, 16KB chunk cap, X-HMI-File-Size/Offset/Length headers, auth-gated when key configured; Wi-Fi IP event driven).
 - HMI Wi-Fi bringup landed: STA creds in NVS (`hmi_wifi`), connect/retry/fallback AP `Automatika-HMI-Setup`, `GET/POST /api/hmi-storage/wifi` for status/config (auth-gated same as service). No full captive provisioning UI yet.
+- Controller->HMI auth bridge (bringup): controller stores HMI data service base URL and optional API key in NVS; `/api/storage/status` probe sends `Authorization: Bearer <key>` when configured. HMI supports `auth_required` NVS flag; when set and key missing, requests are rejected. Production token flow/TLS hardening still TBD.
 
 ## Context
 
