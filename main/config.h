@@ -1,7 +1,7 @@
 #pragma once
 
-#define FW_VERSION          "V1.0.1"
-#define FW_NAME             "Automatika V1.0.1"
+// FW_VERSION/FW_NAME приходят из сгенерированного version.h (VERSION.json).
+#include "version.h"
 
 // ============================================================
 // GPIO
