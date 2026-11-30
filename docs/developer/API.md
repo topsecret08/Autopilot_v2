@@ -567,6 +567,6 @@ HMI data service (`http://<hmi>/api/hmi-storage`) отдаёт capability-фла
 | POST | `/api/verify/freeze` | 🔑 | сохранить текущие коэффициенты adaptive PID |
 | POST | `/api/verify/fuzz` | 🔑 | TP/FP/FN детектора аномалий |
 
-Таблицы `verify_runs` и `verify_trace` (целевой формат) создаются в `/sdcard/automatika.db`. **Текущее состояние:** SD контроллера отключена, поэтому verify DB на контроллере сейчас недоступна до завершения миграции хранения на HMI/альтернативный канал.
+Таблицы `verify_runs` и `verify_trace` (целевой формат) хранятся в `automatika.db`; после миграции владелец БД — HMI TF. **Текущее состояние:** SD контроллера отключена, поэтому verify DB на контроллере недоступна; read-only экспорт выполняется через HMI data service (`GET /api/hmi-storage/db/export?table=verify_runs|verify_trace`). Historic controller-local `/sdcard/automatika.db` больше не является источником истины.
 Запись — через очередь и задачу на ядре 0; replay сравнивает пересчитанный
 выход с `value_shadow`. Полное описание — [`docs/verify.md`](../verify.md).

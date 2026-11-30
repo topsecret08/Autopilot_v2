@@ -89,7 +89,7 @@ curl -X POST -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
 
 ## 5. SQLite
 
-> **Текущее состояние:** SD-карта на контроллере отключена, а `db_manager` инициализирует SQLite на `/sdcard/automatika.db`. Пока хранение не перенесено на HMI TF-карту/альтернативный канал, verify trace/DB на контроллере недоступны (`db_init` не проходит без `storage_sd_ready()`). Ниже описан целевой формат данных.
+> **Текущее состояние:** SD-карта на контроллере отключена, поэтому `db_init` на контроллере не проходит. Владелец History/DB — HMI TF (`/sdcard/automatika.db` внутри HMI). Verify trace/DB доступны только read-only через HMI data service: `GET /api/hmi-storage/db/export?table=verify_runs|verify_trace` или snapshot `POST /api/hmi-storage/db/backup`. Ниже описан формат данных.
 
 Таблицы (целевой формат) в `/sdcard/automatika.db`:
 
