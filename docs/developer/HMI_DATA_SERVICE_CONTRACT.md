@@ -4,7 +4,7 @@
 
 Состояние реализации:
 - Мост discovery на контроллере реализован: `/api/storage/status` и настраиваемый `hmi_data_service_base_url`.
-- На HMI реализованы endpoint'ы: `GET /api/hmi-storage/status`, `GET /api/hmi-storage/manifest`, `GET /api/hmi-storage/file?domain=&path=&offset=&len=`, `GET /api/hmi-storage/logs`, `GET /api/hmi-storage/db/export`, `POST /api/hmi-storage/db/backup` и `GET /api/hmi-storage/db/backup/:id`, `GET/POST /api/hmi-storage/wifi`. Чтение файлов: списки доменов, защита от path traversal, порции ≤16 КБ, заголовки `X-HMI-File-Size`/`X-HMI-Offset`/`X-HMI-Length`, авторизация при заданном ключе, привязка к IP по событию Wi-Fi.
+- На HMI реализованы endpoint'ы: `GET /api/hmi-storage/status`, `GET /api/hmi-storage/manifest`, `GET /api/hmi-storage/file?domain=&path=&offset=&len=`, `GET /api/hmi-storage/logs`, `GET /api/hmi-storage/db/export`, `POST /api/hmi-storage/db/backup` и `GET /api/hmi-storage/db/backup/:id`, `GET/POST /api/hmi-storage/wifi`, пошаговые загрузки `POST /api/hmi-storage/upload` и `PUT/POST/DELETE /api/hmi-storage/upload/<id>` (PR #165). Чтение файлов: списки доменов, защита от path traversal, порции ≤16 КБ, заголовки `X-HMI-File-Size`/`X-HMI-Offset`/`X-HMI-Length`, авторизация при заданном ключе, привязка к IP по событию Wi-Fi.
 - Wi-Fi на HMI реализован: STA-креденшелы в NVS (`hmi_wifi`), подключение с повторами и fallback AP `Automatika-HMI-Setup`, `GET/POST /api/hmi-storage/wifi` для статуса/настройки (защищено так же, как сервис). Полноценного captive-портала provisioning пока нет.
 - Мост авторизации контроллер→HMI (bringup): контроллер хранит базовый URL сервиса HMI и необязательный API-ключ в NVS; проба `/api/storage/status` отправляет `Authorization: Bearer <key>`, если ключ задан. HMI поддерживает флаг `auth_required` в NVS; при включённом флаге и отсутствии ключа запросы отклоняются. Производственный поток короткоживущих токенов и ужесточение TLS остаются открытыми вопросами.
 
@@ -93,14 +93,21 @@ Endpoint'ы bulk требуют auth, если в NVS HMI задан `hmi_ds/api
 - `GET /api/hmi-storage/status` — готовность, точка монтирования, free/total KB, manifest, auth, capabilities (`file_read`, `file_write`, `manifest`, `logs`, `db_export`, `db_backup`, `bulk_transfer`). Реализован.
 - `GET /api/hmi-storage/manifest` — манифесты доменов: количество, версии, хэши. Реализован.
 - `GET /api/hmi-storage/file?domain=...&path=...&offset=&len=` — чтение файла порциями (≤16 КБ за запрос), content-type, `X-HMI-File-Size`/`X-HMI-Offset`/`X-HMI-Length`. Реализован.
-- `PUT /api/hmi-storage/file?...` — управляемая запись в разрешённые домены (рецепты/контент/backup) с проверкой роли; **не реализовано**.
+- `POST /api/hmi-storage/upload?domain=&path=&size=` — начало пошаговой загрузки в доступные для записи домены (`help`, `lessons`, `tests`, `recipes`, `imports`); возвращает `id`, `next_offset`, `chunk_max` (≤16 КБ) и `url`; существующие файлы перезаписывать отказывается. Реализован.
+- `PUT /api/hmi-storage/upload/<id>` — передача части с заголовком `X-HMI-Offset` (строго по порядку, ≤16 КБ, всего ≤1 МиБ); возвращает `next_offset`/`complete`. Реализован.
+- `POST /api/hmi-storage/upload/<id>` — фиксация завершённой загрузки: `rename()` временного файла в целевой, обновление манифеста, запись в audit. Реализован.
+- `DELETE /api/hmi-storage/upload/<id>` — отмена загрузки и удаление временного файла. Сессии истекают после 5 минут простоя. Реализован.
 - `GET /api/hmi-storage/logs?file=events.csv&cursor=&limit=` — чтение логов порциями; `cursor` — байтовый offset, `limit` ≤16 КБ; заголовки ответа `X-HMI-File-Size`, `X-HMI-Offset`, `X-HMI-Length`, `X-HMI-Next-Cursor`, `X-HMI-Has-More`, `X-HMI-Log-File`. Реализован.
 - `GET /api/hmi-storage/db/export?table=...&format=csv|jsonl` — экспорт таблиц порциями (≤16 КБ на ответ), allowlist таблиц; реализован. Сырую полную БД по узким каналам по умолчанию не отдаём.
 - `POST /api/hmi-storage/db/backup` — создаёт консистентный snapshot SQLite в `/history/backups`; возвращает `id` и URL для скачивания. Реализован.
 - `GET /api/hmi-storage/db/backup/:id?offset=&len=` — скачивание артефакта backup порциями (≤16 КБ на ответ). Реализован.
-- `POST /api/hmi-storage/import` — валидированный импорт пачки; **не реализовано** (целевой контракт).
+- `POST /api/hmi-storage/import` — валидированный импорт пачки; **не реализовано** (целевой контракт). Текущая примитивная основа — пошаговая загрузка выше: клиент проверяет дескриптор локально и загружает файлы в домен `imports`.
 
-Реализовано на текущем этапе: `status` (schema v2 с `auth`/`capabilities`/`free_kb`/`total_kb`), `manifest`, `file` (только чтение, `offset`/`len`, лимит 16 КБ), `logs` (только чтение, `cursor`/`limit`, лимит 16 КБ), `db/export` (только чтение, allowlist таблиц, CSV/JSONL), `db/backup` (создание и скачивание snapshot), `wifi`. Остальные пункты выше — целевой контракт; клиенты PWA/Windows/Android читают `capabilities` из `/api/storage/status` и опираются на `capabilities.bulk_transfer`, не предполагая, что endpoint существует.
+Реализовано на текущем этапе: `status` (schema v2 с `auth`/`capabilities`/`write`/`free_kb`/`total_kb`), `manifest`, `file` (только чтение, `offset`/`len`, лимит 16 КБ), `logs` (только чтение, `cursor`/`limit`, лимит 16 КБ), `db/export` (только чтение, allowlist таблиц, CSV/JSONL), `db/backup` (создание и скачивание snapshot), пошаговая `upload` (создание/часть/фиксация/отмена), `wifi`. Остальные пункты выше — целевой контракт; клиенты PWA/Windows/Android читают `capabilities` из `/api/storage/status` и опираются на `capabilities.bulk_transfer`, не предполагая, что endpoint существует.
+
+`GET /api/hmi-storage/status` дополнительно сообщает:
+- `capabilities.file_write` / `capabilities.bulk_import` — `true` только при включённом флаге, заданном API-ключе и смонтированной TF-карте;
+- `write` — блок discovery: `enabled` (NVS-флаг), `require_auth`, `chunk_max`, `max_file_bytes`, список доступных для записи `domains`.
 
 ## Коды ошибок/причин
 
@@ -113,15 +120,20 @@ Endpoint'ы bulk требуют auth, если в NVS HMI задан `hmi_ds/api
 - `path_namespace_invalid` — вызывающая сторона указала локальный путь контроллера `/sdcard` там, где требуется namespace HMI.
 - `db_op_not_supported_on_controller` — после миграции контроллер не может выполнить операцию с DB.
 - `db_export_unsupported` — устаревшая причина, сохранённая для совместимости; новые клиенты должны читать `capabilities.db_export`/`capabilities.db_backup` из `GET /api/hmi-storage/status` и пользоваться реализованными endpoint'ами экспорта/backup.
+- `write_not_enabled` — bulk-запись отключена (не задан NVS `hmi_ds/write_enabled`, нет API-ключа или TF не готова).
+- `upload_not_found` / `upload_incomplete` / `upload_offset_mismatch` — неизвестная сессия, неполная загрузка или часть не по порядку.
+- `file_too_large` / `upload_chunk_too_large` / `upload_size_exceeded` — ограничения размера (1 МиБ на файл, 16 КБ на часть).
+- `upload_target_exists` — целевой файл уже существует; загрузки по умолчанию не перезаписывают его.
 
 Совместимость: уже выдаваемые логические/строковые поля `storage_owner` и `storage_migrated_to_hmi` сохраняются.
 
 ## Безопасность
 
 - Используем существующую модель API-ключа/сессии/JWT; анонимное чтение bulk вне локального доверенного provisioning-сценария недопустимо.
-- Запись, backup, импорт и операции с verify DB — под контролем ролей.
-- Проверяем домен/путь; отклоняем обход path traversal и абсолютные пути контроллера `/sdcard`.
-- Audit log: кто запросил экспорт/импорт/удаление/backup, домен, результат, код причины.
+- Запись, backup, импорт и операции с verify DB — под контролем ролей. Bulk-запись остаётся выключенной, пока не заданы NVS `hmi_ds/write_enabled=1` **и** `hmi_ds/api_key` вместе с `auth_req=1`; в bringup-режиме доступ только на чтение.
+- Проверяем домен/путь по фиксированному списку (разрешённые расширения, без обхода и абсолютных путей); логи, DB, verify и манифест остаются только для чтения.
+- Пошаговые загрузки пишутся в `<target>.part-<id>` и публикуются только при фиксации; сессии однопользовательские, последовательные, ограничены (4 одновременно, таймаут 5 минут) и удаляются при отмене или истечении.
+- Audit log `/sdcard/logs/audit.csv`: действие, домен/путь, байты, код результата (без секретов и значений API-ключа).
 - Секреты в экспорте конфигурации остаются опциональными и по умолчанию маскируются.
 
 ## Этапы миграции
