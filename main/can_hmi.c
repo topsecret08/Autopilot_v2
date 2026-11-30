@@ -441,12 +441,12 @@ static void handle_recipe_chunk(const uint8_t d[8], uint8_t dlc)
             ESP_LOGW(TAG, "Recipe END: invalid header/crc (len=%u)", (unsigned)s_recipe_len);
         } else {
             const uint8_t *pl = s_recipe_buf + CAN_HMI_RECIPE_HDR_SIZE;
-            FILE *f = fopen("/spiffs/pending_recipe.json", "wb");
+            FILE *f = fopen(BEER_PENDING_PATH, "wb");
             if (!f) {
                 ack_ok = false;
                 ack_err = CAN_HMI_ERR_HW;
                 apply_status = CAN_HMI_RECIPE_APPLY_HW;
-                ESP_LOGW(TAG, "Recipe END: cannot write /spiffs/pending_recipe.json");
+                ESP_LOGW(TAG, "Recipe END: cannot write %s", BEER_PENDING_PATH);
             } else {
                 size_t wr = fwrite(pl, 1, rh.payload_len, f);
                 fclose(f);
@@ -458,6 +458,8 @@ static void handle_recipe_chunk(const uint8_t d[8], uint8_t dlc)
                 } else {
                     apply_status = CAN_HMI_RECIPE_APPLY_STORED;
                     ESP_LOGI(TAG, "Recipe received: type=%u payload=%u bytes", (unsigned)rh.type, (unsigned)rh.payload_len);
+                    int imported_idx = -1;
+                    bool imported = beer_recipe_load_pending(&imported_idx);
                     if (rh.type == CAN_HMI_RECIPE_TYPE_START || rh.type == CAN_HMI_RECIPE_TYPE_JSON) {
                         char *json = (char *)malloc(rh.payload_len + 1);
                         if (json) {
@@ -468,11 +470,13 @@ static void handle_recipe_chunk(const uint8_t d[8], uint8_t dlc)
                                 const cJSON *modej = cJSON_GetObjectItemCaseSensitive(root, "mode");
                                 const cJSON *autoj = cJSON_GetObjectItemCaseSensitive(root, "auto_start");
                                 const cJSON *beerj = cJSON_GetObjectItemCaseSensitive(root, "beer_recipe_idx");
+                                bool beer_started = false;
 
                                 if (cJSON_IsNumber(beerj)) {
                                     int bidx = beerj->valueint;
                                     if (beer_recipe_get(bidx)) {
                                         beer_recipe_start(bidx);
+                                        beer_started = true;
                                         ESP_LOGI(TAG, "Recipe apply: beer_recipe_idx=%d", bidx);
                                     } else {
                                         ESP_LOGW(TAG, "Recipe apply: bad beer_recipe_idx=%d", bidx);
@@ -509,6 +513,14 @@ static void handle_recipe_chunk(const uint8_t d[8], uint8_t dlc)
                                     ack_ok = false;
                                     ack_err = CAN_HMI_ERR_MODE;
                                     apply_status = CAN_HMI_RECIPE_APPLY_BAD_MODE;
+                                }
+                                // Рецепт со steps, присланный HMI, доступен в списке:
+                                // при auto_start запускаем именно его, а не режим по mode.
+                                if (!beer_started && imported && imported_idx >= 0 &&
+                                    cJSON_IsArray(cJSON_GetObjectItemCaseSensitive(root, "steps")) &&
+                                    cJSON_IsBool(autoj) && cJSON_IsTrue(autoj)) {
+                                    beer_recipe_start(imported_idx);
+                                    ESP_LOGI(TAG, "Recipe apply: imported slot=%d", imported_idx);
                                 }
                                 cJSON_Delete(root);
                             } else {

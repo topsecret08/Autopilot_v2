@@ -1,14 +1,15 @@
 #include "beer_recipe.h"
 #include "core/events.h"
 #include "core/storage.h"
-#include "core/sd_content.h"
 #include "cJSON.h"
 #include "nvs.h"
 #include "esp_timer.h"
 #include "esp_heap_caps.h"
+#include <dirent.h>
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <sys/stat.h>
 
 /*
  * Рецепты занимают ~72 КБ (20 × 32 шага), поэтому держим их в PSRAM,
@@ -18,6 +19,8 @@ static beer_recipe_t *s_recipes = NULL;
 static int s_count = 0;
 static int s_current_playing = -1;
 static int s_current_step = 0;
+// Слот в s_recipes, занимаемый последним рецептом с HMI (-1 — нет).
+static int s_pending_slot = -1;
 
 static beer_recipe_t* recipes_alloc(void) {
     if (!s_recipes) {
@@ -30,22 +33,58 @@ static beer_recipe_t* recipes_alloc(void) {
     return s_recipes;
 }
 
+static void recipes_dir_ensure(void) {
+    if (storage_littlefs_ready()) mkdir(BEER_RECIPE_DIR, 0777);
+}
+
+bool beer_recipe_load_pending(int *out_idx) {
+    if (out_idx) *out_idx = -1;
+    if (!recipes_alloc()) return false;
+
+    beer_recipe_t imported;
+    if (!beer_recipe_import(BEER_PENDING_PATH, &imported)) return false;
+
+    int slot;
+    if (s_pending_slot >= 0 && s_pending_slot < s_count) {
+        slot = s_pending_slot;  // заменить предыдущий рецепт с HMI
+    } else if (s_count < BEER_MAX_RECIPES) {
+        slot = s_count++;
+    } else {
+        return false;
+    }
+    s_recipes[slot] = imported;
+    s_pending_slot = slot;
+    if (out_idx) *out_idx = slot;
+    events_log(EVENT_INFO, "Beer recipe from HMI loaded: slot=%d", slot);
+    return true;
+}
+
 void beer_recipe_init(void) {
     if (!recipes_alloc()) {
         events_log(EVENT_ERROR, "Beer recipes: out of memory");
         return;
     }
 
-    char names[32][64];
-    int n = sd_content_list(CT_RECIPES, names, 32);
-    for (int i = 0; i < n && s_count < BEER_MAX_RECIPES; i++) {
-        if (!strstr(names[i], "beer_")) continue;
-        char path[256];
-        snprintf(path, sizeof(path), "%s/%s",
-                 sd_content_path(CT_RECIPES), names[i]);
-        if (beer_recipe_import(path, &s_recipes[s_count])) s_count++;
+    // Локальная SD контроллера отключена: пользовательские рецепты живут
+    // в SPIFFS, а рецепты с HMI приходят через BEER_PENDING_PATH.
+    recipes_dir_ensure();
+    DIR *d = opendir(BEER_RECIPE_DIR);
+    if (d) {
+        const struct dirent *de;
+        // Один слот оставляем под рецепт с HMI.
+        while ((de = readdir(d)) != NULL && s_count < BEER_MAX_RECIPES - 1) {
+            const char *name = de->d_name;
+            if (!strstr(name, "beer_")) continue;
+            size_t len = strlen(name);
+            if (len < 6 || strcmp(name + len - 5, ".json") != 0) continue;
+            char path[256];
+            snprintf(path, sizeof(path), "%s/%s", BEER_RECIPE_DIR, name);
+            if (beer_recipe_import(path, &s_recipes[s_count])) s_count++;
+        }
+        closedir(d);
     }
-    events_log(EVENT_INFO, "Beer recipes loaded: %d", s_count);
+    (void)beer_recipe_load_pending(NULL);
+    events_log(EVENT_INFO, "Beer recipes loaded: %d (local + HMI)", s_count);
 }
 
 int beer_recipe_list(beer_recipe_t **out) {
@@ -92,14 +131,36 @@ bool beer_recipe_export(const beer_recipe_t *r, const char *path) {
 
     char *json = cJSON_Print(root);
     FILE *f = fopen(path, "w");
-    if (f) { fputs(json, f); fclose(f); }
+    if (!f) {
+        free(json);
+        cJSON_Delete(root);
+        return false;
+    }
+    fputs(json, f);
+    fclose(f);
 
     free(json);
     cJSON_Delete(root);
     return true;
 }
 
+static void json_str(const cJSON *obj, const char *key, char *dst, size_t size) {
+    const cJSON *j = cJSON_GetObjectItemCaseSensitive(obj, key);
+    if (cJSON_IsString(j) && j->valuestring) snprintf(dst, size, "%s", j->valuestring);
+}
+
+static double json_num(const cJSON *obj, const char *key, double fallback) {
+    const cJSON *j = cJSON_GetObjectItemCaseSensitive(obj, key);
+    return cJSON_IsNumber(j) ? j->valuedouble : fallback;
+}
+
+static bool json_bool(const cJSON *obj, const char *key) {
+    const cJSON *j = cJSON_GetObjectItemCaseSensitive(obj, key);
+    return cJSON_IsBool(j) && cJSON_IsTrue(j);
+}
+
 bool beer_recipe_import(const char *path, beer_recipe_t *out) {
+    if (!path || !out) return false;
     char buf[8192];
     FILE *f = fopen(path, "rb");
     if (!f) return false;
@@ -111,45 +172,48 @@ bool beer_recipe_import(const char *path, beer_recipe_t *out) {
     if (!root) return false;
 
     memset(out, 0, sizeof(*out));
-    cJSON *j;
-    if ((j = cJSON_GetObjectItem(root, "name")))
-        strncpy(out->name, j->valuestring, sizeof(out->name) - 1);
-    if ((j = cJSON_GetObjectItem(root, "batch_l"))) out->batch_size_l = j->valuedouble;
-    if ((j = cJSON_GetObjectItem(root, "og")))      out->og = j->valuedouble;
-    if ((j = cJSON_GetObjectItem(root, "fg")))      out->fg = j->valuedouble;
-    if ((j = cJSON_GetObjectItem(root, "ibu")))     out->ibu = j->valuedouble;
-    if ((j = cJSON_GetObjectItem(root, "srm")))     out->srm = j->valuedouble;
+    json_str(root, "name", out->name, sizeof(out->name));
+    out->batch_size_l = (float)json_num(root, "batch_l", 0.0);
+    out->og = (float)json_num(root, "og", 0.0);
+    out->fg = (float)json_num(root, "fg", 0.0);
+    out->ibu = (float)json_num(root, "ibu", 0.0);
+    out->srm = (float)json_num(root, "srm", 0.0);
 
-    cJSON *steps = cJSON_GetObjectItem(root, "steps");
+    const cJSON *steps = cJSON_GetObjectItemCaseSensitive(root, "steps");
     if (cJSON_IsArray(steps)) {
         int count = cJSON_GetArraySize(steps);
         for (int i = 0; i < count && i < BEER_MAX_STEPS; i++) {
-            cJSON *s = cJSON_GetArrayItem(steps, i);
-            out->steps[i].type = cJSON_GetObjectItem(s, "type")->valueint;
-            strncpy(out->steps[i].name,
-                    cJSON_GetObjectItem(s, "name")->valuestring, 31);
-            out->steps[i].temp = cJSON_GetObjectItem(s, "temp")->valuedouble;
-            out->steps[i].duration_sec =
-                cJSON_GetObjectItem(s, "duration_s")->valueint;
-            out->steps[i].wait_for_temp =
-                cJSON_GetObjectItem(s, "wait_temp")->valueint;
-            if (cJSON_GetObjectItem(s, "notes"))
-                strncpy(out->steps[i].notes,
-                        cJSON_GetObjectItem(s, "notes")->valuestring, 63);
+            const cJSON *s = cJSON_GetArrayItem(steps, i);
+            if (!cJSON_IsObject(s)) continue;
+            beer_step_t *dst = &out->steps[out->step_count];
+            dst->type = (uint8_t)json_num(s, "type", BST_CUSTOM);
+            json_str(s, "name", dst->name, sizeof(dst->name));
+            dst->temp = (float)json_num(s, "temp", 0.0);
+            double dur = json_num(s, "duration_s", 0.0);
+            dst->duration_sec = (dur > 0.0 && dur < UINT32_MAX) ? (uint32_t)dur : 0;
+            dst->wait_for_temp = json_bool(s, "wait_temp");
+            json_str(s, "notes", dst->notes, sizeof(dst->notes));
             out->step_count++;
         }
     }
     cJSON_Delete(root);
-    return true;
+    return out->name[0] != '\0' || out->step_count > 0;
 }
 
 bool beer_recipe_save(const beer_recipe_t *r) {
-    char path[256];
+    if (!r) return false;
+    recipes_dir_ensure();
+
     char safe_name[64];
-    snprintf(safe_name, sizeof(safe_name), "beer_%s.json", r->name);
-    for (char *p = safe_name; *p; p++) if (*p == ' ') *p = '_';
-    snprintf(path, sizeof(path), "%s/%s",
-             sd_content_path(CT_RECIPES), safe_name);
+    snprintf(safe_name, sizeof(safe_name), "%s", r->name[0] ? r->name : "recipe");
+    for (char *p = safe_name; *p; p++) {
+        if (*p == '/' || *p == '\\' || *p == ' ') *p = '_';
+    }
+    if (safe_name[0] == '.' || safe_name[0] == '\0') {
+        snprintf(safe_name, sizeof(safe_name), "recipe");
+    }
+    char path[256];
+    snprintf(path, sizeof(path), "%s/beer_%s.json", BEER_RECIPE_DIR, safe_name);
     return beer_recipe_export(r, path);
 }
 
@@ -157,6 +221,8 @@ bool beer_recipe_delete(int idx) {
     if (idx < 0 || idx >= s_count) return false;
     for (int i = idx; i < s_count - 1; i++) s_recipes[i] = s_recipes[i + 1];
     s_count--;
+    if (s_pending_slot == idx) s_pending_slot = -1;
+    else if (s_pending_slot > idx) s_pending_slot--;
     return true;
 }
 
