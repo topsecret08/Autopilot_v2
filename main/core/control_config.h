@@ -61,6 +61,7 @@ typedef struct {
 #define API_KEY_LEN        33        // 32 hex + '\0'
 #define API_KEY_NVS_NS     "automatika"
 #define API_KEY_NVS_KEY    "api_key"
+#define API_KEY_BOOTSTRAP_MARK "api_key_bootstrapped"
 
 esp_err_t       control_config_init(void);
 bool            control_config_ready(void);
@@ -100,6 +101,8 @@ esp_err_t       control_config_api_generate(char *out, size_t out_len);
 // Пустой ключ: API закрыт полностью (любой запрос → 401).
 esp_err_t       control_config_api_clear(void);
 void            control_config_api_copy(char *out, size_t out_len);
+// true после первой генерации ключа: повторный анонимный bootstrap запрещён.
+bool            control_config_api_bootstrap_used(void);
 
 // --- сервисный режим -------------------------------------------------
 bool            control_config_service_enabled(void);

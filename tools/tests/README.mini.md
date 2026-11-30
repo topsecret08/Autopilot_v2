@@ -1,0 +1,23 @@
+# Мини-readme: `tools/tests`
+
+Краткий указатель по отслеживаемым файлам Git и подпапкам.
+Подробности смотрите в `README.md` репозитория и в документации `docs/`.
+
+## Файлы
+
+| Файл | Назначение |
+|---|---|
+| `__init__.py` | Python-скрипт. |
+| `test_android_assets.py` | Ресурсы/ассеты. |
+| `test_check_no_ios.py` | Тесты. |
+| `test_configurator.py` | Тесты. |
+| `test_gen_android_menu.py` | Тесты. |
+| `test_gui_log.py` | Тесты. |
+| `test_param_step.py` | Тесты. |
+| `test_sign_firmware.py` | Тесты. |
+| `test_source_build.py` | Тесты. |
+| `test_tools.py` | Тесты. |
+| `test_usb.py` | Тесты. |
+
+> Описания составлены по именам файлов и первым комментариям.
+> При добавлении новых файлов обновите этот указатель.

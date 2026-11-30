@@ -24,6 +24,11 @@ ROOT = Path(__file__).resolve().parent.parent
 GENERATOR = ROOT / "generate_sdcard.py"
 TARGET = ROOT / "android" / "app" / "src" / "main" / "assets" / "static"
 RECIPE_FILES = ("beer.json", "spirits.json", "mash.json")
+MINI_READMES = (
+    "README.mini.md",
+    "help/README.mini.md",
+    "recipes/README.mini.md",
+)
 
 
 def copy_lf(src: Path, dst: Path) -> None:
@@ -33,6 +38,12 @@ def copy_lf(src: Path, dst: Path) -> None:
 
 def build_into(out: Path) -> None:
     """Запускает генератор во временной папке и копирует нужные файлы в out."""
+    preserved = {}
+    if out.exists():
+        for rel in MINI_READMES:
+            path = out / rel
+            if path.is_file():
+                preserved[rel] = path.read_bytes()
     with tempfile.TemporaryDirectory() as tmp:
         # Генератор печатает кириллицу: не зависим от кодировки консоли (на CI — cp1252).
         env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
@@ -49,13 +60,19 @@ def build_into(out: Path) -> None:
             copy_lf(md, help_out / md.name)
         for name in RECIPE_FILES:
             copy_lf(src / "recipes" / name, recipes_out / name)
+        for rel, data in preserved.items():
+            dst = out / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_bytes(data)
 
 
 def same_tree(a: Path, b: Path) -> bool:
     if not a.is_dir() or not b.is_dir():
         return False
-    names_a = sorted(str(p.relative_to(a)) for p in a.rglob("*") if p.is_file())
-    names_b = sorted(str(p.relative_to(b)) for p in b.rglob("*") if p.is_file())
+    names_a = sorted(str(p.relative_to(a)) for p in a.rglob("*")
+                     if p.is_file() and p.name != "README.mini.md")
+    names_b = sorted(str(p.relative_to(b)) for p in b.rglob("*")
+                     if p.is_file() and p.name != "README.mini.md")
     if names_a != names_b:
         return False
     def norm(path: Path) -> bytes:
