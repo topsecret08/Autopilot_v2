@@ -162,6 +162,11 @@ static esp_err_t send_migrated_error(httpd_req_t *r, const char *status,
         cJSON_AddStringToObject(storage, "path_namespace", "controller_legacy");
         cJSON_AddStringToObject(storage, "reason", reason ? reason : "storage_migrated_to_hmi");
         cJSON_AddStringToObject(storage, "note", "Controller local SD/DB disabled; use HMI TF data service");
+        char base_url[HMI_DATA_SERVICE_BASE_URL_MAX] = {0};
+        control_config_get_hmi_data_service_base_url(base_url, sizeof(base_url));
+        if (base_url[0]) {
+            cJSON_AddStringToObject(storage, "data_service_base_url", base_url);
+        }
     }
     char *json = cJSON_PrintUnformatted(root);
     cJSON_Delete(root);
