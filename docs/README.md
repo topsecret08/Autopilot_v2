@@ -27,6 +27,7 @@
 - [wiring_diagram.svg](hardware/wiring_diagram.svg) — прежняя SVG-схема подключения.
 - [bom.csv](hardware/bom.csv) — спецификация компонентов.
 - [HMI_DATA_SERVICE_CONTRACT.md](developer/HMI_DATA_SERVICE_CONTRACT.md) — контракт HMI TF data service по Wi-Fi HTTP.
+- [HMI_SD_VALIDATION.md](developer/HMI_SD_VALIDATION.md) — чеклист валидации миграции SD → HMI TF на железе.
 - [PRODUCTION_MODULES.md](PRODUCTION_MODULES.md) — обзор production-модулей
   прошивки и отличий от исходного ТЗ.
 - [INDEPENDENT_WATCHDOG.md](hardware/INDEPENDENT_WATCHDOG.md) — аппаратная
