@@ -1,4 +1,4 @@
-menu "ESP SQLite3（官方 SQLite 移植）"
+menu "ESP SQLite3 (official SQLite port)"
 
     # ---------------------------------------------------------------------
     # 功能档位
