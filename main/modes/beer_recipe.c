@@ -77,8 +77,9 @@ void beer_recipe_init(void) {
             if (!strstr(name, "beer_")) continue;
             size_t len = strlen(name);
             if (len < 6 || strcmp(name + len - 5, ".json") != 0) continue;
-            char path[256];
-            snprintf(path, sizeof(path), "%s/%s", BEER_RECIPE_DIR, name);
+            char path[sizeof(BEER_RECIPE_DIR) + sizeof(de->d_name) + 1];
+            int written = snprintf(path, sizeof(path), "%s/%s", BEER_RECIPE_DIR, name);
+            if (written < 0 || (size_t)written >= sizeof(path)) continue;
             if (beer_recipe_import(path, &s_recipes[s_count])) s_count++;
         }
         closedir(d);
