@@ -1,4 +1,5 @@
 #include "storage.h"
+#include "storage_paths.h"
 #include "esp_log.h"
 #include "esp_spiffs.h"
 #include <string.h>
@@ -32,8 +33,7 @@ esp_err_t storage_remount(void) {
 sdmmc_card_t* storage_get_sd_card(void) { return NULL; }
 
 static bool is_sd_path(const char *path) {
-    return path && strncmp(path, "/sdcard", 7) == 0 &&
-           (path[7] == '\0' || path[7] == '/');
+    return storage_is_controller_local_sd_path(path);
 }
 
 bool storage_controller_local_path_available(const char *path) {

@@ -1,6 +1,7 @@
 #include "regulator_math.h"
 #include "regulator_settings_logic.h"
 #include "heater_logic.h"
+#include "storage_paths.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -66,11 +67,22 @@ static void test_heater_gate(void) {
     CHECK(heater_power_allowed(0.0f, true, false, true, true, true, false));
 }
 
+static void test_storage_paths(void) {
+    CHECK(storage_is_controller_local_sd_path("/sdcard"));
+    CHECK(storage_is_controller_local_sd_path("/sdcard/logs/events.csv"));
+    CHECK(!storage_is_controller_local_sd_path("/sdcarder"));
+    CHECK(!storage_is_controller_local_sd_path("/spiffs/cfg.json"));
+    CHECK(!storage_is_controller_local_sd_path("/lfs/scripts/init.lua"));
+    CHECK(!storage_is_controller_local_sd_path(NULL));
+    CHECK(!storage_is_controller_local_sd_path(""));
+}
+
 int main(void) {
     test_duty();
     test_ssvr();
     test_gpio();
     test_heater_gate();
+    test_storage_paths();
     if (failures) {
         fprintf(stderr, "%d host test(s) failed\n", failures);
         return 1;
