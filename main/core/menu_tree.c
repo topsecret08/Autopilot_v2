@@ -87,8 +87,6 @@ static const menu_item_t FLAGS[] = {
     { "fl.tg",     "☐","Telegram",             MENU_ITEM_TOGGLE, .nvs_key="telegram",         .required_role=3, .help_id="47_telegram" },
     { "fl.ntp",    "☑","NTP",                  MENU_ITEM_TOGGLE, .nvs_key="ntp",              .required_role=2, .help_id="48_ntp" },
     { "fl.api",    "☑","Web API",              MENU_ITEM_TOGGLE, .nvs_key="web_api",          .required_role=2, .help_id="49_web_api" },
-    { "fl.sd",     "☑","Логирование SD",       MENU_ITEM_TOGGLE, .nvs_key="sd_log",           .required_role=2 },
-    { "fl.ota",    "☑","OTA через SD",         MENU_ITEM_TOGGLE, .nvs_key="ota_sd",           .required_role=2, .help_id="50_ota" },
     { "fl.varp",   "☑","Датчик паров спирта",  MENU_ITEM_TOGGLE, .nvs_key="vapor_sensor",     .required_role=2, .help_id="31_mq3" },
     { "fl.i2c",    "☑","Мониторинг I2C",       MENU_ITEM_TOGGLE, .nvs_key="i2c_mon",          .required_role=2 },
     { "fl.res",    "☑","Восстановление",       MENU_ITEM_TOGGLE, .nvs_key="auto_restore",     .required_role=2, .help_id="52_recovery" },

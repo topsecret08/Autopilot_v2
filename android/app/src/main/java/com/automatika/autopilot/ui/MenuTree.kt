@@ -88,8 +88,6 @@ private val MENU_FLAGS: List<MenuItem> = listOf(
     MenuItem(id = "fl.tg", icon = "☐", title = "Telegram", type = MenuType.TOGGLE, nvsKey = "telegram", requiredRole = 3, helpId = "47_telegram"),
     MenuItem(id = "fl.ntp", icon = "☑", title = "NTP", type = MenuType.TOGGLE, nvsKey = "ntp", requiredRole = 2, helpId = "48_ntp"),
     MenuItem(id = "fl.api", icon = "☑", title = "Web API", type = MenuType.TOGGLE, nvsKey = "web_api", requiredRole = 2, helpId = "49_web_api"),
-    MenuItem(id = "fl.sd", icon = "☑", title = "Логирование SD", type = MenuType.TOGGLE, nvsKey = "sd_log", requiredRole = 2),
-    MenuItem(id = "fl.ota", icon = "☑", title = "OTA через SD", type = MenuType.TOGGLE, nvsKey = "ota_sd", requiredRole = 2, helpId = "50_ota"),
     MenuItem(id = "fl.varp", icon = "☑", title = "Датчик паров спирта", type = MenuType.TOGGLE, nvsKey = "vapor_sensor", requiredRole = 2, helpId = "31_mq3"),
     MenuItem(id = "fl.i2c", icon = "☑", title = "Мониторинг I2C", type = MenuType.TOGGLE, nvsKey = "i2c_mon", requiredRole = 2),
     MenuItem(id = "fl.res", icon = "☑", title = "Восстановление", type = MenuType.TOGGLE, nvsKey = "auto_restore", requiredRole = 2, helpId = "52_recovery"),
