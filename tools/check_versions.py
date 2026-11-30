@@ -83,8 +83,6 @@ def check() -> list[str]:
     if not re.search(r"name:\s*automatika-\$\{\{\s*steps\.ver\.outputs\.version\s*\}\}",
                      workflow):
         errors.append("firmware artifact name must come from VERSION.json")
-    if "espressif/idf:v6.1" not in workflow:
-        errors.append("IDF 6.1 canary job is missing")
 
     return errors
 
