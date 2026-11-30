@@ -10,6 +10,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 from . import release, storage, store, usb
+from .param_step import adjust_text, step_for_text
 from .core import DeviceClient, DeviceError, file_sha256
 from .theme import ACCENT, BG, BORDER, CARD, CARD_ALT, DANGER, FONT_FAMILY, MONO_FALLBACK, MUTED, SIDEBAR, SUCCESS, TEXT, WARNING, apply_theme, card
 
@@ -327,12 +328,24 @@ class App(tk.Tk):
         canvas.bind_all("<MouseWheel>", lambda e: canvas.yview_scroll(int(-1 * (e.delta / 120)), "units"))
         return frame
 
-    def _form_row(self, parent, label, var, show=None):
+    def _form_row(self, parent, label, var, show=None, numeric=False):
         row = tk.Frame(parent, bg=CARD)
         row.pack(fill="x", pady=3)
         tk.Label(row, text=label, bg=CARD, fg=MUTED, font=_font(9), width=34, anchor="w").pack(side="left")
-        e = self._entry(row, textvariable=var, show=show)
-        e.pack(side="left", fill="x", expand=True, ipady=4)
+        if numeric:
+            controls = tk.Frame(row, bg=CARD)
+            controls.pack(side="left", fill="x", expand=True)
+            e = self._entry(controls, textvariable=var, show=show)
+            e.pack(side="left", fill="x", expand=True, ipady=4)
+            tk.Button(controls, text="−", command=lambda: var.set(adjust_text(var.get(), -1)),
+                      width=2, relief="flat", bd=0, bg=CARD_ALT, fg=TEXT,
+                      activebackground="#314250", font=_font(10, "bold")).pack(side="left", padx=(4, 2))
+            tk.Button(controls, text="+", command=lambda: var.set(adjust_text(var.get(), +1)),
+                      width=2, relief="flat", bd=0, bg=CARD_ALT, fg=TEXT,
+                      activebackground="#314250", font=_font(10, "bold")).pack(side="left")
+        else:
+            e = self._entry(row, textvariable=var, show=show)
+            e.pack(side="left", fill="x", expand=True, ipady=4)
         return e
 
     # ------------------------------------------------------------------
@@ -459,7 +472,7 @@ class App(tk.Tk):
         for key, label, default in CONTROL_FIELDS:
             var = tk.StringVar(value=default)
             self.param_vars[key] = var
-            self._form_row(body, label, var)
+            self._form_row(body, label, var, numeric=True)
         actions = tk.Frame(body, bg=CARD)
         actions.pack(fill="x", pady=(10, 0))
         self._btn(actions, "Загрузить", self.load_params).pack(side="left")

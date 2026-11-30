@@ -2,9 +2,9 @@
 
 Сгенерировано `tools/gen_api_docs.py` из таблиц маршрутов `main/web/web_api.c` и `firmware_hmi_project/main/hmi_data_service.c`.
 
-Всего маршрутов: 117.
+Всего маршрутов: 121.
 
-## Controller HTTP API
+## HTTP API контроллера
 
 | Метод | Путь | Обработчик | Авторизация |
 |---|---|---|---|
@@ -117,7 +117,7 @@
 | `GET` | `/api/ws-token` | `h_ws_token` | ключ |
 | `GET` | `/ws` | `h_ws` | — |
 
-## HMI data service (Wi-Fi HTTP)
+## Сервис данных HMI (Wi-Fi HTTP)
 
 | Метод | Путь | Обработчик | Авторизация |
 |---|---|---|---|
@@ -128,5 +128,9 @@
 | `GET` | `/api/hmi-storage/logs` | `h_logs` | ключ |
 | `GET` | `/api/hmi-storage/manifest` | `h_manifest` | ключ |
 | `GET` | `/api/hmi-storage/status` | `h_status` | ключ |
+| `POST` | `/api/hmi-storage/upload` | `h_upload_create` | ключ |
+| `DELETE` | `/api/hmi-storage/upload/*` | `h_upload_abort` | ключ |
+| `POST` | `/api/hmi-storage/upload/*` | `h_upload_commit` | ключ |
+| `PUT` | `/api/hmi-storage/upload/*` | `h_upload_chunk` | ключ |
 | `GET` | `/api/hmi-storage/wifi` | `h_wifi` | ключ |
 | `POST` | `/api/hmi-storage/wifi` | `h_wifi_config` | ключ |

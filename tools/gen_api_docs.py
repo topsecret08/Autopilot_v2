@@ -207,7 +207,7 @@ def render_routes() -> str:
         "",
         f"Всего маршрутов: {len(web_rows) + len(hmi_rows)}.",
         "",
-        "## Controller HTTP API",
+        "## HTTP API контроллера",
         "",
         "| Метод | Путь | Обработчик | Авторизация |",
         "|---|---|---|---|",
@@ -216,7 +216,7 @@ def render_routes() -> str:
         out.append(f"| `{method}` | `{uri}` | `{handler}` | {auth} |")
     out.extend([
         "",
-        "## HMI data service (Wi-Fi HTTP)",
+        "## Сервис данных HMI (Wi-Fi HTTP)",
         "",
         "| Метод | Путь | Обработчик | Авторизация |",
         "|---|---|---|---|",
