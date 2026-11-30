@@ -11,9 +11,9 @@
 #include "esp_netif.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
-#include "wifi_provisioning/manager.h"
-#include "wifi_provisioning/scheme_softap.h"
-#include "wifi_provisioning/wifi_config.h"
+#include "network_provisioning/manager.h"
+#include "network_provisioning/scheme_softap.h"
+#include "network_provisioning/network_config.h"
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"
@@ -169,31 +169,31 @@ static void sta_event_handler(void *arg, esp_event_base_t base,
 static void prov_event_handler(void *arg, esp_event_base_t base,
                                int32_t id, void *data) {
     (void)arg;
-    if (base != WIFI_PROV_EVENT) return;
+    if (base != NETWORK_PROV_EVENT) return;
 
     switch (id) {
-    case WIFI_PROV_START:
+    case NETWORK_PROV_START:
         ESP_LOGI(TAG, "provisioning started, AP '%s'", PROV_AP_SSID);
         set_state(WIFI_STATE_PROVISIONING);
         events_log(EVENT_NETWORK, "Wi-Fi provisioning started (AP %s)", PROV_AP_SSID);
         break;
-    case WIFI_PROV_CRED_RECV:
+    case NETWORK_PROV_WIFI_CRED_RECV:
         ESP_LOGI(TAG, "credentials received");
         break;
-    case WIFI_PROV_CRED_FAIL: {
-        wifi_prov_sta_fail_reason_t reason = WIFI_PROV_STA_AP_NOT_FOUND;
-        if (data) reason = *(wifi_prov_sta_fail_reason_t *)data;
+    case NETWORK_PROV_WIFI_CRED_FAIL: {
+        network_prov_wifi_sta_fail_reason_t reason = NETWORK_PROV_WIFI_STA_AP_NOT_FOUND;
+        if (data) reason = *(network_prov_wifi_sta_fail_reason_t *)data;
         ESP_LOGE(TAG, "provisioning failed: %s",
-                 (reason == WIFI_PROV_STA_AUTH_ERROR) ? "auth" : "AP not found");
+                 (reason == NETWORK_PROV_WIFI_STA_AUTH_ERROR) ? "auth" : "AP not found");
         events_log(EVENT_WARNING, "Wi-Fi provisioning failed");
         break;
     }
-    case WIFI_PROV_CRED_SUCCESS:
+    case NETWORK_PROV_WIFI_CRED_SUCCESS:
         ESP_LOGI(TAG, "provisioning success, credentials stored");
         events_log(EVENT_NETWORK, "Wi-Fi credentials accepted");
         /* stop_provisioning() вызывается из задачи (менеджер активен) */
         break;
-    case WIFI_PROV_END:
+    case NETWORK_PROV_END:
         s_prov_running = false;
         ESP_LOGI(TAG, "provisioning ended");
         events_log(EVENT_NETWORK, "Wi-Fi provisioning ended");
@@ -208,7 +208,7 @@ static void prov_event_handler(void *arg, esp_event_base_t base,
 static bool credentials_stored(void) {
     bool provisioned = false;
     if (!s_prov_ready) return false;
-    wifi_prov_mgr_is_provisioned(&provisioned);
+    network_prov_mgr_is_wifi_provisioned(&provisioned);
     return provisioned;
 }
 
@@ -234,18 +234,18 @@ static esp_err_t start_provisioning(void) {
     // Используем внешний httpd (наш web server), чтобы не конфликтовать на :80.
     if (s_ext_httpd) {
         // ESP-IDF 5.3.2 protocomm_httpd expects data.handle to be a pointer to
-        // httpd_handle_t storage, but wifi_prov_scheme_softap_set_httpd_handle()
+        // httpd_handle_t storage, but network_prov_scheme_softap_set_httpd_handle()
         // forwards the value as-is. Pass &s_ext_httpd so deref yields the handle.
-        wifi_prov_scheme_softap_set_httpd_handle((void *)&s_ext_httpd);
+        network_prov_scheme_softap_set_httpd_handle((void *)&s_ext_httpd);
         ESP_LOGI(TAG, "provisioning using external httpd handle");
     } else {
         ESP_LOGW(TAG, "no external httpd handle; provisioning may conflict on :80");
     }
 
-    const char *pop = PROV_POP_SECRET ? PROV_POP_TEXT : NULL;
-    esp_err_t err = wifi_prov_mgr_start_provisioning(
-        PROV_POP_SECRET ? WIFI_PROV_SECURITY_1 : WIFI_PROV_SECURITY_0,
-        pop, PROV_AP_SSID, NULL);
+    /* IDF 6.x по умолчанию отключает protocomm security 0 (без шифрования).
+     * Всегда используем security 1 с PoP — так provisioning остаётся защищённым. */
+    esp_err_t err = network_prov_mgr_start_provisioning(
+        NETWORK_PROV_SECURITY_1, PROV_POP_TEXT, PROV_AP_SSID, NULL);
     if (err != ESP_OK) {
         s_prov_running = false;
         ESP_LOGE(TAG, "start_provisioning failed: %s", esp_err_to_name(err));
@@ -326,7 +326,7 @@ const char *wifi_prov_scan_json(void) { return s_scan_results; }
 esp_err_t wifi_prov_reset(void) {
     ESP_LOGW(TAG, "forgetting Wi-Fi credentials");
     events_log(EVENT_WARNING, "Wi-Fi credentials reset");
-    if (s_prov_running) wifi_prov_mgr_stop_provisioning();
+    if (s_prov_running) network_prov_mgr_stop_provisioning();
     esp_wifi_restore();
     vTaskDelay(pdMS_TO_TICKS(200));
     esp_restart();
@@ -356,14 +356,14 @@ esp_err_t wifi_prov_init(void) {
 
     esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, sta_event_handler, NULL);
     esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, sta_event_handler, NULL);
-    esp_event_handler_register(WIFI_PROV_EVENT, ESP_EVENT_ANY_ID,
+    esp_event_handler_register(NETWORK_PROV_EVENT, ESP_EVENT_ANY_ID,
                                prov_event_handler, NULL);
 
-    wifi_prov_mgr_config_t cfg = {
-        .scheme = wifi_prov_scheme_softap,
-        .scheme_event_handler = WIFI_PROV_EVENT_HANDLER_NONE,
+    network_prov_mgr_config_t cfg = {
+        .scheme = network_prov_scheme_softap,
+        .scheme_event_handler = NETWORK_PROV_EVENT_HANDLER_NONE,
     };
-    err = wifi_prov_mgr_init(cfg);
+    err = network_prov_mgr_init(cfg);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "prov_mgr_init failed: %s — работаем без provisioning",
                  esp_err_to_name(err));
@@ -445,7 +445,7 @@ void wifi_prov_task(void *arg) {
             connecting_since = 0;
             fallback_done = false;
             if (s_manual_connect_countdown == 0) {
-                if (s_prov_running) wifi_prov_mgr_stop_provisioning();
+                if (s_prov_running) network_prov_mgr_stop_provisioning();
                 wifi_mode_t mode = WIFI_MODE_NULL;
                 if (esp_wifi_get_mode(&mode) == ESP_OK && mode != WIFI_MODE_STA) {
                     esp_err_t mode_err = esp_wifi_set_mode(WIFI_MODE_STA);
@@ -479,7 +479,7 @@ void wifi_prov_task(void *arg) {
 
         /* успех провижининга: остановить AP, перейти в STA */
         if (s_prov_running && credentials_stored() && wifi_prov_is_connected()) {
-            wifi_prov_mgr_stop_provisioning();
+            network_prov_mgr_stop_provisioning();
             s_prov_running = false;
             ESP_LOGI(TAG, "provisioning stopped, STA connected");
             telegram_notify_alert("ИНФО", "Устройство подключено к Wi-Fi");

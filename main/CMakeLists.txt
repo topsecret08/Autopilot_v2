@@ -7,6 +7,14 @@
 #      обновлять PWA-файлы по отдельности прошивки раздела.
 set(WEB_DIR "${CMAKE_CURRENT_LIST_DIR}/../littlefs")
 
+# IDF 5.x поставляет mqtt встроенным компонентом, IDF 6.x — только через
+# Component Manager (espressif/mqtt). Иначе resolver видит два кандидата.
+if(IDF_VERSION_MAJOR GREATER_EQUAL 6)
+    set(AUTOMATIKA_MQTT_COMPONENT espressif__mqtt)
+else()
+    set(AUTOMATIKA_MQTT_COMPONENT mqtt)
+endif()
+
 idf_component_register(
     SRCS
         "main.c" "selftest.c" "can_hmi.c"
@@ -111,9 +119,11 @@ idf_component_register(
     REQUIRES
         nvs_flash esp_wifi esp_http_server esp_https_server esp_timer
         can_hmi
-        esp_netif json driver fatfs sdmmc spi_flash
-        app_update mqtt esp_http_client spiffs vfs esp_event esp_https_ota
-        mbedtls lwip wifi_provisioning
+        esp_netif espressif__cjson driver
+        esp_driver_gpio esp_driver_i2c esp_driver_ledc esp_driver_uart
+        fatfs sdmmc spi_flash
+        app_update ${AUTOMATIKA_MQTT_COMPONENT} esp_http_client spiffs vfs esp_event esp_https_ota
+        mbedtls lwip espressif__network_provisioning
         esp_sqlite3 espressif__esp_tinyusb
         espressif__onewire_bus espressif__ds18b20
         espressif__lua hayschan__autopid_for_esp_idf joltwallet__littlefs

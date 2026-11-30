@@ -7,8 +7,9 @@
 #include "esp_log.h"
 #include "esp_mac.h"
 #include "tinyusb.h"
-#include "tusb_msc_storage.h"
-#include "tusb_cdc_acm.h"
+#include "tinyusb_default_config.h"
+#include "tinyusb_msc.h"
+#include "tinyusb_cdc_acm.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include <stdio.h>
@@ -23,14 +24,19 @@ static bool s_mounted = false;
 static char s_cdc_line[CDC_LINE_MAX];
 static size_t s_cdc_len = 0;
 
-static void msc_event_cb(tinyusb_msc_event_t *event) {
-    if (event->type == TINYUSB_MSC_EVENT_MOUNT_CHANGED) {
-        s_mounted = event->mount_changed_data.is_mounted;
-        if (s_mounted) {
-            events_log(EVENT_INFO, "USB MSC: mounted by host");
-        } else {
-            events_log(EVENT_INFO, "USB MSC: unmounted");
-        }
+static void msc_event_cb(tinyusb_msc_storage_handle_t handle,
+                         tinyusb_msc_event_t *event, void *arg) {
+    (void)handle;
+    (void)arg;
+    if (event->id == TINYUSB_MSC_EVENT_MOUNT_COMPLETE) {
+        /* APP mount означает, что карта доступна прошивке;
+         * USB mount — что её монтирует хост. */
+        s_mounted = (event->mount_point == TINYUSB_MSC_STORAGE_MOUNT_APP);
+        events_log(EVENT_INFO, s_mounted ? "USB MSC: mounted by host"
+                                         : "USB MSC: unmounted");
+    } else if (event->id == TINYUSB_MSC_EVENT_MOUNT_FAILED) {
+        s_mounted = false;
+        events_log(EVENT_WARNING, "USB MSC: mount failed");
     }
 }
 
@@ -76,13 +82,15 @@ static esp_err_t msc_storage_init(void) {
         return ESP_FAIL;
     }
 
-    tinyusb_msc_sdmmc_config_t cfg = {
-        .card = card,
-        .callback_mount_changed = msc_event_cb,
-        .mount_config.max_files = 4,
-        .mount_config.format_if_mount_failed = false,
+    tinyusb_msc_storage_config_t cfg = {
+        .medium.card = card,
+        .fat_fs.config.max_files = 4,
+        .fat_fs.config.format_if_mount_failed = false,
+        .mount_point = TINYUSB_MSC_STORAGE_MOUNT_USB,
     };
-    return tinyusb_msc_storage_init_sdmmc(&cfg);
+    esp_err_t err = tinyusb_msc_new_storage_sdmmc(&cfg, NULL);
+    if (err != ESP_OK) return err;
+    return tinyusb_msc_set_storage_callback(msc_event_cb, NULL);
 }
 
 bool hal_usb_init(usb_mode_t mode) {
@@ -103,11 +111,9 @@ bool hal_usb_init(usb_mode_t mode) {
         NULL
     };
 
-    tinyusb_config_t cfg = {
-        .device_descriptor = NULL,
-        .string_descriptor = str_desc,
-        .external_phy = false,
-    };
+    tinyusb_config_t cfg = TINYUSB_DEFAULT_CONFIG();
+    cfg.descriptor.string = str_desc;
+    cfg.descriptor.string_count = 5;
     esp_err_t err = tinyusb_driver_install(&cfg);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "tinyusb install failed: %s", esp_err_to_name(err));
@@ -123,14 +129,10 @@ bool hal_usb_init(usb_mode_t mode) {
 
     if (mode == USB_MODE_CDC || mode == USB_MODE_BOTH) {
         tinyusb_config_cdcacm_t acm_cfg = {
-            .usb_dev = TINYUSB_USBDEV_0,
             .cdc_port = TINYUSB_CDC_ACM_0,
             .callback_rx = cdc_rx_cb,
-            .callback_rx_wanted_char = NULL,
-            .callback_line_state_changed = NULL,
-            .callback_line_coding_changed = NULL,
         };
-        err = tusb_cdc_acm_init(&acm_cfg);
+        err = tinyusb_cdcacm_init(&acm_cfg);
         if (err != ESP_OK) {
             ESP_LOGE(TAG, "CDC init failed: %s", esp_err_to_name(err));
             events_log(EVENT_WARNING, "USB: CDC init failed (%s)", esp_err_to_name(err));
@@ -144,6 +146,9 @@ bool hal_usb_init(usb_mode_t mode) {
 }
 
 void hal_usb_deinit(void) {
+    if (s_mode == USB_MODE_MSC || s_mode == USB_MODE_BOTH) {
+        tinyusb_msc_delete_storage(NULL);
+    }
     tinyusb_driver_uninstall();
     s_mode = USB_MODE_OFF;
     s_mounted = false;
