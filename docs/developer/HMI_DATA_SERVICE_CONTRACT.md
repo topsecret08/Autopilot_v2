@@ -92,14 +92,21 @@ Bulk-endpoints требуют auth, если в HMI NVS задан `hmi_ds/api_k
 - `GET /api/hmi-storage/status` — ready, mount, free/total KB, manifest, auth, capabilities (`file_read`, `file_write`, `manifest`, `logs`, `db_export`, `db_backup`, `bulk_transfer`).
 - `GET /api/hmi-storage/manifest` — domain manifests/counts/versions/hashes.
 - `GET /api/hmi-storage/file?domain=...&path=...&offset=&len=` — read-only bounded file read (≤16 КБ за запрос), content-type, `X-HMI-File-Size`/`X-HMI-Offset`/`X-HMI-Length`.
-- `PUT /api/hmi-storage/file?...` — controlled write for allowed domains (recipes/content/backup), role-gated; **not implemented**.
+- `POST /api/hmi-storage/upload?domain=&path=&size=` — starts a staged upload for writable domains (`help`, `lessons`, `tests`, `recipes`, `imports`); returns `id`, `next_offset`, `chunk_max` (≤16 КБ), `url`; refuses to overwrite existing targets.
+- `PUT /api/hmi-storage/upload/<id>` — raw chunk with `X-HMI-Offset` header (strict sequential, ≤16 КБ, total ≤1 MiB); returns `next_offset`/`complete`.
+- `POST /api/hmi-storage/upload/<id>` — commits a complete upload: `rename()` temp → target, manifest refresh, audit record.
+- `DELETE /api/hmi-storage/upload/<id>` — aborts and removes the staged file. Sessions expire after 5 minutes idle.
 - `GET /api/hmi-storage/logs?file=events.csv&cursor=&limit=` — read-only chunked log read; `cursor` — байтовый offset, `limit` ≤16 КБ; ответные заголовки `X-HMI-File-Size`, `X-HMI-Offset`, `X-HMI-Length`, `X-HMI-Next-Cursor`, `X-HMI-Has-More`, `X-HMI-Log-File`.
 - `GET /api/hmi-storage/db/export?table=...&format=csv|jsonl` — read-only chunked export (≤16 КБ per response), table allowlist; no raw full DB over constrained channels by default.
 - `POST /api/hmi-storage/db/backup` — creates a consistent SQLite snapshot under `/history/backups`; returns `id` and download URL.
 - `GET /api/hmi-storage/db/backup/:id?offset=&len=` — bounded chunked download (≤16 КБ per response) of a backup artifact.
-- `POST /api/hmi-storage/import` — validated import bundle.
+- `POST /api/hmi-storage/import` — validated import bundle (целевой контракт; пока не реализовано). Текущая примитивная основа — staged upload выше: клиент проверяет дескриптор локально и загружает файлы в домен `imports`.
 
-Реализовано на текущем этапе: `status` (schema v2 с `auth`/`capabilities`/`free_kb`/`total_kb`), `manifest`, `file` (только чтение, `offset`/`len`, лимит 16 КБ), `logs` (только чтение, `cursor`/`limit`, лимит 16 КБ), `db/export` (read-only, allowlist таблиц, CSV/JSONL), `db/backup` create/download (read-only snapshot), `wifi`. Остальные пункты выше — целевой контракт; клиенты PWA/Windows/Android читают `capabilities` из `/api/storage/status` и опираются на `capabilities.bulk_transfer`, не предполагая, что endpoint существует.
+Реализовано на текущем этапе: `status` (schema v2 с `auth`/`capabilities`/`write`/`free_kb`/`total_kb`), `manifest`, `file` (только чтение, `offset`/`len`, лимит 16 КБ), `logs` (только чтение, `cursor`/`limit`, лимит 16 КБ), `db/export` (read-only, allowlist таблиц, CSV/JSONL), `db/backup` create/download (read-only snapshot), staged `upload` create/chunk/commit/abort, `wifi`. Остальные пункты выше — целевой контракт; клиенты PWA/Windows/Android читают `capabilities` из `/api/storage/status` и опираются на `capabilities.bulk_transfer`, не предполагая, что endpoint существует.
+
+`GET /api/hmi-storage/status` additionally reports:
+- `capabilities.file_write` / `capabilities.bulk_import` — true only when the opt-in flag, API key and TF mount are all present;
+- `write` — discovery block: `enabled` (NVS opt-in), `require_auth`, `chunk_max`, `max_file_bytes`, writable `domains`.
 
 ## Error/reason codes
 
@@ -112,15 +119,20 @@ Machine-readable `code`/`reason` values:
 - `path_namespace_invalid` — caller used controller-local `/sdcard` path where HMI namespace is required.
 - `db_op_not_supported_on_controller` — controller cannot execute DB operation after migration.
 - `db_export_unsupported` — legacy reason kept for compatibility; newer clients should use `capabilities.db_export`/`db_backup` from `GET /api/hmi-storage/status` and the read-only DB export/backup endpoints.
+- `write_not_enabled` — bulk write disabled (NVS `hmi_ds/write_enabled` unset, no API key, or TF not ready).
+- `upload_not_found` / `upload_incomplete` / `upload_offset_mismatch` — unknown session, short upload, or non-sequential chunk.
+- `file_too_large` / `upload_chunk_too_large` / `upload_size_exceeded` — size caps (1 MiB/file, 16 КБ/chunk).
+- `upload_target_exists` — target already exists; uploads never overwrite by default.
 
 Compatibility: keep `storage_owner`, `storage_migrated_to_hmi` booleans/strings already emitted.
 
 ## Security
 
 - Reuse device API key/session/JWT model; no anonymous bulk reads outside local trusted provisioning flow.
-- Role gate writes/backup/import/verify DB operations.
-- Validate domain/path; reject traversal and absolute controller `/sdcard` paths.
-- Audit log: who requested export/import/delete/backup, domain, result, reason code.
+- Role gate writes/backup/import/verify DB operations. Bulk write stays off unless NVS `hmi_ds/write_enabled=1` **and** `hmi_ds/api_key` + `auth_req=1` are set; bringup-open mode is read-only.
+- Validate domain/path against a fixed allowlist (extension whitelist, no traversal/absolute paths); logs, DB, verify and manifest stay read-only.
+- Staged uploads are written to `<target>.part-<id>` and published only on commit; sessions are single-writer, sequential, bounded (4 concurrent, 5 min idle timeout) and removed on abort/expiry.
+- Audit log `/sdcard/logs/audit.csv`: action, domain/path, bytes, result reason code (no secrets, no API key values).
 - Secrets in config export remain opt-in and redacted by default.
 
 ## Migration phases
