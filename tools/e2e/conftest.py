@@ -203,6 +203,27 @@ def make_page(browser, base_url, api_requests):
                 }
             elif path == "/api/storage/status":
                 payload = storage
+            elif path == "/api/wifi/status":
+                payload = {
+                    "state": "connected", "connected": True,
+                    "ip": "192.168.1.50", "ssid": "Old-Net",
+                    "ap_ssid": "Automatika-Setup", "version": "V1.0.1",
+                }
+            elif path == "/api/wifi/scan" and request.method == "POST":
+                payload = {"status": "ok", "scanning": True}
+            elif path == "/api/wifi/scan":
+                payload = {
+                    "scanning": False, "count": 2,
+                    "networks": [
+                        {"ssid": "Home-2.4", "rssi": -55,
+                         "channel": 6, "auth": 3},
+                        {"ssid": "Guest", "rssi": -78,
+                         "channel": 1, "auth": 0},
+                    ],
+                }
+            elif path == "/api/wifi":
+                payload = {"status": "ok", "applied": True,
+                           "reboot_required": False, "state": "connecting"}
             elif path == "/api/param":
                 payload = {"running": 0, "params": DEFAULT_PARAMS}
             elif path == "/api/profiles":

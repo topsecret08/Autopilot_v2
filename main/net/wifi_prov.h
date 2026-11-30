@@ -36,6 +36,22 @@ esp_err_t  wifi_prov_start(void);
 esp_err_t  wifi_prov_reset(void);
 const char *wifi_prov_status_json(void);
 
+/**
+ * @brief Применить SSID/пароль из PWA/API без перезагрузки.
+ *
+ * Креденшелы пишутся в конфигурацию STA IDF (NVS "nvs.net80211"),
+ * затем останавливается provisioning/AP и выполняется переподключение STA.
+ * Пространство "wifi" остаётся только legacy-зеркалом.
+ */
+esp_err_t wifi_prov_apply_credentials(const char *ssid, const char *pass);
+
+/**
+ * @brief Запустить асинхронное сканирование 2.4 ГГц.
+ * Результаты читаются через wifi_prov_scan_json().
+ */
+esp_err_t wifi_prov_scan_start(void);
+const char *wifi_prov_scan_json(void);
+
 // Передать внешний httpd handle, чтобы provisioning использовал наш web server
 // (избегает конфликта порта 80 в режиме AP/provisioning).
 void wifi_prov_set_httpd_handle(httpd_handle_t handle);

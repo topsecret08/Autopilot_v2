@@ -33,6 +33,7 @@
 #include "control/valve_calibration.h"
 #include "core/valve_config.h"
 #include "core/session_recovery.h"
+#include "net/wifi_prov.h"
 #include "core/trust_dashboard.h"
 #include "core/session_manager.h"
 #include "core/state.h"
@@ -1053,6 +1054,7 @@ static esp_err_t h_wifi(httpd_req_t *r) {
         return send_err(r, "400 Bad Request", "{\"error\":\"WPA2 needs >=8 chars\"}");
     }
 
+    // Legacy-зеркало для старых инструментов; источник истины — IDF NVS.
     nvs_handle_t h;
     if (nvs_open("wifi", NVS_READWRITE, &h) == ESP_OK) {
         nvs_set_str(h, "ssid", ssid);
@@ -1060,9 +1062,50 @@ static esp_err_t h_wifi(httpd_req_t *r) {
         nvs_commit(h);
         nvs_close(h);
     }
+    esp_err_t err = wifi_prov_apply_credentials(ssid, pass ? pass : "");
     cJSON_Delete(root);
-    events_log(EVENT_INFO, "Web: Wi-Fi credentials saved (reboot required)");
-    return send_json(r, "{\"status\":\"ok\",\"reboot\":true}");
+    if (err != ESP_OK) {
+        events_log(EVENT_WARNING, "Web: Wi-Fi apply failed: %s",
+                   esp_err_to_name(err));
+        char out[160];
+        snprintf(out, sizeof(out),
+                 "{\"error\":\"wifi_apply_failed\",\"reason\":\"%s\"}",
+                 esp_err_to_name(err));
+        return send_err(r, "500 Internal Server Error", out);
+    }
+    events_log(EVENT_INFO, "Web: Wi-Fi credentials applied for '%s' (no reboot)",
+               ssid);
+    char out[192];
+    snprintf(out, sizeof(out),
+             "{\"status\":\"ok\",\"applied\":true,\"reboot_required\":false,"
+             "\"state\":\"%s\"}",
+             wifi_prov_state_name());
+    return send_json(r, out);
+}
+
+static esp_err_t h_wifi_status(httpd_req_t *r) {
+    if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
+    return send_json(r, wifi_prov_status_json());
+}
+
+static esp_err_t h_wifi_scan_get(httpd_req_t *r) {
+    if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
+    return send_json(r, wifi_prov_scan_json());
+}
+
+static esp_err_t h_wifi_scan_post(httpd_req_t *r) {
+    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
+    esp_err_t err = wifi_prov_scan_start();
+    if (err == ESP_ERR_INVALID_STATE)
+        return send_err(r, "409 Conflict", "{\"error\":\"scan_in_progress\"}");
+    if (err != ESP_OK) {
+        char out[160];
+        snprintf(out, sizeof(out),
+                 "{\"error\":\"scan_failed\",\"reason\":\"%s\"}",
+                 esp_err_to_name(err));
+        return send_err(r, "500 Internal Server Error", out);
+    }
+    return send_json(r, "{\"status\":\"ok\",\"scanning\":true}");
 }
 
 static esp_err_t h_mqtt(httpd_req_t *r) {
@@ -3487,6 +3530,9 @@ void web_api_register(httpd_handle_t srv) {
     // телеметрия (WS), конфигурация.
     httpd_uri_t extra[] = {
         { .uri="/api/health",              .method=HTTP_GET,  .handler=h_health },
+        { .uri="/api/wifi/status",        .method=HTTP_GET,  .handler=h_wifi_status },
+        { .uri="/api/wifi/scan",          .method=HTTP_GET,  .handler=h_wifi_scan_get },
+        { .uri="/api/wifi/scan",          .method=HTTP_POST, .handler=h_wifi_scan_post },
         { .uri="/api/trust",               .method=HTTP_GET,  .handler=h_trust },
         { .uri="/api/ws-token",            .method=HTTP_GET,  .handler=h_ws_token },
         { .uri="/api/events",              .method=HTTP_GET,  .handler=h_events },

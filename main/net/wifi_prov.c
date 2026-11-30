@@ -34,6 +34,17 @@ static bool s_ap_netif_ready = false;
 static volatile bool s_need_prov = false;
 static httpd_handle_t s_ext_httpd = NULL;
 
+#define SCAN_MAX_APS 12
+static volatile bool s_scan_busy = false;
+// Задержка перед выключением AP: HTTP-ответ должен дойти до PWA, подключённой
+// к setup AP. Значение в секундах (тик задачи wifi_prov_task).
+static volatile int s_manual_connect_countdown = 0;
+static char s_scan_results[1024] = "{\"scanning\":false,\"networks\":[]}";
+
+static void collect_scan_results(void);
+static void append_json_string(char *buf, size_t cap, size_t *pos,
+                               const char *src, size_t len);
+
 void wifi_prov_set_httpd_handle(httpd_handle_t handle) {
     s_ext_httpd = handle;
 }
@@ -59,6 +70,69 @@ bool wifi_prov_is_connected(void) { return s_state == WIFI_STATE_CONNECTED; }
 
 /* ------------------------------------------------------------------ */
 
+static void append_json_string(char *buf, size_t cap, size_t *pos,
+                               const char *src, size_t len) {
+    for (size_t i = 0; i < len && *pos + 8 < cap; i++) {
+        unsigned char c = (unsigned char)src[i];
+        if (c == '"' || c == '\\') {
+            buf[(*pos)++] = '\\';
+            buf[(*pos)++] = (char)c;
+        } else if (c < 0x20 || c == 0x7f) {
+            buf[(*pos)++] = '?';
+        } else {
+            buf[(*pos)++] = (char)c;
+        }
+    }
+}
+
+static void collect_scan_results(void) {
+    uint16_t total = 0;
+    uint16_t count = 0;
+    wifi_ap_record_t aps[SCAN_MAX_APS] = {0};
+    esp_err_t err = esp_wifi_scan_get_ap_num(&total);
+    if (err == ESP_OK && total > 0) {
+        count = (total > SCAN_MAX_APS) ? SCAN_MAX_APS : total;
+        err = esp_wifi_scan_get_ap_records(&count, aps);
+    }
+
+    char out[1024];
+    size_t pos = 0;
+    if (err != ESP_OK) {
+        pos += (size_t)snprintf(out + pos, sizeof(out) - pos,
+                                "{\"scanning\":false,\"error\":\"%s\",\"networks\":[]}",
+                                esp_err_to_name(err));
+    } else {
+        pos += (size_t)snprintf(out + pos, sizeof(out) - pos,
+                                "{\"scanning\":false,\"count\":%u,\"networks\":[",
+                                (unsigned)total);
+        for (uint16_t i = 0; i < count && pos + 96 < sizeof(out); i++) {
+            if (i) out[pos++] = ',';
+            out[pos++] = '{';
+            pos += (size_t)snprintf(out + pos, sizeof(out) - pos, "\"ssid\":\"");
+            size_t ssid_len = strnlen((const char *)aps[i].ssid,
+                                      sizeof(aps[i].ssid));
+            append_json_string(out, sizeof(out), &pos,
+                               (const char *)aps[i].ssid, ssid_len);
+            pos += (size_t)snprintf(out + pos, sizeof(out) - pos,
+                                    "\",\"rssi\":%d,\"channel\":%u,\"auth\":%u}",
+                                    aps[i].rssi, (unsigned)aps[i].primary,
+                                    (unsigned)aps[i].authmode);
+        }
+        pos += (size_t)snprintf(out + pos, sizeof(out) - pos, "]}");
+    }
+    snprintf(s_scan_results, sizeof(s_scan_results), "%s", out);
+    bool resume_sta = s_scan_busy &&
+                      (s_state == WIFI_STATE_CONNECTING ||
+                       s_state == WIFI_STATE_CONNECTED);
+    s_scan_busy = false;
+    if (resume_sta) {
+        set_state(WIFI_STATE_CONNECTING);
+        esp_wifi_connect();
+    }
+}
+
+/* ------------------------------------------------------------------ */
+
 static void sta_event_handler(void *arg, esp_event_base_t base,
                               int32_t id, void *data) {
     (void)arg;
@@ -67,10 +141,13 @@ static void sta_event_handler(void *arg, esp_event_base_t base,
         case WIFI_EVENT_STA_START:
             esp_wifi_connect();
             break;
+        case WIFI_EVENT_SCAN_DONE:
+            collect_scan_results();
+            break;
         case WIFI_EVENT_STA_DISCONNECTED: {
             wifi_event_sta_disconnected_t *e = data;
             ESP_LOGW(TAG, "STA disconnected (reason %d)", e ? e->reason : -1);
-            if (!s_prov_running) {
+            if (!s_prov_running && !s_scan_busy) {
                 set_state(WIFI_STATE_CONNECTING);
                 xEventGroupClearBits(s_net_eg, CONNECTED_BIT);
                 esp_wifi_connect();   /* авто-переподключение */
@@ -180,6 +257,72 @@ static esp_err_t start_provisioning(void) {
 
 esp_err_t wifi_prov_start(void) { return start_provisioning(); }
 
+esp_err_t wifi_prov_apply_credentials(const char *ssid, const char *pass) {
+    if (!ssid || !ssid[0] || strlen(ssid) > 31) return ESP_ERR_INVALID_ARG;
+    if (pass && strlen(pass) > 63) return ESP_ERR_INVALID_ARG;
+
+    wifi_config_t cfg = {0};
+    snprintf((char *)cfg.sta.ssid, sizeof(cfg.sta.ssid), "%s", ssid);
+    if (pass) {
+        snprintf((char *)cfg.sta.password, sizeof(cfg.sta.password), "%s", pass);
+    }
+    cfg.sta.threshold.authmode = (pass && pass[0])
+                                     ? WIFI_AUTH_WPA2_PSK : WIFI_AUTH_OPEN;
+
+    esp_err_t err = esp_wifi_set_config(WIFI_IF_STA, &cfg);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "manual credentials write failed: %s", esp_err_to_name(err));
+        return err;
+    }
+
+    // AP выключаем из задачи wifi_prov_task с задержкой: иначе PWA, подключённая
+    // к setup AP, не получит HTTP-ответ с результатом.
+    s_need_prov = false;
+    s_manual_connect_countdown = 2;
+    set_state(WIFI_STATE_CONNECTING);
+    if (s_net_eg) xEventGroupClearBits(s_net_eg, CONNECTED_BIT);
+
+    ESP_LOGI(TAG, "manual credentials written for '%s' (STA switch in 2s)", ssid);
+    events_log(EVENT_INFO, "Wi-Fi credentials applied for '%s' (no reboot)", ssid);
+    return ESP_OK;
+}
+
+esp_err_t wifi_prov_scan_start(void) {
+    if (s_scan_busy) return ESP_ERR_INVALID_STATE;
+
+    wifi_mode_t mode = WIFI_MODE_NULL;
+    esp_err_t err = esp_wifi_get_mode(&mode);
+    if (err != ESP_OK) return err;
+    if (mode == WIFI_MODE_NULL) return ESP_ERR_INVALID_STATE;
+
+    wifi_scan_config_t cfg = {
+        .channel = 0,
+        .show_hidden = false,
+        .scan_type = WIFI_SCAN_TYPE_ACTIVE,
+        .scan_time.active.min = 120,
+        .scan_time.active.max = 150,
+        .home_chan_dwell_time = 0,
+    };
+    snprintf(s_scan_results, sizeof(s_scan_results),
+             "{\"scanning\":true,\"networks\":[]}");
+    // Во время сканирования не мешаем ему авто-reconnect'ом.
+    s_scan_busy = true;
+    if (s_state == WIFI_STATE_CONNECTING) esp_wifi_disconnect();
+    err = esp_wifi_scan_start(&cfg, false);   // без блокировки HTTP-хандлера
+    if (err != ESP_OK) {
+        s_scan_busy = false;
+        if (s_state == WIFI_STATE_CONNECTING) esp_wifi_connect();
+        snprintf(s_scan_results, sizeof(s_scan_results),
+                 "{\"scanning\":false,\"error\":\"%s\",\"networks\":[]}",
+                 esp_err_to_name(err));
+        // IDF не сканирует, пока STA подключается; для клиента это 409.
+        if (err == ESP_ERR_WIFI_STATE) err = ESP_ERR_INVALID_STATE;
+    }
+    return err;
+}
+
+const char *wifi_prov_scan_json(void) { return s_scan_results; }
+
 esp_err_t wifi_prov_reset(void) {
     ESP_LOGW(TAG, "forgetting Wi-Fi credentials");
     events_log(EVENT_WARNING, "Wi-Fi credentials reset");
@@ -257,19 +400,28 @@ esp_err_t wifi_prov_init(void) {
 }
 
 const char *wifi_prov_status_json(void) {
-    static char out[256];
+    static char out[384];
     char ip[20] = "-";
+    char ssid[96] = "";
     esp_netif_t *n = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
     if (n) {
         esp_netif_ip_info_t info;
         if (esp_netif_get_ip_info(n, &info) == ESP_OK)
             snprintf(ip, sizeof(ip), IPSTR, IP2STR(&info.ip));
     }
+    wifi_config_t cfg = {0};
+    if (esp_wifi_get_config(WIFI_IF_STA, &cfg) == ESP_OK) {
+        size_t pos = 0;
+        append_json_string(ssid, sizeof(ssid), &pos,
+                           (const char *)cfg.sta.ssid,
+                           strnlen((const char *)cfg.sta.ssid,
+                                   sizeof(cfg.sta.ssid)));
+    }
     snprintf(out, sizeof(out),
-             "{\"state\":\"%s\",\"ip\":\"%s\",\"connected\":%d,\"ap_ssid\":\"%s\","
-             "\"version\":\"%s\"}",
+             "{\"state\":\"%s\",\"ip\":\"%s\",\"connected\":%d,\"ssid\":\"%s\","
+             "\"ap_ssid\":\"%s\",\"version\":\"%s\"}",
              wifi_prov_state_name(), ip, wifi_prov_is_connected() ? 1 : 0,
-             PROV_AP_SSID, FW_VERSION);
+             ssid, PROV_AP_SSID, FW_VERSION);
     return out;
 }
 
@@ -287,6 +439,30 @@ void wifi_prov_task(void *arg) {
 
     while (1) {
         WD_FEED("wifi_mgr");
+
+        if (s_manual_connect_countdown > 0) {
+            s_manual_connect_countdown--;
+            connecting_since = 0;
+            fallback_done = false;
+            if (s_manual_connect_countdown == 0) {
+                if (s_prov_running) wifi_prov_mgr_stop_provisioning();
+                wifi_mode_t mode = WIFI_MODE_NULL;
+                if (esp_wifi_get_mode(&mode) == ESP_OK && mode != WIFI_MODE_STA) {
+                    esp_err_t mode_err = esp_wifi_set_mode(WIFI_MODE_STA);
+                    if (mode_err != ESP_OK) {
+                        ESP_LOGE(TAG, "STA mode switch failed: %s",
+                                 esp_err_to_name(mode_err));
+                    }
+                }
+                esp_wifi_disconnect();   // no-op, если STA не подключён
+                esp_err_t connect_err = esp_wifi_connect();
+                if (connect_err != ESP_OK && connect_err != ESP_ERR_WIFI_STATE) {
+                    ESP_LOGE(TAG, "manual connect failed: %s",
+                             esp_err_to_name(connect_err));
+                }
+                ESP_LOGI(TAG, "STA switched after manual credentials apply");
+            }
+        }
 
         // Отложенный запуск provisioning: ждём httpd handle от web server,
         // чтобы не конфликтовать на порту 80. Fallback - через ~30с.

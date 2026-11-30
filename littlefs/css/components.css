@@ -341,6 +341,7 @@
   padding: 0 var(--space-12);
 }
 .btn-block { width: 100%; }
+.wifi-network + .wifi-network { margin-top: var(--space-8); }
 .btn-row {
   display: flex;
   gap: var(--space-12);

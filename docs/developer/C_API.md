@@ -1,7 +1,7 @@
 # C API
 
 Сгенерировано `tools/gen_api_docs.py` из комментариев в заголовках.
-Всего функций: 194.
+Всего функций: 196.
 
 Не редактируйте вручную: измените комментарий в `.h` и перегенерируйте.
 
@@ -899,6 +899,22 @@ esp_err_t wifi_prov_reset(void);
 ```
 
 Забыть сеть и уйти в provisioning.
+
+```c
+esp_err_t wifi_prov_apply_credentials(const char *ssid, const char *pass);
+```
+
+@brief Применить SSID/пароль из PWA/API без перезагрузки.
+Креденшелы пишутся в конфигурацию STA IDF (NVS "nvs.net80211"),
+затем останавливается provisioning/AP и выполняется переподключение STA.
+Пространство "wifi" остаётся только legacy-зеркалом.
+
+```c
+esp_err_t wifi_prov_scan_start(void);
+```
+
+@brief Запустить асинхронное сканирование 2.4 ГГц.
+Результаты читаются через wifi_prov_scan_json().
 
 ```c
 void wifi_prov_set_httpd_handle(httpd_handle_t handle);
