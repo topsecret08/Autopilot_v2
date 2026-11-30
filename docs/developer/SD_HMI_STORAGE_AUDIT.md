@@ -91,6 +91,14 @@
 - После принятия контракта: убрать/зафичефлагить `ota_sd`, controller `/sdcard` exports, legacy UI paths.
 - Ввести storage provider abstraction для PATH_* constants.
 
+### Выполнено: gated cleanup legacy controller `/sdcard` (PR E)
+
+- Введён `storage_controller_local_path_available()`: legacy-путь контроллера `/sdcard/...` признаётся недоступным централизованно; `storage_write_file()`/`storage_read_file()` используют эту проверку.
+- `/api/config/export`, `/api/config/import` и `/api/maint/db` при попытке работать с legacy-путями возвращают `409` с `code`/`reason`/`storage{}` вместо двусмысленного успеха или общей ошибки. Для DB операций код `db_op_not_supported_on_controller`.
+- `/api/help` при отсутствии статьи возвращает machine-readable `content_migrated_to_hmi`.
+- UI-меню и FOTA экран больше не обещают экспорт/backup/прошивку с локальной SD контроллера; действия перенаправлены на HMI TF.
+- Локальная SD HMI (`firmware_hmi_project/main/hmi_storage.h`, `/sdcard` на стороне HMI) не изменялась.
+
 ## Проверки для следующих изменений
 
 - `python -m py_compile tools/configurator/gui.py` (если затронут конфигуратор).

@@ -59,7 +59,7 @@ void ui_fota_pick_sd(void) {
 
     if (n == 0) {
         lv_obj_t *l = lv_label_create(c);
-        lv_label_set_text(l, "Нет .bin файлов на SD");
+        lv_label_set_text(l, "Прошивка с SD доступна через интерфейс HMI");
         lv_obj_center(l);
     } else {
         ui_build_list(c, items, n);

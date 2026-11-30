@@ -142,6 +142,35 @@ static esp_err_t send_err(httpd_req_t *r, const char *status,
     return send_json(r, json);
 }
 
+/* Единый machine-readable ответ для операций, которые пытаются писать
+ * или читать legacy-пути контроллера после миграции хранения на HMI TF. */
+static esp_err_t send_migrated_error(httpd_req_t *r, const char *status,
+                                     const char *op, const char *code,
+                                     const char *reason, const char *path) {
+    cJSON *root = cJSON_CreateObject();
+    if (!root) return send_err(r, "500 Internal Server Error", "{\"error\":\"memory\"}");
+    cJSON_AddStringToObject(root, "error", op ? op : "storage");
+    cJSON_AddStringToObject(root, "code", code ? code : "storage_migrated_to_hmi");
+    cJSON_AddStringToObject(root, "reason", reason ? reason : "storage_migrated_to_hmi");
+    cJSON_AddStringToObject(root, "storage_owner", "hmi_tf");
+    cJSON_AddBoolToObject(root, "storage_migrated_to_hmi", true);
+    if (path) cJSON_AddStringToObject(root, "path", path);
+    cJSON *storage = cJSON_AddObjectToObject(root, "storage");
+    if (storage) {
+        cJSON_AddStringToObject(storage, "owner", "hmi_tf");
+        cJSON_AddBoolToObject(storage, "migrated_to_hmi", true);
+        cJSON_AddStringToObject(storage, "path_namespace", "controller_legacy");
+        cJSON_AddStringToObject(storage, "reason", reason ? reason : "storage_migrated_to_hmi");
+        cJSON_AddStringToObject(storage, "note", "Controller local SD/DB disabled; use HMI TF data service");
+    }
+    char *json = cJSON_PrintUnformatted(root);
+    cJSON_Delete(root);
+    if (!json) return send_err(r, "500 Internal Server Error", "{\"error\":\"memory\"}");
+    esp_err_t err = send_err(r, status, json);
+    free(json);
+    return err;
+}
+
 static bool json_bool(const cJSON *v) {
     if (!v) return false;
     if (cJSON_IsBool(v)) return cJSON_IsTrue(v);
@@ -1362,11 +1391,17 @@ static esp_err_t h_config_export(httpd_req_t *r) {
         }
     }
 
+    if (!storage_controller_local_path_available(path)) {
+        return send_migrated_error(r, "409 Conflict", "export",
+                                   "storage_migrated_to_hmi",
+                                   "storage_migrated_to_hmi", path);
+    }
+
     esp_err_t err = config_backup_export(path, secrets);
     if (err != ESP_OK) {
         char json[320];
         snprintf(json, sizeof(json),
-                 "{\"error\":\"export\",\"code\":\"storage_migrated_to_hmi\",\"reason\":\"storage_migrated_to_hmi\",\"info\":\"%s\",\"storage_owner\":\"hmi_tf\",\"storage\":{\"owner\":\"hmi_tf\",\"migrated_to_hmi\":true}}",
+                 "{\"error\":\"export\",\"code\":\"export_failed\",\"reason\":\"export_failed\",\"info\":\"%s\",\"storage_owner\":\"hmi_tf\"}",
                  config_backup_info());
         return send_err(r, "400 Bad Request", json);
     }
@@ -1398,10 +1433,16 @@ static esp_err_t h_config_import(httpd_req_t *r) {
         }
     }
 
+    if (!storage_controller_local_path_available(path)) {
+        return send_migrated_error(r, "409 Conflict", "import",
+                                   "storage_migrated_to_hmi",
+                                   "storage_migrated_to_hmi", path);
+    }
+
     esp_err_t err = config_backup_import(path);
     if (err != ESP_OK) {
         char json[256];
-        snprintf(json, sizeof(json), "{\"error\":\"import\",\"info\":\"%s\",\"storage_owner\":\"hmi_tf\"}",
+        snprintf(json, sizeof(json), "{\"error\":\"import\",\"code\":\"import_failed\",\"reason\":\"import_failed\",\"info\":\"%s\",\"storage_owner\":\"hmi_tf\"}",
                  config_backup_info());
         return send_err(r, "400 Bad Request", json);
     }
@@ -2384,6 +2425,13 @@ static esp_err_t h_maint_db(httpd_req_t *r) {
         cJSON_Delete(root);
         return send_err(r, "400 Bad Request", "{\"error\":\"op required\"}");
     }
+    if ((strcmp(op, "backup") == 0 || strcmp(op, "export") == 0) &&
+        !storage_controller_local_path_available("/sdcard")) {
+        cJSON_Delete(root);
+        return send_migrated_error(r, "409 Conflict", "db",
+                                   "db_op_not_supported_on_controller",
+                                   "storage_migrated_to_hmi", "/sdcard");
+    }
     if (!db_is_ready()) {
         cJSON_Delete(root);
         return send_err(r, "409 Conflict",
@@ -2906,7 +2954,9 @@ static esp_err_t h_help_get(httpd_req_t *r) {
     }
     if (!content) {
         if (!storage_sd_ready()) {
-            return send_err(r, "404 Not Found", "{\"error\":\"unknown article\",\"note\":\"controller SD migrated to HMI TF\"}");
+            return send_migrated_error(r, "404 Not Found", "help",
+                                       "content_migrated_to_hmi",
+                                       "storage_migrated_to_hmi", "/sdcard/help");
         }
         return send_err(r, "404 Not Found", "{\"error\":\"unknown article\"}");
     }
