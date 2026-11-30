@@ -839,10 +839,6 @@ static esp_err_t h_upload_commit(httpd_req_t *req)
         return send_err(req, "500 Internal Server Error", "hmi_data_service_error", "upload_commit_failed");
     }
 
-    char domain[32], rel[160];
-    snprintf(domain, sizeof(domain), "%s", u->domain);
-    snprintf(rel, sizeof(rel), "%s", u->rel);
-    size_t size = u->expected;
     hmi_upload_close(u, false);
     hmi_data_store_refresh_manifest();
     audit_upload("upload_commit", domain, rel, size, "ok");
