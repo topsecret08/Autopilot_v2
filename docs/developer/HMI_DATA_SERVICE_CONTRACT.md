@@ -90,14 +90,14 @@
 
 ## API сервиса данных HMI (реализованные и целевые endpoint'ы)
 
-Endpoint'ы bulk требуют auth, если в NVS HMI задан `hmi_ds/api_key`. Пока ключ не задан, сервис работает в bringup-режиме (open) и должен использоваться только в доверенной сети. Все ответы включают `storage_owner=hmi_tf`.
+Endpoint'ы bulk требуют auth, если в NVS HMI задан `hmi_ds/api_key`. Пока ключ не задан, сервис работает в bringup-режиме (open) и должен использоваться только в доверенной сети. Все ответы включают `storage_owner=hmi_tf`. Первоначальная установка `hmi_ds/api_key`, `auth_req` и `write_enabled` через `POST /api/hmi-storage/wifi` допускается только из локального setup AP `Automatika-HMI-Setup`; после задания ключа любые изменения этих флагов требуют этого ключа.
 
 - `GET /api/hmi-storage/status` — готовность, точка монтирования, free/total KB, manifest, auth, capabilities (`file_read`, `file_write`, `manifest`, `logs`, `db_export`, `db_backup`, `bulk_transfer`). Реализован.
 - `GET /api/hmi-storage/manifest` — манифесты доменов: количество, версии, хэши. Реализован.
 - `GET /api/hmi-storage/file?domain=...&path=...&offset=&len=` — чтение файла порциями (≤16 КБ за запрос), content-type, `X-HMI-File-Size`/`X-HMI-Offset`/`X-HMI-Length`. Реализован. Допустимые домены чтения: `help`, `lessons`, `recipes`, `schemes`, `calc`, `images`, `lang`, `tests`, `logs`, `verify`, `history`, `manifest`. Все они есть в `dirs`/`counts` манифеста и создаются при монтировании TF.
 - `POST /api/hmi-storage/upload?domain=&path=&size=` — начало пошаговой загрузки в доступные для записи домены (`help`, `lessons`, `tests`, `recipes`, `imports`); возвращает `id`, `next_offset`, `chunk_max` (≤16 КБ) и `url`; существующие файлы перезаписывать отказывается. Реализован.
 - `PUT /api/hmi-storage/upload/<id>` — передача части с заголовком `X-HMI-Offset` (строго по порядку, ≤16 КБ, всего ≤1 МиБ); возвращает `next_offset`/`complete`. Реализован.
-- `POST /api/hmi-storage/upload/<id>` — фиксация завершённой загрузки: `rename()` временного файла в целевой, обновление манифеста, запись в audit. Реализован.
+- `POST /api/hmi-storage/upload/<id>` — фиксация завершённой загрузки: публикация временного файла только если целевой ещё не существует (`O_CREAT|O_EXCL`, иначе `409 upload_target_exists`), обновление манифеста, запись в audit. Реализован.
 - `DELETE /api/hmi-storage/upload/<id>` — отмена загрузки и удаление временного файла. Сессии истекают после 5 минут простоя. Реализован.
 - `GET /api/hmi-storage/logs?file=events.csv&cursor=&limit=` — чтение логов порциями; `cursor` — байтовый offset, `limit` ≤16 КБ; заголовки ответа `X-HMI-File-Size`, `X-HMI-Offset`, `X-HMI-Length`, `X-HMI-Next-Cursor`, `X-HMI-Has-More`, `X-HMI-Log-File`. Реализован.
 - `GET /api/hmi-storage/db/export?table=...&format=csv|jsonl` — экспорт таблиц порциями (≤16 КБ на ответ), allowlist таблиц; реализован. Сырую полную БД по узким каналам по умолчанию не отдаём.
@@ -137,7 +137,7 @@ Endpoint'ы bulk требуют auth, если в NVS HMI задан `hmi_ds/api
 ## Безопасность
 
 - Используем существующую модель API-ключа/сессии/JWT; анонимное чтение bulk вне локального доверенного provisioning-сценария недопустимо.
-- Запись, backup, импорт и операции с verify DB — под контролем ролей. Bulk-запись остаётся выключенной, пока не заданы NVS `hmi_ds/write_enabled=1` **и** `hmi_ds/api_key` вместе с `auth_req=1`; в bringup-режиме доступ только на чтение.
+- Запись, backup, импорт и операции с verify DB — под контролем ролей. Bulk-запись остаётся выключенной, пока не заданы NVS `hmi_ds/write_enabled=1` **и** `hmi_ds/api_key` вместе с `auth_req=1`; в bringup-режиме доступ только на чтение. Ключ ограничен 64 символами (размер буфера `load_api_key()`), смена флагов аудируется.
 - Проверяем домен/путь по фиксированному списку (разрешённые расширения, без обхода и абсолютных путей); логи, DB, verify и манифест остаются только для чтения.
 - Пошаговые загрузки пишутся в `<target>.part-<id>` и публикуются только при фиксации; сессии однопользовательские, последовательные, ограничены (4 одновременно, таймаут 5 минут) и удаляются при отмене или истечении.
 - Audit log `/sdcard/logs/audit.csv`: действие, домен/путь, байты, код результата (без секретов и значений API-ключа).
