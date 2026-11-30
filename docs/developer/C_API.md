@@ -1,7 +1,7 @@
 # C API
 
 Сгенерировано `tools/gen_api_docs.py` из комментариев в заголовках.
-Всего функций: 196.
+Всего функций: 198.
 
 Не редактируйте вручную: измените комментарий в `.h` и перегенерируйте.
 
@@ -338,6 +338,12 @@ esp_err_t control_config_api_clear(void);
 ```
 
 Пустой ключ: API закрыт полностью (любой запрос → 401).
+
+```c
+bool control_config_api_bootstrap_used(void);
+```
+
+true после первой генерации ключа: повторный анонимный bootstrap запрещён.
 
 ```c
 bool control_config_service_enabled(void);
@@ -1335,9 +1341,8 @@ ESP_FAIL           — заголовка нет или ключ неверны�
 esp_err_t api_check_read_auth(httpd_req_t *req);
 ```
 
-Проверка для GET-чтения: до провижининга ключа (bootstrap) чтение
-разрешено, после — обязателен X-API-Key. Секретов в таких ответах нет,
-но конфигурация и внутренняя телеметрия остаются закрытыми.
+Проверка для GET-чтения: X-API-Key обязателен всегда. Bootstrap-доступ
+до issuance ключа закрыт; политика маршрутов описана в route_policy.h.
 
 ```c
 esp_err_t api_auth_ws_token_issue(char *out, size_t out_len);
@@ -1351,8 +1356,7 @@ X-API-Key в handshake, поэтому PWA получает токен по за
 bool api_auth_ws_handshake_ok(httpd_req_t *req);
 ```
 
-Проверка WebSocket-handshake: без ключа (bootstrap) — разрешено;
-иначе нужен короткоживущий токен в Sec-WebSocket-Protocol
+Проверка WebSocket-handshake: нужен короткоживущий токен в Sec-WebSocket-Protocol
 ("automatika,<token>") или Authorization: Bearer <token>.
 
 ```c
@@ -1413,6 +1417,14 @@ void mqtt_set_config(const char *uri, const char *user, const char *pass);
 ```
 
 Сохраняет настройки в NVS и перезапускает клиент (uri == NULL — не менять).
+
+## `main/web/route_policy.h`
+
+```c
+esp_err_t route_policy_check(httpd_req_t *req, const route_policy_entry_t *entry);
+```
+
+Проверка политики до вызова handler'а. Неизвестный маршрут отклоняется.
 
 ## `main/web/telegram_bot.h`
 
