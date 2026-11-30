@@ -428,6 +428,10 @@ static const char *domain_to_dir(const char *domain)
     if (strcmp(domain, "lessons") == 0) return HMI_SD_MOUNT_POINT "/lessons";
     if (strcmp(domain, "tests") == 0) return HMI_SD_MOUNT_POINT "/tests";
     if (strcmp(domain, "recipes") == 0) return HMI_SD_MOUNT_POINT "/recipes";
+    if (strcmp(domain, "schemes") == 0) return HMI_SD_MOUNT_POINT "/schemes";
+    if (strcmp(domain, "calc") == 0) return HMI_SD_MOUNT_POINT "/calc";
+    if (strcmp(domain, "images") == 0) return HMI_SD_MOUNT_POINT "/images";
+    if (strcmp(domain, "lang") == 0) return HMI_SD_MOUNT_POINT "/lang";
     if (strcmp(domain, "logs") == 0) return HMI_SD_MOUNT_POINT "/logs";
     if (strcmp(domain, "verify") == 0) return HMI_SD_MOUNT_POINT "/verify";
     if (strcmp(domain, "history") == 0) return HMI_SD_MOUNT_POINT "/history";

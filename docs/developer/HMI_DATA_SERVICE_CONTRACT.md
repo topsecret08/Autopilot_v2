@@ -92,7 +92,7 @@ Endpoint'ы bulk требуют auth, если в NVS HMI задан `hmi_ds/api
 
 - `GET /api/hmi-storage/status` — готовность, точка монтирования, free/total KB, manifest, auth, capabilities (`file_read`, `file_write`, `manifest`, `logs`, `db_export`, `db_backup`, `bulk_transfer`). Реализован.
 - `GET /api/hmi-storage/manifest` — манифесты доменов: количество, версии, хэши. Реализован.
-- `GET /api/hmi-storage/file?domain=...&path=...&offset=&len=` — чтение файла порциями (≤16 КБ за запрос), content-type, `X-HMI-File-Size`/`X-HMI-Offset`/`X-HMI-Length`. Реализован.
+- `GET /api/hmi-storage/file?domain=...&path=...&offset=&len=` — чтение файла порциями (≤16 КБ за запрос), content-type, `X-HMI-File-Size`/`X-HMI-Offset`/`X-HMI-Length`. Реализован. Допустимые домены чтения: `help`, `lessons`, `recipes`, `schemes`, `calc`, `images`, `lang`, `tests`, `logs`, `verify`, `history`, `manifest`. Все они есть в `dirs`/`counts` манифеста и создаются при монтировании TF.
 - `POST /api/hmi-storage/upload?domain=&path=&size=` — начало пошаговой загрузки в доступные для записи домены (`help`, `lessons`, `tests`, `recipes`, `imports`); возвращает `id`, `next_offset`, `chunk_max` (≤16 КБ) и `url`; существующие файлы перезаписывать отказывается. Реализован.
 - `PUT /api/hmi-storage/upload/<id>` — передача части с заголовком `X-HMI-Offset` (строго по порядку, ≤16 КБ, всего ≤1 МиБ); возвращает `next_offset`/`complete`. Реализован.
 - `POST /api/hmi-storage/upload/<id>` — фиксация завершённой загрузки: `rename()` временного файла в целевой, обновление манифеста, запись в audit. Реализован.
