@@ -1,7 +1,7 @@
 # C API
 
 Сгенерировано `tools/gen_api_docs.py` из комментариев в заголовках.
-Всего функций: 192.
+Всего функций: 193.
 
 Не редактируйте вручную: измените комментарий в `.h` и перегенерируйте.
 
@@ -666,6 +666,12 @@ uint32_t stepper_ml_to_steps(float volume_ml, float steps_per_ml);
 Прикладные расчёты (чистые функции для тестов).
 
 ## `main/core/storage.h`
+
+```c
+bool storage_controller_local_path_available(const char *path);
+```
+
+Legacy /sdcard/... на контроллере отключён; владелец таких файлов — HMI TF.
 
 ```c
 esp_err_t storage_remount(void);

@@ -7,6 +7,8 @@
 void   storage_init(void);
 bool   storage_sd_ready(void);
 bool   storage_littlefs_ready(void);
+// Legacy /sdcard/... на контроллере отключён; владелец таких файлов — HMI TF.
+bool   storage_controller_local_path_available(const char *path);
 // Перемонтировать SD. На контроллере SD отключена: возвращает ESP_ERR_NOT_SUPPORTED.
 esp_err_t storage_remount(void);
 // Записать файл в файловую систему хранения. Для /sdcard/... на контроллере с отключённой SD недоступно.

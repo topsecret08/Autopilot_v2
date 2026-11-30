@@ -7,6 +7,7 @@
 #include "core/learning.h"
 #include "core/recipes_db.h"
 #include "core/sd_content.h"
+#include "core/storage.h"
 #include "modes/mode_base.h"
 #include "modes/beer_recipe.h"
 #ifdef CONFIG_HMI_EXTERNAL_UI
@@ -261,11 +262,19 @@ void cb_db_history(void *c) { (void)c;
     ui_graph_history();
 }
 void cb_db_export(void *c)  { (void)c;
+    if (!storage_controller_local_path_available("/sdcard")) {
+        ui_toast("Экспорт доступен на HMI TF");
+        return;
+    }
     if (!db_is_ready()) { ui_toast("Экспорт недоступен: БД перенесена на HMI TF"); return; }
     bool ok = db_export_all_csv("/sdcard");
     ui_toast(ok ? "Экспорт: /sdcard/processes.csv" : "Ошибка экспорта");
 }
 void cb_db_backup(void *c)  { (void)c;
+    if (!storage_controller_local_path_available("/sdcard/backups/db_auto.db")) {
+        ui_toast("Backup доступен на HMI TF");
+        return;
+    }
     if (!db_is_ready()) { ui_toast("Backup недоступен: БД перенесена на HMI TF"); return; }
     bool ok = db_backup("/sdcard/backups/db_auto.db");
     ui_toast(ok ? "Backup готов" : "Ошибка backup");
