@@ -25,12 +25,19 @@ void wd_init(void) {
     memset(s_tasks, 0, sizeof(s_tasks));
     s_count = 0;
 
+    // IDF инициализирует TWDT сам (CONFIG_ESP_TASK_WDT_INIT=y), поэтому
+    // повторный esp_task_wdt_init() только давал "TWDT already initialized".
+    // Переконфигурируем уже созданный TWDT, сохраняя настройки sdkconfig.
     esp_task_wdt_config_t cfg = {
-        .timeout_ms = 30000,
-        .idle_core_mask = 0,
+        .timeout_ms = CONFIG_ESP_TASK_WDT_TIMEOUT_S * 1000,
+        .idle_core_mask = (1U << CONFIG_FREERTOS_NUMBER_OF_CORES) - 1,
         .trigger_panic = false,
     };
-    esp_task_wdt_init(&cfg);
+    esp_err_t err = esp_task_wdt_reconfigure(&cfg);
+    if (err != ESP_OK) {
+        events_log(EVENT_ERROR, "TWDT reconfigure failed: %s",
+                   esp_err_to_name(err));
+    }
     events_log(EVENT_INFO, "Watchdog init");
 }
 
