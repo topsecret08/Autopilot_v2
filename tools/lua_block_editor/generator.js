@@ -38,8 +38,33 @@
   ];
 
   var SENSORS = {
-    cube:   { idx: 0, cap: 'sensor.read:cube',   label: 'Куб' },
-    column: { idx: 1, cap: 'sensor.read:column', label: 'Колонна' }
+    cube:          { idx: 0, cap: 'sensor.read:cube',   label: 'Куб',              kind: 'temp' },
+    column:        { idx: 1, cap: 'sensor.read:column', label: 'Колонна',          kind: 'temp' },
+    rising_cube:   { idx: 0, cap: 'sensor.read:cube',   label: 'Тренд куба',       kind: 'rising' },
+    rising_column: { idx: 1, cap: 'sensor.read:column', label: 'Тренд колонны',    kind: 'rising' },
+    level:         { idx: 0, cap: null,                 label: 'Уровень (нет API)', kind: 'unavailable' }
+  };
+
+  var SENSOR_OPTIONS = [
+    ['cube', 'Куб — температура'],
+    ['column', 'Колонна — температура'],
+    ['rising_cube', 'Куб — тренд (рост)'],
+    ['rising_column', 'Колонна — тренд (рост)'],
+    ['level', 'Уровень — недоступен в Lua']
+  ];
+
+  var MODE_LABELS = {
+    once: 'Однократный запуск',
+    repeat: 'Повтор до условия',
+    estop: 'Стоп по E-STOP'
+  };
+
+  var FLOW_LABELS = {
+    none: 'Не задан',
+    distill: 'Перегонка',
+    mash: 'Затор',
+    strip: 'Отгонка',
+    sterilize: 'Стерилизация'
   };
 
   var OPERATORS = ['<', '<=', '>', '>=', '==', '~='];
@@ -56,7 +81,7 @@
           label: 'Датчик',
           type: 'select',
           default: 'cube',
-          options: [['cube', 'Куб'], ['column', 'Колонна']]
+          options: SENSOR_OPTIONS
         }
       ]
     },
@@ -79,6 +104,13 @@
       label: 'Записать время работы скрипта',
       group: 'Датчики',
       icon: '⏱️',
+      fields: []
+    },
+    {
+      type: 'log_all_sensors',
+      label: 'Записать все датчики',
+      group: 'Датчики',
+      icon: '📡',
       fields: []
     },
     {
@@ -150,7 +182,7 @@
           label: 'Датчик',
           type: 'select',
           default: 'cube',
-          options: [['cube', 'Куб'], ['column', 'Колонна']]
+          options: SENSOR_OPTIONS
         },
         {
           key: 'op',
@@ -197,7 +229,7 @@
           label: 'Датчик',
           type: 'select',
           default: 'cube',
-          options: [['cube', 'Куб'], ['column', 'Колонна']]
+          options: SENSOR_OPTIONS
         },
         {
           key: 'op',
@@ -249,6 +281,7 @@
     state_log: 'Записать run/pause/emergency из automatika.state().',
     log_power: 'Записать текущую мощность нагрева.',
     log_millis: 'Записать время с запуска скрипта.',
+    log_all_sensors: 'Сразу записать куб, колонну и оба тренда.',
     wait: 'Пауза. Длинные паузы автоматически режутся на куски по 5 секунд.',
     power: 'Задать мощность нагрева. Safety/E-STOP может отклонить команду.',
     power_off: 'Выключить нагрев через safety gate.',
@@ -355,6 +388,92 @@
         b.push(makeBlock('log_millis'));
         return b;
       }
+    },
+    {
+      id: 'flow_distill',
+      label: 'Режим: Перегонка',
+      description: 'Нагрев куба до 78 °C, контроль колонны, выключение.',
+      flow: 'distill',
+      make: function () {
+        var b = [];
+        var t = makeBlock('temp_log'); t.params.sensor = 'cube'; b.push(t);
+        var p = makeBlock('power'); p.params.percent = 65; b.push(p);
+        var loop = makeBlock('while_temp');
+        loop.params.sensor = 'cube';
+        loop.params.op = '<';
+        loop.params.value = 78;
+        loop.params.max = 15;
+        loop.params.delaySec = 2;
+        b.push(loop);
+        var top = makeBlock('temp_log'); top.params.sensor = 'column'; b.push(top);
+        b.push(makeBlock('power_off'));
+        b.push(makeBlock('log_power'));
+        return b;
+      }
+    },
+    {
+      id: 'flow_mash',
+      label: 'Режим: Затор',
+      description: 'Нагрев до 65 °C, выдержка, выключение.',
+      flow: 'mash',
+      make: function () {
+        var b = [];
+        var t = makeBlock('temp_log'); t.params.sensor = 'cube'; b.push(t);
+        var p = makeBlock('power'); p.params.percent = 55; b.push(p);
+        var loop = makeBlock('while_temp');
+        loop.params.sensor = 'cube';
+        loop.params.op = '<';
+        loop.params.value = 65;
+        loop.params.max = 15;
+        loop.params.delaySec = 2;
+        b.push(loop);
+        var hold = makeBlock('wait'); hold.params.seconds = 3; b.push(hold);
+        b.push(makeBlock('power_off'));
+        b.push(makeBlock('state_log'));
+        return b;
+      }
+    },
+    {
+      id: 'flow_strip',
+      label: 'Режим: Отгонка',
+      description: 'Быстрый нагрев, контроль верха до 90 °C, выключение.',
+      flow: 'strip',
+      make: function () {
+        var b = [];
+        var t = makeBlock('temp_log'); t.params.sensor = 'column'; b.push(t);
+        var p = makeBlock('power'); p.params.percent = 85; b.push(p);
+        var loop = makeBlock('while_temp');
+        loop.params.sensor = 'column';
+        loop.params.op = '<';
+        loop.params.value = 90;
+        loop.params.max = 15;
+        loop.params.delaySec = 2;
+        b.push(loop);
+        b.push(makeBlock('power_off'));
+        b.push(makeBlock('log_power'));
+        return b;
+      }
+    },
+    {
+      id: 'flow_sterilize',
+      label: 'Режим: Стерилизация',
+      description: 'Нагрев до 95 °C, короткая выдержка, выключение.',
+      flow: 'sterilize',
+      make: function () {
+        var b = [];
+        var p = makeBlock('power'); p.params.percent = 80; b.push(p);
+        var loop = makeBlock('while_temp');
+        loop.params.sensor = 'cube';
+        loop.params.op = '<';
+        loop.params.value = 95;
+        loop.params.max = 20;
+        loop.params.delaySec = 2;
+        b.push(loop);
+        var hold = makeBlock('wait'); hold.params.seconds = 3; b.push(hold);
+        b.push(makeBlock('power_off'));
+        b.push(makeBlock('log_millis'));
+        return b;
+      }
     }
   ];
 
@@ -415,6 +534,26 @@
     return OPERATORS.indexOf(op) >= 0 ? op : '>';
   }
 
+  function sensorKind(key) {
+    return sensorOf(key).kind;
+  }
+
+  // Числовое выражение для чтения датчика. Возвращает -999, если API отказал в доступе.
+  function sensorExpr(key) {
+    var s = sensorOf(key);
+    if (s.kind === 'unavailable') return 'nil';
+    if (s.kind === 'rising') {
+      return '(automatika.get_rising(' + s.idx + ') and 1 or 0)';
+    }
+    return '(automatika.get_temp(' + s.idx + ') or -999)';
+  }
+
+  function conditionExpr(params) {
+    var expr = sensorExpr(params.sensor);
+    if (expr === 'nil') return 'false';
+    return expr + ' ' + opOf(params.op) + ' ' + num(params.value, 0);
+  }
+
   function utf8Bytes(str) {
     if (typeof TextEncoder !== 'undefined') {
       return new TextEncoder().encode(str).length;
@@ -422,9 +561,15 @@
     return unescape(encodeURIComponent(str)).length;
   }
 
-  function capabilitiesFor(blocks) {
+  function capabilitiesFor(blocks, options) {
+    var opts = options || {};
+    var debug = !!opts.debug;
     var found = {};
     function add(cap) { if (cap) found[cap] = true; }
+    function addSensorCap(key) {
+      var s = sensorOf(key);
+      if (s.kind !== 'unavailable') add(s.cap);
+    }
     function walk(list) {
       (list || []).forEach(function (block) {
         if (!block || !DEF_BY_TYPE[block.type]) return;
@@ -433,16 +578,20 @@
           case 'temp_log':
           case 'if_temp':
           case 'while_temp':
-            add(sensorOf(p.sensor).cap);
+            addSensorCap(p.sensor);
+            break;
+          case 'log_all_sensors':
+            addSensorCap('cube');
+            addSensorCap('column');
             break;
           case 'power':
           case 'power_off':
           case 'power_pulse':
           case 'power_ramp':
-            add('actuator.write:heater');
+            if (!debug) add('actuator.write:heater');
             break;
           case 'dose':
-            add('actuator.write:doser');
+            if (!debug) add('actuator.write:doser');
             break;
           default:
             break;
@@ -456,29 +605,80 @@
       });
     }
     walk(blocks);
+    if (opts.mode === 'repeat') addSensorCap(opts.modeSensor);
     return CAP_ORDER.filter(function (cap) { return found[cap]; });
   }
 
   function build(blocks, options) {
     var opts = options || {};
     var warnings = [];
+    var mode = MODE_LABELS[opts.mode] ? opts.mode : 'once';
     var ctx = {
       lines: [],
-      caps: capabilitiesFor(blocks),
+      caps: capabilitiesFor(blocks, opts),
       warnings: warnings,
       loopCounter: 0,
       stateCounter: 0,
-      totalDelayMs: 0
+      totalDelayMs: 0,
+      debug: !!opts.debug
     };
 
     ctx.lines.push('-- Сгенерировано блоковым редактором automatika_v2.');
     ctx.lines.push('-- Проверьте сценарий перед запуском на устройстве.');
+    if (opts.flow && FLOW_LABELS[opts.flow] && opts.flow !== 'none') {
+      ctx.lines.push('-- Режим работы: ' + FLOW_LABELS[opts.flow]);
+    }
+    ctx.lines.push('-- Режим сценария: ' + MODE_LABELS[mode]);
+    if (ctx.debug) {
+      ctx.lines.push('-- ЧЕРНОВИК: команды нагрев/дозатор заменены записью в журнал.');
+    }
     ctx.lines.push(ctx.caps.length
       ? '-- @requires: ' + ctx.caps.join(' ')
       : '-- @requires:');
     ctx.lines.push('');
-    ctx.lines.push('local function main()');
+
+    // Сначала собираем тело сценария, затем при необходимости оборачиваем его в режим.
+    var header = ctx.lines;
+    ctx.lines = [];
     emitBlocks(blocks || [], ctx, '  ');
+    var body = ctx.lines;
+    ctx.lines = header;
+
+    if (mode === 'repeat') {
+      var wrapped = [];
+      var maxIter = clamp(Math.round(num(opts.modeMax, 10)), 1, 200);
+      var cond = conditionExpr({
+        sensor: opts.modeSensor,
+        op: opts.modeOp,
+        value: opts.modeValue
+      });
+      wrapped.push('  for _m1 = 1, ' + maxIter + ' do');
+      wrapped.push('    if not (' + cond + ') then break end');
+      body.forEach(function (line) { wrapped.push('  ' + line); });
+      var pauseMs = clamp(num(opts.modeDelaySec, 1) * 1000, 0, 15000);
+      if (pauseMs > 0) {
+        var delayLines = [];
+        ctx.lines = delayLines;
+        emitDelay(ctx, '    ', pauseMs);
+        ctx.lines = header;
+        delayLines.forEach(function (line) { wrapped.push(line); });
+      }
+      wrapped.push('  end');
+      body = wrapped;
+    }
+
+    ctx.lines.push('local function main()');
+    if (ctx.debug) {
+      ctx.lines.push('  automatika.log("[DEBUG] Черновик: команды не отправляются")');
+    }
+    if (mode === 'estop') {
+      ctx.lines.push('  local _e_run, _e_pause, _e_estop = automatika.state()');
+      ctx.lines.push('  if _e_estop then');
+      ctx.lines.push('    automatika.log("E-STOP активен: сценарий прерван")');
+      ctx.lines.push('    return');
+      ctx.lines.push('  end');
+    }
+    body.forEach(function (line) { ctx.lines.push(line); });
     ctx.lines.push('end');
     ctx.lines.push('');
     ctx.lines.push('main()');
@@ -489,7 +689,10 @@
       caps: ctx.caps,
       warnings: warnings,
       bytes: utf8Bytes(code),
-      totalDelayMs: ctx.totalDelayMs
+      totalDelayMs: ctx.totalDelayMs,
+      mode: mode,
+      flow: opts.flow || 'none',
+      debug: ctx.debug
     };
   }
 
@@ -515,8 +718,18 @@
 
         case 'temp_log': {
           var sensor = sensorOf(p.sensor);
-          ctx.lines.push(indent + 'automatika.log(' +
-            luaString(sensor.label + ': ') + ' .. tostring(automatika.get_temp(' + sensor.idx + ')))');
+          if (sensor.kind === 'unavailable') {
+            ctx.warnings.push('Датчик уровня недоступен в Lua API — блок пропущен.');
+            ctx.lines.push(indent + '-- Датчик уровня недоступен в Lua API');
+          } else if (sensor.kind === 'rising') {
+            ctx.lines.push(indent + 'automatika.log(' +
+              luaString(sensor.label + ': ') + ' .. tostring(automatika.get_rising(' +
+              sensor.idx + ')))');
+          } else {
+            ctx.lines.push(indent + 'automatika.log(' +
+              luaString(sensor.label + ': ') + ' .. tostring(automatika.get_temp(' +
+              sensor.idx + ')))');
+          }
           break;
         }
 
@@ -571,6 +784,15 @@
             ' tostring(automatika.millis()) .. " мс")');
           break;
 
+        case 'log_all_sensors':
+          ctx.lines.push(indent + 'automatika.log("Куб: " ..' +
+            ' tostring(automatika.get_temp(0)) .. " | Колонна: " ..' +
+            ' tostring(automatika.get_temp(1)))');
+          ctx.lines.push(indent + 'automatika.log("Тренд куба: " ..' +
+            ' tostring(automatika.get_rising(0)) .. " | Тренд колонны: " ..' +
+            ' tostring(automatika.get_rising(1)))');
+          break;
+
         case 'dose': {
           var ml = Math.max(1, num(p.ml, 1));
           var rate = num(p.rate, 0);
@@ -582,8 +804,7 @@
         }
 
         case 'if_temp': {
-          var s = sensorOf(p.sensor);
-          var cond = 'automatika.get_temp(' + s.idx + ') ' + opOf(p.op) + ' ' + num(p.value, 0);
+          var cond = conditionExpr(p);
           ctx.lines.push(indent + 'if (' + cond + ') then');
           emitBlocks(p.children && p.children.then, ctx, indent + '  ');
           if (p.children && p.children.otherwise && p.children.otherwise.length) {
@@ -612,11 +833,9 @@
         }
 
         case 'while_temp': {
-          var sw = sensorOf(p.sensor);
           var loopVar = '_w' + (++ctx.loopCounter);
           var maxIter = clamp(Math.round(num(p.max, 10)), 1, 200);
-          var breakCond = 'not (automatika.get_temp(' + sw.idx + ') ' +
-            opOf(p.op) + ' ' + num(p.value, 0) + ')';
+          var breakCond = 'not (' + conditionExpr(p) + ')';
           ctx.lines.push(indent + 'for ' + loopVar + ' = 1, ' + maxIter + ' do');
           ctx.lines.push(indent + '  if ' + breakCond + ' then break end');
           emitBlocks(p.children, ctx, indent + '  ');
@@ -658,6 +877,11 @@
   }
 
   function emitGuardCall(ctx, indent, call, blockLabel) {
+    if (ctx.debug) {
+      ctx.lines.push(indent + 'automatika.log(' +
+        luaString('[DEBUG] ' + blockLabel + ': ' + call) + ')');
+      return;
+    }
     var varName = '_ok' + (ctx.lines.length + 1);
     ctx.lines.push(indent + 'local ' + varName + ', ' + varName + '_why = ' + call);
     ctx.lines.push(indent + 'if not ' + varName + ' then');
@@ -702,7 +926,10 @@
       caps: built.caps,
       bytes: built.bytes,
       code: built.code,
-      totalDelayMs: built.totalDelayMs
+      totalDelayMs: built.totalDelayMs,
+      mode: built.mode,
+      flow: built.flow,
+      debug: built.debug
     };
   }
 
@@ -780,6 +1007,53 @@
 
     results.push(assert('Шаблоны', TEMPLATES.length >= 4 && !!makeTemplate('pulse_test')));
 
+    var rising = makeBlock('temp_log');
+    rising.params.sensor = 'rising_cube';
+    var risingCode = generateLua([rising]);
+    results.push(assert('Датчик тренда', risingCode.indexOf('automatika.get_rising(0)') >= 0));
+
+    var all = generateLua([makeBlock('log_all_sensors')]);
+    results.push(assert('Все датчики сразу',
+      all.indexOf('automatika.get_temp(1)') >= 0 &&
+      all.indexOf('automatika.get_rising(1)') >= 0));
+
+    var level = makeBlock('temp_log');
+    level.params.sensor = 'level';
+    var levelBuilt = build([level], { path: '/lfs/scripts/level.lua' });
+    results.push(assert('Уровень помечен недоступным',
+      levelBuilt.warnings.some(function (w) { return w.indexOf('недоступен') >= 0; }) &&
+      levelBuilt.caps.indexOf('sensor.read:level') < 0));
+
+    var debugBuilt = build(b, { path: '/lfs/scripts/debug.lua', debug: true });
+    results.push(assert('Черновик без реальных команд',
+      debugBuilt.code.indexOf('[DEBUG]') >= 0 &&
+      debugBuilt.code.indexOf('local _ok') < 0 &&
+      debugBuilt.caps.indexOf('actuator.write:heater') < 0));
+
+    var repeatBuilt = build([makeBlock('log')], {
+      mode: 'repeat',
+      modeSensor: 'rising_column',
+      modeOp: '==',
+      modeValue: 1,
+      modeMax: 3,
+      modeDelaySec: 1,
+      path: '/lfs/scripts/repeat.lua'
+    });
+    results.push(assert('Режим повтора до условия',
+      repeatBuilt.code.indexOf('for _m1 = 1, 3 do') >= 0 &&
+      repeatBuilt.code.indexOf('automatika.get_rising(1)') >= 0 &&
+      repeatBuilt.caps.indexOf('sensor.read:column') >= 0));
+
+    var estopBuilt = build([makeBlock('log')], { mode: 'estop' });
+    results.push(assert('Режим стопа по E-STOP',
+      estopBuilt.code.indexOf('_e_estop') >= 0 &&
+      estopBuilt.code.indexOf('return') >= 0));
+
+    var flowTpl = makeTemplate('flow_distill');
+    results.push(assert('Режим работы: перегонка',
+      Array.isArray(flowTpl) && flowTpl.length >= 5 &&
+      TEMPLATES.some(function (t) { return t.flow === 'distill'; })));
+
     return results;
   }
 
@@ -787,6 +1061,19 @@
     LIMITS: LIMITS,
     CAP_ORDER: CAP_ORDER,
     SENSORS: SENSORS,
+    SENSOR_OPTIONS: SENSOR_OPTIONS,
+    MODE_LABELS: MODE_LABELS,
+    FLOW_LABELS: FLOW_LABELS,
+    DEFAULT_SETTINGS: {
+      mode: 'once',
+      flow: 'none',
+      debug: false,
+      modeSensor: 'cube',
+      modeOp: '<',
+      modeValue: 85,
+      modeMax: 10,
+      modeDelaySec: 1
+    },
     OPERATORS: OPERATORS,
     BLOCK_DEFS: BLOCK_DEFS,
     DEF_BY_TYPE: DEF_BY_TYPE,

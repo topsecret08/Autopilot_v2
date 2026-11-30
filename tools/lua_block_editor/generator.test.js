@@ -37,7 +37,7 @@ nested.push(loop);
 
 const built = G.build(nested, { path: '/lfs/scripts/nested.lua' });
 check('Вложенный repeat', built.code.indexOf('for _r1 = 1, 2 do') >= 0);
-check('Вложенный if', built.code.indexOf('if (automatika.get_temp(1) >= 70) then') >= 0);
+check('Вложенный if', built.code.indexOf('if ((automatika.get_temp(1) or -999) >= 70) then') >= 0);
 check('Вложенный else', built.code.indexOf('automatika.log("ещё рано")') >= 0);
 check('Capabilities вложенных блоков',
   built.caps.indexOf('sensor.read:column') >= 0 &&
@@ -61,6 +61,19 @@ stateBranch.params.children.then.push(G.makeBlock('power_off'));
 const stateCaps = G.capabilitiesFor([stateBranch]);
 check('Capabilities внутри if_state', stateCaps.indexOf('actuator.write:heater') >= 0,
   stateCaps.join(' '));
+
+const risingCaps = G.capabilitiesFor([{ type: 'temp_log', params: { sensor: 'rising_column' } }]);
+check('Capabilities тренда колонны', risingCaps.indexOf('sensor.read:column') >= 0,
+  risingCaps.join(' '));
+const levelCaps = G.capabilitiesFor([{ type: 'temp_log', params: { sensor: 'level' } }]);
+check('Уровень не требует capability', levelCaps.indexOf('sensor.read:level') < 0,
+  levelCaps.join(' '));
+
+const repeatSettings = { mode: 'repeat', modeSensor: 'cube', modeOp: '<', modeValue: 90,
+  modeMax: 4, modeDelaySec: 0, path: '/lfs/scripts/mode.lua' };
+const repeatValidate = G.validate([G.makeBlock('log')], repeatSettings);
+check('Валидация режима повтора', repeatValidate.ok && repeatValidate.mode === 'repeat',
+  repeatValidate.errors.join('; '));
 
 console.log('\n' + (failed ? failed + ' тест(ов) провалено' : 'Все тесты пройдены'));
 process.exit(failed ? 1 : 0);

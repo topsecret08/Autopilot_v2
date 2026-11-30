@@ -194,6 +194,20 @@
     .tok-lib { color: #5eead4; }
     .tok-number { color: #f9a8d4; }
     .saved { color: var(--ok); font-size: 11px; margin-left: 6px; }
+    .debug-toggle { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--warn); white-space: nowrap; }
+    .debug-toggle input { padding: 0; width: 16px; height: 16px; }
+    .mode-settings {
+      display: none;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 8px;
+      margin-bottom: 10px;
+      border: 1px dashed var(--accent-2);
+      border-radius: 8px;
+      background: rgba(56,189,248,.05);
+    }
+    .mode-settings .field label { min-width: auto; }
+    .mode-settings .field { flex: 1 1 180px; }
   </style>
 </head>
 <body>
@@ -203,6 +217,11 @@
     <div class="tag">automatika_v2 · без зависимостей · работает офлайн</div>
   </div>
   <div class="header-actions">
+    <select id="modeSelect" title="Режим сценария"></select>
+    <select id="flowSelect" title="Режим работы"></select>
+    <label class="debug-toggle" title="Команды нагрева и дозатора заменяются записью в журнал">
+      <input type="checkbox" id="debugCheck"> черновик
+    </label>
     <button id="btnUndo" title="Отменить (Ctrl+Z)">↶</button>
     <button id="btnRedo" title="Повторить (Ctrl+Y)">↷</button>
     <select id="templateSelect" title="Готовый сценарий"></select>
@@ -221,7 +240,7 @@
     <input id="paletteSearch" type="search" placeholder="Поиск блока..." aria-label="Поиск блока" style="width:100%;margin-bottom:10px">
     <div id="palette"></div>
     <div class="hint" style="margin-top:12px">
-      Нажмите на блок, чтобы добавить его в конец сценария. Внутри блоков «Если температура», «Если состояние», «Пока температура» и «Повторить» можно добавлять вложенные действия.
+      Нажмите на блок, чтобы добавить его в конец сценария. Внутри блоков «Если температура», «Если состояние», «Пока температура» и «Повторить» можно добавлять вложенные действия. Датчик уровня помечен как недоступный: в Lua API прошивки такой функции нет, блок будет пропущен с предупреждением.
     </div>
   </aside>
 
@@ -229,6 +248,13 @@
     <h2>Сценарий</h2>
     <div class="path-row">
       <input id="scriptPath" value="/lfs/scripts/demo.lua" spellcheck="false" aria-label="Путь скрипта">
+    </div>
+    <div class="mode-settings" id="modeSettings">
+      <div class="field"><label for="modeSensor">Датчик условия</label><select id="modeSensor"></select></div>
+      <div class="field"><label for="modeOp">Условие</label><select id="modeOp"></select></div>
+      <div class="field"><label for="modeValue">Значение</label><input id="modeValue" type="number" step="0.5" value="85"></div>
+      <div class="field"><label for="modeMax">Макс. повторов</label><input id="modeMax" type="number" min="1" max="200" step="1" value="10"></div>
+      <div class="field"><label for="modeDelaySec">Пауза, сек</label><input id="modeDelaySec" type="number" min="0" max="5" step="0.5" value="1"></div>
     </div>
     <div class="canvas-toolbar">
       <span class="hint">Путь должен начинаться с <code class="inline">/lfs/scripts/</code> и заканчиваться на <code class="inline">.lua</code>.</span>
@@ -291,13 +317,50 @@
   var G = window.LuaBlockGen;
   var STORAGE_KEY = 'automatika_lua_blocks_v1';
 
-  var state = { path: '/lfs/scripts/demo.lua', blocks: [] };
+  function withDefaults(obj) {
+    var out = {};
+    Object.keys(G.DEFAULT_SETTINGS).forEach(function (k) { out[k] = G.DEFAULT_SETTINGS[k]; });
+    Object.keys(obj || {}).forEach(function (k) { out[k] = obj[k]; });
+    return out;
+  }
+
+  function numOr(value, fallback) {
+    var n = parseFloat(value);
+    return isFinite(n) ? n : fallback;
+  }
+
+  function applySettings(data) {
+    data = data || {};
+    state.mode = G.MODE_LABELS[data.mode] ? data.mode : G.DEFAULT_SETTINGS.mode;
+    state.flow = G.FLOW_LABELS[data.flow] ? data.flow : G.DEFAULT_SETTINGS.flow;
+    state.debug = !!data.debug;
+    state.modeSensor = G.SENSORS[data.modeSensor]
+      ? data.modeSensor : G.DEFAULT_SETTINGS.modeSensor;
+    state.modeOp = G.OPERATORS.indexOf(data.modeOp) >= 0
+      ? data.modeOp : G.DEFAULT_SETTINGS.modeOp;
+    state.modeValue = numOr(data.modeValue, G.DEFAULT_SETTINGS.modeValue);
+    state.modeMax = numOr(data.modeMax, G.DEFAULT_SETTINGS.modeMax);
+    state.modeDelaySec = numOr(data.modeDelaySec, G.DEFAULT_SETTINGS.modeDelaySec);
+  }
+
+  var state = withDefaults({ path: '/lfs/scripts/demo.lua', blocks: [] });
   var history = [];
   var historyIndex = -1;
   var paletteButtons = [];
 
   function snapshot() {
-    return JSON.stringify({ path: state.path, blocks: state.blocks });
+    return JSON.stringify({
+      path: state.path,
+      blocks: state.blocks,
+      mode: state.mode,
+      flow: state.flow,
+      debug: state.debug,
+      modeSensor: state.modeSensor,
+      modeOp: state.modeOp,
+      modeValue: state.modeValue,
+      modeMax: state.modeMax,
+      modeDelaySec: state.modeDelaySec
+    });
   }
 
   function pushHistory() {
@@ -311,7 +374,9 @@
 
   function applySnapshot(snap) {
     var parsed = JSON.parse(snap);
-    state = { path: parsed.path || state.path, blocks: parsed.blocks || [] };
+    state = withDefaults({ path: parsed.path || state.path, blocks: parsed.blocks || [] });
+    applySettings(parsed);
+    syncControls();
     document.getElementById('scriptPath').value = state.path;
     renderAll();
   }
@@ -352,7 +417,8 @@
       if (!raw) return false;
       var parsed = JSON.parse(raw);
       if (!parsed || !Array.isArray(parsed.blocks)) return false;
-      state = { path: parsed.path || state.path, blocks: parsed.blocks };
+      state = withDefaults({ path: parsed.path || state.path, blocks: parsed.blocks });
+      applySettings(parsed);
       return true;
     } catch (e) { return false; }
   }
@@ -375,6 +441,54 @@
     b.push(G.makeBlock('power_off'));
     b.push(G.makeBlock('state_log'));
     return b;
+  }
+
+  function genOptions() {
+    return {
+      path: state.path,
+      mode: state.mode,
+      flow: state.flow,
+      debug: state.debug,
+      modeSensor: state.modeSensor,
+      modeOp: state.modeOp,
+      modeValue: state.modeValue,
+      modeMax: state.modeMax,
+      modeDelaySec: state.modeDelaySec
+    };
+  }
+
+  function fillOptions(id, pairs) {
+    var sel = document.getElementById(id);
+    sel.innerHTML = '';
+    pairs.forEach(function (pair) {
+      var o = el('option', '', pair[1]);
+      o.value = pair[0];
+      sel.appendChild(o);
+    });
+  }
+
+  function fillModes() {
+    fillOptions('modeSelect', Object.keys(G.MODE_LABELS).map(function (k) {
+      return [k, G.MODE_LABELS[k]];
+    }));
+    fillOptions('flowSelect', Object.keys(G.FLOW_LABELS).map(function (k) {
+      return [k, G.FLOW_LABELS[k]];
+    }));
+    fillOptions('modeSensor', G.SENSOR_OPTIONS);
+    fillOptions('modeOp', G.OPERATORS.map(function (o) { return [o, o]; }));
+  }
+
+  function syncControls() {
+    document.getElementById('modeSelect').value = state.mode;
+    document.getElementById('flowSelect').value = state.flow || 'none';
+    document.getElementById('debugCheck').checked = !!state.debug;
+    document.getElementById('modeSensor').value = state.modeSensor;
+    document.getElementById('modeOp').value = state.modeOp;
+    document.getElementById('modeValue').value = state.modeValue;
+    document.getElementById('modeMax').value = state.modeMax;
+    document.getElementById('modeDelaySec').value = state.modeDelaySec;
+    document.getElementById('modeSettings').style.display =
+      state.mode === 'repeat' ? 'flex' : 'none';
   }
 
   function renderPalette() {
@@ -563,6 +677,14 @@
       host.appendChild(el('div', 'report-line ok', '✓ Всё хорошо: скрипт готов к сохранению.'));
     }
 
+    host.appendChild(el('div', 'report-line', 'Режим сценария: ' +
+      (G.MODE_LABELS[result.mode] || '—')));
+    host.appendChild(el('div', 'report-line', 'Режим работы: ' +
+      (G.FLOW_LABELS[result.flow] || 'не задан')));
+    if (result.debug) {
+      host.appendChild(el('div', 'report-line warn',
+        '⚠ Черновик: команды нагрева и дозатора заменены записью в журнал.'));
+    }
     host.appendChild(el('div', 'report-line', 'Размер: ' + result.bytes + ' / ' + G.LIMITS.SCRIPT_MAX_BYTES + ' байт'));
     host.appendChild(el('div', 'report-line', 'Сумма задержек: ' + (result.totalDelayMs / 1000).toFixed(1) + ' с / 15 с'));
 
@@ -599,7 +721,7 @@
   }
 
   function refresh() {
-    var result = G.validate(state.blocks, { path: state.path });
+    var result = G.validate(state.blocks, genOptions());
     var lines = result.code.replace(/\n$/, '').split('\n');
     document.getElementById('code').innerHTML = lines.map(highlightLuaLine).join('\n');
     document.getElementById('lineNumbers').textContent = lines.map(function (_, i) {
@@ -629,7 +751,7 @@
   }
 
   function currentCode() {
-    return G.validate(state.blocks, { path: state.path }).code;
+    return G.validate(state.blocks, genOptions()).code;
   }
 
   function fileName() {
@@ -649,6 +771,45 @@
 
   document.getElementById('paletteSearch').oninput = renderPalette;
 
+  document.getElementById('modeSelect').onchange = function (e) {
+    state.mode = e.target.value;
+    pushHistory();
+    syncControls();
+    refresh();
+  };
+
+  document.getElementById('flowSelect').onchange = function (e) {
+    state.flow = e.target.value;
+    var tpl = G.TEMPLATES.filter(function (t) { return t.flow === state.flow; })[0];
+    if (tpl) state.blocks = tpl.make();
+    pushHistory();
+    syncControls();
+    renderAll();
+  };
+
+  document.getElementById('debugCheck').onchange = function (e) {
+    state.debug = e.target.checked;
+    pushHistory();
+    refresh();
+  };
+
+  ['modeSensor', 'modeOp'].forEach(function (key) {
+    document.getElementById(key).onchange = function (e) {
+      state[key] = e.target.value;
+      pushHistory();
+      refresh();
+    };
+  });
+
+  ['modeValue', 'modeMax', 'modeDelaySec'].forEach(function (key) {
+    var input = document.getElementById(key);
+    input.oninput = function (e) {
+      state[key] = numOr(e.target.value, G.DEFAULT_SETTINGS[key]);
+      refresh();
+    };
+    input.onchange = function () { pushHistory(); };
+  });
+
   function fillTemplates() {
     var sel = document.getElementById('templateSelect');
     sel.innerHTML = '';
@@ -664,10 +825,13 @@
     var id = document.getElementById('templateSelect').value;
     var blocks = G.makeTemplate(id);
     if (!blocks) return;
+    var tpl = G.TEMPLATES.filter(function (t) { return t.id === id; })[0];
     state.blocks = blocks;
+    if (tpl && tpl.flow) state.flow = tpl.flow;
     state.path = '/lfs/scripts/' + id + '.lua';
     document.getElementById('scriptPath').value = state.path;
     pushHistory();
+    syncControls();
     renderAll();
   };
 
@@ -684,9 +848,17 @@
   document.getElementById('btnExport').onclick = function () {
     var payload = {
       app: 'automatika-lua-block-editor',
-      version: 2,
+      version: 3,
       path: state.path,
-      blocks: state.blocks
+      blocks: state.blocks,
+      mode: state.mode,
+      flow: state.flow,
+      debug: state.debug,
+      modeSensor: state.modeSensor,
+      modeOp: state.modeOp,
+      modeValue: state.modeValue,
+      modeMax: state.modeMax,
+      modeDelaySec: state.modeDelaySec
     };
     var blob = new Blob([JSON.stringify(payload, null, 2)],
       { type: 'application/json;charset=utf-8' });
@@ -742,6 +914,8 @@
         state.blocks = blocks;
         state.path = typeof data.path === 'string' && data.path
           ? data.path : '/lfs/scripts/imported.lua';
+        applySettings(data);
+        syncControls();
         document.getElementById('scriptPath').value = state.path;
         pushHistory();
         renderAll();
@@ -817,9 +991,11 @@
     host.appendChild(el('div', 'report-line', 'Итого: ' + (results.length - failed) + ' / ' + results.length + ' проверок пройдено.'));
   };
 
+  fillModes();
   fillTemplates();
   renderPalette();
   if (!load()) state.blocks = G.makeTemplate('demo') || demoBlocks();
+  syncControls();
   document.getElementById('scriptPath').value = state.path;
   pushHistory();
   renderAll();
