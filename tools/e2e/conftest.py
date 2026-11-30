@@ -57,6 +57,21 @@ DEFAULT_STATE = {
     "regulator_error": "",
 }
 
+DEFAULT_PARAMS = [
+    {"id": "t_fix", "label": "T фиксации", "unit": "°C", "value": 78.5,
+     "min": 0, "max": 150, "step": 0.01, "decimals": 2,
+     "editable": 1, "editable_running": 1},
+    {"id": "hysteresis", "label": "Гистерезис", "unit": "°C", "value": 1.25,
+     "min": 0, "max": 20, "step": 0.01, "decimals": 2,
+     "editable": 1, "editable_running": 1},
+    {"id": "reflux", "label": "Флегмовое число", "unit": ":1", "value": 2.3,
+     "min": 0, "max": 10, "step": 0.1, "decimals": 1,
+     "editable": 1, "editable_running": 1},
+    {"id": "decrement", "label": "Декремент", "unit": "%", "value": 12,
+     "min": 0, "max": 100, "step": 1, "decimals": 0,
+     "editable": 1, "editable_running": 1},
+]
+
 DEFAULT_STORAGE_STATUS = {
     "storage_owner": "hmi_tf",
     "storage_migrated_to_hmi": True,
@@ -189,7 +204,7 @@ def make_page(browser, base_url, api_requests):
             elif path == "/api/storage/status":
                 payload = storage
             elif path == "/api/param":
-                payload = []
+                payload = {"running": 0, "params": DEFAULT_PARAMS}
             elif path == "/api/profiles":
                 payload = []
             elif path == "/api/events":

@@ -900,14 +900,32 @@ function renderSelectionValues() {
 }
 
 const PARAM_FALLBACK = {
-  t_fix: { label: 'T фиксации', unit: '°C', min: 0, max: 150, step: 0.1, value: 0, editable: true, editable_running: true },
-  open_time: { label: 'Время открыт', unit: 'с', min: 0, max: 3600, step: 0.1, value: 0, editable: true, editable_running: true },
-  close_time: { label: 'Время закрыт', unit: 'с', min: 0, max: 3600, step: 0.1, value: 0, editable: true, editable_running: true },
-  hysteresis: { label: 'Гистерезис', unit: '°C', min: 0, max: 20, step: 0.05, value: 0, editable: true, editable_running: true },
-  decrement: { label: 'Декремент', unit: '%', min: 0, max: 100, step: 1, value: 0, editable: true, editable_running: true },
-  reflux: { label: 'Флегмовое число', unit: ':1', min: 0, max: 10, step: 0.1, value: 0, editable: true, editable_running: true },
-  setpoint: { label: 'Уставка', unit: '°C', min: 30, max: 100, step: 0.5, value: 0, editable: false, editable_running: false }
+  t_fix: { label: 'T фиксации', unit: '°C', min: 0, max: 150, decimals: 2, step: 0.01, value: 0, editable: true, editable_running: true },
+  open_time: { label: 'Время открыт', unit: 'с', min: 0, max: 3600, decimals: 2, step: 0.01, value: 0, editable: true, editable_running: true },
+  close_time: { label: 'Время закрыт', unit: 'с', min: 0, max: 3600, decimals: 2, step: 0.01, value: 0, editable: true, editable_running: true },
+  hysteresis: { label: 'Гистерезис', unit: '°C', min: 0, max: 20, decimals: 2, step: 0.01, value: 0, editable: true, editable_running: true },
+  decrement: { label: 'Декремент', unit: '%', min: 0, max: 100, decimals: 0, step: 1, value: 0, editable: true, editable_running: true },
+  reflux: { label: 'Флегмовое число', unit: ':1', min: 0, max: 10, decimals: 1, step: 0.1, value: 0, editable: true, editable_running: true },
+  setpoint: { label: 'Уставка', unit: '°C', min: 30, max: 100, decimals: 1, step: 0.1, value: 0, editable: false, editable_running: false }
 };
+
+// Шаг +/- равен последнему разряду значения. decimals приходит из реестра
+// параметров; для старых прошибок без decimals сохраняем legacy step.
+function paramDecimals(def) {
+  if (!def) return 2;
+  if (Number.isInteger(def.decimals)) return Math.min(6, Math.max(0, def.decimals));
+  const frac = String(def.step ?? 0.1).split('.')[1];
+  return frac ? frac.length : 0;
+}
+
+function paramStep(def) {
+  if (def && !Number.isInteger(def.decimals)) {
+    const legacy = Number(def.step);
+    if (Number.isFinite(legacy) && legacy > 0) return legacy;
+  }
+  const d = paramDecimals(def);
+  return Number((10 ** -d).toFixed(d));
+}
 
 async function loadParamDefs() {
   try {
@@ -1022,10 +1040,11 @@ function ensureParamModal() {
     const input = document.getElementById('param-input');
     const def = paramDef(paramEditorName);
     if (!input || !def) return;
-    const step = Number(def.step || 1);
+    const decimals = paramDecimals(def);
+    const step = paramStep(def);
     let value = Number(input.value || 0) + delta * step;
     value = Math.min(Number(def.max), Math.max(Number(def.min), value));
-    input.value = String(Number(value.toFixed(3)));
+    input.value = value.toFixed(decimals);
   };
   document.getElementById('param-minus')?.addEventListener(
     'click', () => adjust(-1));
@@ -1047,7 +1066,7 @@ async function saveParamEditor() {
     return;
   }
   value = Math.min(Number(def.max), Math.max(Number(def.min), value));
-  input.value = String(Number(value.toFixed(3)));
+  input.value = value.toFixed(paramDecimals(def));
 
   try {
     const response = await api('/api/param', {
@@ -1092,14 +1111,14 @@ function openParamEditor(name) {
   const input = document.getElementById('param-input');
   document.getElementById('param-title').textContent = def.label;
   document.getElementById('param-sub').textContent =
-    `${def.unit || ''} · диапазон ${def.min}…${def.max}`;
+    `${def.unit || ''} · диапазон ${def.min}…${def.max} · шаг ${paramStep(def)}`;
   document.getElementById('param-hint').textContent = def.editable_running
     ? 'Значение можно изменить во время процесса.'
     : 'Изменяется только при остановленном процессе.';
   input.min = String(def.min);
   input.max = String(def.max);
-  input.step = String(def.step || 0.1);
-  input.value = String(Number(def.value || 0));
+  input.step = String(paramStep(def));
+  input.value = Number(def.value || 0).toFixed(paramDecimals(def));
   input.setAttribute('aria-label', def.label);
 
   paramEditorLastFocus = document.activeElement;

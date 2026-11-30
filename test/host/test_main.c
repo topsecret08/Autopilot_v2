@@ -2,6 +2,7 @@
 #include "regulator_settings_logic.h"
 #include "heater_logic.h"
 #include "storage_paths.h"
+#include "param_step.h"
 #include "hmi_upload_contract.h"
 
 #include <math.h>
@@ -79,6 +80,16 @@ static void test_storage_paths(void) {
     CHECK(!storage_is_controller_local_sd_path(""));
 }
 
+static void test_param_step(void) {
+    CHECK(fabsf(param_step_from_decimals(0) - 1.0f) < 0.00001f);
+    CHECK(fabsf(param_step_from_decimals(1) - 0.1f) < 0.00001f);
+    CHECK(fabsf(param_step_from_decimals(2) - 0.01f) < 0.00001f);
+    CHECK(fabsf(param_step_from_decimals(3) - 0.001f) < 0.00001f);
+    CHECK(fabsf(param_step_from_decimals(6) - 0.000001f) < 0.0000001f);
+    /* >6 decimals is clamped to keep float arithmetic stable. */
+    CHECK(fabsf(param_step_from_decimals(9) - 0.000001f) < 0.0000001f);
+}
+
 static void test_hmi_upload_contract(void) {
     CHECK(hmi_upload_domain_allowed("help"));
     CHECK(hmi_upload_domain_allowed("lessons"));
@@ -128,6 +139,7 @@ int main(void) {
     test_gpio();
     test_heater_gate();
     test_storage_paths();
+    test_param_step();
     test_hmi_upload_contract();
     if (failures) {
         fprintf(stderr, "%d host test(s) failed\n", failures);

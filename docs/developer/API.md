@@ -406,7 +406,7 @@ Inline-кнопки: `run`, `stop`, `restart`, `status`, `log`, `estop_ack`.
 ```json
 {"running":1,"params":[
  {"id":"t_fix","label":"T фиксации","unit":"°C","value":83.1,
-  "min":0,"max":150,"step":0.1,"editable":1,"editable_running":1}
+  "min":0,"max":150,"step":0.01,"decimals":2,"editable":1,"editable_running":1}
 ]}
 ```
 
@@ -417,6 +417,8 @@ Inline-кнопки: `run`, `stop`, `restart`, `status`, `log`, `estop_ack`.
 HTTP 403
 {"ok":false,"error":"locked_while_running"}
 ```
+
+`decimals` — каноническое число знаков после запятой; `step` всегда равен `10^-decimals` и используется кнопками `−`/`+` (последний разряд). Клиенты без поддержки `decimals` продолжают использовать `step`.
 
 Правила реестра: `editable_running=false` — только до старта (уставка);
 мощность заблокирована в PID-режиме; калибровка и safety в реестр не входят.

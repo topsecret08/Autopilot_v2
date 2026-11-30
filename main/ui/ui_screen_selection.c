@@ -6,6 +6,7 @@
 #include "control/fraction_periodic.h"
 #include "control/param_registry.h"
 
+#include <math.h>
 #include <stdio.h>
 
 static lv_obj_t *s_stage;
@@ -34,11 +35,6 @@ static const char *param_label(param_id_t id) {
     return def ? def->label : "Параметр";
 }
 
-static float param_step(param_id_t id) {
-    const param_def_t *def = param_get_def(id);
-    return def ? def->step : 0.1f;
-}
-
 static float param_min(param_id_t id) {
     const param_def_t *def = param_get_def(id);
     return def ? def->min : 0.0f;
@@ -56,7 +52,8 @@ static float param_current(param_id_t id) {
 static void modal_update_value(void) {
     if (!s_modal_value) return;
     char buf[32];
-    snprintf(buf, sizeof(buf), "%.2f", (double)s_modal_edit);
+    snprintf(buf, sizeof(buf), "%.*f", (int)param_edit_decimals(s_modal_param),
+             (double)s_modal_edit);
     lv_label_set_text(s_modal_value, buf);
 }
 
@@ -75,12 +72,19 @@ static void modal_cancel_cb(lv_event_t *event) {
     modal_close();
 }
 
-static void modal_step_cb(lv_event_t *event) {
-    float dir = (float)(intptr_t)lv_event_get_user_data(event);
-    s_modal_edit += dir * param_step(s_modal_param);
+static void modal_apply_step(int dir) {
+    int decimals = (int)param_edit_decimals(s_modal_param);
+    float scale = 1.0f;
+    for (int i = 0; i < decimals; ++i) scale *= 10.0f;
+    float next = s_modal_edit + (float)dir * param_edit_step(s_modal_param);
+    s_modal_edit = roundf(next * scale) / scale;
     if (s_modal_edit < param_min(s_modal_param)) s_modal_edit = param_min(s_modal_param);
     if (s_modal_edit > param_max(s_modal_param)) s_modal_edit = param_max(s_modal_param);
     modal_update_value();
+}
+
+static void modal_step_cb(lv_event_t *event) {
+    modal_apply_step((int)(intptr_t)lv_event_get_user_data(event));
 }
 
 static void modal_ok_cb(lv_event_t *event) {
@@ -166,10 +170,7 @@ bool ui_screen_selection_modal_active(void) {
 
 bool ui_screen_selection_modal_rotate(int dir) {
     if (!s_modal || dir == 0) return false;
-    s_modal_edit += (float)dir * param_step(s_modal_param);
-    if (s_modal_edit < param_min(s_modal_param)) s_modal_edit = param_min(s_modal_param);
-    if (s_modal_edit > param_max(s_modal_param)) s_modal_edit = param_max(s_modal_param);
-    modal_update_value();
+    modal_apply_step(dir);
     return true;
 }
 
