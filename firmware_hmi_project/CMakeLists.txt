@@ -3,6 +3,9 @@ include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 add_compile_options("-Wno-attributes")
 
 # Единый источник истины для кадров CAN HMI.
-set(EXTRA_COMPONENT_DIRS "${CMAKE_CURRENT_LIST_DIR}/../protocol/can_hmi")
+set(EXTRA_COMPONENT_DIRS
+    "${CMAKE_CURRENT_LIST_DIR}/../protocol/can_hmi"
+    "${CMAKE_CURRENT_LIST_DIR}/../components/esp_sqlite3"
+)
 
 project(hmi_panel)

@@ -30,12 +30,14 @@ curl -sS http://<controller>/api/preflight | python -m json.tool
 
 ## 3. HMI data service
 
-- [ ] `GET http://<hmi>/api/hmi-storage/status` → `storage_owner=hmi_tf`, `status=available`, `capabilities.file_read=true`, `capabilities.logs=true`, `capabilities.db_export=false`.
+- [ ] `GET http://<hmi>/api/hmi-storage/status` → `storage_owner=hmi_tf`, `status=available`, `capabilities.file_read=true`, `capabilities.logs=true`, `capabilities.db_export=true`, `capabilities.db_backup=true` (если `/sdcard/automatika.db` присутствует).
 - [ ] В `status` есть `free_kb`/`total_kb`, `auth.required` соответствует NVS `hmi_ds/auth_req` и наличию `hmi_ds/api_key`.
 - [ ] `GET /api/hmi-storage/manifest` возвращает список доменов/файлов.
 - [ ] `GET /api/hmi-storage/file?domain=help&path=01.md&offset=0&len=4096` возвращает ровно запрошенный диапазон и заголовки `X-HMI-File-Size`, `X-HMI-Offset`, `X-HMI-Length`.
 - [ ] Запрос с `len>16384` или путём `../` отклоняется.
 - [ ] `GET /api/hmi-storage/logs?file=events.csv&cursor=0&limit=16384` возвращает `X-HMI-Next-Cursor` и `X-HMI-Has-More`; повтор с новым cursor читает продолжение без потери строк.
+- [ ] `GET /api/hmi-storage/db/export?table=events&format=csv` возвращает CSV с заголовком и ≤16 КБ; `format=jsonl` — валидные JSON-строки; неизвестная таблица → `400 path_namespace_invalid`.
+- [ ] `POST /api/hmi-storage/db/backup` возвращает `id`/`url`; `GET /api/hmi-storage/db/backup/<id>?offset=0&len=4096` возвращает ровно диапазон и `X-HMI-Backup-Id`.
 - [ ] При включённом auth запрос без ключа получает `401 hmi_data_service_unauthorized`, с `Authorization: Bearer <key>` — успех.
 
 ## 4. Legacy-пути контроллера

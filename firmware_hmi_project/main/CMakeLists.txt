@@ -45,6 +45,7 @@ idf_component_register(
         json
         nvs_flash
         sdmmc
+        esp_sqlite3
         lvgl
         esp_lcd_touch
         esp_lcd_touch_gt911

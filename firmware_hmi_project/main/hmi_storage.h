@@ -18,7 +18,8 @@ extern "C" {
 esp_err_t hmi_storage_init(void);
 bool      hmi_storage_sd_ready(void);
 
-/* Ensure base directories exist on SD (help, lessons, tests, recipes, logs). */
+/* Ensure base directories exist on SD (help, lessons, tests, recipes, logs,
+ * verify, history and history/backups for DB snapshots). */
 esp_err_t hmi_storage_ensure_dirs(void);
 
 /* Append a line to a file on SD, creating parent dirs as needed. */
