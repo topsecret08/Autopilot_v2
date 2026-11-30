@@ -49,7 +49,8 @@ fun HelpCard(articleId: String, title: String, vm: AutopilotViewModel) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
             OutlinedButton(onClick = {
-                // Статья из APK: без запроса к контроллеру. Иначе — с SD через API.
+                // Статья из APK: без запроса к контроллеру. Иначе — с контроллера
+                // через /api/help; контент HMI TF читается сервисом данных HMI.
                 StaticContent.help(articleId)?.let {
                     article = it
                     status = ""

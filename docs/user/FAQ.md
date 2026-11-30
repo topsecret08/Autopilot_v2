@@ -148,7 +148,8 @@ Service Worker и установка приложения требуют secure 
 Если API доступен: `POST /api/config/import {"reset":true}` с ключом
 (см. [SERVICE_MANUAL.md](../service/SERVICE_MANUAL.md), §8). Если нет —
 удерживайте Reset при включении (при наличии кнопки на плате) либо
-перепрошейте NVS. Профили на SD при этом сохраняются.
+перепрошейте NVS. Профили во встроенной flash (`/lfs/profiles/`) при этом
+сохраняются.
 
 ---
 

@@ -73,7 +73,7 @@ data class RecipeDetail(
     val stepsMd: String,
 )
 
-/** Статья справки (/api/help?id=...): Markdown с SD или встроенная. */
+/** Статья справки (/api/help?id=...): Markdown из APK или с контроллера. */
 data class HelpArticle(val id: String, val title: String, val contentMd: String)
 
 /** Датчик DS18B20 (/api/diag/sensors). */
