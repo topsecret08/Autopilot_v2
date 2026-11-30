@@ -364,6 +364,15 @@ bool control_config_api_check(const char *key) {
     return ok;
 }
 
+bool control_config_api_bootstrap_used(void) {
+    if (!s_ready || !s_nvs) return false;
+    uint8_t used = 0;
+    lock();
+    esp_err_t err = nvs_get_u8(s_nvs, API_KEY_BOOTSTRAP_MARK, &used);
+    unlock();
+    return err == ESP_OK && used != 0;
+}
+
 esp_err_t control_config_api_generate(char *out, size_t out_len) {
     if (!s_ready || out_len < API_KEY_LEN) return ESP_ERR_INVALID_ARG;
 
@@ -381,6 +390,14 @@ esp_err_t control_config_api_generate(char *out, size_t out_len) {
     strncpy(s_api_key, key, sizeof(s_api_key) - 1);
     esp_err_t err = nvs_set_str(s_nvs, API_KEY_NVS_KEY, s_api_key);
     if (err == ESP_OK) err = nvs_commit(s_nvs);
+    // Одноразовый маркер: после первой генерации анонимный bootstrap закрыт.
+    if (err == ESP_OK) {
+        esp_err_t mark = nvs_set_u8(s_nvs, API_KEY_BOOTSTRAP_MARK, 1);
+        if (mark == ESP_OK) mark = nvs_commit(s_nvs);
+        if (mark != ESP_OK) {
+            ESP_LOGW(TAG, "bootstrap marker failed: %s", esp_err_to_name(mark));
+        }
+    }
     unlock();
 
     if (err == ESP_OK) {

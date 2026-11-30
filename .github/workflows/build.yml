@@ -76,6 +76,9 @@ jobs:
       - name: Generated API docs are up to date
         run: python tools/gen_api_docs.py --check
 
+      - name: Generated route policy table is up to date
+        run: python tools/gen_route_policy.py --check
+
       - name: No native iOS port
         run: python tools/check_no_ios.py
 

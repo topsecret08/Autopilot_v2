@@ -77,7 +77,7 @@ idf_component_register(
         "db/db_manager.c" "db/db_logger.c" "db/db_psram_alloc.c"
         "db/db_migrations.c" "db/db_export.c" "db/db_import.c" "db/db_queries.c"
         "web/web_server.c" "web/web_api.c" "web/web_alice.c" "web/api_auth.c"
-        "web/actuator_test.c" "web/rate_limit.c" "web/tg_backup.c"
+        "web/actuator_test.c" "web/rate_limit.c" "web/route_policy.c" "web/tg_backup.c"
         "web/brewfather.c" "web/calendar.c"
         "web/mqtt_client.c" "web/telegram_bot.c" "web/telegram_commands.c"
         "web/telegram_notify.c" "web/ws_telemetry.c"
