@@ -48,8 +48,8 @@ esp_err_t ctrl_dose_set_steps_per_ml(uint32_t steps);
 
 esp_err_t ctrl_dose_enable_solenoid_pwm(int gpio);
 
-// Direction interlock: one stepper, TAKEOFF vs NBK_FEED mutually exclusive.
-// Direction can only be changed when doser is idle.
+// Блокировка направления: один шаговый двигатель, TAKEOFF и NBK_FEED
+// взаимно исключают друг друга. Направление меняется только при простое дозатора.
 bool ctrl_dose_set_nbk_feed(bool nbk_feed);
 bool ctrl_dose_is_nbk_feed(void);
 

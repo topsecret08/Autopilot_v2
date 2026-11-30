@@ -111,6 +111,29 @@ fun JsonEditorCard(title: String, path: String, vm: AutopilotViewModel) {
                                 onCheckedChange = { texts[key] = it.toString() },
                             )
                         }
+                        old is Number -> {
+                            val text = texts[key] ?: old.toString()
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                OutlinedTextField(
+                                    value = text,
+                                    onValueChange = { texts[key] = it },
+                                    label = { Text(FieldNames.label(key)) },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Button(
+                                    onClick = { texts[key] = NumericStep.adjustText(texts[key].orEmpty(), -1) },
+                                    modifier = Modifier.padding(start = 4.dp),
+                                ) { Text("−") }
+                                Button(
+                                    onClick = { texts[key] = NumericStep.adjustText(texts[key].orEmpty(), +1) },
+                                    modifier = Modifier.padding(start = 4.dp),
+                                ) { Text("+") }
+                            }
+                        }
                         else -> OutlinedTextField(
                             value = texts[key].orEmpty(),
                             onValueChange = { texts[key] = it },

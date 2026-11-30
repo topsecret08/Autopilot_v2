@@ -72,7 +72,8 @@ and has shortcuts to "Dashboard", "Log" and "Settings".
 3. For the automatic mode, set up a profile and PID (see
    [USER_GUIDE.md](USER_GUIDE.md), section "Profiles and PID").
 4. Start: press **"Start"**, then choose the mode tile (rectification, distillation,
-   beer, PVK, NBK, vacuum distillation). Stop: **"Stop"**.
+   beer brewing, PVK, NBK, vacuum distillation, double distillation, Gabriel method,
+   fermentation). Stop: **"Stop"**.
 5. Watch the log: the **"Log"** tab (needs the API key).
 
 ## 7. If something goes wrong

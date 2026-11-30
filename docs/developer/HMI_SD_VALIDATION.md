@@ -40,7 +40,7 @@ curl -sS http://<controller>/api/preflight | python -m json.tool
 - [ ] `POST /api/hmi-storage/db/backup` возвращает `id`/`url`; `GET /api/hmi-storage/db/backup/<id>?offset=0&len=4096` возвращает ровно диапазон и `X-HMI-Backup-Id`.
 - [ ] При включённом auth запрос без ключа получает `401 hmi_data_service_unauthorized`, с `Authorization: Bearer <key>` — успех.
 
-### Controlled write (только после явного включения `hmi_ds/write_enabled=1`)
+### Управляемая запись (только после явного включения `hmi_ds/write_enabled=1`)
 
 - [ ] Без write-флага `POST /api/hmi-storage/upload` → `403 write_not_enabled`; `capabilities.file_write=false`.
 - [ ] С флагом, но без API-ключа write по-прежнему запрещён; `capabilities.file_write=false`, в логе — предупреждение.

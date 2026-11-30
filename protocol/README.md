@@ -15,13 +15,13 @@ set(EXTRA_COMPONENT_DIRS "${CMAKE_CURRENT_LIST_DIR}/../protocol/can_hmi")
 
 ## Транспорт
 
-- ESP32 TWAI (classic CAN 2.0A), standard 11-bit IDs, DLC=8
-- Default bitrate: 500 kbit/s (configurable 250/500/1000)
-- HMI is application master (poll/commands), controller responds
+- ESP32 TWAI (classic CAN 2.0A), стандартные 11-битные ID, DLC=8
+- Скорость по умолчанию: 500 kbit/s (настраивается 250/500/1000)
+- HMI — master приложения (POLL/CMD), контроллер отвечает
 
 ## CAN IDs
 
-| ID | Dir | Purpose |
+| ID | Направление | Назначение |
 |---:|---|---|
 | 0x100 | HMI->CTRL | CMD |
 | 0x101 | HMI->CTRL | POLL |
@@ -31,7 +31,7 @@ set(EXTRA_COMPONENT_DIRS "${CMAKE_CURRENT_LIST_DIR}/../protocol/can_hmi")
 ## Формат кадра
 
 ```
-Standard CAN frame: 11-bit ID + 8 data bytes. Multi-byte values are little-endian.
+Стандартный CAN-кадр: 11-битный ID + 8 байтов данных. Многобайтовые значения — little-endian.
 ```
 
 - `LEN` — длина `PAYLOAD` (0..512).
@@ -48,9 +48,11 @@ Standard CAN frame: 11-bit ID + 8 data bytes. Multi-byte values are little-endia
 ## Правила шины
 
 - Master — только HMI. Контроллер отвечает **только** на запросы.
-- Скорость `115200 8N1`, fallback `57600`.
-- `POLL` каждые `500 мс`, timeout ответа `100 мс`, 2 повтора, `TX_GAP 2000 мкс`.
-- Потеря связи: 3 пропущенных ответа = 1.5 с → HMI показывает «НЕТ СВЯЗИ».
+- Скорость шины: `500 kbit/s` (CAN/TWAI); UART-скорости `115200 8N1` и
+  fallback `57600` к этому протоколу не относятся.
+- `POLL` каждые `200 мс` (`HMI_POLL_MS`), timeout ответа `100 мс`, 2 повтора,
+  `TX_GAP 2000 мкс`.
+- Потеря связи: 3 пропущенных ответа = 0.6 с → HMI показывает «НЕТ СВЯЗИ».
 - HMI не выполняет safety-логику и не обходит `safety_gate`; E-STOP остаётся
   на контроллере (GPIO7).
 
