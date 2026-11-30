@@ -21,10 +21,36 @@
   --radius-btn: var(--ds-radius-md);
   --radius-card: var(--ds-radius-xl);
   --radius-badge: var(--ds-radius-sm);
+  --radius-control: var(--ds-radius-sm);
   --radius-capsule: var(--ds-radius-pill);
 
   /* Typography */
   --font-stack: var(--ds-font-ui);
+
+  --font-size-display-large: var(--ds-font-display-large-size);
+  --font-weight-display-large: var(--ds-font-display-large-weight);
+  --font-line-height-display-large: var(--ds-font-display-large-line-height);
+  --font-size-heading: var(--ds-font-heading-size);
+  --font-weight-heading: var(--ds-font-heading-weight);
+  --font-line-height-heading: var(--ds-font-heading-line-height);
+  --font-size-body-emphasized: var(--ds-font-body-emphasized-size);
+  --font-weight-body-emphasized: var(--ds-font-body-emphasized-weight);
+  --font-line-height-body-emphasized: var(--ds-font-body-emphasized-line-height);
+  --font-size-callout: var(--ds-font-callout-size);
+  --font-weight-callout: var(--ds-font-callout-weight);
+  --font-line-height-callout: var(--ds-font-callout-line-height);
+  --font-size-caption: var(--ds-font-caption-size);
+  --font-weight-caption: var(--ds-font-caption-weight);
+  --font-line-height-caption: var(--ds-font-caption-line-height);
+  --font-size-caption-small: var(--ds-font-caption-small-size);
+  --font-weight-caption-small: var(--ds-font-caption-small-weight);
+  --font-line-height-caption-small: var(--ds-font-caption-small-line-height);
+  --font-size-numeric: var(--ds-font-numeric-size);
+  --font-weight-numeric: var(--ds-font-numeric-weight);
+  --font-line-height-numeric: var(--ds-font-numeric-line-height);
+  --font-size-numeric-small: var(--ds-font-numeric-small-size);
+  --font-weight-numeric-small: var(--ds-font-numeric-small-weight);
+  --font-line-height-numeric-small: var(--ds-font-numeric-small-line-height);
 
   /* Colors — Dark (основная тема) */
   --bg-primary: var(--ds-color-bg);
@@ -88,47 +114,51 @@ body {
 
 /* Typography */
 .large-title {
-  font-size: 34px;
-  font-weight: 700;
+  font-size: var(--font-size-display-large);
+  font-weight: var(--font-weight-display-large);
   letter-spacing: -0.022em;
-  line-height: 1.2;
+  line-height: var(--font-line-height-display-large);
 }
 .headline {
-  font-size: 17px;
-  font-weight: 600;
+  font-size: var(--font-size-heading);
+  font-weight: var(--font-weight-heading);
   letter-spacing: -0.022em;
+  line-height: var(--font-line-height-heading);
 }
 .body {
-  font-size: 17px;
-  font-weight: 400;
+  font-size: var(--font-size-body-emphasized);
+  font-weight: var(--font-weight-body-emphasized);
   letter-spacing: -0.011em;
-  line-height: 1.5;
+  line-height: var(--font-line-height-body-emphasized);
 }
 .callout {
-  font-size: 16px;
-  font-weight: 400;
+  font-size: var(--font-size-callout);
+  font-weight: var(--font-weight-callout);
+  line-height: var(--font-line-height-callout);
 }
 .caption {
-  font-size: 12px;
-  font-weight: 400;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-caption);
+  line-height: var(--font-line-height-caption);
   color: var(--text-secondary);
 }
 .caption-2 {
-  font-size: 11px;
-  font-weight: 400;
+  font-size: var(--font-size-caption-small);
+  font-weight: var(--font-weight-caption-small);
+  line-height: var(--font-line-height-caption-small);
   color: var(--text-tertiary);
 }
 
 /* Stat numbers — rounded design */
 .stat-number {
-  font-size: 48px;
-  font-weight: 700;
+  font-size: var(--font-size-numeric);
+  font-weight: var(--font-weight-numeric);
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
-  line-height: 1;
+  line-height: var(--font-line-height-numeric);
 }
 .stat-number-small {
-  font-size: 28px;
-  font-weight: 700;
-  line-height: 1;
+  font-size: var(--font-size-numeric-small);
+  font-weight: var(--font-weight-numeric-small);
+  line-height: var(--font-line-height-numeric-small);
 }
