@@ -6,6 +6,11 @@
 #define BEER_MAX_STEPS  32
 #define BEER_MAX_RECIPES 20
 
+// Рецепты пользователя хранятся в локальном SPIFFS контроллера;
+// рецепт, полученный с HMI по CAN, временно лежит в BEER_PENDING_PATH.
+#define BEER_RECIPE_DIR   "/spiffs/recipes"
+#define BEER_PENDING_PATH "/spiffs/pending_recipe.json"
+
 typedef struct {
     char        name[48];
     uint8_t     step_count;
@@ -24,6 +29,10 @@ bool  beer_recipe_save(const beer_recipe_t *r);
 bool  beer_recipe_delete(int idx);
 bool  beer_recipe_export(const beer_recipe_t *r, const char *path);
 bool  beer_recipe_import(const char *path, beer_recipe_t *out);
+
+// Подхватить рецепт, загруженный с HMI в BEER_PENDING_PATH, в список.
+// Возвращает true и индекс слота в out_idx (необязателен) при успехе.
+bool  beer_recipe_load_pending(int *out_idx);
 
 // Runtime
 void  beer_recipe_start(int idx);

@@ -1,7 +1,7 @@
 # C API
 
 Сгенерировано `tools/gen_api_docs.py` из комментариев в заголовках.
-Всего функций: 193.
+Всего функций: 194.
 
 Не редактируйте вручную: измените комментарий в `.h` и перегенерируйте.
 
@@ -855,6 +855,13 @@ void beer_preset_select(int idx);
 Активный рецепт выбирается до запуска режима (API/UI).
 
 ## `main/modes/beer_recipe.h`
+
+```c
+bool beer_recipe_load_pending(int *out_idx);
+```
+
+Подхватить рецепт, загруженный с HMI в BEER_PENDING_PATH, в список.
+Возвращает true и индекс слота в out_idx (необязателен) при успехе.
 
 ```c
 void beer_recipe_start(int idx);
