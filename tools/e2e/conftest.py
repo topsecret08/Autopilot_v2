@@ -57,6 +57,34 @@ DEFAULT_STATE = {
     "regulator_error": "",
 }
 
+DEFAULT_STORAGE_STATUS = {
+    "storage_owner": "hmi_tf",
+    "storage_migrated_to_hmi": True,
+    "controller_sd_ready": False,
+    "controller_db_ready": False,
+    "controller_verify_db_ready": False,
+    "source_of_truth": "hmi_tf",
+    "capabilities": {
+        "controller_local_sd": False,
+        "controller_db": False,
+        "controller_verify_db": False,
+        "hmi_tf_owner": True,
+        "hmi_can_control": True,
+        "hmi_data_service": "available",
+        "hmi_data_service_transport": "wifi",
+        "bulk_transfer": "available",
+    },
+    "data_service": {
+        "owner": "hmi_tf",
+        "transport": "wifi",
+        "status": "available",
+        "reason": "",
+        "base_url": "http://192.168.1.51:8080",
+        "auth": {"type": "bearer", "required": True},
+        "version": 1,
+    },
+}
+
 
 class _Handler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
@@ -113,15 +141,19 @@ def api_requests():
 def make_page(browser, base_url, api_requests):
     """Создаёт страницу с перехваченным API.
 
-    `overrides` позволяет подменить отдельные поля `/api/state`.
+    `overrides` позволяет подменить отдельные поля `/api/state`,
+    `storage_status` — ответ `/api/storage/status`.
     """
 
     contexts = []
 
-    def factory(state_overrides=None, api_key=None):
+    def factory(state_overrides=None, api_key=None, storage_status=None):
         state = dict(DEFAULT_STATE)
         if state_overrides:
             state.update(state_overrides)
+        storage = dict(DEFAULT_STORAGE_STATUS)
+        if storage_status:
+            storage.update(storage_status)
 
         context = browser.new_context(service_workers="block")
         if api_key:
@@ -154,6 +186,8 @@ def make_page(browser, base_url, api_requests):
                     "free_heap": 140000,
                     "uptime_s": 600,
                 }
+            elif path == "/api/storage/status":
+                payload = storage
             elif path == "/api/param":
                 payload = []
             elif path == "/api/profiles":
