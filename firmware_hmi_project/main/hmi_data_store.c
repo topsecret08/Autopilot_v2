@@ -50,6 +50,10 @@ esp_err_t hmi_data_store_refresh_manifest(void)
     cJSON_AddStringToObject(dirs, "lessons", HMI_SD_MOUNT_POINT "/lessons");
     cJSON_AddStringToObject(dirs, "tests", HMI_SD_MOUNT_POINT "/tests");
     cJSON_AddStringToObject(dirs, "recipes", HMI_SD_MOUNT_POINT "/recipes");
+    cJSON_AddStringToObject(dirs, "schemes", HMI_SD_MOUNT_POINT "/schemes");
+    cJSON_AddStringToObject(dirs, "calc", HMI_SD_MOUNT_POINT "/calc");
+    cJSON_AddStringToObject(dirs, "images", HMI_SD_MOUNT_POINT "/images");
+    cJSON_AddStringToObject(dirs, "lang", HMI_SD_MOUNT_POINT "/lang");
     cJSON_AddStringToObject(dirs, "logs", HMI_SD_MOUNT_POINT "/logs");
     cJSON_AddStringToObject(dirs, "verify", HMI_SD_MOUNT_POINT "/verify");
     cJSON_AddStringToObject(dirs, "history", HMI_SD_MOUNT_POINT "/history");
@@ -61,6 +65,10 @@ esp_err_t hmi_data_store_refresh_manifest(void)
     cJSON_AddNumberToObject(counts, "lessons", count_files(HMI_SD_MOUNT_POINT "/lessons"));
     cJSON_AddNumberToObject(counts, "tests", count_files(HMI_SD_MOUNT_POINT "/tests"));
     cJSON_AddNumberToObject(counts, "recipes", count_files(HMI_SD_MOUNT_POINT "/recipes"));
+    cJSON_AddNumberToObject(counts, "schemes", count_files(HMI_SD_MOUNT_POINT "/schemes"));
+    cJSON_AddNumberToObject(counts, "calc", count_files(HMI_SD_MOUNT_POINT "/calc"));
+    cJSON_AddNumberToObject(counts, "images", count_files(HMI_SD_MOUNT_POINT "/images"));
+    cJSON_AddNumberToObject(counts, "lang", count_files(HMI_SD_MOUNT_POINT "/lang"));
     cJSON_AddNumberToObject(counts, "logs", count_files(HMI_SD_MOUNT_POINT "/logs"));
     cJSON_AddNumberToObject(counts, "verify", count_files(HMI_SD_MOUNT_POINT "/verify"));
     cJSON_AddNumberToObject(counts, "history", count_files(HMI_SD_MOUNT_POINT "/history"));
