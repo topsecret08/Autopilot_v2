@@ -2,6 +2,7 @@
 
 #include "esp_err.h"
 #include "esp_http_server.h"
+#include "web/rate_logic.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -18,16 +19,6 @@ typedef enum {
     ROUTE_POLICY_SKILL,          // /alice: проверка секрета внутри handler'а
     ROUTE_POLICY_SERVICE,        // ключ + сервисный режим
 } route_policy_t;
-
-// Класс квоты: используется планом по per-client rate limiting.
-typedef enum {
-    RL_BUCKET_API = 0,
-    RL_BUCKET_AUTH,
-    RL_BUCKET_OTA,
-    RL_BUCKET_CONFIG,
-    RL_BUCKET_WS,
-    RL_BUCKET_COUNT,
-} rate_bucket_t;
 
 typedef struct {
     const char    *uri;

@@ -72,6 +72,22 @@ static void test_rate(void) {
     CHECK(rate_bucket_retry_after_s(0.0f, 10.0f) >= 1.0f);
     CHECK(rate_bucket_retry_after_s(1.0f, 10.0f) == 0.0f);
     CHECK(rate_bucket_retry_after_s(0.0f, 0.0f) == 1.0f);
+
+    // Классы квот: страница настроек и OTA не должны делить квоту с API.
+    float rate = 0.0f, cap = 0.0f;
+    rate_bucket_limits(RL_BUCKET_API, &rate, &cap);
+    CHECK(rate == 10.0f && cap == 20.0f);
+    rate_bucket_limits(RL_BUCKET_AUTH, &rate, &cap);
+    CHECK(rate == 2.0f && cap == 5.0f);
+    rate_bucket_limits(RL_BUCKET_OTA, &rate, &cap);
+    CHECK(rate == 1.0f && cap == 2.0f);
+    rate_bucket_limits(RL_BUCKET_CONFIG, &rate, &cap);
+    CHECK(rate == 3.0f && cap == 6.0f);
+    rate_bucket_limits(RL_BUCKET_WS, &rate, &cap);
+    CHECK(rate == 5.0f && cap == 10.0f);
+    rate_bucket_limits(RL_BUCKET_COUNT, &rate, &cap);
+    CHECK(rate > 0.0f && cap > 0.0f);  // неизвестный класс — безопасный API
+    rate_bucket_limits(RL_BUCKET_API, NULL, NULL);  // не должен падать
 }
 
 static void test_ota_logic(void) {
