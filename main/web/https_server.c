@@ -3,17 +3,22 @@
 #include "core/flash_fs.h"
 
 #include "esp_https_server.h"
+#include "esp_idf_version.h"
 #include "esp_log.h"
 
-// mbedtls: генерация ключа и самоподписанного сертификата.
-// Все нужные функции (X509_CREATE, X509_CRT_WRITE, PK_WRITE, ECP, CTR_DRBG)
-// уже включены в esp_config.h ESP-IDF 5.3, отдельный sdkconfig не нужен.
-#include "mbedtls/ctr_drbg.h"
-#include "mbedtls/ecp.h"
-#include "mbedtls/entropy.h"
+// IDF 6.x (Mbed TLS 4.x): криптография вынесена в PSA Crypto, легаси-заголовки
+// ctr_drbg/ecp/entropy удалены. В IDF 5.x используется классический mbedtls API.
 #include "mbedtls/error.h"
 #include "mbedtls/pk.h"
 #include "mbedtls/x509_crt.h"
+#if ESP_IDF_VERSION_MAJOR >= 6
+#include "mbedtls/x509.h"
+#include "psa/crypto.h"
+#else
+#include "mbedtls/ctr_drbg.h"
+#include "mbedtls/ecp.h"
+#include "mbedtls/entropy.h"
+#endif
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -82,16 +87,23 @@ static bool save_pem(const char *path, const char *pem) {
 // Генерация самоподписанного сертификата (EC P-256)
 // ------------------------------------------------------------------
 static esp_err_t generate_pair(void) {
-    mbedtls_pk_context       key;
+    mbedtls_pk_context     key;
+    mbedtls_x509write_cert crt;
+    char errbuf[96];
+    int ret;
+#if ESP_IDF_VERSION_MAJOR >= 6
+    psa_key_id_t key_id = 0;
+#else
     mbedtls_entropy_context  entropy;
     mbedtls_ctr_drbg_context drbg;
-    mbedtls_x509write_cert   crt;
-    char errbuf[96];
+#endif
 
     mbedtls_pk_init(&key);
+    mbedtls_x509write_crt_init(&crt);
+#if ESP_IDF_VERSION_MAJOR < 6
     mbedtls_entropy_init(&entropy);
     mbedtls_ctr_drbg_init(&drbg);
-    mbedtls_x509write_crt_init(&crt);
+#endif
 
     esp_err_t result = ESP_FAIL;
     char *cert = calloc(1, WEB_CERT_PEM_MAX);
@@ -101,16 +113,42 @@ static esp_err_t generate_pair(void) {
         goto cleanup;
     }
 
+#if ESP_IDF_VERSION_MAJOR >= 6
+    // Mbed TLS 4.x: ключ и RNG для x509write живут в PSA Crypto.
+    psa_status_t status = psa_crypto_init();
+    if (status != PSA_SUCCESS) {
+        mbedtls_strerror((int)status, errbuf, sizeof(errbuf));
+        ESP_LOGE(TAG, "psa_crypto_init: %s", errbuf);
+        goto cleanup;
+    }
+
+    // EC P-256: быстрее RSA-2048 на ESP32 и заметно меньше по памяти.
+    psa_key_attributes_t attrs = PSA_KEY_ATTRIBUTES_INIT;
+    psa_set_key_type(&attrs, PSA_KEY_TYPE_ECC_KEY_PAIR(PSA_ECC_FAMILY_SECP_R1));
+    psa_set_key_bits(&attrs, 256);
+    psa_set_key_usage_flags(&attrs, PSA_KEY_USAGE_SIGN_HASH | PSA_KEY_USAGE_EXPORT);
+    psa_set_key_algorithm(&attrs, PSA_ALG_ECDSA(PSA_ALG_SHA_256));
+    status = psa_generate_key(&attrs, &key_id);
+    if (status != PSA_SUCCESS) {
+        mbedtls_strerror((int)status, errbuf, sizeof(errbuf));
+        ESP_LOGE(TAG, "psa_generate_key: %s", errbuf);
+        goto cleanup;
+    }
+    ret = mbedtls_pk_wrap_psa(&key, key_id);
+    if (ret != 0) {
+        mbedtls_strerror(ret, errbuf, sizeof(errbuf));
+        ESP_LOGE(TAG, "pk_wrap_psa: %s", errbuf);
+        goto cleanup;
+    }
+#else
     static const char pers[] = "automatika-pwa";
-    int ret = mbedtls_ctr_drbg_seed(&drbg, mbedtls_entropy_func, &entropy,
-                                    (const unsigned char *)pers, sizeof(pers) - 1);
+    ret = mbedtls_ctr_drbg_seed(&drbg, mbedtls_entropy_func, &entropy,
+                                (const unsigned char *)pers, sizeof(pers) - 1);
     if (ret != 0) {
         mbedtls_strerror(ret, errbuf, sizeof(errbuf));
         ESP_LOGE(TAG, "ctr_drbg_seed: %s", errbuf);
         goto cleanup;
     }
-
-    // EC P-256: быстрее RSA-2048 на ESP32 и заметно меньше по памяти.
     ret = mbedtls_pk_setup(&key, mbedtls_pk_info_from_type(MBEDTLS_PK_ECKEY));
     if (ret != 0) {
         mbedtls_strerror(ret, errbuf, sizeof(errbuf));
@@ -124,10 +162,11 @@ static esp_err_t generate_pair(void) {
         ESP_LOGE(TAG, "ecp_gen_key: %s", errbuf);
         goto cleanup;
     }
+#endif
 
     // Серийный номер 0x01: для единственного самоподписанного сертификата
     // уникальности достаточно, а CSR/CA-инфраструктура здесь не нужна.
-    // В mbedtls 3.6 используется только set_serial_raw (big-endian байты).
+    // API set_serial_raw и SAN-list одинаков в mbedtls 3.x и 4.x.
     unsigned char serial[1] = { 0x01 };
 
     char dn[96];
@@ -149,7 +188,6 @@ static esp_err_t generate_pair(void) {
 
     // SAN обязателен современным браузерам. Доступ по IP не покрывается:
     // для установки PWA используйте https://automatika.local.
-    // В mbedtls 3.6 API принимает список (SAN list), а не строку "DNS:...".
     mbedtls_x509_san_list san = {0};
     san.node.type = MBEDTLS_X509_SAN_DNS_NAME;
     san.node.san.unstructured_name.p = (unsigned char *)WEB_CERT_CN;
@@ -161,8 +199,13 @@ static esp_err_t generate_pair(void) {
         goto cleanup;
     }
 
+#if ESP_IDF_VERSION_MAJOR >= 6
+    // Mbed TLS 4.x: подпись и RNG внутри x509write берутся из PSA.
+    ret = mbedtls_x509write_crt_pem(&crt, (unsigned char *)cert, WEB_CERT_PEM_MAX);
+#else
     ret = mbedtls_x509write_crt_pem(&crt, (unsigned char *)cert, WEB_CERT_PEM_MAX,
-                                    mbedtls_ctr_drbg_random, &drbg);
+                                   mbedtls_ctr_drbg_random, &drbg);
+#endif
     if (ret != 0) {
         mbedtls_strerror(ret, errbuf, sizeof(errbuf));
         ESP_LOGE(TAG, "crt_pem: %s", errbuf);
@@ -196,8 +239,12 @@ cleanup:
     if (cert) free(cert);
     if (priv) free(priv);
     mbedtls_x509write_crt_free(&crt);
+#if ESP_IDF_VERSION_MAJOR >= 6
+    if (key_id != 0) psa_destroy_key(key_id);
+#else
     mbedtls_ctr_drbg_free(&drbg);
     mbedtls_entropy_free(&entropy);
+#endif
     mbedtls_pk_free(&key);
     return result;
 }

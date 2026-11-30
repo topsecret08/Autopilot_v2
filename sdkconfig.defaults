@@ -13,6 +13,11 @@ CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=16384
 # Wi-Fi IRAM optimizations off - save IRAM (controller is tight on IRAM)
 CONFIG_ESP_WIFI_IRAM_OPT=n
 CONFIG_ESP_WIFI_RX_IRAM_OPT=n
+# Provisioning (network_provisioning) использует PoP/security 1.
+CONFIG_ESP_PROTOCOMM_SUPPORT_SECURITY_VERSION_1=y
+# Генерация самоподписанного сертификата для встроенного HTTPS (IDF 6.x / Mbed TLS 4.x).
+CONFIG_MBEDTLS_X509_CREATE_C=y
+CONFIG_MBEDTLS_X509_CRT_WRITE_C=y
 CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
 CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
 CONFIG_PARTITION_TABLE_CUSTOM=y
@@ -33,6 +38,9 @@ CONFIG_HMI_EXTERNAL_UI=y
 # CONFIG_LV_FONT_MONTSERRAT_32=y
 CONFIG_TINYUSB_CDC_ENABLED=y
 CONFIG_TINYUSB_MSC_ENABLED=y
+# Проект использует legacy TWAI driver (driver/twai.h); в IDF 6.1 его
+# deprecation-warning считается ошибкой без этой опции.
+CONFIG_TWAI_SUPPRESS_DEPRECATE_WARN=y
 # OTA только по HTTPS: сертификат сервера проверяется через CA bundle.
 # Для локальной отладки можно временно вернуть y (см. main/config.h →
 # OTA_ALLOW_PLAIN_HTTP), но в production это запрещено.
