@@ -14,7 +14,7 @@
 
 static const char *s_reason = "allowed";
 static volatile bool s_web_running = false;
-static bool s_reserved = false;  // защищён s_mtx, volatile не нужен
+static volatile bool s_reserved = false;
 static SemaphoreHandle_t s_mtx = NULL;
 
 static void guard_lock(void) {
@@ -37,10 +37,8 @@ static ota_guard_reason_t current_reason(void) {
 }
 
 esp_err_t ota_guard_check(void) {
-    guard_lock();
     ota_guard_reason_t reason = current_reason();
     s_reason = ota_guard_reason_name(reason);
-    guard_unlock();
     return reason == OTA_GUARD_ALLOWED ? ESP_OK : ESP_ERR_INVALID_STATE;
 }
 

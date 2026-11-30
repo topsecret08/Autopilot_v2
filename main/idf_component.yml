@@ -1,18 +1,6 @@
 dependencies:
   idf: ">=5.2"
 
-  # ESP-IDF 6.0+ удалил встроенный компонент json; cJSON поставляется
-  # через Component Manager. API и includes остаются теми же.
-  espressif/cjson: "^1.7.19"
-  # V IDF 6.x встроенный mqtt удалён, поэтому компонент приходит из реестра.
-  # В IDF 5.x он всё ещё встроенный — подключаем его напрямую, иначе два
-  # компонента с одинаковым тегом "mqtt" делают resolver неоднозначным.
-  espressif/mqtt:
-    version: "^1.1.0"
-    rules:
-      - if: "idf_version >=6.0"
-  espressif/network_provisioning: "^1.4.0"
-
   # GUI: проект собран на LVGL 8.3.11 и 295 вызовах LVGL8 API.
   # Официальный LVGL 9.6.0 (16.09.2026) существует, но переход на него —
   # отдельная миграция (lv_display_t/lv_indev_t, тема, шрифты, виджеты).
@@ -24,9 +12,7 @@ dependencies:
   espressif/esp_lcd_touch: "^1.2.1"
   espressif/esp_lcd_touch_ft5x06: "^1.1.1"
 
-  # IDF 6.1 удалил esp_vfs_fat_register_cfg(); совместимость есть с 2.3.0+.
-  # API CDC/MSC прошел через мажорную миграцию — см. main/hal/hal_usb.c.
-  espressif/esp_tinyusb: "^2.4.0"
+  espressif/esp_tinyusb: "^1.4.0"
   espressif/onewire_bus: "^1.0.0"
   espressif/ds18b20: "^0.2.0"
   espressif/lua: "^5.5.1"
@@ -39,5 +25,5 @@ dependencies:
 #   * физический UI   — LED/buzzer в main/ui/ui_physical.c (LVGL уже есть).
 # Причина: офлайн-сборка не должна зависеть от реестра компонентов, а
 # перечисленные модули слишком просты, чтобы тянуть внешние зависимости.
-# esp_https_ota по-прежнему входит в ESP-IDF и объявлен в
+# wifi_provisioning и esp_https_ota входят в ESP-IDF и объявлены в
 # main/CMakeLists.txt (REQUIRES), а не здесь.
