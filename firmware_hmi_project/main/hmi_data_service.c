@@ -6,8 +6,9 @@
 #include <stdint.h>
 #include <errno.h>
 #include <sys/stat.h>
-#include <sys/statvfs.h>
 #include <ctype.h>
+
+#include "ff.h"
 
 #include "esp_log.h"
 #include "esp_event.h"
@@ -117,6 +118,23 @@ static bool safe_file_name(const char *name)
     return true;
 }
 
+/* ESP-IDF newlib has no statvfs(); use FatFs on the mounted TF volume. */
+static void hmi_sd_space_kb(unsigned long *free_kb, unsigned long *total_kb)
+{
+    FATFS *fs = NULL;
+    DWORD free_clusters = 0;
+    if (f_getfree("0:", &free_clusters, &fs) != FR_OK || fs == NULL) return;
+
+    uint32_t sector_size = 512;
+#if defined(FF_MAX_SS) && defined(FF_MIN_SS) && (FF_MAX_SS != FF_MIN_SS)
+    sector_size = fs->ssize;
+#endif
+    uint64_t total_bytes = ((uint64_t)fs->n_fatent - 2U) * (uint64_t)fs->csize * sector_size;
+    uint64_t free_bytes = (uint64_t)free_clusters * (uint64_t)fs->csize * sector_size;
+    *total_kb = (unsigned long)(total_bytes / 1024ULL);
+    *free_kb = (unsigned long)(free_bytes / 1024ULL);
+}
+
 static esp_err_t h_status(httpd_req_t *req)
 {
     if (!check_auth(req)) {
@@ -130,11 +148,7 @@ static esp_err_t h_status(httpd_req_t *req)
     }
     unsigned long free_kb = 0;
     unsigned long total_kb = 0;
-    struct statvfs vfs;
-    if (statvfs(HMI_SD_MOUNT_POINT, &vfs) == 0) {
-        free_kb = (unsigned long)(((uint64_t)vfs.f_bavail * (uint64_t)vfs.f_frsize) / 1024ULL);
-        total_kb = (unsigned long)(((uint64_t)vfs.f_blocks * (uint64_t)vfs.f_frsize) / 1024ULL);
-    }
+    if (ready) hmi_sd_space_kb(&free_kb, &total_kb);
     char resp[1536];
     snprintf(resp, sizeof(resp),
              "{\"storage_owner\":\"hmi_tf\",\"service\":\"hmi_data_service\",\"version\":2,"

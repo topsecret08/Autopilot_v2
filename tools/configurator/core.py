@@ -122,6 +122,9 @@ class DeviceClient:
     def config(self) -> dict:
         return self.request_json("/api/config")
 
+    def storage_status(self) -> dict:
+        return self.request_json("/api/storage/status")
+
     def events(self, limit: int = 50) -> dict:
         return self.request_json(f"/api/events?limit={int(limit)}")
 

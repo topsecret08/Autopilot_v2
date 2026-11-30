@@ -42,6 +42,31 @@ class ControllerParserTest {
     }
 
     @Test
+    fun parsesStorageCapabilities() {
+        val json = JSONObject(
+            "{\"storage_owner\":\"hmi_tf\",\"storage_migrated_to_hmi\":true," +
+                "\"capabilities\":{\"hmi_tf_owner\":true,\"hmi_can_control\":true," +
+                "\"hmi_data_service\":\"available\",\"bulk_transfer\":\"available\"}," +
+                "\"data_service\":{\"status\":\"available\",\"reason\":\"\",\"transport\":\"wifi\"," +
+                "\"auth\":{\"type\":\"bearer\",\"required\":true}}}"
+        )
+        val caps = ControllerParser.storageStatus(json)
+        assertTrue(caps.migrated)
+        assertTrue(caps.bulkAvailable)
+        assertTrue(caps.hmiCanControl)
+        assertTrue(caps.authRequired)
+        assertEquals("wifi", caps.transport)
+
+        val degraded = ControllerParser.storageStatus(JSONObject(
+            "{\"storage_migrated_to_hmi\":true," +
+                "\"capabilities\":{\"bulk_transfer\":\"unavailable\"}," +
+                "\"data_service\":{\"status\":\"unavailable\",\"reason\":\"not_configured\"}}"
+        ))
+        assertFalse(degraded.bulkAvailable)
+        assertEquals("not_configured", degraded.reason)
+    }
+
+    @Test
     fun calibStateBecomesReadableLines() {
         val json = JSONObject(
             "{\"sensors\":{\"state\":0,\"saved\":false,\"reference\":85.5,\"error\":\"\",\"offsets\":[0.1,0.2]}," +

@@ -21,6 +21,20 @@ data class ControllerState(
 
 data class ControllerHealth(val version: String, val uptimeSec: Long)
 
+/** capability-контракт /api/storage/status: кто владеет данными и доступна ли bulk-передача. */
+data class StorageCapabilities(
+    val owner: String,
+    val migrated: Boolean,
+    val bulkAvailable: Boolean,
+    val dataService: String,
+    val transport: String,
+    val status: String,
+    val reason: String,
+    val baseUrl: String,
+    val authRequired: Boolean,
+    val hmiCanControl: Boolean,
+)
+
 /** Процесс из истории (/api/history/processes). Времена в миллисекундах от старта контроллера. */
 data class ProcessRecord(
     val id: Long,
@@ -107,6 +121,7 @@ enum class ProcessMode(val id: String, val title: String) {
 interface ControllerApi {
     suspend fun state(): ControllerState
     suspend fun health(): ControllerHealth
+    suspend fun storageStatus(): StorageCapabilities
     suspend fun start(mode: String = "")
     suspend fun stop()
     suspend fun pause()

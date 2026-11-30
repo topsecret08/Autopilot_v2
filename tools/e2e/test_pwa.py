@@ -80,6 +80,40 @@ def test_hardware_page_lists_roles(make_page, base_url):
     assert page.locator("select").count() >= 4
 
 
+def test_health_shows_hmi_storage_capability(make_page, base_url, api_requests):
+    page = make_page()
+    page.goto(base_url + "/?page=health")
+
+    page.wait_for_selector("#storage-status .card-row")
+    text = page.locator("#storage-status").inner_text()
+    assert "HMI TF" in text
+    assert "Bulk-передача: доступна" in text
+    assert any(r["path"] == "/api/storage/status" for r in api_requests)
+
+
+def test_health_shows_degraded_storage_reason(make_page, base_url):
+    page = make_page(storage_status={
+        "capabilities": {
+            "bulk_transfer": "unavailable",
+            "hmi_data_service": "unavailable",
+            "hmi_can_control": True,
+        },
+        "data_service": {
+            "status": "unavailable",
+            "reason": "not_configured",
+            "transport": "",
+            "base_url": "",
+        },
+    })
+    page.goto(base_url + "/?page=health")
+
+    page.wait_for_selector("#storage-status .card-row")
+    text = page.locator("#storage-status").inner_text()
+    assert "сервис недоступен" in text
+    assert "not_configured" in text
+    assert "Bulk-передача: недоступна" in text
+
+
 def test_temperature_chart_opens_log(make_page, base_url):
     page = make_page()
     page.goto(base_url + "/?page=dashboard")

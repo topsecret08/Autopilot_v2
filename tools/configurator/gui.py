@@ -9,7 +9,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from . import release, store, usb
+from . import release, storage, store, usb
 from .core import DeviceClient, DeviceError, file_sha256
 from .theme import ACCENT, BG, BORDER, CARD, CARD_ALT, DANGER, FONT_FAMILY, MONO_FALLBACK, MUTED, SIDEBAR, SUCCESS, TEXT, WARNING, apply_theme, card
 
@@ -362,7 +362,7 @@ class App(tk.Tk):
 
     def _build_device_page(self, parent) -> None:
         page = self._scroll_page(parent)
-        _, body = self._card(page, "Состояние устройства", "Данные /api/health, /api/state, /api/safety.")
+        _, body = self._card(page, "Состояние устройства", "Данные /api/health, /api/state, /api/safety и capability-контракт /api/storage/status.")
         self.device_info = tk.Text(body, height=14, wrap="word", bg="#1E1E22", fg=TEXT,
                                    insertbackground=TEXT, relief="flat", highlightthickness=1,
                                    highlightbackground=BORDER, font=_mono(10))
@@ -535,9 +535,14 @@ class App(tk.Tk):
     def refresh_device(self) -> None:
         def work():
             client = self._client()
-            return client.health(), client.state(), client.safety()
+            health, state, safety = client.health(), client.state(), client.safety()
+            try:
+                info = storage.parse_storage_status(client.storage_status())
+            except DeviceError:
+                info = None  # старая прошивка без discovery endpoint
+            return health, state, safety, info
         def done(result):
-            health, state, safety = result
+            health, state, safety, info = result
             self.device_info.delete("1.0", "end")
             text = (
                 f"Хост: {self.host_var.get()}\n"
@@ -548,7 +553,10 @@ class App(tk.Tk):
                 f"Мощность: {state.get('power', 0)} %\n"
                 f"Куб: {state.get('cube', '—')} °C, Колонна: {state.get('col', '—')} °C\n"
                 f"Safety: {safety.get('safety', 0)}, E-STOP: {safety.get('estop', 0)}\n"
+                f"Хранилище: {storage.storage_summary(info)}\n"
             )
+            if info and not info["bulk_available"]:
+                text += f"Причина: {info['reason'] or 'не указана'}\n"
             self.device_info.insert("1.0", text)
             store.remember(self.host_var.get(), self.key_var.get())
         self._async(work, done)
