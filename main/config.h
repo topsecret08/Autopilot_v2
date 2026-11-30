@@ -236,7 +236,8 @@
 // Файлы
 // ============================================================
 /* Controller SD removed: storage migrated to HMI TF. These paths are legacy;
- * controller-side code must guard with storage_sd_ready()/db_is_ready(). */
+ * controller-side code must guard with storage_controller_local_path_available()
+ * or db_is_ready() and return machine-readable migrated/degraded responses. */
 #define PATH_EVENTS         "/sdcard/logs/events.csv"
 #define PATH_LOG_PROC       "/sdcard/logs/process.csv"
 #define PATH_RECIPES        "/sdcard/recipes/"
