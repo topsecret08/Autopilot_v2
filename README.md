@@ -203,8 +203,8 @@
 
 ### Вариант A. Windows-конфигуратор (рекомендуется)
 
-1. Скачайте `Automatika-v1.1.0.exe` из
-   [релиза automatika-app-v1.1.0](https://github.com/topsecret08/automatika_v2/releases/tag/automatika-app-v1.1.0).
+1. Скачайте `Automatika-v1.2.0.exe` из
+   [релиза automatika-app-v1.2.0](https://github.com/topsecret08/automatika_v2/releases/tag/automatika-app-v1.2.0).
 2. Подключите плату по USB.
 3. Откройте конфигуратор, нажмите **Найти плату**.
 4. Нажмите **Обновить до последней версии** или выберите локальный `.bin`.

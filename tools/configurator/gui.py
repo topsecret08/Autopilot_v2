@@ -67,6 +67,29 @@ def _mono(size=10):
     return (MONO_FALLBACK, size)
 
 
+def _log_selection(widget) -> str:
+    """Текст выделения в логе; пустая строка, если выделения нет."""
+    try:
+        return str(widget.get("sel.first", "sel.last"))
+    except tk.TclError:
+        return ""
+
+
+def _follow_log_end(widget) -> bool:
+    """Автопрокрутка разрешена только если пользователь не выделил текст
+    и не ушёл от конца лога."""
+    try:
+        if widget.tag_ranges("sel"):
+            return False
+    except tk.TclError:
+        pass
+    try:
+        _first, last = widget.yview()
+    except (tk.TclError, TypeError, ValueError):
+        return True
+    return last >= 0.999
+
+
 class App(tk.Tk):
     def __init__(self) -> None:
         super().__init__()
@@ -327,6 +350,49 @@ class App(tk.Tk):
         body.pack(fill="x", pady=(12, 0))
         return c, body
 
+    def _log_text(self, parent, **kwargs):
+        """Текстовое поле вывода: выделение и копирование через ПКМ/Ctrl+C."""
+        widget = tk.Text(parent, **kwargs)
+        menu = tk.Menu(widget, tearoff=0, bg=CARD, fg=TEXT,
+                       activebackground=ACCENT, activeforeground=ON_ACCENT)
+        menu.add_command(label="Копировать выделенное",
+                         command=lambda: self._copy_log(widget))
+        menu.add_command(label="Копировать весь лог",
+                         command=lambda: self._copy_log(widget, all_text=True))
+        menu.add_separator()
+        menu.add_command(label="Очистить",
+                         command=lambda: widget.delete("1.0", "end"))
+        widget._copy_menu = menu
+        widget.bind("<Button-3>", lambda e: menu.tk_popup(e.x_root, e.y_root))
+        return widget
+
+    def _log_actions(self, parent, widget) -> None:
+        row = tk.Frame(parent, bg=CARD)
+        row.pack(fill="x", pady=(6, 0))
+        self._btn(row, "Копировать выделенное",
+                  lambda: self._copy_log(widget)).pack(side="left")
+        self._btn(row, "Копировать весь лог",
+                  lambda: self._copy_log(widget, all_text=True)).pack(side="left", padx=8)
+        self._btn(row, "Очистить",
+                  lambda: widget.delete("1.0", "end")).pack(side="left", padx=8)
+        tk.Label(row, text="Ctrl+A — выделить всё, Ctrl+C — скопировать, ПКМ — меню",
+                 bg=CARD, fg=MUTED, font=_font(8)).pack(side="left", padx=(10, 0))
+
+    def _copy_log(self, widget, all_text=False) -> None:
+        text = (widget.get("1.0", "end-1c") if all_text
+                else (_log_selection(widget) or widget.get("1.0", "end-1c")))
+        if not text:
+            return
+        self.clipboard_clear()
+        self.clipboard_append(text)
+        self.status_var.set("Скопировано в буфер обмена")
+
+    def _append_log(self, widget, message: str) -> None:
+        follow = _follow_log_end(widget)
+        widget.insert("end", message + "\n")
+        if follow:
+            widget.see("end")
+
     def _scroll_page(self, parent):
         canvas = tk.Canvas(parent, bg=BG, highlightthickness=0, bd=0)
         vsb = ttk.Scrollbar(parent, orient="vertical", command=canvas.yview)
@@ -379,18 +445,21 @@ class App(tk.Tk):
         self._btn(actions, "Скачать последний релиз", self.download_release, icon="folder-open").pack(side="left", padx=8)
         self._btn(actions, "Выбрать папку прошивки", self.pick_release_folder, icon="folder-open").pack(side="left")
         _, log_body = self._card(page, "Лог", "Сообщения USB, скачивания и прошивки.")
-        self.quick_log = tk.Text(log_body, height=16, wrap="word", bg=CONTROL_BG, fg=TEXT,
-                                 insertbackground=TEXT, relief="flat", highlightthickness=1,
-                                 highlightbackground=BORDER, font=_mono(10))
+        self.quick_log = self._log_text(
+            log_body, height=16, wrap="word", bg=CONTROL_BG, fg=TEXT,
+            insertbackground=TEXT, relief="flat", highlightthickness=1,
+            highlightbackground=BORDER, font=_mono(10))
         self.quick_log.pack(fill="both", expand=True)
+        self._log_actions(log_body, self.quick_log)
         self.refresh_ports(quiet=True)
 
     def _build_device_page(self, parent) -> None:
         page = self._scroll_page(parent)
         _, body = self._card(page, "Состояние устройства", "Данные /api/health, /api/state, /api/safety и capability-контракт /api/storage/status.")
-        self.device_info = tk.Text(body, height=14, wrap="word", bg=CONTROL_BG, fg=TEXT,
-                                   insertbackground=TEXT, relief="flat", highlightthickness=1,
-                                   highlightbackground=BORDER, font=_mono(10))
+        self.device_info = self._log_text(
+            body, height=14, wrap="word", bg=CONTROL_BG, fg=TEXT,
+            insertbackground=TEXT, relief="flat", highlightthickness=1,
+            highlightbackground=BORDER, font=_mono(10))
         self.device_info.pack(fill="both", expand=True)
         actions = tk.Frame(body, bg=CARD)
         actions.pack(fill="x", pady=(12, 0))
@@ -472,10 +541,12 @@ class App(tk.Tk):
         self.upload_btn = self._btn(actions, "Загрузить по Wi-Fi", self.upload, accent=True)
         self.upload_btn.pack(side="left")
         self._btn(actions, "Отмена", self.cancel_upload).pack(side="left", padx=8)
-        self.fw_log = tk.Text(body, height=12, wrap="word", bg=CONTROL_BG, fg=TEXT,
-                              insertbackground=TEXT, relief="flat", highlightthickness=1,
-                              highlightbackground=BORDER, font=_mono(10))
+        self.fw_log = self._log_text(
+            body, height=12, wrap="word", bg=CONTROL_BG, fg=TEXT,
+            insertbackground=TEXT, relief="flat", highlightthickness=1,
+            highlightbackground=BORDER, font=_mono(10))
         self.fw_log.pack(fill="both", expand=True, pady=(10, 0))
+        self._log_actions(body, self.fw_log)
 
     def _build_source_page(self, parent) -> None:
         page = self._scroll_page(parent)
@@ -526,11 +597,13 @@ class App(tk.Tk):
 
         _, log_body = self._card(
             page, "Лог сборки", "Клонирование, вывод idf.py и шаги прошивки.")
-        self.build_log = tk.Text(log_body, height=16, wrap="word", bg="#1E1E22",
-                                 fg=TEXT, insertbackground=TEXT, relief="flat",
-                                 highlightthickness=1, highlightbackground=BORDER,
-                                 font=_mono(10))
+        self.build_log = self._log_text(
+            log_body, height=16, wrap="word", bg="#1E1E22",
+            fg=TEXT, insertbackground=TEXT, relief="flat",
+            highlightthickness=1, highlightbackground=BORDER,
+            font=_mono(10))
         self.build_log.pack(fill="both", expand=True)
+        self._log_actions(log_body, self.build_log)
         self._refresh_idf_status()
         self.refresh_ports(quiet=True)
 
@@ -550,9 +623,10 @@ class App(tk.Tk):
     def _build_events_page(self, parent) -> None:
         page = self._scroll_page(parent)
         _, body = self._card(page, "Журнал событий", "Последние события устройства.")
-        self.events_text = tk.Text(body, height=22, wrap="none", bg=CONTROL_BG, fg=TEXT,
-                                   insertbackground=TEXT, relief="flat", highlightthickness=1,
-                                   highlightbackground=BORDER, font=_mono(10))
+        self.events_text = self._log_text(
+            body, height=22, wrap="none", bg=CONTROL_BG, fg=TEXT,
+            insertbackground=TEXT, relief="flat", highlightthickness=1,
+            highlightbackground=BORDER, font=_mono(10))
         self.events_text.pack(fill="both", expand=True)
         self._btn(body, "Обновить", self.load_events, accent=True).pack(anchor="w", pady=(10, 0))
 
@@ -560,19 +634,16 @@ class App(tk.Tk):
     # Logging / async
     # ------------------------------------------------------------------
     def qlog(self, message: str) -> None:
-        self.quick_log.insert("end", message + "\n")
-        self.quick_log.see("end")
+        self._append_log(self.quick_log, message)
 
     def _qlog_async(self, message: str) -> None:
         self.after(0, lambda: self.qlog(message))
 
     def log(self, message: str) -> None:
-        self.fw_log.insert("end", message + "\n")
-        self.fw_log.see("end")
+        self._append_log(self.fw_log, message)
 
     def blog(self, message: str) -> None:
-        self.build_log.insert("end", message + "\n")
-        self.build_log.see("end")
+        self._append_log(self.build_log, message)
 
     def _blog_async(self, message: str) -> None:
         self.after(0, lambda: self.blog(message))
@@ -1202,9 +1273,10 @@ class App(tk.Tk):
         self._btn(power_row, "Установить", self._monitor_set_power).pack(side="left")
 
         _, raw = self._card(page, "Сырые данные /api/state", "Для диагностики и проверки полей.")
-        self.monitor_raw = tk.Text(raw, height=14, wrap="word", bg=INPUT_BG, fg=TEXT,
-                                   insertbackground=TEXT, relief="flat", highlightthickness=1,
-                                   highlightbackground=BORDER, font=_mono(10))
+        self.monitor_raw = self._log_text(
+            raw, height=14, wrap="word", bg=INPUT_BG, fg=TEXT,
+            insertbackground=TEXT, relief="flat", highlightthickness=1,
+            highlightbackground=BORDER, font=_mono(10))
         self.monitor_raw.pack(fill="both", expand=True)
 
     def _toggle_monitor(self) -> None:
