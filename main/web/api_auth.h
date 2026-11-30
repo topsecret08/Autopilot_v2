@@ -17,9 +17,8 @@
 // (см. control_config_api_check()).
 esp_err_t api_check_auth(httpd_req_t *req);
 
-// Проверка для GET-чтения: до провижининга ключа (bootstrap) чтение
-// разрешено, после — обязателен X-API-Key. Секретов в таких ответах нет,
-// но конфигурация и внутренняя телеметрия остаются закрытыми.
+// Проверка для GET-чтения: X-API-Key обязателен всегда. Bootstrap-доступ
+// до issuance ключа закрыт; политика маршрутов описана в route_policy.h.
 esp_err_t api_check_read_auth(httpd_req_t *req);
 
 // Короткоживущий токен для WebSocket: браузер не может передать
@@ -28,8 +27,7 @@ esp_err_t api_check_read_auth(httpd_req_t *req);
 esp_err_t api_auth_ws_token_issue(char *out, size_t out_len);
 bool      api_auth_ws_token_check(const char *token);
 
-// Проверка WebSocket-handshake: без ключа (bootstrap) — разрешено;
-// иначе нужен короткоживущий токен в Sec-WebSocket-Protocol
+// Проверка WebSocket-handshake: нужен короткоживущий токен в Sec-WebSocket-Protocol
 // ("automatika,<token>") или Authorization: Bearer <token>.
 bool      api_auth_ws_handshake_ok(httpd_req_t *req);
 

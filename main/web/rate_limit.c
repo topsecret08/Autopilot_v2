@@ -1,5 +1,7 @@
 #include "rate_limit.h"
 #include "web/rate_logic.h"
+#include "api_auth.h"
+#include "route_policy.h"
 #include "config.h"
 
 #include "esp_timer.h"
@@ -44,6 +46,12 @@ static esp_err_t (*s_handlers[RL_MAX_HANDLERS])(httpd_req_t *);
 static int s_handler_count = 0;
 
 static esp_err_t rl_dispatch(httpd_req_t *r) {
+    // Политика маршрута проверяется до списания квоты: 401 не должен
+    // расходовать токены легитимного клиента.
+    const route_policy_entry_t *entry = route_policy_lookup(r->uri, r->method);
+    esp_err_t policy_err = route_policy_check(r, entry);
+    if (policy_err != ESP_OK) return api_reject_unauthorized(r);
+
     if (!rate_limit_allow()) {
         httpd_resp_set_status(r, "429 Too Many Requests");
         httpd_resp_set_type(r, "application/json");
