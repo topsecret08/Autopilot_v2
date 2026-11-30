@@ -31,11 +31,15 @@ void selftest_run_all(void) {
 
     int found = 0;
     char devlist[128] = "";
+    size_t used = 0;
     for (uint8_t a = 1; a < 127; a++) {
-        if (hal_i2c_probe(a)) {
-            char buf[16]; snprintf(buf, sizeof(buf), "%02X ", a);
-            strcat(devlist, buf); found++;
-        }
+        if (!hal_i2c_probe(a)) continue;
+        // Адресов может быть 126 × 3 байта — дописываем через bounded
+        // snprintf, чтобы не переполнить 128-байтовый буфер.
+        int n = snprintf(devlist + used, sizeof(devlist) - used, "%02X ", a);
+        if (n <= 0 || (size_t)n >= sizeof(devlist) - used) break;
+        used += (size_t)n;
+        found++;
     }
     ESP_LOGI(TAG, "I2C:      %d devices [%s]", found, devlist);
 

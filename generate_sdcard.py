@@ -24,8 +24,10 @@ def write_json(path, obj):
 # ============================================================
 HELP_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sdcard_src", "help")
 HELP = {}
-_HELP_FILES = [n for n in os.listdir(HELP_DIR) if n.split("_", 1)[0].isdigit()]
-for _name in sorted(_HELP_FILES, key=lambda n: int(n.split("_", 1)[0])):
+# В каталоге могут лежать служебные файлы (например, README.mini.md).
+# Статьи справки имеют числовой префикс: NN_...
+_HELP_NAMES = [n for n in os.listdir(HELP_DIR) if n.split("_", 1)[0].isdigit()]
+for _name in sorted(_HELP_NAMES, key=lambda n: int(n.split("_", 1)[0])):
     with open(os.path.join(HELP_DIR, _name), "rb") as _f:
         HELP[_name] = _f.read().decode("utf-8")
 

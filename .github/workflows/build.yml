@@ -85,6 +85,9 @@ jobs:
       - name: Versions are consistent
         run: python tools/check_versions.py --check
 
+      - name: Bounded string API and UTF-8
+        run: python tools/check_string_api.py
+
       - name: No native iOS port
         run: python tools/check_no_ios.py
 
