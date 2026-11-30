@@ -5,6 +5,11 @@
 [STEP_BY_STEP.md](STEP_BY_STEP.md); установка PWA — в
 [PWA_INSTALL.md](PWA_INSTALL.md).
 
+> **iOS: приложения нет и не будет.** Нативного клиента для iPhone/iPad не
+> существует и он не планируется — портировать на iOS запрещено. На iPhone/iPad
+> используйте PWA в Safari (см. [PWA_INSTALL.md](PWA_INSTALL.md)); нативные
+> клиенты — только Windows-конфигуратор и Android-приложение.
+
 ## 1. Что понадобится
 
 - Собранное устройство Automatika с прошивкой V1.0.1.
