@@ -36,24 +36,26 @@
 #define UI_CARD_R       12
 #define UI_ROW_R        10
 
-/* Цвета (тёмная тема HMI) — выровнено с design/tokens.json */
-#define UI_BG           0x121820
-#define UI_CARD         0x1A242B
-#define UI_CARD_ALT     0x212D36
-#define UI_TEXT         0xF2F5F7
-#define UI_MUTED        0xAAB5BC
-#define UI_BLUE         0x2F8CFF
-#define UI_GREEN        0x2ECC71
-#define UI_RED          0xE05252
-#define UI_AMBER        0xF5A524
+/* Цвета (тёмная тема HMI) — сгенерированы из design/tokens.json */
+#include "../design_tokens.h"
+
+#define UI_BG           DT_COLOR_BG
+#define UI_CARD         DT_COLOR_SURFACE
+#define UI_CARD_ALT     DT_COLOR_SURFACE_ALT
+#define UI_TEXT         DT_COLOR_TEXT
+#define UI_MUTED        DT_COLOR_TEXT_MUTED
+#define UI_BLUE         DT_COLOR_ACCENT
+#define UI_GREEN        DT_COLOR_SUCCESS
+#define UI_RED          DT_COLOR_DANGER
+#define UI_AMBER        DT_COLOR_WARNING
 
 /* Futuristic industrial palette (mapped to unified tokens) */
-#define UI_NEON_CYAN    0x2F8CFF
-#define UI_NEON_BLUE    0x2F8CFF
-#define UI_BRIGHT_GREEN 0x2ECC71
-#define UI_WARN_YELLOW  0xF5A524
-#define UI_WARN_ORANGE  0xF5A524
-#define UI_WHITE        0xF2F5F7
-#define UI_MUTED_BLUE   0xAAB5BC
-#define UI_GLASS        0x1A242B
-#define UI_GLASS_ALT    0x212D36
+#define UI_NEON_CYAN    DT_COLOR_ACCENT
+#define UI_NEON_BLUE    DT_COLOR_ACCENT
+#define UI_BRIGHT_GREEN DT_COLOR_SUCCESS
+#define UI_WARN_YELLOW  DT_COLOR_WARNING
+#define UI_WARN_ORANGE  DT_COLOR_WARNING
+#define UI_WHITE        DT_COLOR_TEXT
+#define UI_MUTED_BLUE   DT_COLOR_TEXT_MUTED
+#define UI_GLASS        DT_COLOR_SURFACE
+#define UI_GLASS_ALT    DT_COLOR_SURFACE_ALT

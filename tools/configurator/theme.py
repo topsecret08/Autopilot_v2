@@ -7,37 +7,42 @@ import sys
 import tkinter as tk
 from tkinter import ttk
 
-# --- Design tokens (dark) ---
-BG = "#121820"
-BG_ELEVATED = "#18222D"
-SIDEBAR = "#18222D"
-CARD = "#1A242B"
-CARD_ALT = "#212D36"
-SURFACE_HOVER = "#283642"
-BORDER = "#35424A"
-BORDER_STRONG = "#4A5A66"
-TEXT = "#F2F5F7"
-MUTED = "#AAB5BC"
-SUBTLE = "#7E8C96"
-ACCENT = "#2F8CFF"
-ACCENT_HOVER = "#1E7AE6"
-ACCENT_PRESSED = "#1668C7"
-ACCENT_SOFT = "#1D3550"
-DANGER = "#E05252"
-SUCCESS = "#2ECC71"
-WARNING = "#F5A524"
-FOCUS = "#7AB8FF"
-INPUT_BG = "#151E27"
-
-FONT_FAMILY = "Inter"
-FONT_FALLBACK = "Segoe UI"
-MONO_FAMILY = "JetBrains Mono"
-MONO_FALLBACK = "Consolas"
-
-RADIUS_SM = 8
-RADIUS_MD = 12
-RADIUS_LG = 16
-SPACE_4, SPACE_8, SPACE_12, SPACE_16, SPACE_20, SPACE_24 = 4, 8, 12, 16, 20, 24
+# --- Design tokens (generated from design/tokens.json) ---
+from .generated_theme_tokens import (  # noqa: F401
+    ACCENT,
+    ACCENT_HOVER,
+    ACCENT_PRESSED,
+    ACCENT_SOFT,
+    BG,
+    BG_ELEVATED,
+    BORDER,
+    BORDER_STRONG,
+    CARD,
+    CARD_ALT,
+    DANGER,
+    FOCUS,
+    FONT_FALLBACK,
+    FONT_FAMILY,
+    INPUT_BG,
+    MONO_FALLBACK,
+    MONO_FAMILY,
+    MUTED,
+    RADIUS_LG,
+    RADIUS_MD,
+    RADIUS_SM,
+    SIDEBAR,
+    SPACE_4,
+    SPACE_8,
+    SPACE_12,
+    SPACE_16,
+    SPACE_20,
+    SPACE_24,
+    SUBTLE,
+    SUCCESS,
+    SURFACE_HOVER,
+    TEXT,
+    WARNING,
+)
 
 
 def _font(size=10, weight="normal"):

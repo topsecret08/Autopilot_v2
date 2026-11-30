@@ -1,50 +1,51 @@
 /* Automatika — design tokens, aligned with design/tokens.json.
  *
- * 8pt grid, concentric radii, Inter/system font stack.
- * Dark theme by default.
+ * Generated canonical variables live in tokens.generated.css; this file maps
+ * them to the legacy names used by the PWA stylesheets.
  */
+@import url("tokens.generated.css");
+
 :root {
   /* 8pt grid */
-  --space-4: 4px;
-  --space-8: 8px;
-  --space-12: 12px;
-  --space-16: 16px;
-  --space-20: 20px;
-  --space-24: 24px;
-  --space-32: 32px;
-  --space-40: 40px;
+  --space-4: var(--ds-space-4);
+  --space-8: var(--ds-space-8);
+  --space-12: var(--ds-space-12);
+  --space-16: var(--ds-space-16);
+  --space-20: var(--ds-space-20);
+  --space-24: var(--ds-space-24);
+  --space-32: var(--ds-space-32);
+  --space-40: var(--ds-space-40);
   --space-48: 48px;
 
   /* Corner radii — concentric system */
-  --radius-btn: 12px;
-  --radius-card: 20px;
-  --radius-badge: 8px;
-  --radius-capsule: 9999px;
+  --radius-btn: var(--ds-radius-md);
+  --radius-card: var(--ds-radius-xl);
+  --radius-badge: var(--ds-radius-sm);
+  --radius-capsule: var(--ds-radius-pill);
 
-  /* Typography — system font stack */
-  --font-stack: -apple-system, BlinkMacSystemFont, "system font Display",
-                "system font Text", "Inter", Roboto, sans-serif;
+  /* Typography */
+  --font-stack: var(--ds-font-ui);
 
   /* Colors — Dark (основная тема) */
-  --bg-primary: #121820;
-  --bg-bar: #121820;
-  --bg-card: #1a242b;
-  --bg-card-solid: #1a242b;
-  --text-primary: #f2f5f7;
-  --text-secondary: #aab5bc;
-  --text-tertiary: #aab5bc;
-  --separator: #35424a;
-  --card-border: #35424a;
-  --accent: #2f8cff;
-  --accent-secondary: #2f8cff;
-  --red: #d93b3b;
-  --orange: #f5a524;
-  --green: #2ecc71;
-  --yellow: #f5a524;
+  --bg-primary: var(--ds-color-bg);
+  --bg-bar: var(--ds-color-bg);
+  --bg-card: var(--ds-color-surface);
+  --bg-card-solid: var(--ds-color-surface);
+  --text-primary: var(--ds-color-text);
+  --text-secondary: var(--ds-color-text-muted);
+  --text-tertiary: var(--ds-color-text-subtle);
+  --separator: var(--ds-color-border);
+  --card-border: var(--ds-color-border);
+  --accent: var(--ds-color-accent);
+  --accent-secondary: var(--ds-color-accent);
+  --red: var(--ds-color-danger);
+  --orange: var(--ds-color-warning);
+  --green: var(--ds-color-success);
+  --yellow: var(--ds-color-warning);
 
   /* Плоский дизайн: без размытия и теней */
   --glass-blur: none;
-  --glass-border: 1px solid #35424a;
+  --glass-border: 1px solid var(--ds-color-border);
   --glass-shadow: none;
 
   /* Motion */
@@ -56,7 +57,7 @@
   --tap-target: 48px;
 
   /* Layout */
-  --content-max: 720px;
+  --content-max: var(--ds-layout-content-max-width);
   --header-height: 56px;
 }
 
