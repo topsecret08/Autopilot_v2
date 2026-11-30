@@ -47,18 +47,20 @@ static void  p_power_set(float v) { (void)safety_gate_submit("web_power", v); }
 static float p_setpoint_get(void) { return state_get()->target_cube_t; }
 static void  p_setpoint_set(float v) { state_get()->target_cube_t = v; }
 
+/* step всегда равен 10^-decimals: последний разряд отображаемого значения.
+ * decimals — канонический источник для REST, LCD, PWA и HMI. */
 static const param_def_t s_params[PARAM_COUNT] = {
-    [PARAM_T_FIX]      = { "t_fix",       "T фиксации",          "°C", 0.0f,  150.0f, 0.1f,  true,  p_t_fix_get,       p_t_fix_set },
-    [PARAM_OPEN_TIME]  = { "open_time",   "Время открыт",        "с",  0.0f,  3600.0f, 0.1f, true,  p_open_get,        p_open_set },
-    [PARAM_CLOSE_TIME] = { "close_time",  "Время закрыт",        "с",  0.0f,  3600.0f, 0.1f, true,  p_close_get,       p_close_set },
-    [PARAM_HYSTERESIS] = { "hysteresis",  "Гистерезис",          "°C", 0.0f,  20.0f,  0.05f, true,  p_hyst_get,        p_hyst_set },
-    [PARAM_DECREMENT]  = { "decrement",   "Декремент",           "%",  0.0f,  100.0f, 1.0f,  true,  p_decr_get,        p_decr_set },
-    [PARAM_MIN_OPEN]   = { "min_open",    "Минимальный открыт",  "с",  0.01f, 60.0f,  0.1f,  true,  p_min_open_get,    p_min_open_set },
-    [PARAM_HEADS_TIMER]= { "heads_timer", "Таймер голов",        "мин", 0.0f, 1440.0f, 1.0f,  true, p_heads_timer_get, p_heads_timer_set },
-    [PARAM_TAILS_END]  = { "tails_end",   "Конец хвостов",       "°C", 0.0f,  150.0f, 0.1f,  true,  p_tails_end_get,   p_tails_end_set },
-    [PARAM_REFLUX]     = { "reflux",      "Флегмовое число",     ":1", 0.0f,  10.0f,  0.1f,  true,  p_reflux_get,      p_reflux_set },
-    [PARAM_POWER]      = { "power",       "Мощность",            "%",  0.0f,  100.0f, 1.0f,  true,  p_power_get,       p_power_set },
-    [PARAM_SETPOINT]   = { "setpoint",    "Уставка",             "°C", 30.0f, 100.0f, 0.5f,  false, p_setpoint_get,    p_setpoint_set },
+    [PARAM_T_FIX]      = { "t_fix",       "T фиксации",          "°C", 0.0f,  150.0f, 0.01f, true,  p_t_fix_get,       p_t_fix_set,       2 },
+    [PARAM_OPEN_TIME]  = { "open_time",   "Время открыт",        "с",  0.0f,  3600.0f, 0.01f, true,  p_open_get,        p_open_set,        2 },
+    [PARAM_CLOSE_TIME] = { "close_time",  "Время закрыт",        "с",  0.0f,  3600.0f, 0.01f, true,  p_close_get,       p_close_set,       2 },
+    [PARAM_HYSTERESIS] = { "hysteresis",  "Гистерезис",          "°C", 0.0f,  20.0f,  0.01f, true,  p_hyst_get,        p_hyst_set,        2 },
+    [PARAM_DECREMENT]  = { "decrement",   "Декремент",           "%",  0.0f,  100.0f, 1.0f,  true,  p_decr_get,        p_decr_set,        0 },
+    [PARAM_MIN_OPEN]   = { "min_open",    "Минимальный открыт",  "с",  0.01f, 60.0f,  0.01f, true,  p_min_open_get,    p_min_open_set,    2 },
+    [PARAM_HEADS_TIMER]= { "heads_timer", "Таймер голов",        "мин", 0.0f, 1440.0f, 1.0f,  true, p_heads_timer_get, p_heads_timer_set, 0 },
+    [PARAM_TAILS_END]  = { "tails_end",   "Конец хвостов",       "°C", 0.0f,  150.0f, 0.1f,  true,  p_tails_end_get,   p_tails_end_set,   1 },
+    [PARAM_REFLUX]     = { "reflux",      "Флегмовое число",     ":1", 0.0f,  10.0f,  0.1f,  true,  p_reflux_get,      p_reflux_set,      1 },
+    [PARAM_POWER]      = { "power",       "Мощность",            "%",  0.0f,  100.0f, 1.0f,  true,  p_power_get,       p_power_set,       0 },
+    [PARAM_SETPOINT]   = { "setpoint",    "Уставка",             "°C", 30.0f, 100.0f, 0.1f,  false, p_setpoint_get,    p_setpoint_set,    1 },
 };
 
 static const struct {
@@ -83,6 +85,15 @@ const param_def_t *param_get_at(int index) {
 }
 
 int param_count(void) { return PARAM_COUNT; }
+
+uint8_t param_edit_decimals(param_id_t id) {
+    const param_def_t *p = param_get_def(id);
+    return p ? p->decimals : 2;
+}
+
+float param_edit_step(param_id_t id) {
+    return param_step_from_decimals(param_edit_decimals(id));
+}
 
 const param_def_t *param_get_by_name(const char *name) {
     if (!name || !name[0]) return NULL;
