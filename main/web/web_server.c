@@ -46,6 +46,8 @@ extern const uint8_t pull_refresh_js_start[] asm("_binary_pull_refresh_js_start"
 extern const uint8_t pull_refresh_js_end[]   asm("_binary_pull_refresh_js_end");
 extern const uint8_t session_widget_js_start[] asm("_binary_session_widget_js_start");
 extern const uint8_t session_widget_js_end[]   asm("_binary_session_widget_js_end");
+extern const uint8_t storage_status_js_start[] asm("_binary_storage_status_js_start");
+extern const uint8_t storage_status_js_end[]   asm("_binary_storage_status_js_end");
 extern const uint8_t uplot_js_start[] asm("_binary_uPlot_iife_min_js_start");
 extern const uint8_t uplot_js_end[]   asm("_binary_uPlot_iife_min_js_end");
 extern const uint8_t uplot_css_start[] asm("_binary_uPlot_min_css_start");
@@ -152,6 +154,10 @@ static esp_err_t h_pullrefreshjs(httpd_req_t *r) {
 static esp_err_t h_sessionwidgetjs(httpd_req_t *r) {
     return send_embedded(r, "/js/session-widget.js", "application/javascript; charset=utf-8",
                          session_widget_js_start, session_widget_js_end);
+}
+static esp_err_t h_storagestatusjs(httpd_req_t *r) {
+    return send_embedded(r, "/js/storage-status.js", "application/javascript; charset=utf-8",
+                         storage_status_js_start, storage_status_js_end);
 }
 static esp_err_t h_uplotjs(httpd_req_t *r) {
     return send_embedded(r, "/vendor/uPlot.iife.min.js",
@@ -381,6 +387,7 @@ static void register_static(httpd_handle_t srv) {
         { .uri="/js/swipe-delete.js", .method=HTTP_GET, .handler=h_swipedeletejs },
         { .uri="/js/pull-refresh.js", .method=HTTP_GET, .handler=h_pullrefreshjs },
         { .uri="/js/session-widget.js", .method=HTTP_GET, .handler=h_sessionwidgetjs },
+        { .uri="/js/storage-status.js", .method=HTTP_GET, .handler=h_storagestatusjs },
         { .uri="/vendor/uPlot.iife.min.js", .method=HTTP_GET, .handler=h_uplotjs },
         { .uri="/vendor/uPlot.min.css",     .method=HTTP_GET, .handler=h_uplotcss },
         { .uri="/app.js",        .method=HTTP_GET, .handler=h_appjs },
