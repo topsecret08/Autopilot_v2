@@ -203,8 +203,11 @@ void ui_diag_overview(void) {
 void ui_diag_i2c_scan(void) { lv_obj_t *c = ui_make_page("I2C");
     extern bool hal_i2c_probe(uint8_t);
     static char buf[512]; buf[0]=0;
+    size_t used = 0;
     for (uint8_t a=1;a<127;a++) if (hal_i2c_probe(a)) {
-        char t[16]; snprintf(t, sizeof(t), "%02X ", a); strcat(buf, t);
+        int n = snprintf(buf + used, sizeof(buf) - used, "%02X ", a);
+        if (n <= 0 || (size_t)n >= sizeof(buf) - used) break;
+        used += (size_t)n;
     }
     lv_obj_t *l = lv_label_create(c);
     lv_label_set_text(l, buf[0] ? buf : "не найдено");

@@ -305,7 +305,7 @@ static esp_err_t h_static(httpd_req_t *r) {
     }
 
     if (uri[0] == '/' && uri[1] == '\0')
-        strcpy(uri, "/index.html");
+        snprintf(uri, sizeof(uri), "%s", "/index.html");
 
     char path[160];
     snprintf(path, sizeof(path), LFS_MOUNT_POINT "/www%s", uri);

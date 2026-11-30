@@ -68,13 +68,13 @@ int profiles_list(char names[][PROFILES_MAX_NAME], int max) {
     // Стабильный порядок для UI/API.
     for (int i = 1; i < count; i++) {
         char tmp[PROFILES_MAX_NAME];
-        strcpy(tmp, names[i]);
+        snprintf(tmp, sizeof(tmp), "%s", names[i]);
         int j = i - 1;
         while (j >= 0 && strcmp(names[j], tmp) > 0) {
-            strcpy(names[j + 1], names[j]);
+            snprintf(names[j + 1], PROFILES_MAX_NAME, "%s", names[j]);
             j--;
         }
-        strcpy(names[j + 1], tmp);
+        snprintf(names[j + 1], PROFILES_MAX_NAME, "%s", tmp);
     }
     return count;
 }
