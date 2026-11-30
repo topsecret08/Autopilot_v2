@@ -9,6 +9,13 @@ from pathlib import Path
 CONFIG_DIR = Path.home() / ".automatika"
 CONFIG_PATH = CONFIG_DIR / "configurator.json"
 
+DEFAULT_BUILD = {
+    "repo_url": "https://github.com/topsecret08/automatika_v2.git",
+    "branch": "main",
+    "source_dir": str(Path.home() / ".automatika" / "src" / "automatika_v2"),
+    "idf_shortcut": "",
+}
+
 
 def load() -> dict:
     data = {"devices": [], "last": {}}
@@ -34,6 +41,30 @@ def save(data: dict) -> None:
             os.chmod(CONFIG_PATH, 0o600)
         except OSError:
             pass
+
+
+def load_build() -> dict:
+    """Настройки вкладки «Сборка из исходников»."""
+    data = dict(DEFAULT_BUILD)
+    saved = load().get("build")
+    if isinstance(saved, dict):
+        for key in DEFAULT_BUILD:
+            if key in saved:
+                data[key] = saved[key]
+    return data
+
+
+def remember_build(repo_url: str, branch: str, source_dir: str,
+                   idf_shortcut: str = "") -> dict:
+    data = load()
+    data["build"] = {
+        "repo_url": repo_url,
+        "branch": branch,
+        "source_dir": source_dir,
+        "idf_shortcut": idf_shortcut,
+    }
+    save(data)
+    return data["build"]
 
 
 def remember(host: str, api_key: str = "") -> dict:

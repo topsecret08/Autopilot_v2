@@ -9,7 +9,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from . import release, storage, store, usb
+from . import release, source_build, storage, store, usb
 from .param_step import adjust_text, step_for_text
 from .core import DeviceClient, DeviceError, file_sha256
 from .theme import (ACCENT, ACCENT_HOVER, BG, BORDER, BUTTON_HOVER, CARD, CARD_ALT, CONTROL_BG,
@@ -82,9 +82,15 @@ class App(tk.Tk):
 
         data = store.load()
         last = data.get("last", {})
+        build_cfg = store.load_build()
         self.host_var = tk.StringVar(value=last.get("host", "automatika.local"))
         self.key_var = tk.StringVar(value=last.get("api_key", ""))
         self.status_var = tk.StringVar(value="Не подключено")
+        self.repo_url_var = tk.StringVar(value=build_cfg["repo_url"])
+        self.branch_var = tk.StringVar(value=build_cfg["branch"])
+        self.source_dir_var = tk.StringVar(value=build_cfg["source_dir"])
+        self.idf_shortcut_var = tk.StringVar(value=build_cfg["idf_shortcut"])
+        self.idf_status_var = tk.StringVar(value="IDF: не проверено")
         self.fw_path = tk.StringVar()
         self.fw_info = tk.StringVar(value="Файл не выбран")
         self.require_idle = tk.BooleanVar(value=True)
@@ -181,6 +187,7 @@ class App(tk.Tk):
             ("device", "Устройство", "cpu"),
             ("setup", "Первичная настройка", "settings"),
             ("firmware", "Прошивка", "upload"),
+            ("source", "Сборка из исходников", "zap"),
             ("params", "Параметры", "sliders-horizontal"),
             ("events", "События", "scroll-text"),
         ]
@@ -250,6 +257,7 @@ class App(tk.Tk):
             ("device", self._build_device_page),
             ("setup", self._build_setup_page),
             ("firmware", self._build_firmware_page),
+            ("source", self._build_source_page),
             ("params", self._build_params_page),
             ("events", self._build_events_page),
         ]:
@@ -469,6 +477,63 @@ class App(tk.Tk):
                               highlightbackground=BORDER, font=_mono(10))
         self.fw_log.pack(fill="both", expand=True, pady=(10, 0))
 
+    def _build_source_page(self, parent) -> None:
+        page = self._scroll_page(parent)
+        _, body = self._card(
+            page, "Сборка из исходников GitHub",
+            "Клонирование репозитория → сборка через IDF_v5.3.2_Powershell → "
+            "прошивка через esptool. Прошивка запускается только после подтверждения.")
+        self._form_row(body, "URL репозитория", self.repo_url_var)
+        self._form_row(body, "Ветка", self.branch_var)
+        self._form_row(body, "Папка исходников", self.source_dir_var)
+        self._form_row(body, "Ярлык IDF (пусто = авто)", self.idf_shortcut_var)
+
+        idf_row = tk.Frame(body, bg=CARD)
+        idf_row.pack(fill="x", pady=(8, 0))
+        tk.Label(idf_row, textvariable=self.idf_status_var, bg=CARD, fg=MUTED,
+                 font=_font(9), wraplength=620, justify="left").pack(side="left",
+                                                                     fill="x", expand=True)
+        self._btn(idf_row, "Проверить IDF", self.check_idf).pack(side="left", padx=(6, 0))
+        self._btn(idf_row, "Выбрать папку", self.pick_source_dir).pack(side="left", padx=(6, 0))
+
+        port_row = tk.Frame(body, bg=CARD)
+        port_row.pack(fill="x", pady=(8, 0))
+        tk.Label(port_row, text="Порт прошивки", bg=CARD, fg=MUTED,
+                 font=_font(9)).pack(side="left")
+        self.source_port_box = ttk.Combobox(port_row, textvariable=self.port_var,
+                                            width=18, state="readonly")
+        self.source_port_box.pack(side="left", padx=8)
+        self._btn(port_row, "Обновить порты", self.refresh_ports,
+                  icon="refresh-cw").pack(side="left")
+        tk.Label(port_row, text="Авто или из списка", bg=CARD, fg=MUTED,
+                 font=_font(9)).pack(side="left", padx=(8, 0))
+
+        actions = tk.Frame(body, bg=CARD)
+        actions.pack(fill="x", pady=(12, 0))
+        self._btn(actions, "Скачать репозиторий", self.clone_source,
+                  icon="folder-open").pack(side="left")
+        self._btn(actions, "Обновить репозиторий", self.update_source,
+                  icon="refresh-cw").pack(side="left", padx=8)
+        self._btn(actions, "Собрать прошивку", self.build_firmware_source,
+                  accent=True, icon="zap").pack(side="left", padx=8)
+
+        actions2 = tk.Frame(body, bg=CARD)
+        actions2.pack(fill="x", pady=(8, 0))
+        self._btn(actions2, "Прошить собранную", self.flash_built_firmware,
+                  kind="danger", icon="upload").pack(side="left")
+        self._btn(actions2, "Скачать → собрать → прошить", self.full_source_pipeline,
+                  accent=True, icon="play").pack(side="left", padx=8)
+
+        _, log_body = self._card(
+            page, "Лог сборки", "Клонирование, вывод idf.py и шаги прошивки.")
+        self.build_log = tk.Text(log_body, height=16, wrap="word", bg="#1E1E22",
+                                 fg=TEXT, insertbackground=TEXT, relief="flat",
+                                 highlightthickness=1, highlightbackground=BORDER,
+                                 font=_mono(10))
+        self.build_log.pack(fill="both", expand=True)
+        self._refresh_idf_status()
+        self.refresh_ports(quiet=True)
+
     def _build_params_page(self, parent) -> None:
         page = self._scroll_page(parent)
         _, body = self._card(page, "Параметры управления", "Быстрый доступ к основным control-параметрам.")
@@ -504,6 +569,19 @@ class App(tk.Tk):
     def log(self, message: str) -> None:
         self.fw_log.insert("end", message + "\n")
         self.fw_log.see("end")
+
+    def blog(self, message: str) -> None:
+        self.build_log.insert("end", message + "\n")
+        self.build_log.see("end")
+
+    def _blog_async(self, message: str) -> None:
+        self.after(0, lambda: self.blog(message))
+
+    def _set_port_values(self, devices: list[str]) -> None:
+        self.port_box["values"] = devices
+        source_box = getattr(self, "source_port_box", None)
+        if source_box is not None:
+            source_box["values"] = devices
 
     def _async(self, work, done=None) -> None:
         if self.busy:
@@ -600,7 +678,7 @@ class App(tk.Tk):
                 messagebox.showerror("Automatika", str(exc))
             return
         devices = [p.device for p in ports]
-        self.port_box["values"] = devices
+        self._set_port_values(devices)
         if devices and not self.port_var.get():
             self.port_var.set(usb.guess_flash_port(ports))
         if not quiet:
@@ -613,7 +691,7 @@ class App(tk.Tk):
             return ports, found
         def done(result):
             ports, found = result
-            self.port_box["values"] = [p.device for p in ports]
+            self._set_port_values([p.device for p in ports])
             if found is None:
                 ports_desc = ", ".join(f"{p.device} ({p.description})" for p in ports) or "нет"
                 self.qlog(
@@ -699,6 +777,204 @@ class App(tk.Tk):
         def done(method):
             self.qlog(f"Обновление завершено ({method}).")
             self.refresh_device()
+        self._async(work, done)
+
+    # ------------------------------------------------------------------
+    # Build from source (GitHub → IDF 5.3.2 → esptool)
+    # ------------------------------------------------------------------
+    def _save_source_settings(self) -> None:
+        store.remember_build(
+            repo_url=self.repo_url_var.get().strip(),
+            branch=self.branch_var.get().strip(),
+            source_dir=self.source_dir_var.get().strip(),
+            idf_shortcut=self.idf_shortcut_var.get().strip(),
+        )
+
+    def _source_paths(self) -> tuple[str, str, Path]:
+        self._save_source_settings()
+        url = source_build.validate_repo_url(self.repo_url_var.get())
+        branch = source_build.validate_branch(self.branch_var.get())
+        dest = source_build.validate_source_dir(self.source_dir_var.get())
+        return url, branch, dest
+
+    def _source_idf(self) -> source_build.IdfEnv:
+        return source_build.find_idf(self.idf_shortcut_var.get().strip() or None)
+
+    def _refresh_idf_status(self) -> None:
+        try:
+            env = self._source_idf()
+            self.idf_status_var.set(f"IDF 5.3.2: {env.profile}")
+        except DeviceError as exc:
+            self.idf_status_var.set(f"IDF не найден: {exc}")
+
+    def check_idf(self) -> None:
+        try:
+            env = self._source_idf()
+        except DeviceError as exc:
+            self.idf_status_var.set("IDF не найден")
+            self.blog(str(exc))
+            messagebox.showerror("Automatika", str(exc))
+            return
+        self.idf_status_var.set(f"IDF 5.3.2: {env.profile}")
+        self.blog(f"IDF найден: ярлык {env.shortcut}, профиль {env.profile}")
+
+    def pick_source_dir(self) -> None:
+        path = filedialog.askdirectory(title="Папка для исходников automatika_v2")
+        if not path:
+            return
+        self.source_dir_var.set(path)
+        self._save_source_settings()
+        self.blog(f"Папка исходников: {path}")
+
+    def _selected_flash_port(self) -> str:
+        port = self.port_var.get().strip()
+        if not port:
+            messagebox.showwarning(
+                "Automatika", "Выберите COM-порт (кнопка «Обновить порты»)",
+                parent=self)
+            return ""
+        return port
+
+    def _device_state_for_flash(self) -> dict | None:
+        ports = usb.list_ports()
+        found = usb.find_device(ports)
+        info = found[1] if found else None
+        usb.check_idle(info)
+        if info is not None:
+            key = str(info.get("api_key", ""))
+            if key:
+                self.after(0, lambda: self.key_var.set(key))
+        return info
+
+    def clone_source(self) -> None:
+        try:
+            url, branch, dest = self._source_paths()
+        except DeviceError as exc:
+            messagebox.showerror("Automatika", str(exc), parent=self)
+            return
+
+        def work():
+            self._blog_async(f"Скачиваю {url}, ветка {branch} ...")
+            root = source_build.prepare_source(url, branch, dest, self._blog_async)
+            self._blog_async(f"Исходники готовы: {root}")
+            return root
+
+        def done(root):
+            self.blog(f"Папка исходников: {root}")
+
+        self._async(work, done)
+
+    def update_source(self) -> None:
+        try:
+            _url, branch, dest = self._source_paths()
+        except DeviceError as exc:
+            messagebox.showerror("Automatika", str(exc), parent=self)
+            return
+
+        def work():
+            self._blog_async(f"Обновляю репозиторий до origin/{branch} ...")
+            root = source_build.update_repo(dest, branch, self._blog_async)
+            self._blog_async(f"Репозиторий обновлён: {root}")
+            return root
+
+        self._async(work, lambda root: self.blog(f"Обновлено: {root}"))
+
+    def build_firmware_source(self) -> None:
+        try:
+            _url, branch, dest = self._source_paths()
+            env = self._source_idf()
+        except DeviceError as exc:
+            messagebox.showerror("Automatika", str(exc), parent=self)
+            return
+        if not (dest / "CMakeLists.txt").is_file():
+            messagebox.showwarning(
+                "Automatika",
+                "Сначала скачайте репозиторий кнопкой «Скачать репозиторий»",
+                parent=self)
+            return
+
+        def work():
+            self._blog_async(f"Сборка в {dest} через {env.profile} ...")
+            build_dir = source_build.build_source(dest, env.profile, self._blog_async)
+            self._blog_async(f"Готово: {build_dir}")
+            return build_dir
+
+        def done(build_dir):
+            self.blog(f"Прошивка собрана: {build_dir}")
+            self.refresh_ports(quiet=True)
+
+        self._async(work, done)
+
+    def flash_built_firmware(self) -> None:
+        try:
+            _url, _branch, dest = self._source_paths()
+            port = self._selected_flash_port()
+            if not port:
+                return
+            info = self._device_state_for_flash()
+            build_dir = dest / "build"
+            files = usb.locate_artifacts(build_dir)
+            usb.check_sizes(files)
+            preview = "\n".join(source_build.flash_args_preview(port, build_dir))
+        except DeviceError as exc:
+            messagebox.showerror("Automatika", str(exc), parent=self)
+            return
+
+        if not messagebox.askyesno(
+                "Automatika",
+                "Прошить собранную прошивку?\n\n"
+                + preview
+                + "\n\nЗагрузчик, таблица разделов, приложение и веб-интерфейс "
+                  "будут перезаписаны. Процесс должен быть остановлен.",
+                parent=self):
+            return
+
+        def work():
+            self._blog_async(f"Прошивка через {port} ...")
+            usb.flash_usb(port, build_dir, info=info, log=self._blog_async)
+            return build_dir
+
+        def done(_build_dir):
+            self.blog("Прошивка завершена, плата перезагружается.")
+            self.refresh_device()
+
+        self._async(work, done)
+
+    def full_source_pipeline(self) -> None:
+        try:
+            url, branch, dest = self._source_paths()
+            env = self._source_idf()
+            port = self._selected_flash_port()
+            if not port:
+                return
+            info = self._device_state_for_flash()
+            preview = source_build.pipeline_preview(
+                url, branch, dest, env.profile, port)
+        except DeviceError as exc:
+            messagebox.showerror("Automatika", str(exc), parent=self)
+            return
+
+        if not messagebox.askyesno(
+                "Automatika",
+                "Скачать репозиторий, собрать прошивку и прошить плату?\n\n"
+                + preview
+                + "\n\nПроцесс на плате должен быть остановлен.",
+                parent=self):
+            return
+
+        def work():
+            self._blog_async("Шаг 1/3: скачивание исходников ...")
+            source_build.prepare_source(url, branch, dest, self._blog_async)
+            self._blog_async("Шаг 2/3: сборка прошивки ...")
+            build_dir = source_build.build_source(dest, env.profile, self._blog_async)
+            self._blog_async(f"Шаг 3/3: прошивка через {port} ...")
+            usb.flash_usb(port, build_dir, info=info, log=self._blog_async)
+            return build_dir
+
+        def done(build_dir):
+            self.blog(f"Готово: исходники {dest}, прошивка {build_dir}.")
+            self.refresh_device()
+
         self._async(work, done)
 
     # ------------------------------------------------------------------
