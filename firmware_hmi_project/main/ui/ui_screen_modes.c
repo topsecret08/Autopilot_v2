@@ -1,6 +1,7 @@
 /*
- * Экран «Режимы»: выбор одного из 8 канонических режимов контроллера.
- * Канонический список — main/core/menu_tree.c; Gabriel в нём отсутствует.
+ * Экран «Режимы»: выбор одного из 9 режимов контроллера.
+ * 8 канонических режимов — main/core/menu_tree.c; Габриэль — алиас
+ * двойной перегонки, но поддерживается CAN-командой по отдельному type id.
  */
 
 #include "ui_screen_modes.h"
@@ -32,6 +33,7 @@ static const mode_entry_t s_modes[] = {
     { "nbk",     "НБК",         "Настаивание",       UI_GEN_WORK_NBK },
     { "vacuum",  "Вакуум",      "Вакуумная перегонка", UI_GEN_WORK_VACUUM },
     { "double",  "Двойная",     "Двойная перегонка", UI_GEN_WORK_DOUBLE },
+    { "gabriel", "Габриэль",    "Метод Габриэля",   UI_GEN_WORK_DOUBLE },
     { "ferment", "Брожение",    "Термостат",         UI_GEN_WORK_FERMENTATION },
 };
 
@@ -141,13 +143,12 @@ lv_obj_t *ui_screen_modes_create(lv_event_cb_t on_select)
     lv_obj_set_style_bg_opa(grid, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(grid, 0, 0);
 
-    for (size_t i = 0; i < sizeof(s_modes) / sizeof(s_modes[0]); i += 2) {
+    const size_t modes_count = sizeof(s_modes) / sizeof(s_modes[0]);
+    for (size_t i = 0; i < modes_count; i += 3) {
         lv_obj_t *row = make_row(grid);
-        make_button(row, s_modes[i].title, s_modes[i].subtitle,
-                    on_mode_click, (void *)&s_modes[i]);
-        if (i + 1 < sizeof(s_modes) / sizeof(s_modes[0])) {
-            make_button(row, s_modes[i + 1].title, s_modes[i + 1].subtitle,
-                        on_mode_click, (void *)&s_modes[i + 1]);
+        for (size_t j = i; j < modes_count && j < i + 3; j++) {
+            make_button(row, s_modes[j].title, s_modes[j].subtitle,
+                        on_mode_click, (void *)&s_modes[j]);
         }
     }
 

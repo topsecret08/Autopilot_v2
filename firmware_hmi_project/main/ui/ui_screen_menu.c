@@ -77,7 +77,7 @@ lv_obj_t *ui_screen_menu_create(lv_event_cb_t on_select)
     s_btn[3] = ui_fut_menu_button(row2, LV_SYMBOL_SETTINGS,
         "Система", "Обновление · API · Язык", false, on_select, &s_ids[3]);
     s_btn[4] = ui_fut_menu_button(row3, LV_SYMBOL_LIST,
-        "Режимы", "8 режимов процесса", false, on_select, &s_ids[4]);
+        "Режимы", "9 режимов процесса", false, on_select, &s_ids[4]);
 
     /* Пять кнопок должны помещаться в 800x480 вместе с шапкой и футером. */
     for (int i = 0; i < UI_MENU_COUNT; i++) {
