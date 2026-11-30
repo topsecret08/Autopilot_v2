@@ -1,5 +1,6 @@
 #include "ota_guard.h"
 
+#include "ota/ota_logic.h"
 #include "ota_manager.h"
 #include "secure_ota.h"
 
@@ -25,24 +26,20 @@ static void guard_unlock(void) {
     if (s_mtx) xSemaphoreGive(s_mtx);
 }
 
-esp_err_t ota_guard_check(void) {
+static ota_guard_reason_t current_reason(void) {
     // Проверяем оба OTA-механизма: managed (ota_manager) и secure (secure_ota),
-    // а также прямую загрузку через /api/ota.
-    if (s_reserved || s_web_running || ota_manager_update_running() ||
-        secure_ota_in_progress()) {
-        s_reason = "update in progress";
-        return ESP_ERR_INVALID_STATE;
-    }
-    if (state_get()->is_running || session_is_running()) {
-        s_reason = "process is running";
-        return ESP_ERR_INVALID_STATE;
-    }
-    if (!ctrl_safety_ok() || estop_is_pressed()) {
-        s_reason = "safety/estop active";
-        return ESP_ERR_INVALID_STATE;
-    }
-    s_reason = "allowed";
-    return ESP_OK;
+    // а также прямую загрузку через /api/ota. Приоритет причин не изменён.
+    return ota_guard_evaluate(s_reserved, s_web_running,
+                              ota_manager_update_running() ||
+                                  secure_ota_in_progress(),
+                              state_get()->is_running || session_is_running(),
+                              ctrl_safety_ok(), estop_is_pressed());
+}
+
+esp_err_t ota_guard_check(void) {
+    ota_guard_reason_t reason = current_reason();
+    s_reason = ota_guard_reason_name(reason);
+    return reason == OTA_GUARD_ALLOWED ? ESP_OK : ESP_ERR_INVALID_STATE;
 }
 
 const char *ota_guard_reason(void) { return s_reason; }
@@ -51,8 +48,9 @@ void ota_guard_set_web_running(bool on) { s_web_running = on; }
 
 bool ota_guard_try_reserve(void) {
     guard_lock();
-    bool ok = !s_reserved && ota_guard_check() == ESP_OK;
-    if (ok) s_reserved = true;
+    ota_guard_reason_t reason = current_reason();
+    bool ok = ota_guard_reserve(&s_reserved, reason);
+    if (!ok) s_reason = ota_guard_reason_name(reason);
     guard_unlock();
     return ok;
 }

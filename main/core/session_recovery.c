@@ -1,4 +1,5 @@
 #include "session_recovery.h"
+#include "core/session_logic.h"
 #include "config.h"
 #include "state.h"
 #include "events.h"
@@ -65,17 +66,14 @@ bool session_load(session_snapshot_t *s) {
     session_snapshot_t tmp;
     size_t len = sizeof(tmp);
     if (nvs_get_blob(s_nvs, "session", &tmp, &len) != ESP_OK) return false;
-    if (len != sizeof(tmp) || tmp.magic != SESSION_MAGIC) return false;
-
-    // Проверка возраста возможна только при валидных часах. Если SNTP ещё
-    // не синхронизирован, снимок принимается: лучше предложить продолжение,
-    // чем потерять данные сессии.
-    if (tmp.saved_at > 0 && time_is_valid()) {
-        int64_t age = time_now_unix() - tmp.saved_at;
-        if (age < 0 || age > SESSION_VALID_SEC) {
-            ESP_LOGI(TAG, "snapshot too old (%lld s)", (long long)age);
-            return false;
+    if (!session_snapshot_valid(len, sizeof(tmp), tmp.magic, SESSION_MAGIC,
+                                tmp.saved_at, time_is_valid() ? time_now_unix() : 0,
+                                time_is_valid(), SESSION_VALID_SEC)) {
+        if (tmp.saved_at > 0 && time_is_valid()) {
+            ESP_LOGI(TAG, "snapshot too old (%lld s)",
+                     (long long)(time_now_unix() - tmp.saved_at));
         }
+        return false;
     }
 
     *s = tmp;

@@ -1,4 +1,5 @@
 #include "ctrl_pid.h"
+#include "control/control_logic.h"
 #include "adaptive_pid.h"
 #include "ctrl_heater.h"
 #include "ctrl_safety.h"
@@ -69,13 +70,13 @@ void ctrl_pid_init_ext(float kp, float ki, float kd, float sp,
     if (p.h) autopid_destroy(p.h);
     memset(&p, 0, sizeof(p));
 
-    p.kp = (kp > 0.0f) ? (double)kp : PID_KP_DEFAULT;
-    p.ki = (ki > 0.0f) ? (double)ki : PID_KI_DEFAULT;
-    p.kd = (kd > 0.0f) ? (double)kd : PID_KD_DEFAULT;
+    p.kp = pid_gain_or_default(kp, PID_KP_DEFAULT);
+    p.ki = pid_gain_or_default(ki, PID_KI_DEFAULT);
+    p.kd = pid_gain_or_default(kd, PID_KD_DEFAULT);
     p.sp = sp;
     p.out_min = 0.0;
     p.out_max = PID_OUTPUT_MAX;
-    p.sample_ms = (sample_ms > 0.0f) ? (double)sample_ms : (double)PID_TIMESTEP_MS;
+    p.sample_ms = pid_sample_ms_or_default(sample_ms, (double)PID_TIMESTEP_MS);
     p.last_us = esp_timer_get_time();
     p.channel = temp_channel;
     p.at_hyst = 1.0f;
@@ -185,7 +186,7 @@ static float at_run(float in) {
 // ------------------------------------------------------------------
 float ctrl_pid_compute(float in) {
     // Отказ датчика — не трогаем нагрев, просто нулевой выход.
-    if (!isfinite(in) || in <= -50.0f) {
+    if (!pid_input_valid(in)) {
         p.out = 0.0;
         p.bang_on = false;
         return 0.0f;

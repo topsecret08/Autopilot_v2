@@ -1,4 +1,5 @@
 #include "ota_manager.h"
+#include "ota/ota_logic.h"
 #include "config.h"
 #include "ota_guard.h"
 #include "ota_signature.h"
@@ -156,9 +157,9 @@ static void confirm_from_window(void) {
 /* ------------------------------------------------------------------ */
 
 static esp_err_t flash_from_url(const char *url) {
-    if (!url || strncmp(url, "http", 4) != 0) return ESP_ERR_INVALID_ARG;
-    if (strncmp(url, "http://", 7) == 0 && !OTA_ALLOW_PLAIN_HTTP) {
-        ESP_LOGE(TAG, "plain HTTP OTA disabled; use https://");
+    // Строгая проверка схемы: "httpx://" и пустая строка больше не проходят.
+    if (!ota_url_scheme_allowed(url, OTA_ALLOW_PLAIN_HTTP)) {
+        ESP_LOGE(TAG, "OTA URL scheme rejected; use https://");
         return ESP_ERR_INVALID_ARG;
     }
 

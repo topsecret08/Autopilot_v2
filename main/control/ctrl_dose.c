@@ -1,4 +1,5 @@
 #include "ctrl_dose.h"
+#include "control/control_logic.h"
 #include "config.h"
 
 #include "control/ctrl_safety.h"
@@ -90,16 +91,9 @@ static bool guard_ok(void) {
 }
 
 static uint32_t rate_to_step_us(float rate_mlmin, uint32_t steps_per_ml) {
-    if (rate_mlmin <= 0.0f) rate_mlmin = control_config_get_rate_ml_min();
-    if (rate_mlmin > CTRL_DOSE_MAX_RATE_MLMIN) rate_mlmin = CTRL_DOSE_MAX_RATE_MLMIN;
-
-    float steps_per_s = (rate_mlmin / 60.0f) * (float)steps_per_ml;
-    if (steps_per_s < 0.1f) steps_per_s = 0.1f;
-
-    float us = 1000000.0f / steps_per_s;
-    if (us < (float)PUMP_MIN_STEP_US) us = (float)PUMP_MIN_STEP_US;
-    if (us > 1000000.0f) us = 1000000.0f;
-    return (uint32_t)us;
+    return dose_step_period_us(rate_mlmin, steps_per_ml,
+                               control_config_get_rate_ml_min(),
+                               CTRL_DOSE_MAX_RATE_MLMIN, PUMP_MIN_STEP_US);
 }
 
 static void pump_set_dir(bool nbk_feed) {
@@ -183,10 +177,10 @@ static void solenoid_duty(float permille) {
 // ------------------------------------------------------------------
 
 static void exec_volume(float volume_ml, float rate_mlmin) {
-    if (volume_ml <= 0.0f) return;
+    if (!dose_volume_valid(volume_ml)) return;
     if (volume_ml > DOSER_MAX_DOSE_ML) volume_ml = DOSER_MAX_DOSE_ML;
-    if (rate_mlmin <= 0.0f) rate_mlmin = control_config_get_rate_ml_min();
-    if (rate_mlmin > CTRL_DOSE_MAX_RATE_MLMIN) rate_mlmin = CTRL_DOSE_MAX_RATE_MLMIN;
+    rate_mlmin = dose_rate_clamp(rate_mlmin, control_config_get_rate_ml_min(),
+                                 CTRL_DOSE_MAX_RATE_MLMIN);
 
     output_device_t dev = control_config_get_output_device();
     s_busy = true;
@@ -302,7 +296,8 @@ esp_err_t ctrl_dose_init(void) {
 
 
 bool ctrl_dose_set_nbk_feed(bool nbk_feed) {
-    if (s_busy) return false; // interlock: don't switch direction while running
+    // interlock: don't switch direction while running
+    if (!dose_dir_change_allowed(s_busy)) return false;
     s_nbk_feed_dir = nbk_feed;
     pump_set_dir(nbk_feed);
     return true;
@@ -339,7 +334,7 @@ bool ctrl_dose_volume(float volume_ml, float rate_ml_per_min) {
         events_log(EVENT_WARNING, "Dose rejected: doser disabled in profile");
         return false;
     }
-    if (volume_ml <= 0.0f) return false;
+    if (!dose_volume_valid(volume_ml)) return false;
     if (!guard_ok()) {
         events_log(EVENT_WARNING, "Dose %.1f ml rejected: safety/estop", volume_ml);
         return false;

@@ -1,0 +1,202 @@
+#include "auth_logic.h"
+#include "rate_logic.h"
+#include "ota_logic.h"
+#include "control_logic.h"
+#include "session_logic.h"
+#include "safety_logic.h"
+#include "estop_logic.h"
+#include "config.h"
+
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+// session_recovery.h тянет esp_err.h, поэтому константы дублируются здесь.
+#ifndef SESSION_MAGIC
+#define SESSION_MAGIC 0x53455331u
+#endif
+
+static int failures = 0;
+
+#define CHECK(cond) do { \
+    if (!(cond)) { \
+        fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); \
+        failures++; \
+    } \
+} while (0)
+
+static void test_auth(void) {
+    CHECK(auth_token_eq("abc", "abc"));
+    CHECK(!auth_token_eq("abc", "abcd"));
+    CHECK(!auth_token_eq("abc", "abd"));
+    CHECK(!auth_token_eq("", ""));
+    CHECK(!auth_token_eq(NULL, "x"));
+    CHECK(!auth_token_eq("x", NULL));
+
+    CHECK(auth_ws_token_ok(NULL, "token", 100, 200, true));
+    CHECK(!auth_ws_token_ok(NULL, "token", 100, 200, false));
+    CHECK(auth_ws_token_ok("token", "token", 150, 200, false));
+    CHECK(!auth_ws_token_ok("token", "token", 201, 200, false));
+    CHECK(auth_ws_token_ok("token", "token", 200, 200, false));
+    CHECK(!auth_ws_token_ok("other", "token", 150, 200, false));
+}
+
+static void test_rate(void) {
+    float tokens = 1.0f;
+    int64_t last = 1000000;
+    CHECK(rate_bucket_take(&tokens, 1000000, &last, 10.0f, 20.0f));
+    CHECK(tokens == 0.0f);
+    CHECK(!rate_bucket_take(&tokens, 1000000, &last, 10.0f, 20.0f));
+    CHECK(last == 1000000);
+
+    CHECK(rate_bucket_take(&tokens, 1100000, &last, 10.0f, 20.0f));
+    CHECK(fabsf(tokens - 0.0f) < 0.001f);
+
+    tokens = 0.0f;
+    last = 0;
+    CHECK(rate_bucket_take(&tokens, 10000000, &last, 10.0f, 5.0f));
+    CHECK(tokens <= 5.0f);
+
+    tokens = 0.999f;
+    last = 0;
+    CHECK(!rate_bucket_take(&tokens, 0, &last, 10.0f, 20.0f));
+    CHECK(fabsf(tokens - 0.999f) < 0.0001f);
+
+    tokens = 5.0f;
+    last = 0;
+    CHECK(!rate_bucket_take(&tokens, 0, &last, 10.0f, 0.0f));
+    CHECK(!rate_bucket_take(&tokens, 0, &last, 0.0f, 10.0f));
+
+    CHECK(rate_bucket_retry_after_s(0.9f, 10.0f) >= 1.0f);
+    CHECK(rate_bucket_retry_after_s(0.0f, 10.0f) >= 1.0f);
+    CHECK(rate_bucket_retry_after_s(1.0f, 10.0f) == 0.0f);
+    CHECK(rate_bucket_retry_after_s(0.0f, 0.0f) == 1.0f);
+}
+
+static void test_ota_logic(void) {
+    CHECK(ota_guard_evaluate(false, false, false, false, true, false) ==
+          OTA_GUARD_ALLOWED);
+    CHECK(ota_guard_evaluate(true, false, false, false, true, false) ==
+          OTA_GUARD_UPDATE_IN_PROGRESS);
+    CHECK(ota_guard_evaluate(false, true, false, false, true, false) ==
+          OTA_GUARD_UPDATE_IN_PROGRESS);
+    CHECK(ota_guard_evaluate(false, false, true, false, true, false) ==
+          OTA_GUARD_UPDATE_IN_PROGRESS);
+    CHECK(ota_guard_evaluate(false, false, false, true, true, false) ==
+          OTA_GUARD_PROCESS_RUNNING);
+    CHECK(ota_guard_evaluate(false, false, false, false, false, false) ==
+          OTA_GUARD_SAFETY_ESTOP);
+    CHECK(ota_guard_evaluate(false, false, false, false, true, true) ==
+          OTA_GUARD_SAFETY_ESTOP);
+
+    bool reserved = false;
+    ota_guard_reason_t reason =
+        ota_guard_evaluate(false, false, false, false, true, false);
+    CHECK(ota_guard_reserve(&reserved, reason));
+    CHECK(!ota_guard_reserve(&reserved, reason));
+    CHECK(!ota_guard_reserve(&reserved, OTA_GUARD_PROCESS_RUNNING));
+    ota_guard_unreserve(&reserved);
+    CHECK(ota_guard_reserve(&reserved, reason));
+    ota_guard_unreserve(&reserved);
+
+    CHECK(strcmp(ota_guard_reason_name(OTA_GUARD_ALLOWED), "allowed") == 0);
+    CHECK(strcmp(ota_guard_reason_name(OTA_GUARD_SAFETY_ESTOP),
+                 "safety/estop active") == 0);
+
+    CHECK(ota_url_scheme_allowed("https://example.com/fw.bin", false));
+    CHECK(!ota_url_scheme_allowed("http://example.com/fw.bin", false));
+    CHECK(ota_url_scheme_allowed("http://example.com/fw.bin", true));
+    CHECK(!ota_url_scheme_allowed("httpx://example.com", true));
+    CHECK(!ota_url_scheme_allowed("HTTP://example.com", true));
+    CHECK(!ota_url_scheme_allowed("", true));
+    CHECK(!ota_url_scheme_allowed(NULL, true));
+}
+
+static void test_control_logic(void) {
+    CHECK(pid_input_valid(20.0f));
+    CHECK(!pid_input_valid(NAN));
+    CHECK(!pid_input_valid(INFINITY));
+    CHECK(!pid_input_valid(-INFINITY));
+    CHECK(pid_input_valid(-49.9f));
+    CHECK(!pid_input_valid(-50.0f));
+    CHECK(!pid_input_valid(-50.1f));
+
+    CHECK(pid_gain_or_default(1.5f, 2.0) == 1.5);
+    CHECK(pid_gain_or_default(NAN, 2.0) == 2.0);
+    CHECK(pid_gain_or_default(0.0f, 2.0) == 2.0);
+    CHECK(pid_sample_ms_or_default(100.0f, 250.0) == 100.0);
+    CHECK(pid_sample_ms_or_default(INFINITY, 250.0) == INFINITY);
+
+    CHECK(dose_rate_clamp(NAN, 10.0f, 120.0f) == 10.0f);
+    CHECK(dose_rate_clamp(INFINITY, 10.0f, 120.0f) == 120.0f);
+    CHECK(dose_rate_clamp(0.0f, 10.0f, 120.0f) == 10.0f);
+    CHECK(dose_rate_clamp(500.0f, 10.0f, 120.0f) == 120.0f);
+
+    CHECK(dose_step_period_us(60.0f, 10, 10.0f, 120.0f, 400) == 100000u);
+    CHECK(dose_step_period_us(60.0f, 0, 10.0f, 120.0f, 400) == 1000000u);
+    CHECK(dose_step_period_us(NAN, 1000, 10.0f, 120.0f, 400) >= 400u);
+    CHECK(dose_step_period_us(60.0f, 100000, 10.0f, 120.0f, 400) >= 400u);
+
+    CHECK(dose_request_valid(10.0f, true, true, false, true));
+    CHECK(!dose_request_valid(NAN, true, true, false, true));
+    CHECK(!dose_request_valid(INFINITY, true, true, false, true));
+    CHECK(!dose_request_valid(0.0f, true, true, false, true));
+    CHECK(!dose_request_valid(-1.0f, true, true, false, true));
+    CHECK(!dose_request_valid(10.0f, false, true, false, true));
+    CHECK(!dose_request_valid(10.0f, true, false, false, true));
+    CHECK(!dose_request_valid(10.0f, true, true, true, true));
+    CHECK(!dose_request_valid(10.0f, true, true, false, false));
+    CHECK(dose_dir_change_allowed(false));
+    CHECK(!dose_dir_change_allowed(true));
+}
+
+static void test_session_logic(void) {
+    CHECK(session_snapshot_valid(32, 32, SESSION_MAGIC, SESSION_MAGIC,
+                                 1000, 2000, true, 1800));
+    CHECK(!session_snapshot_valid(31, 32, SESSION_MAGIC, SESSION_MAGIC,
+                                  1000, 2000, true, 1800));
+    CHECK(!session_snapshot_valid(32, 32, 0, SESSION_MAGIC,
+                                  1000, 2000, true, 1800));
+    CHECK(!session_snapshot_valid(32, 32, SESSION_MAGIC, SESSION_MAGIC,
+                                  2001, 2000, true, 1800));
+    CHECK(session_snapshot_valid(32, 32, SESSION_MAGIC, SESSION_MAGIC,
+                                 0, 2000, true, 1800));
+    CHECK(session_snapshot_valid(32, 32, SESSION_MAGIC, SESSION_MAGIC,
+                                 1000, 100000, false, 1800));
+    CHECK(session_snapshot_valid(32, 32, SESSION_MAGIC, SESSION_MAGIC,
+                                 0, 1000, false, 1800));
+}
+
+static void test_safety_logic(void) {
+    CHECK(estop_level_active(ESTOP_ACTIVE_LEVEL));
+    CHECK(!estop_level_active(ESTOP_ACTIVE_LEVEL == 1 ? 0 : 1));
+
+    CHECK(safety_policy_allows(SAFETY_POL_CRITICAL, false, false, false,
+                               true, false));
+    CHECK(!safety_policy_allows(SAFETY_POL_QUALITY, true, false, false,
+                                true, false));
+    CHECK(!safety_policy_allows(SAFETY_POL_EXPERIMENTAL, true, false,
+                                false, true, false));
+    CHECK(!safety_policy_allows(SAFETY_POL_CRITICAL, false, true, false,
+                                true, true));
+    CHECK(!safety_policy_allows(SAFETY_POL_CRITICAL, false, true, false,
+                                false, false));
+    CHECK(!safety_policy_allows(SAFETY_POL_QUALITY, false, true, false,
+                                true, false));
+    CHECK(!safety_policy_allows(SAFETY_POL_EXPERIMENTAL, true, true, true,
+                                true, false));
+    CHECK(safety_policy_allows(SAFETY_POL_EXPERIMENTAL, true, true, false,
+                               true, false));
+}
+
+int test_logic_extra(void) {
+    failures = 0;
+    test_auth();
+    test_rate();
+    test_ota_logic();
+    test_control_logic();
+    test_session_logic();
+    test_safety_logic();
+    return failures;
+}

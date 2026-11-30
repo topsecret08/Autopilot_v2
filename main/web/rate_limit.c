@@ -1,4 +1,5 @@
 #include "rate_limit.h"
+#include "web/rate_logic.h"
 #include "config.h"
 
 #include "esp_timer.h"
@@ -23,22 +24,10 @@ bool rate_limit_allow(void) {
 
     xSemaphoreTake(s_mtx, portMAX_DELAY);
 
-    int64_t now = esp_timer_get_time();
-    int64_t dt = now - s_last_us;
-    if (dt > 0) {
-        s_tokens += ((float)dt / 1e6f) * (float)API_RATE_LIMIT_PER_S;
-        if (s_tokens > (float)API_RATE_LIMIT_BURST)
-            s_tokens = (float)API_RATE_LIMIT_BURST;
-        s_last_us = now;
-    }
-
-    bool ok = false;
-    if (s_tokens >= 1.0f) {
-        s_tokens -= 1.0f;
-        ok = true;
-    } else {
-        s_rejected++;
-    }
+    bool ok = rate_bucket_take(&s_tokens, esp_timer_get_time(), &s_last_us,
+                               (float)API_RATE_LIMIT_PER_S,
+                               (float)API_RATE_LIMIT_BURST);
+    if (!ok) s_rejected++;
 
     xSemaphoreGive(s_mtx);
     return ok;
