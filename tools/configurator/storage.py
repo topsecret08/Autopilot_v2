@@ -53,8 +53,8 @@ def parse_storage_status(payload: Any) -> dict[str, Any]:
 def storage_summary(info: dict[str, Any] | None) -> str:
     if not info:
         return "Хранилище: нет данных"
-    if not info["migrated"]:
-        return "Локальные SD/БД контроллера"
+    if not info["migrated"] and info["owner"] != "hmi_tf":
+        return f"Хранилище: {info['owner']} · ожидается HMI TF"
     if info["bulk_available"]:
         return f"HMI TF · {info['transport'] or 'wifi'} · данные доступны"
     reason = f": {info['reason']}" if info["reason"] else ""

@@ -46,7 +46,9 @@ export function parseStorageStatus(payload) {
 /** Короткая подпись состояния хранилища для строк/карточек. */
 export function storageStatusLabel(info) {
   if (!info) return 'Хранилище: нет данных';
-  if (!info.migrated) return 'Локальные SD/БД контроллера';
+  if (!info.migrated && info.owner !== 'hmi_tf') {
+    return `Хранилище: ${info.owner} · ожидается HMI TF`;
+  }
   if (info.bulkAvailable) {
     return `HMI TF · ${info.transport || 'wifi'} · данные доступны`;
   }

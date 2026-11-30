@@ -3019,7 +3019,7 @@ async function renderHealth() {
       ['Min heap', `${Math.round(Number(data.min_free_heap || 0) / 1024)} КБ`],
       ['PSRAM', `${Math.round(Number(data.free_psram || 0) / 1024)} КБ`],
       ['Wi-Fi RSSI', `${data.wifi_rssi || 0} dBm`],
-      ['SD контроллера', data.sd ? 'да' : 'нет'],
+      ['Локальная SD (legacy)', data.sd ? 'доступна' : 'отключена'],
       ['Датчики', String(data.sensors || 0)],
       ['Safety', data.safety ? 'ok' : 'ошибка'],
       ['E-STOP', data.estop ? 'активен' : 'нет']
