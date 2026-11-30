@@ -2,10 +2,12 @@
 #include "regulator_settings_logic.h"
 #include "heater_logic.h"
 #include "storage_paths.h"
+#include "hmi_upload_contract.h"
 
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 static int failures = 0;
 
@@ -77,12 +79,56 @@ static void test_storage_paths(void) {
     CHECK(!storage_is_controller_local_sd_path(""));
 }
 
+static void test_hmi_upload_contract(void) {
+    CHECK(hmi_upload_domain_allowed("help"));
+    CHECK(hmi_upload_domain_allowed("lessons"));
+    CHECK(hmi_upload_domain_allowed("tests"));
+    CHECK(hmi_upload_domain_allowed("recipes"));
+    CHECK(hmi_upload_domain_allowed("imports"));
+    CHECK(strcmp(hmi_upload_domain_dir("imports"), "history/imports") == 0);
+    CHECK(!hmi_upload_domain_allowed("logs"));
+    CHECK(!hmi_upload_domain_allowed("history"));
+    CHECK(!hmi_upload_domain_allowed("verify"));
+    CHECK(!hmi_upload_domain_allowed("manifest"));
+    CHECK(!hmi_upload_domain_allowed(NULL));
+
+    CHECK(hmi_upload_path_allowed("notes.json"));
+    CHECK(hmi_upload_path_allowed("sub/recipe.csv"));
+    CHECK(hmi_upload_path_allowed("calc.md"));
+    CHECK(!hmi_upload_path_allowed(NULL));
+    CHECK(!hmi_upload_path_allowed(""));
+    CHECK(!hmi_upload_path_allowed("../notes.json"));
+    CHECK(!hmi_upload_path_allowed("/notes.json"));
+    CHECK(!hmi_upload_path_allowed("notes.exe"));
+    CHECK(!hmi_upload_path_allowed("notes"));
+    CHECK(!hmi_upload_path_allowed("sub//notes.json"));
+    CHECK(!hmi_upload_path_allowed("notes.json/"));
+
+    CHECK(!hmi_upload_size_allowed(0));
+    CHECK(hmi_upload_size_allowed(1));
+    CHECK(hmi_upload_size_allowed(HMI_UPLOAD_FILE_MAX));
+    CHECK(!hmi_upload_size_allowed(HMI_UPLOAD_FILE_MAX + 1));
+
+    CHECK(!hmi_upload_chunk_allowed(0));
+    CHECK(hmi_upload_chunk_allowed(1));
+    CHECK(hmi_upload_chunk_allowed(HMI_UPLOAD_CHUNK_MAX));
+    CHECK(!hmi_upload_chunk_allowed(HMI_UPLOAD_CHUNK_MAX + 1));
+
+    CHECK(hmi_upload_id_allowed("up1234567890"));
+    CHECK(!hmi_upload_id_allowed(NULL));
+    CHECK(!hmi_upload_id_allowed(""));
+    CHECK(!hmi_upload_id_allowed("up123"));
+    CHECK(!hmi_upload_id_allowed("up12345678901"));
+    CHECK(!hmi_upload_id_allowed("../1234567890"));
+}
+
 int main(void) {
     test_duty();
     test_ssvr();
     test_gpio();
     test_heater_gate();
     test_storage_paths();
+    test_hmi_upload_contract();
     if (failures) {
         fprintf(stderr, "%d host test(s) failed\n", failures);
         return 1;

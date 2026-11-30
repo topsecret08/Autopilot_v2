@@ -23,6 +23,7 @@
 
 #include "hmi_data_store.h"
 #include "hmi_storage.h"
+#include "hmi_upload_contract.h"
 #include "hmi_wifi.h"
 
 static const char *TAG = "hmi_ds";
@@ -31,12 +32,18 @@ static const char *TAG = "hmi_ds";
 #define HMI_DB_BACKUP_DIR       (HMI_SD_MOUNT_POINT "/history/backups")
 #define HMI_DB_CHUNK_MAX        (16 * 1024)
 #define HMI_DB_BACKUP_PREFIX    "/api/hmi-storage/db/backup/"
+#define HMI_UPLOAD_PREFIX       "/api/hmi-storage/upload/"
+#define HMI_UPLOAD_SESSIONS     4
+#define HMI_UPLOAD_IDLE_MS      (5 * 60 * 1000LL)
+#define HMI_AUDIT_PATH          (HMI_SD_MOUNT_POINT "/logs/audit.csv")
 
 static httpd_handle_t s_server = NULL;
 static char s_base_url[96] = {0};
 static char s_api_key[65] = {0};  /* optional bearer/x-api-key; empty = no auth (local dev only) */
 
 static bool s_auth_required = false;
+/* Bulk writes stay off until explicitly enabled and an API key is configured. */
+static bool s_write_enabled = false;
 
 static esp_err_t load_api_key(void)
 {
@@ -45,6 +52,7 @@ static esp_err_t load_api_key(void)
     if (err != ESP_OK) {
         s_api_key[0] = '\0';
         s_auth_required = false;
+        s_write_enabled = false;
         return err;
     }
     size_t len = sizeof(s_api_key);
@@ -57,7 +65,14 @@ static esp_err_t load_api_key(void)
     } else {
         s_auth_required = false;
     }
+    char we[8] = {0};
+    size_t welen = sizeof(we);
+    s_write_enabled = (nvs_get_str(h, "write_enabled", we, &welen) == ESP_OK &&
+                       strcmp(we, "1") == 0);
     nvs_close(h);
+    if (s_write_enabled && (!s_auth_required || s_api_key[0] == '\0')) {
+        ESP_LOGW(TAG, "Bulk write disabled: write_enabled requires auth_req and api_key");
+    }
     if (s_auth_required && s_api_key[0] == '\0') {
         ESP_LOGW(TAG, "HMI data service auth required but no key configured; requests will be rejected");
     } else if (s_api_key[0] == '\0') {
@@ -80,6 +95,73 @@ static bool check_auth(httpd_req_t *req)
         if (strcmp(tok, s_api_key) == 0) return true;
     }
     return false;
+}
+
+/* Bulk writes require an explicit opt-in AND a configured key: never open by default. */
+static bool hmi_write_gate(void)
+{
+    return s_write_enabled && s_auth_required && s_api_key[0] != '\0' && hmi_storage_sd_ready();
+}
+
+typedef struct {
+    bool active;
+    char id[HMI_UPLOAD_ID_LEN + 1];
+    char domain[32];
+    char rel[160];
+    char path[360];
+    char tmp[400];
+    size_t expected;
+    size_t written;
+    int64_t last_used_ms;
+    FILE *f;
+} hmi_upload_t;
+
+static hmi_upload_t s_uploads[HMI_UPLOAD_SESSIONS];
+
+static void audit_upload(const char *action, const char *domain, const char *rel,
+                         size_t size, const char *code)
+{
+    char line[384];
+    int n = snprintf(line, sizeof(line), "%lld,%s,%s/%s,%u,%s",
+                     (long long)(esp_timer_get_time() / 1000LL),
+                     action ? action : "-",
+                     domain ? domain : "-", rel ? rel : "-",
+                     (unsigned)size, code ? code : "-");
+    if (n > 0 && (size_t)n < sizeof(line)) {
+        hmi_storage_append_line(HMI_AUDIT_PATH, line);
+    }
+}
+
+static hmi_upload_t *hmi_upload_find(const char *id)
+{
+    if (!hmi_upload_id_allowed(id)) return NULL;
+    for (size_t i = 0; i < HMI_UPLOAD_SESSIONS; ++i) {
+        if (s_uploads[i].active && strcmp(s_uploads[i].id, id) == 0) return &s_uploads[i];
+    }
+    return NULL;
+}
+
+static void hmi_upload_close(hmi_upload_t *u, bool discard)
+{
+    if (!u) return;
+    if (u->f) {
+        fclose(u->f);
+        u->f = NULL;
+    }
+    if (discard && u->tmp[0]) unlink(u->tmp);
+    memset(u, 0, sizeof(*u));
+}
+
+static void hmi_upload_expire(void)
+{
+    int64_t now_ms = esp_timer_get_time() / 1000LL;
+    for (size_t i = 0; i < HMI_UPLOAD_SESSIONS; ++i) {
+        hmi_upload_t *u = &s_uploads[i];
+        if (!u->active || now_ms - u->last_used_ms <= HMI_UPLOAD_IDLE_MS) continue;
+        audit_upload("upload_expire", u->domain, u->rel, u->written, "upload_expired");
+        ESP_LOGW(TAG, "expired upload %s", u->id);
+        hmi_upload_close(u, true);
+    }
 }
 
 static esp_err_t send_json(httpd_req_t *req, const char *json)
@@ -289,16 +371,20 @@ static esp_err_t h_status(httpd_req_t *req)
     unsigned long total_kb = 0;
     if (ready) hmi_sd_space_kb(&free_kb, &total_kb);
     bool db_ready = ready && hmi_db_available();
-    char resp[1536];
+    bool can_write = hmi_write_gate();
+    char resp[2048];
     snprintf(resp, sizeof(resp),
              "{\"storage_owner\":\"hmi_tf\",\"service\":\"hmi_data_service\",\"version\":2,"
              "\"status\":\"%s\",\"hmi_sd_ready\":%s,"
              "\"manifest\":\"%s\","
              "\"free_kb\":%lu,\"total_kb\":%lu,"
              "\"auth\":{\"type\":\"bearer\",\"required\":%s},"
-             "\"capabilities\":{\"file_read\":true,\"file_write\":false,"
+             "\"capabilities\":{\"file_read\":true,\"file_write\":%s,"
                "\"manifest\":true,\"logs\":true,\"db_export\":%s,\"db_backup\":%s,"
-               "\"bulk_transfer\":%s},"
+               "\"bulk_transfer\":%s,\"bulk_import\":%s},"
+                "\"write\":{\"enabled\":%s,\"require_auth\":true,"
+                "\"chunk_max\":%u,\"max_file_bytes\":%u,"
+                "\"domains\":[\"help\",\"lessons\",\"tests\",\"recipes\",\"imports\"]},"
              "\"wifi\":%s,"
              "\"controller\":{\"valid\":%s,\"sd_ready\":%s,\"hmi_tf_owner\":%s,\"db_ready\":%s,\"verify_db_ready\":%s}}",
              ready ? "available" : "degraded",
@@ -306,9 +392,13 @@ static esp_err_t h_status(httpd_req_t *req)
              ready ? HMI_SD_MOUNT_POINT "/manifest.json" : "",
              free_kb, total_kb,
              (s_auth_required || s_api_key[0] != '\0') ? "true" : "false",
+             can_write ? "true" : "false",
              db_ready ? "true" : "false",
              db_ready ? "true" : "false",
              ready ? "true" : "false",
+             can_write ? "true" : "false",
+             s_write_enabled ? "true" : "false",
+             (unsigned)HMI_UPLOAD_CHUNK_MAX, (unsigned)HMI_UPLOAD_FILE_MAX,
              wifi_json,
              cs.valid ? "true" : "false",
              cs.controller_sd_ready ? "true" : "false",
@@ -480,6 +570,257 @@ static esp_err_t h_file(httpd_req_t *req)
     fclose(f);
     if (err != ESP_OK) return err;
     return httpd_resp_send_chunk(req, NULL, 0);
+}
+
+/* Controlled bulk write: POST create -> PUT chunks -> POST commit / DELETE abort.
+ * Staged under "<target>.part-<id>"; the final path changes only on commit.
+ */
+static esp_err_t h_upload_create(httpd_req_t *req)
+{
+    if (!check_auth(req)) {
+        return send_err(req, "401 Unauthorized", "hmi_data_service_unauthorized", "missing_or_invalid_auth");
+    }
+    if (!s_write_enabled || !s_auth_required || s_api_key[0] == '\0') {
+        return send_err(req, "403 Forbidden", "write_not_enabled", "bulk_write_opt_in_required");
+    }
+    if (!hmi_storage_sd_ready()) {
+        return send_err(req, "503 Service Unavailable", "bulk_transfer_unavailable", "hmi_tf_not_ready");
+    }
+
+    char query[384];
+    char domain[32] = {0};
+    char rel[160] = {0};
+    char size_s[24] = {0};
+    if (httpd_req_get_url_query_str(req, query, sizeof(query)) != ESP_OK ||
+        httpd_query_key_value(query, "domain", domain, sizeof(domain)) != ESP_OK ||
+        httpd_query_key_value(query, "path", rel, sizeof(rel)) != ESP_OK ||
+        httpd_query_key_value(query, "size", size_s, sizeof(size_s)) != ESP_OK) {
+        return send_err(req, "400 Bad Request", "bad_request", "domain_path_size_required");
+    }
+    size_t expected = 0;
+    if (!parse_size_param(size_s, &expected)) {
+        return send_err(req, "400 Bad Request", "bad_request", "invalid_upload_size");
+    }
+    if (!hmi_upload_size_allowed(expected)) {
+        return send_err(req, "413 Payload Too Large", "file_too_large", "upload_size_out_of_range");
+    }
+    const char *dir = hmi_upload_domain_dir(domain);
+    if (!dir) {
+        return send_err(req, "403 Forbidden", "path_namespace_invalid", "domain_not_writable");
+    }
+    if (!hmi_upload_path_allowed(rel)) {
+        return send_err(req, "400 Bad Request", "path_namespace_invalid", "unsafe_upload_path");
+    }
+
+    char path[360];
+    int pn = snprintf(path, sizeof(path), "%s/%s/%s", HMI_SD_MOUNT_POINT, dir, rel);
+    if (pn < 0 || (size_t)pn >= sizeof(path)) {
+        return send_err(req, "400 Bad Request", "path_namespace_invalid", "path_too_long");
+    }
+    struct stat st;
+    if (stat(path, &st) == 0) {
+        return send_err(req, "409 Conflict", "upload_target_exists", "target_already_exists");
+    }
+
+    hmi_upload_expire();
+    hmi_upload_t *u = NULL;
+    for (size_t i = 0; i < HMI_UPLOAD_SESSIONS; ++i) {
+        if (!s_uploads[i].active) {
+            u = &s_uploads[i];
+            break;
+        }
+    }
+    if (!u) {
+        return send_err(req, "503 Service Unavailable", "upload_slots_exhausted", "too_many_active_uploads");
+    }
+
+    char id[HMI_UPLOAD_ID_LEN + 1];
+    snprintf(id, sizeof(id), "up%010llu",
+             (unsigned long long)((esp_timer_get_time() / 1000LL) % 10000000000LL));
+    if (hmi_upload_find(id)) {
+        return send_err(req, "503 Service Unavailable", "upload_id_collision", "retry_upload_create");
+    }
+    int tn = snprintf(u->tmp, sizeof(u->tmp), "%s.part-%s", path, id);
+    if (tn < 0 || (size_t)tn >= sizeof(u->tmp)) {
+        u->tmp[0] = '\0';
+        return send_err(req, "400 Bad Request", "path_namespace_invalid", "temp_path_too_long");
+    }
+    FILE *f = fopen(u->tmp, "wb");
+    if (!f) {
+        audit_upload("upload_create", domain, rel, expected, "open_failed");
+        u->tmp[0] = '\0';
+        return send_err(req, "500 Internal Server Error", "hmi_data_service_error", "upload_open_failed");
+    }
+
+    u->active = true;
+    snprintf(u->id, sizeof(u->id), "%s", id);
+    snprintf(u->domain, sizeof(u->domain), "%s", domain);
+    snprintf(u->rel, sizeof(u->rel), "%s", rel);
+    snprintf(u->path, sizeof(u->path), "%s", path);
+    u->expected = expected;
+    u->written = 0;
+    u->last_used_ms = esp_timer_get_time() / 1000LL;
+    u->f = f;
+
+    char hdr[16];
+    snprintf(hdr, sizeof(hdr), "%u", (unsigned)HMI_UPLOAD_CHUNK_MAX);
+    httpd_resp_set_hdr(req, "X-HMI-Upload-Id", u->id);
+    httpd_resp_set_hdr(req, "X-HMI-Next-Offset", "0");
+    httpd_resp_set_hdr(req, "X-HMI-Chunk-Max", hdr);
+    char resp[384];
+    snprintf(resp, sizeof(resp),
+             "{\"ok\":true,\"id\":\"%s\",\"size\":%u,\"next_offset\":0,\"chunk_max\":%u,"
+             "\"url\":\"" HMI_UPLOAD_PREFIX "%s\",\"storage_owner\":\"hmi_tf\"}",
+             u->id, (unsigned)expected, (unsigned)HMI_UPLOAD_CHUNK_MAX, u->id);
+    audit_upload("upload_create", domain, rel, expected, "ok");
+    return send_json(req, resp);
+}
+
+/* PUT /api/hmi-storage/upload/<id> with header X-HMI-Offset and raw body <=16KB. */
+static esp_err_t h_upload_chunk(httpd_req_t *req)
+{
+    if (!check_auth(req)) {
+        return send_err(req, "401 Unauthorized", "hmi_data_service_unauthorized", "missing_or_invalid_auth");
+    }
+    if (!s_write_enabled || !s_auth_required || s_api_key[0] == '\0') {
+        return send_err(req, "403 Forbidden", "write_not_enabled", "bulk_write_opt_in_required");
+    }
+    if (!hmi_storage_sd_ready()) {
+        return send_err(req, "503 Service Unavailable", "bulk_transfer_unavailable", "hmi_tf_not_ready");
+    }
+    hmi_upload_expire();
+
+    hmi_upload_t *u = hmi_upload_find(req->uri + strlen(HMI_UPLOAD_PREFIX));
+    if (!u) {
+        return send_err(req, "404 Not Found", "upload_not_found", "upload_session_unknown");
+    }
+    char off_s[24] = {0};
+    if (httpd_req_get_hdr_value_str(req, "X-HMI-Offset", off_s, sizeof(off_s)) != ESP_OK || !off_s[0]) {
+        return send_err(req, "400 Bad Request", "bad_request", "upload_offset_required");
+    }
+    size_t offset = 0;
+    if (!parse_size_param(off_s, &offset)) {
+        return send_err(req, "400 Bad Request", "bad_request", "invalid_upload_offset");
+    }
+    if (offset != u->written) {
+        return send_err(req, "409 Conflict", "upload_offset_mismatch", "upload_offset_mismatch");
+    }
+    size_t len = (size_t)req->content_len;
+    if (!hmi_upload_chunk_allowed(len)) {
+        return send_err(req, "413 Payload Too Large", "upload_chunk_too_large", "chunk_size_out_of_range");
+    }
+    if (offset > u->expected || len > u->expected - offset) {
+        return send_err(req, "413 Payload Too Large", "upload_size_exceeded", "chunk_exceeds_expected_size");
+    }
+    if (fseek(u->f, (long)offset, SEEK_SET) != 0) {
+        audit_upload("upload_chunk", u->domain, u->rel, len, "seek_failed");
+        hmi_upload_close(u, true);
+        return send_err(req, "500 Internal Server Error", "hmi_data_service_error", "upload_seek_failed");
+    }
+
+    char buf[1024];
+    size_t received = 0;
+    while (received < len) {
+        size_t want = (len - received < sizeof(buf)) ? (len - received) : sizeof(buf);
+        int r = httpd_req_recv(req, buf, want);
+        if (r <= 0) {
+            audit_upload("upload_chunk", u->domain, u->rel, received, "body_incomplete");
+            hmi_upload_close(u, true);
+            return send_err(req, "400 Bad Request", "upload_body_incomplete", "body_read_failed");
+        }
+        if (fwrite(buf, 1, (size_t)r, u->f) != (size_t)r) {
+            audit_upload("upload_chunk", u->domain, u->rel, received, "write_failed");
+            hmi_upload_close(u, true);
+            return send_err(req, "500 Internal Server Error", "hmi_data_service_error", "upload_write_failed");
+        }
+        received += (size_t)r;
+    }
+    if (fflush(u->f) != 0) {
+        audit_upload("upload_chunk", u->domain, u->rel, received, "flush_failed");
+        hmi_upload_close(u, true);
+        return send_err(req, "500 Internal Server Error", "hmi_data_service_error", "upload_flush_failed");
+    }
+    u->written += received;
+    u->last_used_ms = esp_timer_get_time() / 1000LL;
+    bool complete = u->written == u->expected;
+
+    char next[24];
+    snprintf(next, sizeof(next), "%u", (unsigned)u->written);
+    httpd_resp_set_hdr(req, "X-HMI-Upload-Id", u->id);
+    httpd_resp_set_hdr(req, "X-HMI-Next-Offset", next);
+    httpd_resp_set_hdr(req, "X-HMI-Complete", complete ? "true" : "false");
+    char resp[320];
+    snprintf(resp, sizeof(resp),
+             "{\"ok\":true,\"id\":\"%s\",\"next_offset\":%u,\"size\":%u,\"complete\":%s,"
+             "\"storage_owner\":\"hmi_tf\"}",
+             u->id, (unsigned)u->written, (unsigned)u->expected, complete ? "true" : "false");
+    audit_upload("upload_chunk", u->domain, u->rel, received, "ok");
+    return send_json(req, resp);
+}
+
+/* POST /api/hmi-storage/upload/<id> — publish the staged file atomically. */
+static esp_err_t h_upload_commit(httpd_req_t *req)
+{
+    if (!check_auth(req)) {
+        return send_err(req, "401 Unauthorized", "hmi_data_service_unauthorized", "missing_or_invalid_auth");
+    }
+    if (!s_write_enabled || !s_auth_required || s_api_key[0] == '\0') {
+        return send_err(req, "403 Forbidden", "write_not_enabled", "bulk_write_opt_in_required");
+    }
+    hmi_upload_expire();
+
+    hmi_upload_t *u = hmi_upload_find(req->uri + strlen(HMI_UPLOAD_PREFIX));
+    if (!u) {
+        return send_err(req, "404 Not Found", "upload_not_found", "upload_session_unknown");
+    }
+    if (u->written != u->expected) {
+        return send_err(req, "409 Conflict", "upload_incomplete", "upload_not_complete");
+    }
+    fclose(u->f);
+    u->f = NULL;
+    if (rename(u->tmp, u->path) != 0) {
+        unlink(u->tmp);
+        char domain[32], rel[160];
+        snprintf(domain, sizeof(domain), "%s", u->domain);
+        snprintf(rel, sizeof(rel), "%s", u->rel);
+        size_t size = u->expected;
+        audit_upload("upload_commit", domain, rel, size, "rename_failed");
+        hmi_upload_close(u, true);
+        return send_err(req, "500 Internal Server Error", "hmi_data_service_error", "upload_commit_failed");
+    }
+
+    char domain[32], rel[160];
+    snprintf(domain, sizeof(domain), "%s", u->domain);
+    snprintf(rel, sizeof(rel), "%s", u->rel);
+    size_t size = u->expected;
+    hmi_upload_close(u, false);
+    hmi_data_store_refresh_manifest();
+    audit_upload("upload_commit", domain, rel, size, "ok");
+
+    char resp[320];
+    snprintf(resp, sizeof(resp),
+             "{\"ok\":true,\"path\":\"%s/%s\",\"size\":%u,\"storage_owner\":\"hmi_tf\"}",
+             domain, rel, (unsigned)size);
+    return send_json(req, resp);
+}
+
+/* DELETE /api/hmi-storage/upload/<id> — discard a staged file. */
+static esp_err_t h_upload_abort(httpd_req_t *req)
+{
+    if (!check_auth(req)) {
+        return send_err(req, "401 Unauthorized", "hmi_data_service_unauthorized", "missing_or_invalid_auth");
+    }
+    hmi_upload_t *u = hmi_upload_find(req->uri + strlen(HMI_UPLOAD_PREFIX));
+    if (!u) {
+        return send_err(req, "404 Not Found", "upload_not_found", "upload_session_unknown");
+    }
+    char domain[32], rel[160];
+    snprintf(domain, sizeof(domain), "%s", u->domain);
+    snprintf(rel, sizeof(rel), "%s", u->rel);
+    size_t written = u->written;
+    hmi_upload_close(u, true);
+    audit_upload("upload_abort", domain, rel, written, "ok");
+    return send_json(req, "{\"ok\":true,\"aborted\":true,\"storage_owner\":\"hmi_tf\"}");
 }
 
 /* read-only chunked log reader: GET /api/hmi-storage/logs?file=events.csv&cursor=0&limit=16384 */
@@ -878,6 +1219,26 @@ static const httpd_uri_t s_uri_db_backup_get = {
     .method = HTTP_GET,
     .handler = h_db_backup_get,
 };
+static const httpd_uri_t s_uri_upload_create = {
+    .uri = "/api/hmi-storage/upload",
+    .method = HTTP_POST,
+    .handler = h_upload_create,
+};
+static const httpd_uri_t s_uri_upload_chunk = {
+    .uri = "/api/hmi-storage/upload/*",
+    .method = HTTP_PUT,
+    .handler = h_upload_chunk,
+};
+static const httpd_uri_t s_uri_upload_commit = {
+    .uri = "/api/hmi-storage/upload/*",
+    .method = HTTP_POST,
+    .handler = h_upload_commit,
+};
+static const httpd_uri_t s_uri_upload_abort = {
+    .uri = "/api/hmi-storage/upload/*",
+    .method = HTTP_DELETE,
+    .handler = h_upload_abort,
+};
 
 static esp_err_t h_wifi(httpd_req_t *req)
 {
@@ -934,6 +1295,18 @@ static esp_err_t h_wifi_config(httpd_req_t *req)
         }
     }
     bool set_auth_req = strstr(body, "\"auth_required\"") && strstr(body, "true");
+    bool has_write_flag = false;
+    bool write_flag = false;
+    char *wp = strstr(body, "\"write_enabled\"");
+    if (wp) {
+        has_write_flag = true;
+        char *wc = strchr(wp, ':');
+        if (wc) {
+            ++wc;
+            while (*wc == ' ' || *wc == '\t') ++wc;
+            write_flag = (strncmp(wc, "true", 4) == 0);
+        }
+    }
 
     if (strstr(body, "\"clear\"") && strstr(body, "true")) {
         esp_err_t err = hmi_wifi_clear_credentials();
@@ -941,11 +1314,12 @@ static esp_err_t h_wifi_config(httpd_req_t *req)
         return send_json(req, "{\"ok\":true,\"cleared\":true}");
     }
 
-    if (api_key[0] || set_auth_req) {
+    if (api_key[0] || set_auth_req || has_write_flag) {
         nvs_handle_t nvh;
         if (nvs_open("hmi_ds", NVS_READWRITE, &nvh) == ESP_OK) {
             if (api_key[0]) nvs_set_str(nvh, "api_key", api_key);
             if (set_auth_req) nvs_set_str(nvh, "auth_req", "1");
+            if (has_write_flag) nvs_set_str(nvh, "write_enabled", write_flag ? "1" : "0");
             nvs_commit(nvh);
             nvs_close(nvh);
             load_api_key();
@@ -1000,6 +1374,10 @@ static void ip_event_handler(void *arg, esp_event_base_t base, int32_t id, void 
                 httpd_register_uri_handler(s_server, &s_uri_db_export);
                 httpd_register_uri_handler(s_server, &s_uri_db_backup_create);
                 httpd_register_uri_handler(s_server, &s_uri_db_backup_get);
+                httpd_register_uri_handler(s_server, &s_uri_upload_create);
+                httpd_register_uri_handler(s_server, &s_uri_upload_chunk);
+                httpd_register_uri_handler(s_server, &s_uri_upload_commit);
+                httpd_register_uri_handler(s_server, &s_uri_upload_abort);
                 httpd_register_uri_handler(s_server, &s_uri_wifi);
                 httpd_register_uri_handler(s_server, &s_uri_wifi_cfg);
                 ESP_LOGI(TAG, "HMI data service started on port 80");
