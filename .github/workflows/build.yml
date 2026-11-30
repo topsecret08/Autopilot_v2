@@ -76,6 +76,9 @@ jobs:
       - name: Generated API docs are up to date
         run: python tools/gen_api_docs.py --check
 
+      - name: Generated design tokens are up to date
+        run: python tools/gen_design_tokens.py --check
+
       - name: SBOM smoke run
         run: |
           python tools/gen_release_metadata.py \

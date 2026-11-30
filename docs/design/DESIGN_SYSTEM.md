@@ -1,6 +1,8 @@
 # Automatika Design System
 
-Единый источник токенов: `design/tokens.json`.
+Единый источник токенов: `design/tokens.json`. Платформенные файлы генерируются
+командой `python tools/gen_design_tokens.py --write`; CI проверяет их актуальность
+через `python tools/gen_design_tokens.py --check`.
 
 ## Принципы
 
@@ -22,6 +24,19 @@
 | `radius.*` | sm=8, md=12, lg=16, xl=20, pill=999 |
 | `state.*` | disabled/hover/pressed/focus |
 | `layout.*` | max width, sidebar, padding, control height |
+
+`typography.fontFamily.uiCssStack` задаёт проверенный system-first порядок только
+для PWA: он сохраняет метрики текста на мобильных экранах и предотвращает
+горизонтальный overflow. Остальные платформы используют `ui`/`mono`.
+
+Генерируемые файлы:
+
+| Платформа | Файл |
+|---|---|
+| PWA | `littlefs/css/tokens.generated.css` (импортируется из `tokens.css`) |
+| Windows | `tools/configurator/generated_theme_tokens.py` (импортируется из `theme.py`) |
+| Android | `android/app/src/main/java/com/automatika/autopilot/ui/ThemeTokens.kt` |
+| HMI | `firmware_hmi_project/main/design_tokens.h` (подключается из `ui_metrics.h`) |
 
 ## Состояния компонентов
 
