@@ -1,8 +1,9 @@
 # Production-модули Automatika: обзор файлов
 
 Документ фиксирует, что делает каждый модуль продуктивного уровня, от чего
-он зависит и как его проверить. Актуально для V0.9 beta (ESP-IDF 5.3.x,
-ESP32-S3, FreeRTOS, два ядра).
+он зависит и как его проверить. Актуально для V1.0.1 (ESP-IDF 6.1,
+ESP32-S3, FreeRTOS, два ядра; headless-контроллер с внешней HMI-панелью
+по CAN/TWAI, `CONFIG_HMI_EXTERNAL_UI=y`).
 
 ## 1. Порядок инициализации (`main/main.c`)
 
@@ -17,12 +18,15 @@ nvs_flash_init
   → level_sensor_init
   → lua_engine_init
   → telegram_notify_init
-  → I2C / 1-Wire / LCD / SD / LittleFS / SQLite
+  → I2C / 1-Wire / MCP23017 / датчики / storage (SD контроллера не используется)
   → health_init
-  → UI
+  → can_hmi_init                (внешняя HMI-панель по CAN/TWAI)
   → web_start                   (HTTP + WS + /api/*)
   → задачи ядер 0/1
 ```
+
+Локальный UI/LVGL стартует только при `CONFIG_HMI_EXTERNAL_UI=n`; в активной
+конфигурации интерфейс — внешняя HMI-панель по CAN/TWAI.
 
 `event_log_init` отдельно не нужен: журнал живёт в `core/events.c`, его
 инициализирует `events_init()`. `config_backup` не имеет состояния, поэтому
@@ -36,7 +40,7 @@ nvs_flash_init
 | `safety` | 1 | 19 | `control/ctrl_safety.c` |
 | `mode` | 1 | 10 | `modes/mode_base.c` |
 | `ws_tel` | 1 | 8 | `web/ws_telemetry.c` |
-| `ui` | 1 | 8 | `ui/ui.c` |
+| `ui` | 1 | 8 | `ui/ui.c` (не стартует при `CONFIG_HMI_EXTERNAL_UI=y`) |
 | `doser` | 0 | 4 | `control/ctrl_dose.c` |
 | `web` | 0 | 5 | `web/web_server.c` |
 | `tg_notify` | 0 | 3 | `web/telegram_notify.c` |
@@ -103,9 +107,12 @@ nvs_flash_init
 
 ### `level/level_sensor.{h,c}` — датчик уровня
 
-- **Что делает:** опрос поплавка на GPIO 28 каждые 500 мс, гистерезис 2 %;
-  `level_is_too_low()` (<15 %) блокирует нагрев, `level_is_overflow()`
-  (>95 %) вызывает аварию. Отсутствие датчика не блокирует работу.
+- **Что делает:** опрос поплавка на GPIO 40 в safety-задаче каждые 100 мс
+  (`SAFETY_PERIOD_MS`; `LEVEL_POLL_MS=500` в текущем цикле не используется,
+  GPIO 28 не задействован), гистерезис 2 %;
+  `level_is_too_low()` (нет воды) блокирует нагрев, `level_is_overflow()`
+  (>95 %) вызывает аварию. Датчик обязателен (`LEVEL_SENSOR_REQUIRED=1`),
+  без него нагрев запрещён.
 - **Зависимости:** `driver/gpio`, `esp_timer`, `core/events`.
 - **Проверка:** unit-тесты `test_level_logic.c`; на плате — погрузить
   поплавок и смотреть `lv` в `/ws/telemetry` и `/api/state`.

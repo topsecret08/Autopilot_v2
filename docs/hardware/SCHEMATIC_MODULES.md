@@ -18,7 +18,7 @@ ESP32-S3 I2C (GPIO8 SDA, GPIO9 SCL, 3.3V pull-ups)
         │          GPB1 <- XKC-Y25-V receiver overflow/NBK empty (divider + RC)
         │          GPB2 <- phlegm reed float (dry contact to GND, pull-up)
 
-Safety: all GPA SSR outputs default OFF on boot, E-STOP, bench mode, or MCP init failure.
+Безопасность: все выходы GPA (SSR) по умолчанию выключены при старте, E-STOP, стендовом режиме или ошибке инициализации MCP.
 ```
 
 ## 2. ADS1115 #2 (I2C 0x49)
@@ -32,7 +32,7 @@ ADS1115 #2 @0x49
   A2 <- ZMPT101B phase L2
   A3 <- ZMPT101B phase L3
 
-Note: ADS1115 sampling is limited; ZMPT RMS is monitoring-grade until bench-calibrated.
+Примечание: частота выборки ADS1115 ограничена; RMS ZMPT пригоден только для контроля до калибровки на стенде.
 ```
 
 ## 3. XGZP6897D pressure (I2C 0x6D)
@@ -43,8 +43,8 @@ XGZP6897D @0x6D (I2C)
   VCC/GND per sensor variant
   Measurement command 0x30 0x0A, read 6 bytes from 0x06 (pressure+temp)
 
-Use: cube pressure / choke detection (XGZP6897D_CHOKE_KPA).
-Calibration required for specific sensor range/transfer function.
+Применение: давление куба / обнаружение захлёба (XGZP6897D_CHOKE_KPA).
+Необходима калибровка под конкретный диапазон и передаточную функцию датчика.
 ```
 
 ## 4. LSA-TH3P40Y control
@@ -54,8 +54,8 @@ ESP32 GPIO38 (LEDC PWM, 2kHz, 10-bit)
   -> PWM-to-0-5V/0-10V converter module (external)
   -> Loncont LSA-TH3P40Y control input
 
-Safe state: PWM duty 0% => converter output 0V => regulator output off (verify on bench).
-Do not apply ZMPT closed-loop control before RMS calibration.
+Безопасное состояние: ШИМ 0 % => выход преобразователя 0 В => регулятор выключен (проверить на стенде).
+Не замыкать контур управления по ZMPT до калибровки RMS.
 ```
 
 ## 5. Stepper direction interlock
@@ -65,24 +65,24 @@ ESP32 GPIO15 STEP
 ESP32 GPIO16 EN (active low)
 ESP32 GPIO39 DIR
 
-One physical stepper shared by:
-  - TAKEOFF (distillate takeoff direction)
-  - NBK_FEED (feed mash into NBK direction)
+Один физический шаговый двигатель используется для:
+  - TAKEOFF (направление отбора дистиллята)
+  - NBK_FEED (направление подачи затора в НБК)
 
-Software interlock: direction change allowed only when doser idle.
-E-STOP/bench blocks motion commands.
+Программная блокировка: смена направления разрешена только при простое дозатора.
+E-STOP/стендовый режим блокируют команды движения.
 ```
 
 ## 6. E-STOP / Bench mode
 
 ```
-Physical NC E-STOP -> GPIO7, pull-up, active high (open/fault = active)
-Default mode: REQUIRED_NC (fail-safe)
+Физическая кнопка E-STOP (NC) -> GPIO7, подтяжка вверх, активный высокий уровень (обрыв/неисправность = активно)
+Режим по умолчанию: REQUIRED_NC (fail-safe)
 
-SENSOR_ONLY_BENCH (explicit config):
-  - controller boots
-  - sensors/telemetry/UI readable
-  - all actuator outputs blocked
-  - safety relay forced open, heater/PWM/SSR/stepper/doser off
-  - reset refused while bench mode active
+SENSOR_ONLY_BENCH (явная конфигурация):
+  - контроллер загружается
+  - датчики/телеметрия/UI доступны для чтения
+  - все выходы исполнительных устройств заблокированы
+  - реле безопасности принудительно разомкнуто, нагрев/PWM/SSR/шаговый двигатель/дозатор выключены
+  - сброс аварии запрещён, пока активен стендовый режим
 ```

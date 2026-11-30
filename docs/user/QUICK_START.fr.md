@@ -70,8 +70,9 @@ et propose des raccourcis vers « Tableau de bord », « Journal » et « Param�
 2. Réglez la puissance manuellement (par exemple 30–40 %) et vérifiez que la température monte.
 3. Pour le mode automatique, configurez un profil et le PID (voir
    [USER_GUIDE.md](USER_GUIDE.md), section « Profils et PID »).
-4. Démarrage : appuyez sur **« Démarrer »**, puis choisissez la tuile du mode (rectification, distillation,
-   brassage, PVK, NBK, distillation sous vide). Arrêt : **« Arrêter »**.
+4. Démarrage : appuyez sur **« Démarrer »**, puis choisissez la tuile du mode (rectification,
+   distillation, brassage, PVK, NBK, distillation sous vide, double distillation,
+   méthode Gabriel, fermentation). Arrêt : **« Arrêter »**.
 5. Suivez le journal : onglet **« Journal »** (nécessite la clé API).
 
 ## 7. En cas de problème

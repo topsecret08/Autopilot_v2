@@ -71,8 +71,9 @@ und hat Verknüpfungen zu „Dashboard“, „Protokoll“ und „Einstellungen�
 2. Stellen Sie die Leistung manuell ein (z. B. 30–40 %) und prüfen Sie, dass die Temperatur steigt.
 3. Für den Automatikbetrieb richten Sie ein Profil und PID ein (siehe
    [USER_GUIDE.md](USER_GUIDE.md), Abschnitt „Profile und PID“).
-4. Start: Taste **„Start“**, dann die Kachel des Modus wählen (Rektifikation, Destillation,
-   Bierbrauen, PVK, NBK, Vakuumdestillation). Stopp: **„Stopp“**.
+4. Start: Taste **„Start“**, dann die Kachel des Modus wählen (Rektifikation,
+   Destillation, Bierbrauen, PVK, NBK, Vakuumdestillation, doppelte Destillation,
+   Gabriel-Methode, Gärung). Stopp: **„Stopp“**.
 5. Verfolgen Sie das Protokoll: Reiter **„Protokoll“** (benötigt den API-Schlüssel).
 
 ## 7. Wenn etwas nicht funktioniert

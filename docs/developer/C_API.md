@@ -11,9 +11,9 @@
 esp_err_t can_hmi_init(void);
 ```
 
-CAN (TWAI) slave interface for external HMI panel.
-HMI is bus master for application protocol: it polls/commands, controller responds.
-Safety logic and E-STOP remain on controller.
+Интерфейс CAN (TWAI) ведомого для внешней HMI-панели.
+В прикладном протоколе ведущая — HMI: она опрашивает и посылает команды,
+контроллер отвечает. Логика безопасности и E-STOP остаются на контроллере.
 
 ## `main/control/adaptive_pid.h`
 
@@ -79,8 +79,8 @@ esp_err_t ctrl_dose_volume_blocking(float volume_ml, float rate_ml_per_min);
 bool ctrl_dose_set_nbk_feed(bool nbk_feed);
 ```
 
-Direction interlock: one stepper, TAKEOFF vs NBK_FEED mutually exclusive.
-Direction can only be changed when doser is idle.
+Блокировка направления: один шаговый двигатель, TAKEOFF и NBK_FEED
+взаимно исключают друг друга. Направление меняется только при простое дозатора.
 
 ```c
 void ctrl_dose_process(float rate_ml_min, float dt, int valve_idx);
@@ -131,7 +131,7 @@ E-STOP защёлкнут по железу (нажата кнопка) — на
 int scale_calib_points_count(void);
 ```
 
-Multi-point calibration/linearization
+Многоточечная калибровка и линеаризация
 
 ## `main/control/ctrl_stepper.h`
 
@@ -207,7 +207,7 @@ bool pid_autotune_load_gains(float *kp, float *ki, float *kd);
 float predictive_heat_mpc_power(const pred_heat_in_t *in, float ambient_c);
 ```
 
-Full MPC: returns recommended power [0..max_power_pct].
+Полный MPC: возвращает рекомендованную мощность [0..max_power_pct].
 
 ## `main/control/pump_doser.h`
 
