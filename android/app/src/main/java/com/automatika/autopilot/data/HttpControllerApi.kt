@@ -25,6 +25,9 @@ class HttpControllerApi(
     override suspend fun health(): ControllerHealth =
         ControllerParser.health(JSONObject(request("GET", "/api/health", null)))
 
+    override suspend fun storageStatus(): StorageCapabilities =
+        ControllerParser.storageStatus(getJson("/api/storage/status"))
+
     override suspend fun start(mode: String) {
         val body = if (mode.isBlank()) "{}" else JSONObject().put("mode", mode).toString()
         request("POST", "/api/start", body)
