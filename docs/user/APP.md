@@ -12,8 +12,10 @@
 ## 1. Скачать
 
 1. Откройте страницу релизов: https://github.com/topsecret08/automatika_v2/releases
-2. В последнем релизе скачайте два файла:
-   - `Automatika-<версия>.exe` — само приложение;
+   Актуальная сборка с вкладкой «Сборка из исходников»:
+   https://github.com/topsecret08/automatika_v2/releases/tag/automatika-app-v1.1.0
+2. В этом релизе скачайте два файла:
+   - `Automatika-v1.1.0.exe` — само приложение;
    - `SHA256SUMS-app.txt` — контрольная сумма (по желанию, см. раздел 6).
 3. Положите `.exe` в любую папку, например `Документы\Automatika`.
 
@@ -78,7 +80,7 @@ CH34x/CP210x (или USB-JTAG). Если плата программируетс
 В PowerShell:
 
 ```powershell
-Get-FileHash .\Automatika-v1.0.1-ctrl1.exe -Algorithm SHA256
+Get-FileHash .\Automatika-v1.1.0.exe -Algorithm SHA256
 ```
 
 Сравните строку `Hash` с первой колонкой в `SHA256SUMS-app.txt`. Они должны
