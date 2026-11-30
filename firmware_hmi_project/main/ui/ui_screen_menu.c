@@ -50,7 +50,7 @@ lv_obj_t *ui_screen_menu_create(lv_event_cb_t on_select)
                           LV_FLEX_ALIGN_START);
     lv_obj_set_style_pad_all(s_scr, 12, 0);
     lv_obj_set_style_pad_gap(s_scr, 10, 0);
-    lv_obj_set_style_bg_color(s_scr, lv_color_hex(0x050A14), 0);
+    lv_obj_set_style_bg_color(s_scr, lv_color_hex(UI_HMI_BG_DEEP), 0);
     lv_obj_clear_flag(s_scr, LV_OBJ_FLAG_SCROLLABLE);
 
     ui_fut_header(s_scr, "ГЛАВНОЕ МЕНЮ", "ЭТАП: ТЕЛО");
@@ -107,7 +107,7 @@ void ui_screen_menu_set_active(ui_menu_item_t item)
         lv_obj_set_style_bg_color(s_btn[i],
             lv_color_hex(active ? UI_GLASS_ALT : UI_GLASS), 0);
         lv_obj_set_style_border_color(s_btn[i],
-            active ? c_cyan : lv_color_hex(0x1E3A5F), 0);
+            active ? c_cyan : lv_color_hex(UI_HMI_BORDER), 0);
         lv_obj_set_style_border_width(s_btn[i], active ? 2 : 1, 0);
         lv_obj_set_style_shadow_width(s_btn[i], active ? 28 : 0, 0);
         lv_obj_set_style_shadow_color(s_btn[i], c_cyan, 0);

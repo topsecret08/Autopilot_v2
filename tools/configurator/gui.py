@@ -12,7 +12,10 @@ from tkinter import filedialog, messagebox, ttk
 from . import release, storage, store, usb
 from .param_step import adjust_text, step_for_text
 from .core import DeviceClient, DeviceError, file_sha256
-from .theme import ACCENT, BG, BORDER, CARD, CARD_ALT, DANGER, FONT_FAMILY, MONO_FALLBACK, MUTED, SIDEBAR, SUCCESS, TEXT, WARNING, apply_theme, card
+from .theme import (ACCENT, ACCENT_HOVER, BG, BORDER, BUTTON_HOVER, CARD, CARD_ALT, CONTROL_BG,
+                    DANGER, DANGER_CONTAINER, DANGER_HOVER, FONT_FAMILY, INPUT_BG, MONO_FALLBACK,
+                    MUTED, ON_ACCENT, ON_DANGER_CONTAINER, SIDEBAR, SIDEBAR_ACTIVE, SUCCESS, TEXT,
+                    WARNING, apply_theme, card)
 
 ICON_PATH = (Path(sys._MEIPASS) / "tools" if getattr(sys, "frozen", False)
              else Path(__file__).resolve().parent.parent) / "automatika.ico"
@@ -108,7 +111,7 @@ class App(tk.Tk):
         base = Path(sys._MEIPASS) / "tools" / "configurator" / "assets" / "icons" / "lucide" if getattr(sys, "frozen", False) else Path(__file__).resolve().parent / "assets" / "icons" / "lucide"
         return base / f"{name}.svg"
 
-    def _set_icon(self, widget, name: str, size: int = 18, color: str = "#F2F5F7") -> None:
+    def _set_icon(self, widget, name: str, size: int = 18, color: str = TEXT) -> None:
         if not hasattr(self, "_icons"):
             self._icons = {}
         key = (name, size, color)
@@ -183,7 +186,7 @@ class App(tk.Tk):
         ]
         for key, label, icon in items:
             btn = tk.Button(nav, text=f"  {label}", anchor="w", relief="flat", bd=0,
-                            bg=SIDEBAR, fg=MUTED, activebackground="#2A2A30",
+                            bg=SIDEBAR, fg=MUTED, activebackground=SIDEBAR_ACTIVE,
                             activeforeground=TEXT, font=_font(10),
                             padx=12, pady=10, cursor="hand2", compound="left",
                             command=lambda k=key: self.show_page(k))
@@ -207,11 +210,11 @@ class App(tk.Tk):
         tk.Label(inner, text="Устройство", bg=CARD, fg=MUTED, font=_font(9)).grid(row=0, column=0, sticky="w")
         tk.Label(inner, text="API-ключ", bg=CARD, fg=MUTED, font=_font(9)).grid(row=0, column=1, sticky="w", padx=(12, 0))
 
-        host_entry = tk.Entry(inner, textvariable=self.host_var, bg="#1E1E22", fg=TEXT,
+        host_entry = tk.Entry(inner, textvariable=self.host_var, bg=CONTROL_BG, fg=TEXT,
                               insertbackground=TEXT, relief="flat", highlightthickness=1,
                               highlightbackground=BORDER, highlightcolor=ACCENT, font=_font(10))
         host_entry.grid(row=1, column=0, sticky="we", pady=(4, 0), ipady=6)
-        key_entry = tk.Entry(inner, textvariable=self.key_var, show="•", bg="#1E1E22", fg=TEXT,
+        key_entry = tk.Entry(inner, textvariable=self.key_var, show="•", bg=CONTROL_BG, fg=TEXT,
                              insertbackground=TEXT, relief="flat", highlightthickness=1,
                              highlightbackground=BORDER, highlightcolor=ACCENT, font=_font(10))
         key_entry.grid(row=1, column=1, sticky="we", padx=(12, 0), pady=(4, 0), ipady=6)
@@ -224,7 +227,7 @@ class App(tk.Tk):
         opts = tk.Frame(inner, bg=CARD)
         opts.grid(row=2, column=0, columnspan=3, sticky="w", pady=(10, 0))
         tk.Checkbutton(opts, text="Проверять TLS", variable=self.verify_tls,
-                       bg=CARD, fg=MUTED, selectcolor="#1E1E22", activebackground=CARD,
+                       bg=CARD, fg=MUTED, selectcolor=CONTROL_BG, activebackground=CARD,
                        activeforeground=TEXT, highlightthickness=0, font=_font(9)).pack(side="left")
         inner.columnconfigure(0, weight=3)
         inner.columnconfigure(1, weight=2)
@@ -263,7 +266,7 @@ class App(tk.Tk):
         for key, btn in self._nav_buttons.items():
             active = key == name
             color = TEXT if active else MUTED
-            btn.configure(bg="#212D36" if active else SIDEBAR,
+            btn.configure(bg=CARD_ALT if active else SIDEBAR,
                           fg=color,
                           font=_font(10, "bold" if active else "normal"))
             icon = getattr(btn, "_icon_name", None)
@@ -276,9 +279,10 @@ class App(tk.Tk):
     # ------------------------------------------------------------------
     def _btn(self, parent, text, command, accent=False, kind="default", icon=None):
         styles = {
-            "default": {"bg": CARD_ALT, "fg": TEXT, "abg": "#314250", "icon": TEXT},
-            "accent": {"bg": ACCENT, "fg": "#FFFFFF", "abg": "#1E7AE6", "icon": "#FFFFFF"},
-            "danger": {"bg": "#3A2226", "fg": "#FFB4B4", "abg": "#4A282D", "icon": "#FFB4B4"},
+            "default": {"bg": CARD_ALT, "fg": TEXT, "abg": BUTTON_HOVER, "icon": TEXT},
+            "accent": {"bg": ACCENT, "fg": ON_ACCENT, "abg": ACCENT_HOVER, "icon": ON_ACCENT},
+            "danger": {"bg": DANGER_CONTAINER, "fg": ON_DANGER_CONTAINER,
+                        "abg": DANGER_HOVER, "icon": ON_DANGER_CONTAINER},
         }
         style = styles["accent" if accent else kind]
         btn = tk.Button(parent, text=text, command=command, relief="flat", bd=0,
@@ -291,7 +295,7 @@ class App(tk.Tk):
         return btn
 
     def _entry(self, parent, textvariable=None, show=None, width=None):
-        kw = dict(bg="#1E1E22", fg=TEXT, insertbackground=TEXT, relief="flat",
+        kw = dict(bg=CONTROL_BG, fg=TEXT, insertbackground=TEXT, relief="flat",
                   highlightthickness=1, highlightbackground=BORDER,
                   highlightcolor=ACCENT, font=_font(10))
         if textvariable is not None:
@@ -339,10 +343,10 @@ class App(tk.Tk):
             e.pack(side="left", fill="x", expand=True, ipady=4)
             tk.Button(controls, text="−", command=lambda: var.set(adjust_text(var.get(), -1)),
                       width=2, relief="flat", bd=0, bg=CARD_ALT, fg=TEXT,
-                      activebackground="#314250", font=_font(10, "bold")).pack(side="left", padx=(4, 2))
+                      activebackground=BUTTON_HOVER, font=_font(10, "bold")).pack(side="left", padx=(4, 2))
             tk.Button(controls, text="+", command=lambda: var.set(adjust_text(var.get(), +1)),
                       width=2, relief="flat", bd=0, bg=CARD_ALT, fg=TEXT,
-                      activebackground="#314250", font=_font(10, "bold")).pack(side="left")
+                      activebackground=BUTTON_HOVER, font=_font(10, "bold")).pack(side="left")
         else:
             e = self._entry(row, textvariable=var, show=show)
             e.pack(side="left", fill="x", expand=True, ipady=4)
@@ -367,7 +371,7 @@ class App(tk.Tk):
         self._btn(actions, "Скачать последний релиз", self.download_release, icon="folder-open").pack(side="left", padx=8)
         self._btn(actions, "Выбрать папку прошивки", self.pick_release_folder, icon="folder-open").pack(side="left")
         _, log_body = self._card(page, "Лог", "Сообщения USB, скачивания и прошивки.")
-        self.quick_log = tk.Text(log_body, height=16, wrap="word", bg="#1E1E22", fg=TEXT,
+        self.quick_log = tk.Text(log_body, height=16, wrap="word", bg=CONTROL_BG, fg=TEXT,
                                  insertbackground=TEXT, relief="flat", highlightthickness=1,
                                  highlightbackground=BORDER, font=_mono(10))
         self.quick_log.pack(fill="both", expand=True)
@@ -376,7 +380,7 @@ class App(tk.Tk):
     def _build_device_page(self, parent) -> None:
         page = self._scroll_page(parent)
         _, body = self._card(page, "Состояние устройства", "Данные /api/health, /api/state, /api/safety и capability-контракт /api/storage/status.")
-        self.device_info = tk.Text(body, height=14, wrap="word", bg="#1E1E22", fg=TEXT,
+        self.device_info = tk.Text(body, height=14, wrap="word", bg=CONTROL_BG, fg=TEXT,
                                    insertbackground=TEXT, relief="flat", highlightthickness=1,
                                    highlightbackground=BORDER, font=_mono(10))
         self.device_info.pack(fill="both", expand=True)
@@ -449,10 +453,10 @@ class App(tk.Tk):
         opts = tk.Frame(body, bg=CARD)
         opts.pack(fill="x", pady=(8, 0))
         tk.Checkbutton(opts, text="Требовать остановленный процесс", variable=self.require_idle,
-                       bg=CARD, fg=TEXT, selectcolor="#1E1E22", activebackground=CARD,
+                       bg=CARD, fg=TEXT, selectcolor=CONTROL_BG, activebackground=CARD,
                        activeforeground=TEXT, highlightthickness=0, font=_font(9)).pack(side="left")
         tk.Checkbutton(opts, text="Ждать перезагрузку", variable=self.wait_reboot,
-                       bg=CARD, fg=TEXT, selectcolor="#1E1E22", activebackground=CARD,
+                       bg=CARD, fg=TEXT, selectcolor=CONTROL_BG, activebackground=CARD,
                        activeforeground=TEXT, highlightthickness=0, font=_font(9)).pack(side="left", padx=12)
         ttk.Progressbar(body, variable=self.progress, maximum=100).pack(fill="x", pady=10)
         actions = tk.Frame(body, bg=CARD)
@@ -460,7 +464,7 @@ class App(tk.Tk):
         self.upload_btn = self._btn(actions, "Загрузить по Wi-Fi", self.upload, accent=True)
         self.upload_btn.pack(side="left")
         self._btn(actions, "Отмена", self.cancel_upload).pack(side="left", padx=8)
-        self.fw_log = tk.Text(body, height=12, wrap="word", bg="#1E1E22", fg=TEXT,
+        self.fw_log = tk.Text(body, height=12, wrap="word", bg=CONTROL_BG, fg=TEXT,
                               insertbackground=TEXT, relief="flat", highlightthickness=1,
                               highlightbackground=BORDER, font=_mono(10))
         self.fw_log.pack(fill="both", expand=True, pady=(10, 0))
@@ -481,7 +485,7 @@ class App(tk.Tk):
     def _build_events_page(self, parent) -> None:
         page = self._scroll_page(parent)
         _, body = self._card(page, "Журнал событий", "Последние события устройства.")
-        self.events_text = tk.Text(body, height=22, wrap="none", bg="#1E1E22", fg=TEXT,
+        self.events_text = tk.Text(body, height=22, wrap="none", bg=CONTROL_BG, fg=TEXT,
                                    insertbackground=TEXT, relief="flat", highlightthickness=1,
                                    highlightbackground=BORDER, font=_mono(10))
         self.events_text.pack(fill="both", expand=True)
@@ -506,7 +510,7 @@ class App(tk.Tk):
             return
         self.busy = True
         self.status_var.set("Выполняется...")
-        self.status_dot.configure(fg="#F59E0B")
+        self.status_dot.configure(fg=WARNING)
         def runner():
             try:
                 result = work()
@@ -520,11 +524,11 @@ class App(tk.Tk):
         self.busy = False
         if error is not None:
             self.status_var.set(f"Ошибка: {error}")
-            self.status_dot.configure(fg="#EF4444")
+            self.status_dot.configure(fg=DANGER)
             messagebox.showerror("Automatika", str(error))
             return
         self.status_var.set("Готово")
-        self.status_dot.configure(fg="#22C55E")
+        self.status_dot.configure(fg=SUCCESS)
         if done:
             done(result)
 
@@ -883,7 +887,7 @@ class App(tk.Tk):
         top = tk.Frame(body, bg=CARD)
         top.pack(fill="x")
         tk.Checkbutton(top, text="Автообновление (2 с)", variable=self.monitor_enabled,
-                       command=self._toggle_monitor, bg=CARD, fg=TEXT, selectcolor="#151E27",
+                       command=self._toggle_monitor, bg=CARD, fg=TEXT, selectcolor=INPUT_BG,
                        activebackground=CARD, activeforeground=TEXT, highlightthickness=0,
                        font=_font(9)).pack(side="left")
         self._btn(top, "Обновить", self.refresh_monitor).pack(side="left", padx=8)
@@ -898,12 +902,12 @@ class App(tk.Tk):
             ("tw", "Вода, °C"), ("p", "Мощность, %"), ("flow", "Поток, мл/мин"), ("abv", "Крепость, %"),
         ]
         for i, (key, label) in enumerate(fields):
-            cell = tk.Frame(grid, bg="#151E27", highlightbackground=BORDER, highlightthickness=1)
+            cell = tk.Frame(grid, bg=INPUT_BG, highlightbackground=BORDER, highlightthickness=1)
             cell.grid(row=i // 4, column=i % 4, padx=4, pady=4, sticky="nsew")
-            tk.Label(cell, text=label, bg="#151E27", fg=MUTED, font=_font(9)).pack(anchor="w", padx=10, pady=(8, 0))
+            tk.Label(cell, text=label, bg=INPUT_BG, fg=MUTED, font=_font(9)).pack(anchor="w", padx=10, pady=(8, 0))
             var = tk.StringVar(value="—")
             self.monitor_vars[key] = var
-            tk.Label(cell, textvariable=var, bg="#151E27", fg=TEXT, font=_font(14, "bold")).pack(anchor="w", padx=10, pady=(2, 8))
+            tk.Label(cell, textvariable=var, bg=INPUT_BG, fg=TEXT, font=_font(14, "bold")).pack(anchor="w", padx=10, pady=(2, 8))
         for c in range(4):
             grid.grid_columnconfigure(c, weight=1)
 
@@ -916,13 +920,13 @@ class App(tk.Tk):
         power_row = tk.Frame(ctrl, bg=CARD)
         power_row.pack(fill="x", pady=(12, 0))
         tk.Label(power_row, text="Мощность, %", bg=CARD, fg=MUTED, font=_font(9)).pack(side="left")
-        tk.Entry(power_row, textvariable=self.monitor_power, width=8, bg="#151E27", fg=TEXT,
+        tk.Entry(power_row, textvariable=self.monitor_power, width=8, bg=INPUT_BG, fg=TEXT,
                  insertbackground=TEXT, relief="flat", highlightthickness=1,
                  highlightbackground=BORDER, font=_font(10)).pack(side="left", padx=8, ipady=4)
         self._btn(power_row, "Установить", self._monitor_set_power).pack(side="left")
 
         _, raw = self._card(page, "Сырые данные /api/state", "Для диагностики и проверки полей.")
-        self.monitor_raw = tk.Text(raw, height=14, wrap="word", bg="#151E27", fg=TEXT,
+        self.monitor_raw = tk.Text(raw, height=14, wrap="word", bg=INPUT_BG, fg=TEXT,
                                    insertbackground=TEXT, relief="flat", highlightthickness=1,
                                    highlightbackground=BORDER, font=_mono(10))
         self.monitor_raw.pack(fill="both", expand=True)
@@ -948,7 +952,7 @@ class App(tk.Tk):
                 self._monitor_polling = False
                 if err:
                     if hasattr(self, "monitor_status"):
-                        self.monitor_status.configure(text=f"Ошибка: {err}", fg="#E05252")
+                        self.monitor_status.configure(text=f"Ошибка: {err}", fg=DANGER)
                 elif result is not None:
                     self._apply_monitor(result)
                 if self.monitor_enabled.get():

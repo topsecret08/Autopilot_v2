@@ -10,6 +10,7 @@ from tkinter import ttk
 # --- Design tokens (generated from design/tokens.json) ---
 from .generated_theme_tokens import (  # noqa: F401
     ACCENT,
+    ACCENT_DISABLED,
     ACCENT_HOVER,
     ACCENT_PRESSED,
     ACCENT_SOFT,
@@ -17,9 +18,16 @@ from .generated_theme_tokens import (  # noqa: F401
     BG_ELEVATED,
     BORDER,
     BORDER_STRONG,
+    BUTTON_DISABLED,
+    BUTTON_HOVER,
     CARD,
     CARD_ALT,
+    CONTROL_BG,
     DANGER,
+    DANGER_BORDER,
+    DANGER_CONTAINER,
+    DANGER_HOVER,
+    DANGER_PRESSED,
     FOCUS,
     FONT_FALLBACK,
     FONT_FAMILY,
@@ -27,10 +35,13 @@ from .generated_theme_tokens import (  # noqa: F401
     MONO_FALLBACK,
     MONO_FAMILY,
     MUTED,
+    ON_ACCENT,
+    ON_DANGER_CONTAINER,
     RADIUS_LG,
     RADIUS_MD,
     RADIUS_SM,
     SIDEBAR,
+    SIDEBAR_ACTIVE,
     SPACE_4,
     SPACE_8,
     SPACE_12,
@@ -115,21 +126,22 @@ def apply_theme(root: tk.Misc) -> None:
     style.configure("TButton", background=CARD_ALT, foreground=TEXT, bordercolor=BORDER,
                     padding=(12, 8), relief="flat", font=base)
     style.map("TButton",
-              background=[("active", SURFACE_HOVER), ("pressed", "#314250"), ("disabled", "#1B252E")],
+              background=[("active", SURFACE_HOVER), ("pressed", BUTTON_HOVER), ("disabled", BUTTON_DISABLED)],
               foreground=[("disabled", SUBTLE)],
               bordercolor=[("focus", FOCUS), ("active", BORDER_STRONG)])
 
-    style.configure("Accent.TButton", background=ACCENT, foreground="#FFFFFF", bordercolor=ACCENT,
+    style.configure("Accent.TButton", background=ACCENT, foreground=ON_ACCENT, bordercolor=ACCENT,
                     padding=(12, 8), relief="flat", font=_font(10, "bold"))
     style.map("Accent.TButton",
-              background=[("active", ACCENT_HOVER), ("pressed", ACCENT_PRESSED), ("disabled", "#2A3A48")],
+              background=[("active", ACCENT_HOVER), ("pressed", ACCENT_PRESSED), ("disabled", ACCENT_DISABLED)],
               foreground=[("disabled", MUTED)],
               bordercolor=[("focus", FOCUS), ("active", ACCENT_HOVER)])
 
-    style.configure("Danger.TButton", background="#3A2023", foreground="#FFD6D6", bordercolor="#6B3035",
+    style.configure("Danger.TButton", background=DANGER_CONTAINER, foreground=ON_DANGER_CONTAINER,
+                    bordercolor=DANGER_BORDER,
                     padding=(12, 8), relief="flat", font=base)
     style.map("Danger.TButton",
-              background=[("active", "#4A2529"), ("pressed", "#5A2B30")],
+              background=[("active", DANGER_HOVER), ("pressed", DANGER_PRESSED)],
               bordercolor=[("focus", DANGER)])
 
     style.configure("Sidebar.TButton", background=SIDEBAR, foreground=MUTED, bordercolor=SIDEBAR,
