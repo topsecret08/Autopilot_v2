@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <stdint.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #include <ctype.h>
@@ -127,8 +128,9 @@ static void audit_upload(const char *action, const char *domain, const char *rel
                      action ? action : "-",
                      domain ? domain : "-", rel ? rel : "-",
                      (unsigned)size, code ? code : "-");
-    if (n > 0 && (size_t)n < sizeof(line)) {
-        hmi_storage_append_line(HMI_AUDIT_PATH, line);
+    if (n > 0 && (size_t)n < sizeof(line) &&
+        !hmi_storage_append_line(HMI_AUDIT_PATH, line)) {
+        ESP_LOGW(TAG, "audit write failed: %s", HMI_AUDIT_PATH);
     }
 }
 
@@ -762,6 +764,44 @@ static esp_err_t h_upload_chunk(httpd_req_t *req)
     return send_json(req, resp);
 }
 
+/* Publish a staged file only when the target does not exist. O_EXCL closes the
+ * create/commit race between two sessions using the same target path. */
+static int h_publish_no_replace(const char *tmp, const char *path)
+{
+    int out = open(path, O_WRONLY | O_CREAT | O_EXCL, 0644);
+    if (out < 0) return errno;
+    int in = open(tmp, O_RDONLY);
+    if (in < 0) {
+        int e = errno;
+        close(out);
+        unlink(path);
+        return e;
+    }
+    char buf[512]; /* small stack footprint for the HTTP task */
+    int rc = 0;
+    ssize_t n;
+    while ((n = read(in, buf, sizeof(buf))) > 0) {
+        ssize_t off = 0;
+        while (off < n) {
+            ssize_t w = write(out, buf + off, (size_t)(n - off));
+            if (w <= 0) { rc = EIO; break; }
+            off += w;
+        }
+        if (rc != 0) break;
+    }
+    if (n < 0) rc = errno;
+    close(in);
+    if (close(out) != 0 && rc == 0) rc = errno;
+    if (rc != 0) {
+        unlink(path);
+        return rc;
+    }
+    if (unlink(tmp) != 0) {
+        ESP_LOGW(TAG, "staged file cleanup failed: %s", tmp);
+    }
+    return 0;
+}
+
 /* POST /api/hmi-storage/upload/<id> — publish the staged file atomically. */
 static esp_err_t h_upload_commit(httpd_req_t *req)
 {
@@ -782,21 +822,23 @@ static esp_err_t h_upload_commit(httpd_req_t *req)
     }
     fclose(u->f);
     u->f = NULL;
-    if (rename(u->tmp, u->path) != 0) {
-        unlink(u->tmp);
-        char domain[32], rel[160];
-        snprintf(domain, sizeof(domain), "%s", u->domain);
-        snprintf(rel, sizeof(rel), "%s", u->rel);
-        size_t size = u->expected;
-        audit_upload("upload_commit", domain, rel, size, "rename_failed");
-        hmi_upload_close(u, true);
-        return send_err(req, "500 Internal Server Error", "hmi_data_service_error", "upload_commit_failed");
-    }
-
     char domain[32], rel[160];
     snprintf(domain, sizeof(domain), "%s", u->domain);
     snprintf(rel, sizeof(rel), "%s", u->rel);
     size_t size = u->expected;
+    int prc = h_publish_no_replace(u->tmp, u->path);
+    if (prc != 0) {
+        unlink(u->tmp);
+        if (prc == EEXIST) {
+            audit_upload("upload_commit", domain, rel, size, "upload_target_exists");
+            hmi_upload_close(u, true);
+            return send_err(req, "409 Conflict", "upload_target_exists", "target_already_exists");
+        }
+        audit_upload("upload_commit", domain, rel, size, "publish_failed");
+        hmi_upload_close(u, true);
+        return send_err(req, "500 Internal Server Error", "hmi_data_service_error", "upload_commit_failed");
+    }
+
     hmi_upload_close(u, false);
     hmi_data_store_refresh_manifest();
     audit_upload("upload_commit", domain, rel, size, "ok");
@@ -813,6 +855,9 @@ static esp_err_t h_upload_abort(httpd_req_t *req)
 {
     if (!check_auth(req)) {
         return send_err(req, "401 Unauthorized", "hmi_data_service_unauthorized", "missing_or_invalid_auth");
+    }
+    if (!s_write_enabled || !s_auth_required || s_api_key[0] == '\0') {
+        return send_err(req, "403 Forbidden", "write_not_enabled", "bulk_write_opt_in_required");
     }
     hmi_upload_t *u = hmi_upload_find(req->uri + strlen(HMI_UPLOAD_PREFIX));
     if (!u) {
@@ -1062,6 +1107,9 @@ static esp_err_t h_db_backup_create(httpd_req_t *req)
     if (!hmi_storage_sd_ready() || !hmi_db_available()) {
         return send_err(req, "503 Service Unavailable", "hmi_data_service_unavailable", "hmi_db_not_ready");
     }
+    if (!hmi_write_gate()) {
+        return send_err(req, "403 Forbidden", "write_not_enabled", "backup_opt_in_required");
+    }
     uint64_t boot_us = (uint64_t)esp_timer_get_time();
     char id[32];
     snprintf(id, sizeof(id), "db-%llu", (unsigned long long)(boot_us / 1000ULL));
@@ -1093,8 +1141,12 @@ static esp_err_t h_db_backup_create(httpd_req_t *req)
     sqlite3_close(dst);
     if (rc != SQLITE_DONE || fin != SQLITE_OK) {
         unlink(path);
+        audit_upload("db_backup_create", "history", id, 0, "backup_copy_failed");
         return send_err(req, "500 Internal Server Error", "hmi_data_service_error", "backup_copy_failed");
     }
+    struct stat out_st;
+    size_t bytes = (stat(path, &out_st) == 0) ? (size_t)out_st.st_size : 0;
+    audit_upload("db_backup_create", "history", id, bytes, "ok");
 
     char resp[192];
     snprintf(resp, sizeof(resp),
@@ -1286,8 +1338,9 @@ static esp_err_t h_wifi_config(httpd_req_t *req)
         }
     }
     if (!ssid[0]) return send_err(req, "400 Bad Request", "bad_request", "ssid_empty");
-    /* optional: api_key/auth_required for HMI data service */
-    char api_key[96] = {0};
+    /* optional: api_key/auth_required for HMI data service. Key length must
+     * match load_api_key(), otherwise NVS load fails and locks auth out. */
+    char api_key[sizeof(s_api_key)] = {0};
     char *ak = strstr(body, "\"api_key\"");
     if (ak) {
         char *aq = strchr(ak, ':');
@@ -1298,7 +1351,18 @@ static esp_err_t h_wifi_config(httpd_req_t *req)
             api_key[j] = '\0';
         }
     }
-    bool set_auth_req = strstr(body, "\"auth_required\"") && strstr(body, "true");
+    bool set_auth_req = false;
+    bool auth_req_flag = false;
+    char *ap = strstr(body, "\"auth_required\"");
+    if (ap) {
+        set_auth_req = true;
+        char *ac = strchr(ap, ':');
+        if (ac) {
+            ++ac;
+            while (*ac == ' ' || *ac == '\t') ++ac;
+            auth_req_flag = (strncmp(ac, "true", 4) == 0);
+        }
+    }
     bool has_write_flag = false;
     bool write_flag = false;
     char *wp = strstr(body, "\"write_enabled\"");
@@ -1319,14 +1383,32 @@ static esp_err_t h_wifi_config(httpd_req_t *req)
     }
 
     if (api_key[0] || set_auth_req || has_write_flag) {
+        if (s_api_key[0] == '\0') {
+            hmi_wifi_status_t wifi = {0};
+            hmi_wifi_get_status(&wifi);
+            if (!wifi.ap_mode) {
+                audit_upload("security_flags", "system", "hmi_ds", 0, "provisioning_rejected");
+                return send_err(req, "403 Forbidden", "provisioning_auth_required",
+                                "security_flags_require_setup_ap_or_existing_key");
+            }
+        }
         nvs_handle_t nvh;
-        if (nvs_open("hmi_ds", NVS_READWRITE, &nvh) == ESP_OK) {
-            if (api_key[0]) nvs_set_str(nvh, "api_key", api_key);
-            if (set_auth_req) nvs_set_str(nvh, "auth_req", "1");
-            if (has_write_flag) nvs_set_str(nvh, "write_enabled", write_flag ? "1" : "0");
-            nvs_commit(nvh);
-            nvs_close(nvh);
-            load_api_key();
+        if (nvs_open("hmi_ds", NVS_READWRITE, &nvh) != ESP_OK) {
+            audit_upload("security_flags", "system", "hmi_ds", 0, "nvs_open_failed");
+            return send_err(req, "500 Internal Server Error", "hmi_data_service_error",
+                            "security_flags_nvs_failed");
+        }
+        if (api_key[0]) nvs_set_str(nvh, "api_key", api_key);
+        if (set_auth_req) nvs_set_str(nvh, "auth_req", auth_req_flag ? "1" : "0");
+        if (has_write_flag) nvs_set_str(nvh, "write_enabled", write_flag ? "1" : "0");
+        esp_err_t nverr = nvs_commit(nvh);
+        nvs_close(nvh);
+        load_api_key();
+        audit_upload("security_flags", "system", "hmi_ds", 0,
+                     nverr == ESP_OK ? "ok" : "nvs_commit_failed");
+        if (nverr != ESP_OK) {
+            return send_err(req, "500 Internal Server Error", "hmi_data_service_error",
+                            "security_flags_nvs_failed");
         }
     }
 

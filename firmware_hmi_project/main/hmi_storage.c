@@ -162,12 +162,15 @@ bool hmi_storage_append_line(const char *path, const char *line)
         ESP_LOGW(TAG, "append open failed: %s errno=%d", path, errno);
         return false;
     }
-    fputs(line, f);
-    if (line[0] && line[strlen(line) - 1] != '\n') {
-        fputc('\n', f);
+    bool ok = true;
+    if (fputs(line, f) == EOF) ok = false;
+    if (ok && line[0] && line[strlen(line) - 1] != '\n') {
+        if (fputc('\n', f) == EOF) ok = false;
     }
-    fclose(f);
-    return true;
+    if (fflush(f) != 0) ok = false;
+    if (fclose(f) != 0) ok = false;
+    if (!ok) ESP_LOGW(TAG, "append write failed: %s", path);
+    return ok;
 }
 
 size_t hmi_storage_read_file(const char *path, char *buf, size_t max_len)
