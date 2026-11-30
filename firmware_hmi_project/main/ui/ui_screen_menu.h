@@ -7,6 +7,7 @@ typedef enum {
     UI_MENU_PREP,
     UI_MENU_DIAG,
     UI_MENU_SYS,
+    UI_MENU_MODES,
     UI_MENU_COUNT
 } ui_menu_item_t;
 

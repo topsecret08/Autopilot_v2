@@ -30,6 +30,7 @@
 #include "ai/page_predictor.h"
 #include "ui_generated.h"
 #include "ui_screen_menu.h"
+#include "ui_screen_modes.h"
 
 static const char *TAG = "hmi_main";
 
@@ -84,6 +85,14 @@ static void on_menu_select(lv_event_t *e)
 {
     ui_menu_item_t *item = (ui_menu_item_t *)lv_event_get_user_data(e);
     if (!item) return;
+
+    if (*item == UI_MENU_MODES) {
+        if (lvgl_lock(-1)) {
+            ui_screen_modes_create(on_menu_select);
+            lvgl_unlock();
+        }
+        return;
+    }
 
     ui_gen_screen_t target = UI_GEN_MAIN;
     switch (*item) {

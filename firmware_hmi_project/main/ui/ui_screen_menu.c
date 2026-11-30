@@ -11,7 +11,7 @@
 static lv_obj_t *s_scr;
 static lv_obj_t *s_btn[UI_MENU_COUNT];
 static ui_menu_item_t s_ids[UI_MENU_COUNT] = {
-    UI_MENU_WORK, UI_MENU_PREP, UI_MENU_DIAG, UI_MENU_SYS
+    UI_MENU_WORK, UI_MENU_PREP, UI_MENU_DIAG, UI_MENU_SYS, UI_MENU_MODES
 };
 
 static lv_color_t c_white, c_muted, c_cyan;
@@ -66,6 +66,7 @@ lv_obj_t *ui_screen_menu_create(lv_event_cb_t on_select)
 
     lv_obj_t *row1 = make_row(grid);
     lv_obj_t *row2 = make_row(grid);
+    lv_obj_t *row3 = make_row(grid);
 
     s_btn[0] = ui_fut_menu_button(row1, LV_SYMBOL_PLAY,
         "Работа", "Управление процессом", true, on_select, &s_ids[0]);
@@ -75,6 +76,13 @@ lv_obj_t *ui_screen_menu_create(lv_event_cb_t on_select)
         "Диагностика", "Журнал · Приводы · Сеть", false, on_select, &s_ids[2]);
     s_btn[3] = ui_fut_menu_button(row2, LV_SYMBOL_SETTINGS,
         "Система", "Обновление · API · Язык", false, on_select, &s_ids[3]);
+    s_btn[4] = ui_fut_menu_button(row3, LV_SYMBOL_LIST,
+        "Режимы", "8 режимов процесса", false, on_select, &s_ids[4]);
+
+    /* Пять кнопок должны помещаться в 800x480 вместе с шапкой и футером. */
+    for (int i = 0; i < UI_MENU_COUNT; i++) {
+        lv_obj_set_height(s_btn[i], 100);
+    }
 
     lv_obj_t *footer = lv_obj_create(s_scr);
     lv_obj_set_width(footer, LV_PCT(100));
