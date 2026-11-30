@@ -7,8 +7,11 @@
 - Оценки 1-5 звёзд
 - Заметки
 
-## Файл
-/sdcard/automatika.db
+## Где хранится
+На HMI TF, в разделе `history` сервиса данных HMI. Локальная БД и SD
+контроллера не являются источником истории; запросы к `/sdcard/...`
+возвращают `storage_migrated_to_hmi`. Адрес сервиса — в
+`GET /api/storage/status` → `data_service.base_url`.
 
 ## Размер
 ~1 МБ на 20 процессов.

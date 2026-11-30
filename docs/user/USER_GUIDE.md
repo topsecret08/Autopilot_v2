@@ -125,7 +125,8 @@
 
 ## 6. Профили и PID
 
-Профили хранятся в JSON в `/lfs/profiles/` (или на SD). Управление:
+Профили хранятся в JSON во встроенной flash контроллера, в `/lfs/profiles/`.
+Управление:
 
 ```bash
 # список
@@ -190,7 +191,7 @@ curl -X POST -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
 ## 9. Резервное копирование
 
 ```bash
-# выгрузить конфигурацию в файл на SD
+# выгрузить конфигурацию в файл во встроенной flash (/spiffs/cfg.json)
 curl -X POST -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
   -d '{"path":"/spiffs/cfg.json","secrets":false}' \
   http://automatika.local/api/config/export
