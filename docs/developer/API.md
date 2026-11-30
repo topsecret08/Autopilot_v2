@@ -542,6 +542,18 @@ UART подключается только через оптронную раз�
 - `GET /api/config` включает `hmi_data_service_base_url`.
 - `POST /api/control` принимает `hmi_data_service_base_url` (строка `http(s)://...` или `""` для очистки), сохраняет в NVS.
 
+### HMI data service: read-only DB export/backup
+
+HMI data service (`http://<hmi>/api/hmi-storage`) отдаёт capability-флаги `db_export`/`db_backup` в своём `GET /status`. При `true` доступны:
+
+| Метод | Путь | Описание |
+|---|---|---|
+| `GET` | `/api/hmi-storage/db/export?table=processes\|measurements\|events\|recipes\|autolearn_history\|verify_runs\|verify_trace&format=csv\|jsonl` | read-only построчный экспорт таблицы, ≤16 КБ на ответ; имена таблиц/колонок — allowlist |
+| `POST` | `/api/hmi-storage/db/backup` | создаёт консистентный SQLite snapshot в `/sdcard/history/backups`, возвращает `id`/`url` |
+| `GET` | `/api/hmi-storage/db/backup/:id?offset=&len=` | chunked скачивание snapshot-артефакта, ≤16 КБ на ответ |
+
+Запросы требуют тот же `X-API-Key`/`Bearer`, что и остальные HMI data service endpoints, когда ключ задан в NVS `hmi_ds/api_key`. Контроллер не является владельцем БД; bulk-байты идут напрямую клиент ↔ HMI. `db_export_unsupported` сохраняется только как legacy reason для старых клиентов.
+
 ## 16. Верификация и теневой режим
 
 | Метод | Путь | Доступ | Описание |

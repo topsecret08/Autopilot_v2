@@ -20,6 +20,7 @@ MAIN = ROOT / "main"
 C_API_DOC = ROOT / "docs" / "developer" / "C_API.md"
 ROUTES_DOC = ROOT / "docs" / "developer" / "API_ROUTES.md"
 WEB_API = MAIN / "web" / "web_api.c"
+HMI_API = ROOT / "firmware_hmi_project" / "main" / "hmi_data_service.c"
 
 ROUTE_ENTRY = re.compile(
     r"\{[^{}]*?\.uri\s*=\s*\"([^\"]+)\"[^{}]*?"
@@ -177,32 +178,50 @@ def _function_body(text: str, name: str) -> str:
 
 def _auth_for(text: str, handler: str) -> str:
     body = _function_body(text, handler)
-    if "api_check_auth" in body or "api_check_read_auth" in body:
+    if ("api_check_auth" in body or "api_check_read_auth" in body or
+            "check_auth(" in body):
         return "ключ"
     return "—"
 
 
-def render_routes() -> str:
-    text = WEB_API.read_text(encoding="utf-8", errors="replace")
+def _routes_from(text: str) -> list[tuple[str, str, str, str]]:
     rows = []
     for match in ROUTE_ENTRY.finditer(text):
         uri, method, handler = match.groups()
         auth = _auth_for(text, handler)
         rows.append((uri, method.replace("HTTP_", ""), handler, auth))
+    return rows
 
-    rows.sort(key=lambda row: (row[0], row[1]))
+
+def render_routes() -> str:
+    web_text = WEB_API.read_text(encoding="utf-8", errors="replace")
+    hmi_text = HMI_API.read_text(encoding="utf-8", errors="replace")
+    web_rows = sorted(_routes_from(web_text))
+    hmi_rows = sorted(_routes_from(hmi_text))
+
     out = [
         "# HTTP API",
         "",
-        "Сгенерировано `tools/gen_api_docs.py` из таблицы маршрутов "
-        "`main/web/web_api.c`.",
+        "Сгенерировано `tools/gen_api_docs.py` из таблиц маршрутов "
+        "`main/web/web_api.c` и `firmware_hmi_project/main/hmi_data_service.c`.",
         "",
-        f"Всего маршрутов: {len(rows)}.",
+        f"Всего маршрутов: {len(web_rows) + len(hmi_rows)}.",
+        "",
+        "## Controller HTTP API",
         "",
         "| Метод | Путь | Обработчик | Авторизация |",
         "|---|---|---|---|",
     ]
-    for uri, method, handler, auth in rows:
+    for uri, method, handler, auth in web_rows:
+        out.append(f"| `{method}` | `{uri}` | `{handler}` | {auth} |")
+    out.extend([
+        "",
+        "## HMI data service (Wi-Fi HTTP)",
+        "",
+        "| Метод | Путь | Обработчик | Авторизация |",
+        "|---|---|---|---|",
+    ])
+    for uri, method, handler, auth in hmi_rows:
         out.append(f"| `{method}` | `{uri}` | `{handler}` | {auth} |")
     return "\n".join(out) + "\n"
 

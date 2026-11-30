@@ -53,6 +53,8 @@ esp_err_t hmi_data_store_refresh_manifest(void)
     cJSON_AddStringToObject(dirs, "logs", HMI_SD_MOUNT_POINT "/logs");
     cJSON_AddStringToObject(dirs, "verify", HMI_SD_MOUNT_POINT "/verify");
     cJSON_AddStringToObject(dirs, "history", HMI_SD_MOUNT_POINT "/history");
+    cJSON_AddStringToObject(dirs, "db", HMI_SD_MOUNT_POINT "/automatika.db");
+    cJSON_AddStringToObject(dirs, "backups", HMI_SD_MOUNT_POINT "/history/backups");
 
     cJSON *counts = cJSON_AddObjectToObject(root, "counts");
     cJSON_AddNumberToObject(counts, "help", count_files(HMI_SD_MOUNT_POINT "/help"));
@@ -62,6 +64,7 @@ esp_err_t hmi_data_store_refresh_manifest(void)
     cJSON_AddNumberToObject(counts, "logs", count_files(HMI_SD_MOUNT_POINT "/logs"));
     cJSON_AddNumberToObject(counts, "verify", count_files(HMI_SD_MOUNT_POINT "/verify"));
     cJSON_AddNumberToObject(counts, "history", count_files(HMI_SD_MOUNT_POINT "/history"));
+    cJSON_AddNumberToObject(counts, "backups", count_files(HMI_SD_MOUNT_POINT "/history/backups"));
 
     char *json = cJSON_PrintUnformatted(root);
     cJSON_Delete(root);

@@ -6,13 +6,16 @@
 #include <stdint.h>
 #include <errno.h>
 #include <sys/stat.h>
+#include <unistd.h>
 #include <ctype.h>
 
 #include "ff.h"
+#include "sqlite3.h"
 
 #include "esp_log.h"
 #include "esp_event.h"
 #include "esp_http_server.h"
+#include "esp_timer.h"
 #include "esp_netif.h"
 #include "esp_wifi.h"
 #include "nvs.h"
@@ -23,6 +26,11 @@
 #include "hmi_wifi.h"
 
 static const char *TAG = "hmi_ds";
+
+#define HMI_DB_PATH             (HMI_SD_MOUNT_POINT "/automatika.db")
+#define HMI_DB_BACKUP_DIR       (HMI_SD_MOUNT_POINT "/history/backups")
+#define HMI_DB_CHUNK_MAX        (16 * 1024)
+#define HMI_DB_BACKUP_PREFIX    "/api/hmi-storage/db/backup/"
 
 static httpd_handle_t s_server = NULL;
 static char s_base_url[96] = {0};
@@ -118,6 +126,137 @@ static bool safe_file_name(const char *name)
     return true;
 }
 
+static bool hmi_db_available(void)
+{
+    struct stat st;
+    return stat(HMI_DB_PATH, &st) == 0 && S_ISREG(st.st_mode);
+}
+
+static bool db_table_allowed(const char *table)
+{
+    static const char *const allowed[] = {
+        "processes", "measurements", "events", "recipes", "autolearn_history",
+        "verify_runs", "verify_trace",
+    };
+    if (!table || !table[0]) return false;
+    for (size_t i = 0; i < sizeof(allowed) / sizeof(allowed[0]); ++i) {
+        if (strcmp(table, allowed[i]) == 0) return true;
+    }
+    return false;
+}
+
+static bool db_column_safe(const char *name)
+{
+    if (!name || !name[0] || strlen(name) > 64) return false;
+    for (const unsigned char *p = (const unsigned char *)name; *p; ++p) {
+        if (!isalnum(*p) && *p != '_') return false;
+    }
+    return true;
+}
+
+/* Basic quote for CSV: double embedded quotes, wrap only when needed. */
+static esp_err_t db_csv_value(char *out, size_t out_len, const char *value)
+{
+    if (!out || out_len == 0) return ESP_FAIL;
+    if (!value) {
+        if (out_len < 2) return ESP_FAIL;
+        out[0] = '\0';
+        return ESP_OK;
+    }
+    bool quote = false;
+    for (const unsigned char *p = (const unsigned char *)value; *p; ++p) {
+        if (*p == ',' || *p == '"' || *p == '\n' || *p == '\r') {
+            quote = true;
+            break;
+        }
+    }
+    size_t j = 0;
+    if (quote) {
+        if (j + 1 >= out_len) return ESP_FAIL;
+        out[j++] = '"';
+    }
+    for (const unsigned char *p = (const unsigned char *)value; *p && j + 1 < out_len; ++p) {
+        if (*p == '"') {
+            if (j + 2 >= out_len) return ESP_FAIL;
+            out[j++] = '"';
+            out[j++] = '"';
+        } else {
+            out[j++] = (char)*p;
+        }
+    }
+    if (quote) {
+        if (j + 1 >= out_len) return ESP_FAIL;
+        out[j++] = '"';
+    }
+    out[j] = '\0';
+    return ESP_OK;
+}
+
+static esp_err_t db_json_value(char *out, size_t out_len, sqlite3_stmt *stmt, int col)
+{
+    if (!out || out_len < 2) return ESP_FAIL;
+    int type = sqlite3_column_type(stmt, col);
+    if (type == SQLITE_NULL) {
+        snprintf(out, out_len, "null");
+        return ESP_OK;
+    }
+    if (type == SQLITE_INTEGER || type == SQLITE_FLOAT) {
+        const char *text = (const char *)sqlite3_column_text(stmt, col);
+        snprintf(out, out_len, "%s", text ? text : "null");
+        return ESP_OK;
+    }
+    const char *text = (const char *)sqlite3_column_text(stmt, col);
+    if (!text) text = "";
+    size_t j = 0;
+    out[j++] = '"';
+    for (const unsigned char *p = (const unsigned char *)text; *p; ++p) {
+        char esc = 0;
+        switch (*p) {
+            case '"': esc = '"'; break;
+            case '\\': esc = '\\'; break;
+            case '\n': esc = 'n'; break;
+            case '\r': esc = 'r'; break;
+            case '\t': esc = 't'; break;
+            default: break;
+        }
+        if (esc) {
+            if (j + 2 >= out_len) return ESP_FAIL;
+            out[j++] = '\\';
+            out[j++] = esc;
+        } else {
+            if (*p < 0x20) {
+                if (j + 6 >= out_len) return ESP_FAIL;
+                snprintf(out + j, 7, "\\u%04x", (unsigned)*p);
+                j += 6;
+            } else {
+                if (j + 1 >= out_len) return ESP_FAIL;
+                out[j++] = (char)*p;
+            }
+        }
+    }
+    out[j++] = '"';
+    out[j] = '\0';
+    return ESP_OK;
+}
+
+/* Append one text chunk to HTTP chunked response and drain SQLite row text. */
+static esp_err_t db_send_chunk(httpd_req_t *req, char **buf, size_t *used, const char *text)
+{
+    size_t len = strlen(text);
+    if (*used + len >= HMI_DB_CHUNK_MAX) {
+        esp_err_t err = httpd_resp_send_chunk(req, *buf, *used);
+        *used = 0;
+        if (err != ESP_OK) return err;
+    }
+    if (len >= HMI_DB_CHUNK_MAX) {
+        return httpd_resp_send_chunk(req, text, HMI_DB_CHUNK_MAX);
+    }
+    memcpy(*buf + *used, text, len);
+    *used += len;
+    (*buf)[*used] = '\0';
+    return ESP_OK;
+}
+
 /* ESP-IDF newlib has no statvfs(); use FatFs on the mounted TF volume. */
 static void hmi_sd_space_kb(unsigned long *free_kb, unsigned long *total_kb)
 {
@@ -149,6 +288,7 @@ static esp_err_t h_status(httpd_req_t *req)
     unsigned long free_kb = 0;
     unsigned long total_kb = 0;
     if (ready) hmi_sd_space_kb(&free_kb, &total_kb);
+    bool db_ready = ready && hmi_db_available();
     char resp[1536];
     snprintf(resp, sizeof(resp),
              "{\"storage_owner\":\"hmi_tf\",\"service\":\"hmi_data_service\",\"version\":2,"
@@ -157,7 +297,7 @@ static esp_err_t h_status(httpd_req_t *req)
              "\"free_kb\":%lu,\"total_kb\":%lu,"
              "\"auth\":{\"type\":\"bearer\",\"required\":%s},"
              "\"capabilities\":{\"file_read\":true,\"file_write\":false,"
-               "\"manifest\":true,\"logs\":true,\"db_export\":false,"
+               "\"manifest\":true,\"logs\":true,\"db_export\":%s,\"db_backup\":%s,"
                "\"bulk_transfer\":%s},"
              "\"wifi\":%s,"
              "\"controller\":{\"valid\":%s,\"sd_ready\":%s,\"hmi_tf_owner\":%s,\"db_ready\":%s,\"verify_db_ready\":%s}}",
@@ -166,6 +306,8 @@ static esp_err_t h_status(httpd_req_t *req)
              ready ? HMI_SD_MOUNT_POINT "/manifest.json" : "",
              free_kb, total_kb,
              (s_auth_required || s_api_key[0] != '\0') ? "true" : "false",
+             db_ready ? "true" : "false",
+             db_ready ? "true" : "false",
              ready ? "true" : "false",
              wifi_json,
              cs.valid ? "true" : "false",
@@ -431,6 +573,276 @@ static esp_err_t h_logs(httpd_req_t *req)
     return httpd_resp_send_chunk(req, NULL, 0);
 }
 
+/* GET /api/hmi-storage/db/export?table=...&format=csv|jsonl */
+static esp_err_t h_db_export(httpd_req_t *req)
+{
+    if (!check_auth(req)) {
+        return send_err(req, "401 Unauthorized", "hmi_data_service_unauthorized", "missing_or_invalid_auth");
+    }
+    if (!hmi_storage_sd_ready() || !hmi_db_available()) {
+        return send_err(req, "503 Service Unavailable", "hmi_data_service_unavailable", "hmi_db_not_ready");
+    }
+
+    char query[192];
+    char table[64] = {0};
+    char format[16] = {0};
+    if (httpd_req_get_url_query_str(req, query, sizeof(query)) != ESP_OK ||
+        httpd_query_key_value(query, "table", table, sizeof(table)) != ESP_OK) {
+        return send_err(req, "400 Bad Request", "bad_request", "db_table_required");
+    }
+    httpd_query_key_value(query, "format", format, sizeof(format));
+    if (format[0] == '\0') snprintf(format, sizeof(format), "csv");
+    if (strcmp(format, "csv") != 0 && strcmp(format, "jsonl") != 0) {
+        return send_err(req, "400 Bad Request", "bad_request", "invalid_db_export_format");
+    }
+    if (!db_table_allowed(table)) {
+        return send_err(req, "400 Bad Request", "path_namespace_invalid", "db_table_not_allowed");
+    }
+
+    sqlite3 *db = NULL;
+    (void)sqlite3_initialize();
+    if (sqlite3_open_v2(HMI_DB_PATH, &db, SQLITE_OPEN_READONLY, NULL) != SQLITE_OK) {
+        if (db) sqlite3_close(db);
+        return send_err(req, "500 Internal Server Error", "hmi_data_service_error", "db_open_failed");
+    }
+
+    /* PRAGMA table_info(table) — validated table name from allowlist. */
+    char pragma[128];
+    snprintf(pragma, sizeof(pragma), "PRAGMA table_info(%s)", table);
+    sqlite3_stmt *col_stmt = NULL;
+    if (sqlite3_prepare_v2(db, pragma, -1, &col_stmt, NULL) != SQLITE_OK) {
+        sqlite3_close(db);
+        return send_err(req, "500 Internal Server Error", "hmi_data_service_error", "db_schema_read_failed");
+    }
+    char cols[16][64] = {{0}};
+    size_t col_count = 0;
+    while (col_count < 16 && sqlite3_step(col_stmt) == SQLITE_ROW) {
+        const unsigned char *name = sqlite3_column_text(col_stmt, 1);
+        if (!name) continue;
+        snprintf(cols[col_count], sizeof(cols[col_count]), "%s", (const char *)name);
+        if (!db_column_safe(cols[col_count])) {
+            sqlite3_finalize(col_stmt);
+            sqlite3_close(db);
+            return send_err(req, "500 Internal Server Error", "hmi_data_service_error", "unsafe_db_column");
+        }
+        col_count++;
+    }
+    sqlite3_finalize(col_stmt);
+    if (col_count == 0) {
+        sqlite3_close(db);
+        return send_err(req, "500 Internal Server Error", "hmi_data_service_error", "db_schema_empty");
+    }
+
+    char sql[256];
+    snprintf(sql, sizeof(sql), "SELECT ");
+    for (size_t i = 0; i < col_count; ++i) {
+        if (i) strncat(sql, ",", sizeof(sql) - strlen(sql) - 1);
+        strncat(sql, cols[i], sizeof(sql) - strlen(sql) - 1);
+    }
+    strncat(sql, " FROM ", sizeof(sql) - strlen(sql) - 1);
+    strncat(sql, table, sizeof(sql) - strlen(sql) - 1);
+
+    sqlite3_stmt *stmt = NULL;
+    if (sqlite3_prepare_v2(db, sql, -1, &stmt, NULL) != SQLITE_OK) {
+        sqlite3_close(db);
+        return send_err(req, "500 Internal Server Error", "hmi_data_service_error", "db_query_failed");
+    }
+
+    if (strcmp(format, "csv") == 0) {
+        httpd_resp_set_type(req, "text/csv");
+        httpd_resp_set_hdr(req, "X-HMI-Export-Table", table);
+        httpd_resp_set_hdr(req, "X-HMI-Export-Format", "csv");
+    } else {
+        httpd_resp_set_type(req, "application/json");
+        httpd_resp_set_hdr(req, "X-HMI-Export-Table", table);
+        httpd_resp_set_hdr(req, "X-HMI-Export-Format", "jsonl");
+    }
+    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+
+    static char chunk[HMI_DB_CHUNK_MAX + 64];
+    size_t used = 0;
+    esp_err_t err = ESP_OK;
+    if (strcmp(format, "csv") == 0) {
+        char line[1024];
+        line[0] = '\0';
+        for (size_t i = 0; i < col_count; ++i) {
+            if (i) strncat(line, ",", sizeof(line) - strlen(line) - 1);
+            strncat(line, cols[i], sizeof(line) - strlen(line) - 1);
+        }
+        strncat(line, "\n", sizeof(line) - strlen(line) - 1);
+        err = db_send_chunk(req, &chunk, &used, line);
+    }
+    while (err == ESP_OK && sqlite3_step(stmt) == SQLITE_ROW) {
+        char line[4096];
+        line[0] = '\0';
+        if (strcmp(format, "csv") == 0) {
+            for (size_t i = 0; i < col_count && err == ESP_OK; ++i) {
+                if (i) strncat(line, ",", sizeof(line) - strlen(line) - 1);
+                const unsigned char *value = sqlite3_column_text(stmt, (int)i);
+                char val[512];
+                err = db_csv_value(val, sizeof(val), (const char *)value);
+                if (err == ESP_OK) strncat(line, val, sizeof(line) - strlen(line) - 1);
+            }
+        } else {
+            strncat(line, "{", sizeof(line) - strlen(line) - 1);
+            for (size_t i = 0; i < col_count && err == ESP_OK; ++i) {
+                if (i) strncat(line, ",", sizeof(line) - strlen(line) - 1);
+                char key[96];
+                snprintf(key, sizeof(key), "\"%s\":", cols[i]);
+                strncat(line, key, sizeof(line) - strlen(line) - 1);
+                char val[512];
+                err = db_json_value(val, sizeof(val), stmt, (int)i);
+                if (err == ESP_OK) strncat(line, val, sizeof(line) - strlen(line) - 1);
+            }
+            if (err == ESP_OK) strncat(line, "}", sizeof(line) - strlen(line) - 1);
+        }
+        if (err != ESP_OK) break;
+        strncat(line, "\n", sizeof(line) - strlen(line) - 1);
+        err = db_send_chunk(req, &chunk, &used, line);
+    }
+    if (err == ESP_OK && used > 0) err = httpd_resp_send_chunk(req, chunk, used);
+    if (err == ESP_OK) err = httpd_resp_send_chunk(req, NULL, 0);
+    sqlite3_finalize(stmt);
+    sqlite3_close(db);
+    return err;
+}
+
+/* POST /api/hmi-storage/db/backup — create read-only SQLite snapshot artifact. */
+static esp_err_t h_db_backup_create(httpd_req_t *req)
+{
+    if (!check_auth(req)) {
+        return send_err(req, "401 Unauthorized", "hmi_data_service_unauthorized", "missing_or_invalid_auth");
+    }
+    if (!hmi_storage_sd_ready() || !hmi_db_available()) {
+        return send_err(req, "503 Service Unavailable", "hmi_data_service_unavailable", "hmi_db_not_ready");
+    }
+    uint64_t boot_us = (uint64_t)esp_timer_get_time();
+    char id[32];
+    snprintf(id, sizeof(id), "db-%llu", (unsigned long long)(boot_us / 1000ULL));
+    char path[256];
+    snprintf(path, sizeof(path), "%s/%s.db", HMI_DB_BACKUP_DIR, id);
+    struct stat st;
+    if (stat(path, &st) == 0) {
+        return send_err(req, "409 Conflict", "db_backup_exists", "backup_id_collision");
+    }
+
+    sqlite3 *src = NULL;
+    sqlite3 *dst = NULL;
+    (void)sqlite3_initialize();
+    if (sqlite3_open_v2(HMI_DB_PATH, &src, SQLITE_OPEN_READONLY, NULL) != SQLITE_OK ||
+        sqlite3_open(path, &dst) != SQLITE_OK) {
+        if (src) sqlite3_close(src);
+        if (dst) sqlite3_close(dst);
+        return send_err(req, "500 Internal Server Error", "hmi_data_service_error", "backup_open_failed");
+    }
+    sqlite3_backup *bk = sqlite3_backup_init(dst, "main", src, "main");
+    if (!bk) {
+        sqlite3_close(src);
+        sqlite3_close(dst);
+        return send_err(req, "500 Internal Server Error", "hmi_data_service_error", "backup_init_failed");
+    }
+    int rc = sqlite3_backup_step(bk, -1);
+    int fin = sqlite3_backup_finish(bk);
+    sqlite3_close(src);
+    sqlite3_close(dst);
+    if (rc != SQLITE_DONE || fin != SQLITE_OK) {
+        unlink(path);
+        return send_err(req, "500 Internal Server Error", "hmi_data_service_error", "backup_copy_failed");
+    }
+
+    char resp[192];
+    snprintf(resp, sizeof(resp),
+             "{\"ok\":true,\"id\":\"%s\",\"url\":\"" HMI_DB_BACKUP_PREFIX "%s\",\"storage_owner\":\"hmi_tf\"}",
+             id, id);
+    return send_json(req, resp);
+}
+
+/* GET /api/hmi-storage/db/backup/:id — bounded download of a snapshot. */
+static esp_err_t h_db_backup_get(httpd_req_t *req)
+{
+    if (!check_auth(req)) {
+        return send_err(req, "401 Unauthorized", "hmi_data_service_unauthorized", "missing_or_invalid_auth");
+    }
+    if (!hmi_storage_sd_ready()) {
+        return send_err(req, "503 Service Unavailable", "hmi_data_service_unavailable", "hmi_tf_not_ready");
+    }
+    const char *id = req->uri + strlen(HMI_DB_BACKUP_PREFIX);
+    if (!id || !*id || strchr(id, '/') || !safe_file_name(id)) {
+        return send_err(req, "400 Bad Request", "path_namespace_invalid", "invalid_backup_id");
+    }
+    char name[128];
+    snprintf(name, sizeof(name), "%s.db", id);
+    if (!safe_file_name(name)) {
+        return send_err(req, "400 Bad Request", "path_namespace_invalid", "invalid_backup_id");
+    }
+    char path[320];
+    snprintf(path, sizeof(path), "%s/%s", HMI_DB_BACKUP_DIR, name);
+    struct stat st;
+    if (stat(path, &st) != 0 || !S_ISREG(st.st_mode)) {
+        return send_err(req, "404 Not Found", "db_backup_not_found", "backup_not_found");
+    }
+    size_t file_size = (size_t)st.st_size;
+    size_t offset = 0;
+    size_t req_len = file_size;
+    char query[128];
+    char off_s[24] = {0};
+    char len_s[24] = {0};
+    if (httpd_req_get_url_query_str(req, query, sizeof(query)) == ESP_OK) {
+        httpd_query_key_value(query, "offset", off_s, sizeof(off_s));
+        httpd_query_key_value(query, "len", len_s, sizeof(len_s));
+    }
+    if (off_s[0] && !parse_size_param(off_s, &offset)) {
+        return send_err(req, "400 Bad Request", "bad_request", "invalid_offset");
+    }
+    if (offset > file_size) {
+        return send_err(req, "416 Range Not Satisfiable", "offset_out_of_range", "offset_out_of_range");
+    }
+    if (len_s[0]) {
+        if (!parse_size_param(len_s, &req_len) || req_len == 0) {
+            return send_err(req, "400 Bad Request", "bad_request", "invalid_len");
+        }
+    } else {
+        req_len = file_size - offset;
+    }
+    if (req_len > HMI_DB_CHUNK_MAX) req_len = HMI_DB_CHUNK_MAX;
+    size_t remaining = (offset + req_len > file_size) ? (file_size - offset) : req_len;
+
+    FILE *f = fopen(path, "rb");
+    if (!f) {
+        return send_err(req, "404 Not Found", "db_backup_not_found", "backup_open_failed");
+    }
+    if (offset > 0 && fseek(f, (long)offset, SEEK_SET) != 0) {
+        fclose(f);
+        return send_err(req, "500 Internal Server Error", "hmi_data_service_error", "seek_failed");
+    }
+    httpd_resp_set_type(req, "application/octet-stream");
+    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    char hdr[32];
+    snprintf(hdr, sizeof(hdr), "%u", (unsigned)file_size);
+    httpd_resp_set_hdr(req, "X-HMI-File-Size", hdr);
+    snprintf(hdr, sizeof(hdr), "%u", (unsigned)offset);
+    httpd_resp_set_hdr(req, "X-HMI-Offset", hdr);
+    snprintf(hdr, sizeof(hdr), "%u", (unsigned)remaining);
+    httpd_resp_set_hdr(req, "X-HMI-Length", hdr);
+    httpd_resp_set_hdr(req, "X-HMI-Backup-Id", id);
+
+    char buf[1024];
+    esp_err_t err = ESP_OK;
+    while (remaining > 0) {
+        size_t to_read = remaining < sizeof(buf) ? remaining : sizeof(buf);
+        size_t n = fread(buf, 1, to_read, f);
+        if (n == 0) break;
+        err = httpd_resp_send_chunk(req, buf, n);
+        if (err != ESP_OK) break;
+        remaining -= n;
+    }
+    fclose(f);
+    if (err != ESP_OK) return err;
+    return httpd_resp_send_chunk(req, NULL, 0);
+}
+
 static const httpd_uri_t s_uri_status = {
     .uri = "/api/hmi-storage/status",
     .method = HTTP_GET,
@@ -450,6 +862,21 @@ static const httpd_uri_t s_uri_logs = {
     .uri = "/api/hmi-storage/logs",
     .method = HTTP_GET,
     .handler = h_logs,
+};
+static const httpd_uri_t s_uri_db_export = {
+    .uri = "/api/hmi-storage/db/export",
+    .method = HTTP_GET,
+    .handler = h_db_export,
+};
+static const httpd_uri_t s_uri_db_backup_create = {
+    .uri = "/api/hmi-storage/db/backup",
+    .method = HTTP_POST,
+    .handler = h_db_backup_create,
+};
+static const httpd_uri_t s_uri_db_backup_get = {
+    .uri = "/api/hmi-storage/db/backup/*",
+    .method = HTTP_GET,
+    .handler = h_db_backup_get,
 };
 
 static esp_err_t h_wifi(httpd_req_t *req)
@@ -564,12 +991,15 @@ static void ip_event_handler(void *arg, esp_event_base_t base, int32_t id, void 
             cfg.server_port = 80;
             cfg.uri_match_fn = httpd_uri_match_wildcard;
             cfg.lru_purge_enable = true;
-            cfg.max_uri_handlers = 12;
+            cfg.max_uri_handlers = 16;
             if (httpd_start(&s_server, &cfg) == ESP_OK) {
                 httpd_register_uri_handler(s_server, &s_uri_status);
                 httpd_register_uri_handler(s_server, &s_uri_manifest);
                 httpd_register_uri_handler(s_server, &s_uri_file);
                 httpd_register_uri_handler(s_server, &s_uri_logs);
+                httpd_register_uri_handler(s_server, &s_uri_db_export);
+                httpd_register_uri_handler(s_server, &s_uri_db_backup_create);
+                httpd_register_uri_handler(s_server, &s_uri_db_backup_get);
                 httpd_register_uri_handler(s_server, &s_uri_wifi);
                 httpd_register_uri_handler(s_server, &s_uri_wifi_cfg);
                 ESP_LOGI(TAG, "HMI data service started on port 80");
