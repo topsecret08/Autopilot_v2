@@ -7,7 +7,7 @@ import threading
 import unittest
 from pathlib import Path
 
-from tools.configurator import core, store
+from tools.configurator import core, storage, store
 
 
 class _OtaHandler(http.server.BaseHTTPRequestHandler):
@@ -34,6 +34,22 @@ class _OtaHandler(http.server.BaseHTTPRequestHandler):
             if _OtaHandler.health_calls > 1:
                 version = "V0.8.1 beta"
             return self._json({"version": version})
+        if self.path.startswith("/api/storage/status"):
+            return self._json({
+                "storage_owner": "hmi_tf",
+                "storage_migrated_to_hmi": True,
+                "capabilities": {
+                    "hmi_tf_owner": True,
+                    "hmi_data_service": "available",
+                    "hmi_data_service_transport": "wifi",
+                    "bulk_transfer": "available",
+                },
+                "data_service": {
+                    "status": "available", "reason": "", "transport": "wifi",
+                    "base_url": "http://hmi:8080",
+                    "auth": {"type": "bearer", "required": True},
+                },
+            })
         return self._json({"error": "not found"}, 404)
 
     def do_POST(self):  # noqa: N802
@@ -123,6 +139,23 @@ class TestConfigurator(unittest.TestCase):
         health = client.wait_for_reboot("V1.0.1", timeout=3,
                                         interval=0.01)
         self.assertNotEqual(health["version"], "V1.0.1")
+
+    def test_storage_status_capabilities(self):
+        client = core.DeviceClient(self.host)
+        info = storage.parse_storage_status(client.storage_status())
+        self.assertTrue(info["migrated"])
+        self.assertTrue(info["bulk_available"])
+        self.assertEqual(info["transport"], "wifi")
+        self.assertTrue(info["auth"]["required"])
+        self.assertIn("HMI TF", storage.storage_summary(info))
+
+        degraded = storage.parse_storage_status({
+            "storage_migrated_to_hmi": True,
+            "capabilities": {"bulk_transfer": "unavailable"},
+            "data_service": {"status": "unavailable", "reason": "not_configured"},
+        })
+        self.assertFalse(degraded["bulk_available"])
+        self.assertIn("not_configured", storage.storage_summary(degraded))
 
     def test_store_roundtrip(self):
         with tempfile.TemporaryDirectory() as tmp:

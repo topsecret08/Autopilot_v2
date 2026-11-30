@@ -87,7 +87,7 @@ Recommendation: **Wi-Fi HTTP data service on HMI**, discoverable through control
 
 ## Minimal HMI data service API (proposed)
 
-All endpoints require auth. Responses include `storage_owner=hmi_tf`.
+Bulk-endpoints требуют auth, если в HMI NVS задан `hmi_ds/api_key`. Пока ключ не задан, сервис работает в bringup-режиме (open) и должен использоваться только в доверенной сети. Все ответы включают `storage_owner=hmi_tf`.
 
 - `GET /api/hmi-storage/status` — ready, mount, free space, manifest version, db availability.
 - `GET /api/hmi-storage/manifest` — domain manifests/counts/versions/hashes.
@@ -97,6 +97,8 @@ All endpoints require auth. Responses include `storage_owner=hmi_tf`.
 - `GET /api/hmi-storage/db/export?table=...&format=csv|jsonl` — chunked export, no raw full DB over constrained channels by default.
 - `POST /api/hmi-storage/db/backup` / `GET /api/hmi-storage/db/backup/:id` — backup artifacts.
 - `POST /api/hmi-storage/import` — validated import bundle.
+
+Реализовано на текущем этапе: `status`, `manifest`, `file` (только чтение, `offset`/`len`, лимит 16 КБ), `wifi`. Остальные пункты выше — целевой контракт; до реализации клиенты должны опираться на `capabilities.bulk_transfer` из `/api/storage/status` и не предполагать, что endpoint существует.
 
 ## Error/reason codes
 
@@ -123,8 +125,8 @@ Compatibility: keep `storage_owner`, `storage_migrated_to_hmi` booleans/strings 
 
 1. **PR A done**: capability discovery in `/api/storage/status`.
 2. **PR B in progress**: reason codes/compatibility in controller endpoints.
-3. **PR C**: finalize this contract, add `hmi_data_service` capability fields, client adapters read capabilities.
-4. **PR D**: implement HMI data service endpoints and direct client access over Wi-Fi HTTP.
+3. **PR C done / PR D1**: контракт и capability-поля фиксированы; PWA, configurator и Android читают `/api/storage/status` и корректно показывают degraded-режим.
+4. **PR D2**: implement remaining HMI data service endpoints (logs/db export/backup) and direct client access over Wi-Fi HTTP.
 5. **PR E**: controller endpoint proxy/gating cleanup; remove legacy `/sdcard` assumptions from UI/runtime where safe.
 
 ## Open questions

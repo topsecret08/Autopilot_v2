@@ -63,6 +63,13 @@
 4. **OTA SD / scripts / recipes**: legacy features выглядят доступными по путям/константам. Нужен feature audit и UI gating.
 5. **Совместимость клиентов**: Android/PWA/configurator должны опираться на `/api/storage/status` и явные capability flags, не на угадывание по `sd_ready`.
 
+### Выполнено: capability-адаптеры клиентов (PR D1)
+
+- PWA: `littlefs/js/storage-status.js` нормализует ответ `/api/storage/status`; страница «Состояние» показывает владельца, транспорт и причину degraded, а строку `SD` больше не смешивают с HMI TF.
+- Конфигуратор Windows: `tools/configurator/storage.py` + `DeviceClient.storage_status()`; card «Состояние устройства» показывает capability-сводку и причину недоступности bulk.
+- Android: `StorageCapabilities`, `ControllerParser.storageStatus()`, методы `storageStatus()` в HTTP/demo-клиентах; maintenance-операции не пытаются писать в контроллер, если bulk недоступен.
+- Клиенты Summary принимают `bulk_transfer` как строку (`available`) и как объект, `auth` — как строку и как объект `{"type","required"}`.
+
 ## Безопасный план (следующие PR)
 
 ### PR A — Contract & capability flags (без изменения поведения)

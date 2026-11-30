@@ -49,6 +49,12 @@ fun MaintenanceCard(kind: MaintKind, vm: AutopilotViewModel) {
     }
 
         fun dbOp(op: String) = vm.execute { api ->
+        val caps = runCatching { api.storageStatus() }.getOrNull()
+        if (caps != null && caps.migrated && !caps.bulkAvailable) {
+            val reason = caps.reason.ifBlank { "причина не указана" }
+            status = "Данные на HMI TF; bulk-передача недоступна: $reason"
+            return@execute
+        }
         val body = api.postJson("/api/maint/db", JSONObject().put("op", op))
         val code = body.optString("code", body.optString("reason", ""))
         val storage = body.optJSONObject("storage")

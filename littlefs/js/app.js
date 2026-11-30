@@ -1,7 +1,8 @@
 // Automatika PWA — glass UI.
 //
 // Работает только с реальными эндпоинтами прошивки:
-//   GET  /api/state, /api/control, /api/health, /api/events
+//   GET  /api/state, /api/control, /api/health, /api/events,
+//        /api/storage/status (capability-контракт хранилища)
 //   POST /api/start, /api/pause, /api/stop, /api/power, /api/safety,
 //        /api/control, /api/config/generate-key
 // Телеметрия — /ws/telemetry. Никаких несуществующих /api/fraction
@@ -19,6 +20,11 @@ import { initPullToRefresh } from './pull-refresh.js';
 import { attachSwipeAction } from './swipe-delete.js';
 import { haptic } from './gestures.js';
 import { updateSession, updateMinimizeState } from './session-widget.js';
+import {
+  parseStorageStatus,
+  storageStatusLabel,
+  storageStatusLines
+} from './storage-status.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
@@ -80,6 +86,7 @@ let chartAnomalies = [];
 let tempEvents = [];
 let tempSaveTick = 0;
 let hardwareProfile = null;
+let storageInfo = null;
 let currentPage = 'dashboard';
 
 const TEMP_HISTORY_MAX = 7200;          // ~2 часа при 1 Гц
@@ -143,6 +150,33 @@ async function postJson(path, body) {
     method: 'POST',
     body: body === undefined ? undefined : JSON.stringify(body)
   });
+}
+
+// Хранилище: capabilities приходят с контроллера, а не из локальных догадок.
+function renderStorageStatusBlock() {
+  const node = $('#storage-status');
+  if (!node) return;
+  node.textContent = '';
+  for (const line of [storageStatusLabel(storageInfo), ...storageStatusLines(storageInfo)]) {
+    const row = document.createElement('div');
+    row.className = 'card-row';
+    const title = document.createElement('span');
+    title.className = 'card-row-title';
+    title.textContent = line;
+    row.appendChild(title);
+    node.appendChild(row);
+  }
+}
+
+async function loadStorageStatus() {
+  try {
+    const response = await api('/api/storage/status');
+    if (!response.ok) throw new Error(String(response.status));
+    storageInfo = parseStorageStatus(await response.json());
+  } catch (_) {
+    storageInfo = null;
+  }
+  renderStorageStatusBlock();
 }
 
 // ------------------------------------------------------------------
@@ -2925,6 +2959,10 @@ async function renderHealth() {
       <div id="health-list" class="card"><div class="empty">Загрузка…</div></div>
     </section>
     <section class="section">
+      <div class="section-title">Хранилище (capability)</div>
+      <div id="storage-status" class="card"><div class="empty">Загрузка…</div></div>
+    </section>
+    <section class="section">
       <div class="section-title">Контуры / Watchdog</div>
       <div id="contours-list" class="card"><div class="empty">Загрузка…</div></div>
     </section>
@@ -2947,6 +2985,7 @@ async function renderHealth() {
       </div>
     </section>
   `;
+  loadStorageStatus();
 
   try {
     const response = await fetch('/api/health');
@@ -2961,7 +3000,7 @@ async function renderHealth() {
       ['Min heap', `${Math.round(Number(data.min_free_heap || 0) / 1024)} КБ`],
       ['PSRAM', `${Math.round(Number(data.free_psram || 0) / 1024)} КБ`],
       ['Wi-Fi RSSI', `${data.wifi_rssi || 0} dBm`],
-      ['SD', data.sd ? 'да' : 'нет'],
+      ['SD контроллера', data.sd ? 'да' : 'нет'],
       ['Датчики', String(data.sensors || 0)],
       ['Safety', data.safety ? 'ok' : 'ошибка'],
       ['E-STOP', data.estop ? 'активен' : 'нет']
@@ -3602,9 +3641,11 @@ function init() {
   pollState();
   pollSelection();
   loadParamDefs();
+  loadStorageStatus();
   setInterval(pollState, 4000);
   setInterval(pollSelection, 1000);
   setInterval(loadParamDefs, 4000);
+  setInterval(loadStorageStatus, 60000);
 
   window.addEventListener('session-restore', () => showPage('dashboard'));
 

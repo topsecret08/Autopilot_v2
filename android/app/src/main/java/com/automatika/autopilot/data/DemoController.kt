@@ -72,6 +72,19 @@ class DemoController(
     override suspend fun health(): ControllerHealth =
         ControllerHealth(version = "демо", uptimeSec = (clock() - startedAtMs) / 1000)
 
+    override suspend fun storageStatus(): StorageCapabilities = StorageCapabilities(
+        owner = "hmi_tf",
+        migrated = true,
+        bulkAvailable = true,
+        dataService = "available",
+        transport = "wifi",
+        status = "available",
+        reason = "",
+        baseUrl = "",
+        authRequired = false,
+        hmiCanControl = true,
+    )
+
     override suspend fun start(mode: String) {
         if (!safetyOk) throw ControllerException("авария: сначала сбросьте аварию")
         if (runStartMs != null) return
