@@ -98,14 +98,18 @@ idf.py -p COM5 flash monitor
 В мониторе выполните `Unity test run <n> tests`. Тесты не входят в
 продуктивную сборку. Подробности — [`test/README.md`](test/README.md).
 
-## 5. SD-карта
+## 5. Контент на HMI TF
+
+Контроллер работает без локальной SD-карты. Help/lessons/tests/recipes и
+журналы хранятся на TF-карте HMI-панели. Подготовьте каталог:
 
 ```bash
 python generate_sdcard.py
 ```
 
-Скопируйте содержимое `sdcard/` в корень FAT32-карты. Для Lua положите
-скрипты в `sdcard/scripts/*.lua`.
+Скопируйте содержимое `sdcard/` в корень FAT32-карты, вставленной в
+HMI-панель. Для Lua положите скрипты в `sdcard/scripts/*.lua`. Не
+используйте эту карту в контроллере.
 
 ## 6. Первый запуск
 
@@ -217,12 +221,15 @@ curl -X POST -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
 
 ```bash
 # Экспорт (без секретов)
-curl -X POST -H "X-API-Key: $KEY" -d '{"path":"/sdcard/cfg.json"}' http://<IP>/api/config/export
+curl -X POST -H "X-API-Key: $KEY" -d '{"path":"/spiffs/cfg.json"}' http://<IP>/api/config/export
 # Перенос на новую плату вместе с api_key (только для переноса!)
-curl -X POST -H "X-API-Key: $KEY" -d '{"path":"/sdcard/cfg.json","secrets":true}' http://<IP>/api/config/export
+curl -X POST -H "X-API-Key: $KEY" -d '{"path":"/spiffs/cfg.json","secrets":true}' http://<IP>/api/config/export
 # Импорт
-curl -X POST -H "X-API-Key: $KEY" -d '{"path":"/sdcard/cfg.json"}' http://<IP>/api/config/import
+curl -X POST -H "X-API-Key: $KEY" -d '{"path":"/spiffs/cfg.json"}' http://<IP>/api/config/import
 ```
+
+Контроллер не использует `/sdcard` для конфигурации: пути HMI TF к `cfg.json`
+неприменимы и отклоняются API.
 
 ### 6.8. Мониторинг
 

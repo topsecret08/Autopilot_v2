@@ -220,8 +220,8 @@ void cb_ai_status(void *c)        { (void)c; ui_ai_stats(); }
 void cb_ai_train(void *c)         { (void)c;
     ui_toast("Обучение AI недоступно в headless");
 }
-void cb_ai_export(void *c)        { (void)c; ui_toast("Экспорт на SD"); }
-void cb_ai_import(void *c)        { (void)c; ui_toast("Импорт с SD"); }
+void cb_ai_export(void *c)        { (void)c; ui_toast("Экспорт AI недоступен"); }
+void cb_ai_import(void *c)        { (void)c; ui_toast("Импорт AI недоступен"); }
 void cb_ai_reset(void *c)         { (void)c;
     action_predictor_reset();
     anomaly_reset_model();
