@@ -8,6 +8,11 @@ Vom Auspacken bis zum ersten Start. Details stehen in
 > Die Beschriftungen der Oberfläche sind standardmäßig russisch («Старт», «Стоп»,
 > «Система → API-ключ»); die deutschen Begriffe hier sind Übersetzungen.
 
+> **iOS: Es gibt keine native App und keine ist geplant.** Ein Port nach iOS ist
+> ausgeschlossen. Auf iPhone/iPad nutzen Sie die PWA in Safari (siehe
+> [PWA_INSTALL.md](PWA_INSTALL.md)); native Clients sind nur der
+> Windows-Konfigurator und die Android-App.
+
 ## 1. Was Sie brauchen
 
 - Ein zusammengebautes Gerät Automatika mit Firmware V1.0.1.

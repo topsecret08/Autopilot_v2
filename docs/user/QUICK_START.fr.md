@@ -8,6 +8,11 @@ Du déballage au premier démarrage. Les détails sont dans
 > Les libellés de l'interface sont en russe par défaut («Старт», «Стоп»,
 > «Система → API-ключ») ; les termes français ici sont des traductions.
 
+> **iOS : aucune application native n'existe et aucune n'est prévue.** Ne portez
+> pas le projet sur iOS. Sur iPhone/iPad, utilisez la PWA dans Safari (voir
+> [PWA_INSTALL.md](PWA_INSTALL.md)) ; les seuls clients natifs sont le
+> configurateur Windows et l'application Android.
+
 ## 1. Ce qu'il vous faut
 
 - Un appareil Automatika assemblé avec le firmware V1.0.1.

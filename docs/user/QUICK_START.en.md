@@ -8,6 +8,11 @@ From unpacking to the first run. Details are in
 > the Russian text. Button labels in the device interface are Russian by default
 > («Старт», «Стоп», «Система → API-ключ»); the English words here are translations.
 
+> **iOS: there is no native app and none is planned.** Do not port the project
+> to iOS. On iPhone/iPad use the PWA in Safari (see
+> [PWA_INSTALL.md](PWA_INSTALL.md)); the only native clients are the Windows
+> configurator and the Android app.
+
 ## 1. What you need
 
 - An assembled Automatika device with firmware V1.0.1.
