@@ -88,13 +88,13 @@ class HttpControllerApi(
                     val migrated = codeStr == "storage_migrated_to_hmi" ||
                         storage?.optBoolean("migrated_to_hmi", false) == true
                     if (migrated) {
-                        throw ControllerException(bodyJson?.optString("info", "���������� ��������� �� HMI TF.") ?: "���������� ��������� �� HMI TF.")
+                        throw ControllerException(bodyJson?.optString("info", "Информация находится на HMI TF.") ?: "Информация находится на HMI TF.")
                     }
                     throw ControllerException(
                         when (code) {
-                            401 -> "�������� API-����"
-                            403 -> "������������ ���� (����)"
-                            409 -> "���������� �� �����: ${errorText(text)}"
+                            401 -> "неверный API-ключ"
+                            403 -> "недостаточно прав (роль)"
+                            409 -> "контроллер не готов: ${errorText(text)}"
                             else -> "HTTP $code: ${errorText(text)}"
                         }
                     )

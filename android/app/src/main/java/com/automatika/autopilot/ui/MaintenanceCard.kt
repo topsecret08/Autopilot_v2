@@ -61,10 +61,10 @@ fun MaintenanceCard(kind: MaintKind, vm: AutopilotViewModel) {
         val migrated = code == "storage_migrated_to_hmi" ||
             storage?.optBoolean("migrated_to_hmi", false) == true
         status = when {
-            migrated -> body.optString("info", "������ ������ �� HMI TF; ���������� SD ����������� ����������.")
-            op == "backup" -> body.optString("file", body.optString("info", "����� �������."))
-            op == "vacuum" -> body.optString("info", "���� ��������������.")
-            op == "export" -> body.optString("file", body.optString("info", "������� ��������."))
+            migrated -> body.optString("info", "Данные на HMI TF; локальная SD отключена.")
+            op == "backup" -> body.optString("file", body.optString("info", "Копия создана."))
+            op == "vacuum" -> body.optString("info", "База оптимизирована.")
+            op == "export" -> body.optString("file", body.optString("info", "Экспорт выполнен."))
             else -> body.optString("text", body.optString("info", body.toString()))
         }
     }
