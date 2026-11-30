@@ -68,6 +68,20 @@
       fields: []
     },
     {
+      type: 'log_power',
+      label: 'Показать текущую мощность',
+      group: 'Датчики',
+      icon: '⚡',
+      fields: []
+    },
+    {
+      type: 'log_millis',
+      label: 'Записать время работы скрипта',
+      group: 'Датчики',
+      icon: '⏱️',
+      fields: []
+    },
+    {
       type: 'wait',
       label: 'Подождать',
       group: 'Время',
@@ -91,6 +105,28 @@
       group: 'Нагрев',
       icon: '⏹️',
       fields: []
+    },
+    {
+      type: 'power_pulse',
+      label: 'Импульс мощности',
+      group: 'Нагрев',
+      icon: '⚡',
+      fields: [
+        { key: 'percent', label: 'Мощность, %', type: 'number', default: 40, min: 0, max: 100, step: 1 },
+        { key: 'seconds', label: 'Длительность, сек', type: 'number', default: 3, min: 0, max: 60, step: 0.5 }
+      ]
+    },
+    {
+      type: 'power_ramp',
+      label: 'Плавно изменить мощность',
+      group: 'Нагрев',
+      icon: '📈',
+      fields: [
+        { key: 'from', label: 'Было, %', type: 'number', default: 20, min: 0, max: 100, step: 1 },
+        { key: 'to', label: 'Стало, %', type: 'number', default: 80, min: 0, max: 100, step: 1 },
+        { key: 'steps', label: 'Шагов', type: 'number', default: 6, min: 1, max: 50, step: 1 },
+        { key: 'stepSec', label: 'Пауза на шаг, сек', type: 'number', default: 1, min: 0, max: 5, step: 0.5 }
+      ]
     },
     {
       type: 'dose',
@@ -124,6 +160,29 @@
           options: OPERATORS.map(function (o) { return [o, o]; })
         },
         { key: 'value', label: 'Значение, °C', type: 'number', default: 80, min: -50, max: 300, step: 0.5 }
+      ]
+    },
+    {
+      type: 'if_state',
+      label: 'Если состояние',
+      group: 'Логика',
+      icon: '🔀',
+      container: 'if',
+      fields: [
+        {
+          key: 'what',
+          label: 'Что проверить',
+          type: 'select',
+          default: 'running',
+          options: [['running', 'Процесс идёт'], ['paused', 'Пауза'], ['emergency', 'E-STOP / авария']]
+        },
+        {
+          key: 'want',
+          label: 'Ожидаемое значение',
+          type: 'select',
+          default: 'true',
+          options: [['true', 'Да'], ['false', 'Нет']]
+        }
       ]
     },
     {
@@ -185,6 +244,120 @@
   var DEF_BY_TYPE = {};
   BLOCK_DEFS.forEach(function (def) { DEF_BY_TYPE[def.type] = def; });
 
+  var DESCRIPTIONS = {
+    temp_log: 'Записать в журнал температуру куба или колонны.',
+    state_log: 'Записать run/pause/emergency из automatika.state().',
+    log_power: 'Записать текущую мощность нагрева.',
+    log_millis: 'Записать время с запуска скрипта.',
+    wait: 'Пауза. Длинные паузы автоматически режутся на куски по 5 секунд.',
+    power: 'Задать мощность нагрева. Safety/E-STOP может отклонить команду.',
+    power_off: 'Выключить нагрев через safety gate.',
+    power_pulse: 'Включить мощность на нужное время, затем выключить.',
+    power_ramp: 'Плавно довести мощность от одного значения к другому.',
+    dose: 'Дозировать объём через дозатор.',
+    if_temp: 'Ветвление по температуре датчика.',
+    if_state: 'Ветвление по состоянию процесса или E-STOP.',
+    while_temp: 'Ограниченный цикл «пока температура …» с паузой.',
+    repeat: 'Повторить вложенные действия несколько раз.',
+    comment: 'Комментарий в сгенерированном коде.',
+    log: 'Произвольное сообщение в журнал событий.'
+  };
+
+  var TEMPLATES = [
+    {
+      id: 'demo',
+      label: 'Пример по умолчанию',
+      description: 'Температура → пауза → нагрев → ожидание → выключение.',
+      make: function () {
+        var b = [];
+        var t = makeBlock('temp_log'); t.params.sensor = 'cube'; b.push(t);
+        var w = makeBlock('wait'); w.params.seconds = 2; b.push(w);
+        var p = makeBlock('power'); p.params.percent = 60; b.push(p);
+        var loop = makeBlock('while_temp');
+        loop.params.sensor = 'cube';
+        loop.params.op = '<';
+        loop.params.value = 85;
+        loop.params.max = 10;
+        loop.params.delaySec = 1;
+        var inner = makeBlock('wait'); inner.params.seconds = 1;
+        loop.params.children.push(inner);
+        b.push(loop);
+        b.push(makeBlock('power_off'));
+        b.push(makeBlock('state_log'));
+        return b;
+      }
+    },
+    {
+      id: 'heat_to_temp',
+      label: 'Разогрев до температуры',
+      description: 'Нагреть до 85 °C, затем выключить и записать мощность.',
+      make: function () {
+        var b = [];
+        var log = makeBlock('temp_log'); log.params.sensor = 'cube'; b.push(log);
+        var p = makeBlock('power'); p.params.percent = 70; b.push(p);
+        var loop = makeBlock('while_temp');
+        loop.params.sensor = 'cube';
+        loop.params.op = '<';
+        loop.params.value = 85;
+        loop.params.max = 20;
+        loop.params.delaySec = 2;
+        b.push(loop);
+        b.push(makeBlock('power_off'));
+        b.push(makeBlock('log_power'));
+        return b;
+      }
+    },
+    {
+      id: 'dose_then_heat',
+      label: 'Дозировать и нагреть',
+      description: 'Доза 100 мл, пауза, нагрев 5 секунд, выключение.',
+      make: function () {
+        var b = [];
+        var d = makeBlock('dose'); d.params.ml = 100; b.push(d);
+        var w1 = makeBlock('wait'); w1.params.seconds = 2; b.push(w1);
+        var p = makeBlock('power'); p.params.percent = 60; b.push(p);
+        var w2 = makeBlock('wait'); w2.params.seconds = 5; b.push(w2);
+        b.push(makeBlock('power_off'));
+        b.push(makeBlock('log_power'));
+        return b;
+      }
+    },
+    {
+      id: 'pulse_test',
+      label: 'Тест импульса',
+      description: 'Короткий импульс мощности и timestamps в журнале.',
+      make: function () {
+        var b = [];
+        var pulse = makeBlock('power_pulse');
+        pulse.params.percent = 40;
+        pulse.params.seconds = 3;
+        b.push(pulse);
+        b.push(makeBlock('log_power'));
+        b.push(makeBlock('log_millis'));
+        return b;
+      }
+    },
+    {
+      id: 'safety_check',
+      label: 'Проверка состояния',
+      description: 'Показать состояние и отдельно отметить аварию.',
+      make: function () {
+        var b = [];
+        b.push(makeBlock('state_log'));
+        var branch = makeBlock('if_state');
+        branch.params.what = 'emergency';
+        branch.params.want = 'true';
+        var alert = makeBlock('log'); alert.params.text = 'ВНИМАНИЕ: E-STOP активен';
+        var ok = makeBlock('log'); ok.params.text = 'Аварии нет';
+        branch.params.children.then.push(alert);
+        branch.params.children.otherwise.push(ok);
+        b.push(branch);
+        b.push(makeBlock('log_millis'));
+        return b;
+      }
+    }
+  ];
+
   var nextId = 1;
 
   function makeBlock(type) {
@@ -195,6 +368,11 @@
     if (def.container === 'list') params.children = [];
     if (def.container === 'if') params.children = { then: [], otherwise: [] };
     return { id: nextId++, type: type, params: params };
+  }
+
+  function makeTemplate(id) {
+    var tpl = TEMPLATES.filter(function (t) { return t.id === id; })[0];
+    return tpl ? tpl.make() : null;
   }
 
   function num(value, fallback) {
@@ -259,6 +437,8 @@
             break;
           case 'power':
           case 'power_off':
+          case 'power_pulse':
+          case 'power_ramp':
             add('actuator.write:heater');
             break;
           case 'dose':
@@ -267,7 +447,7 @@
           default:
             break;
         }
-        if (block.type === 'if_temp' && p.children) {
+        if ((block.type === 'if_temp' || block.type === 'if_state') && p.children) {
           walk(p.children.then);
           walk(p.children.otherwise);
         } else if (p.children) {
@@ -287,6 +467,7 @@
       caps: capabilitiesFor(blocks),
       warnings: warnings,
       loopCounter: 0,
+      stateCounter: 0,
       totalDelayMs: 0
     };
 
@@ -358,6 +539,38 @@
           emitGuardCall(ctx, indent, 'automatika.set_percent(0)', 'Выключение нагрева');
           break;
 
+        case 'power_pulse': {
+          var pct = clamp(num(p.percent, 0), 0, 100);
+          emitGuardCall(ctx, indent, 'automatika.set_percent(' + pct + ')', 'Импульс');
+          emitDelay(ctx, indent, num(p.seconds, 0) * 1000);
+          emitGuardCall(ctx, indent, 'automatika.set_percent(0)', 'Конец импульса');
+          break;
+        }
+
+        case 'power_ramp': {
+          var from = clamp(num(p.from, 0), 0, 100);
+          var to = clamp(num(p.to, 0), 0, 100);
+          var steps = clamp(Math.round(num(p.steps, 6)), 1, 50);
+          var rv = '_p' + (++ctx.loopCounter);
+          ctx.lines.push(indent + 'for ' + rv + ' = 0, ' + steps + ' do');
+          ctx.lines.push(indent + '  local _pv = ' + from + ' + (' + (to - from) + ') * ' +
+            rv + ' / ' + steps);
+          emitGuardCall(ctx, indent + '  ', 'automatika.set_percent(_pv)', 'Плавный нагрев');
+          emitDelay(ctx, indent + '  ', clamp(num(p.stepSec, 1) * 1000, 0, 15000));
+          ctx.lines.push(indent + 'end');
+          break;
+        }
+
+        case 'log_power':
+          ctx.lines.push(indent + 'automatika.log("Мощность: " ..' +
+            ' tostring(automatika.get_power()) .. "%")');
+          break;
+
+        case 'log_millis':
+          ctx.lines.push(indent + 'automatika.log("Время скрипта: " ..' +
+            ' tostring(automatika.millis()) .. " мс")');
+          break;
+
         case 'dose': {
           var ml = Math.max(1, num(p.ml, 1));
           var rate = num(p.rate, 0);
@@ -372,6 +585,23 @@
           var s = sensorOf(p.sensor);
           var cond = 'automatika.get_temp(' + s.idx + ') ' + opOf(p.op) + ' ' + num(p.value, 0);
           ctx.lines.push(indent + 'if (' + cond + ') then');
+          emitBlocks(p.children && p.children.then, ctx, indent + '  ');
+          if (p.children && p.children.otherwise && p.children.otherwise.length) {
+            ctx.lines.push(indent + 'else');
+            emitBlocks(p.children.otherwise, ctx, indent + '  ');
+          }
+          ctx.lines.push(indent + 'end');
+          break;
+        }
+
+        case 'if_state': {
+          var sv = '_s' + (++ctx.stateCounter);
+          var key = p.what === 'paused' ? 2 : (p.what === 'emergency' ? 3 : 1);
+          var want = p.want === 'false' ? 'false' : 'true';
+          ctx.lines.push(indent + 'local ' + sv + '_run, ' + sv + '_pause, ' + sv +
+            '_estop = automatika.state()');
+          ctx.lines.push(indent + 'if ' + sv + '_' +
+            (key === 1 ? 'run' : key === 2 ? 'pause' : 'estop') + ' == ' + want + ' then');
           emitBlocks(p.children && p.children.then, ctx, indent + '  ');
           if (p.children && p.children.otherwise && p.children.otherwise.length) {
             ctx.lines.push(indent + 'else');
@@ -517,6 +747,39 @@
     var escaped = generateLua([{ type: 'log', params: { text: 'a"b\\c\n' } }]);
     results.push(assert('Экранирование строки', escaped.indexOf('"a\\"b\\\\c\\n"') >= 0));
 
+    var extra = [];
+    var pulse = makeBlock('power_pulse');
+    pulse.params.percent = 40;
+    pulse.params.seconds = 3;
+    extra.push(pulse);
+    extra.push(makeBlock('log_power'));
+    extra.push(makeBlock('log_millis'));
+    var extraCode = generateLua(extra);
+    results.push(assert('Импульс мощности',
+      extraCode.indexOf('automatika.set_percent(40)') >= 0 &&
+      extraCode.indexOf('automatika.set_percent(0)') >= 0 &&
+      extraCode.indexOf('automatika.get_power()') >= 0 &&
+      extraCode.indexOf('automatika.millis()') >= 0));
+
+    var ramp = makeBlock('power_ramp');
+    ramp.params.from = 20;
+    ramp.params.to = 80;
+    ramp.params.steps = 4;
+    var rampCode = generateLua([ramp]);
+    results.push(assert('Плавный нагрев',
+      rampCode.indexOf('for _p1 = 0, 4 do') >= 0 &&
+      rampCode.indexOf('automatika.set_percent(_pv)') >= 0));
+
+    var branch = makeBlock('if_state');
+    branch.params.what = 'emergency';
+    branch.params.want = 'true';
+    var branchCode = generateLua([branch]);
+    results.push(assert('Условие по состоянию',
+      branchCode.indexOf('automatika.state()') >= 0 &&
+      branchCode.indexOf('_s1_estop == true') >= 0));
+
+    results.push(assert('Шаблоны', TEMPLATES.length >= 4 && !!makeTemplate('pulse_test')));
+
     return results;
   }
 
@@ -527,6 +790,9 @@
     OPERATORS: OPERATORS,
     BLOCK_DEFS: BLOCK_DEFS,
     DEF_BY_TYPE: DEF_BY_TYPE,
+    DESCRIPTIONS: DESCRIPTIONS,
+    TEMPLATES: TEMPLATES,
+    makeTemplate: makeTemplate,
     makeBlock: makeBlock,
     capabilitiesFor: capabilitiesFor,
     build: build,

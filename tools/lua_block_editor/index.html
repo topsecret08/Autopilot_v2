@@ -166,6 +166,34 @@
     code.inline { background: #0b1223; padding: 1px 5px; border-radius: 4px; }
     ol, ul { padding-left: 20px; }
     .how li { margin-bottom: 8px; line-height: 1.45; }
+
+    input.invalid { border-color: var(--danger); box-shadow: 0 0 0 1px rgba(251,113,133,.35); }
+    .palette-btn small { color: var(--muted); font-size: 10px; display: block; margin-top: 2px; }
+    .code-wrap {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      background: #0b1223;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      max-height: 60vh;
+    }
+    .line-numbers {
+      padding: 12px 8px;
+      text-align: right;
+      color: #546587;
+      font: 12px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace;
+      white-space: pre;
+      user-select: none;
+      border-right: 1px solid var(--border);
+    }
+    .code-wrap pre { border: 0; border-radius: 0; max-height: none; }
+    .tok-comment { color: #6b7fa8; font-style: italic; }
+    .tok-string { color: #fcd34d; }
+    .tok-keyword { color: #c4b5fd; font-weight: 600; }
+    .tok-lib { color: #5eead4; }
+    .tok-number { color: #f9a8d4; }
+    .saved { color: var(--ok); font-size: 11px; margin-left: 6px; }
   </style>
 </head>
 <body>
@@ -175,18 +203,25 @@
     <div class="tag">automatika_v2 · без зависимостей · работает офлайн</div>
   </div>
   <div class="header-actions">
-    <button id="btnExample">Пример</button>
-    <button id="btnClear" class="danger">Очистить</button>
+    <button id="btnUndo" title="Отменить (Ctrl+Z)">↶</button>
+    <button id="btnRedo" title="Повторить (Ctrl+Y)">↷</button>
+    <select id="templateSelect" title="Готовый сценарий"></select>
+    <button id="btnTemplate">Шаблон</button>
+    <button id="btnExport">Экспорт JSON</button>
+    <button id="btnImport">Импорт JSON</button>
+    <input type="file" id="importFile" accept="application/json,.json" hidden>
     <button id="btnSelftest">Самопроверка</button>
+    <button id="btnClear" class="danger">Очистить</button>
   </div>
 </header>
 
 <div class="layout">
   <aside class="panel">
     <h2>Блоки</h2>
+    <input id="paletteSearch" type="search" placeholder="Поиск блока..." aria-label="Поиск блока" style="width:100%;margin-bottom:10px">
     <div id="palette"></div>
     <div class="hint" style="margin-top:12px">
-      Нажмите на блок, чтобы добавить его в конец сценария. Внутри блоков «Если» и «Повторить» можно добавлять вложенные действия.
+      Нажмите на блок, чтобы добавить его в конец сценария. Внутри блоков «Если температура», «Если состояние», «Пока температура» и «Повторить» можно добавлять вложенные действия.
     </div>
   </aside>
 
@@ -197,6 +232,7 @@
     </div>
     <div class="canvas-toolbar">
       <span class="hint">Путь должен начинаться с <code class="inline">/lfs/scripts/</code> и заканчиваться на <code class="inline">.lua</code>.</span>
+      <span class="saved" id="savedMark"></span>
     </div>
     <div id="blocks"></div>
   </section>
@@ -214,7 +250,10 @@
         <button class="primary" id="btnCopy">Копировать</button>
         <button class="primary" id="btnDownload">Скачать .lua</button>
       </div>
-      <pre><code id="code"></code></pre>
+      <div class="code-wrap">
+        <div class="line-numbers" id="lineNumbers"></div>
+        <pre><code id="code"></code></pre>
+      </div>
     </div>
 
     <div class="tab-panel" id="panel-report">
@@ -253,6 +292,48 @@
   var STORAGE_KEY = 'automatika_lua_blocks_v1';
 
   var state = { path: '/lfs/scripts/demo.lua', blocks: [] };
+  var history = [];
+  var historyIndex = -1;
+  var paletteButtons = [];
+
+  function snapshot() {
+    return JSON.stringify({ path: state.path, blocks: state.blocks });
+  }
+
+  function pushHistory() {
+    var snap = snapshot();
+    if (history[historyIndex] === snap) return;
+    history = history.slice(0, historyIndex + 1);
+    history.push(snap);
+    historyIndex = history.length - 1;
+    updateHistoryButtons();
+  }
+
+  function applySnapshot(snap) {
+    var parsed = JSON.parse(snap);
+    state = { path: parsed.path || state.path, blocks: parsed.blocks || [] };
+    document.getElementById('scriptPath').value = state.path;
+    renderAll();
+  }
+
+  function undo() {
+    if (historyIndex <= 0) return;
+    historyIndex--;
+    applySnapshot(history[historyIndex]);
+    updateHistoryButtons();
+  }
+
+  function redo() {
+    if (historyIndex >= history.length - 1) return;
+    historyIndex++;
+    applySnapshot(history[historyIndex]);
+    updateHistoryButtons();
+  }
+
+  function updateHistoryButtons() {
+    document.getElementById('btnUndo').disabled = historyIndex <= 0;
+    document.getElementById('btnRedo').disabled = historyIndex >= history.length - 1;
+  }
 
   function el(tag, cls, text) {
     var n = document.createElement(tag);
@@ -298,24 +379,41 @@
 
   function renderPalette() {
     var host = document.getElementById('palette');
+    var query = document.getElementById('paletteSearch').value.trim().toLowerCase();
     host.innerHTML = '';
+    paletteButtons = [];
     var order = ['Датчики', 'Время', 'Нагрев', 'Дозатор', 'Логика', 'Служебное'];
     order.forEach(function (group) {
+      var defs = G.BLOCK_DEFS.filter(function (d) {
+        if (d.group !== group) return false;
+        if (!query) return true;
+        var hay = (d.label + ' ' + (G.DESCRIPTIONS[d.type] || '') + ' ' + d.type).toLowerCase();
+        return hay.indexOf(query) >= 0;
+      });
+      if (!defs.length) return;
       var g = el('div', 'group');
       g.appendChild(el('div', 'group-title', group));
-      G.BLOCK_DEFS.filter(function (d) { return d.group === group; }).forEach(function (def) {
+      defs.forEach(function (def) {
         var btn = el('button', 'palette-btn');
         btn.type = 'button';
+        btn.title = G.DESCRIPTIONS[def.type] || def.label;
         btn.appendChild(el('span', 'ic', def.icon));
-        btn.appendChild(el('span', '', def.label));
+        var text = el('span', '', def.label);
+        text.appendChild(el('small', '', G.DESCRIPTIONS[def.type] || ''));
+        btn.appendChild(text);
         btn.onclick = function () {
           state.blocks.push(G.makeBlock(def.type));
+          pushHistory();
           renderAll();
         };
         g.appendChild(btn);
+        paletteButtons.push({ def: def, btn: btn });
       });
       host.appendChild(g);
     });
+    if (!paletteButtons.length) {
+      host.appendChild(el('div', 'empty', 'Ничего не найдено.'));
+    }
   }
 
   function renderList(arr, host) {
@@ -349,7 +447,7 @@
     down.onclick = function () { move(arr, index, +1); };
     var del = el('button', 'mini danger', '✕');
     del.title = 'Удалить';
-    del.onclick = function () { arr.splice(index, 1); renderAll(); };
+    del.onclick = function () { arr.splice(index, 1); pushHistory(); renderAll(); };
     tools.appendChild(up); tools.appendChild(down); tools.appendChild(del);
     head.appendChild(tools);
     card.appendChild(head);
@@ -377,12 +475,18 @@
         }
         input.value = block.params[f.key];
       }
-      input.oninput = function () {
-        block.params[f.key] = f.type === 'number' ? input.value : input.value;
-        refresh();
-      };
       if (input.tagName === 'SELECT') {
-        input.onchange = function () { block.params[f.key] = input.value; refresh(); };
+        input.onchange = function () {
+          block.params[f.key] = input.value;
+          pushHistory();
+          refresh();
+        };
+      } else {
+        input.oninput = function () {
+          block.params[f.key] = input.value;
+          refresh();
+        };
+        input.onchange = function () { pushHistory(); };
       }
       row.appendChild(input);
       if (f.hint) row.appendChild(el('span', 'hint', f.hint));
@@ -425,6 +529,7 @@
     var btn = el('button', 'mini', '＋ Добавить');
     btn.onclick = function () {
       arr.push(G.makeBlock(sel.value));
+      pushHistory();
       renderAll();
     };
     row.appendChild(sel);
@@ -438,6 +543,7 @@
     var tmp = arr[index];
     arr[index] = arr[j];
     arr[j] = tmp;
+    pushHistory();
     renderAll();
   }
 
@@ -473,11 +579,37 @@
       Math.min(100, result.bytes / G.LIMITS.SCRIPT_MAX_BYTES * 100) + '%';
   }
 
+  function escHtml(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function highlightLuaLine(line) {
+    var re = /(--.*$)|("(?:\\.|[^"\\])*")|\b(local|function|if|then|else|end|for|do|not|break|return|while|and|or)\b|\b(automatika)\b|\b(\d+(?:\.\d+)?)\b/g;
+    var out = '';
+    var last = 0;
+    var m;
+    while ((m = re.exec(line)) !== null) {
+      out += escHtml(line.slice(last, m.index));
+      var cls = m[1] ? 'tok-comment' : m[2] ? 'tok-string' : m[3] ? 'tok-keyword' :
+        m[4] ? 'tok-lib' : 'tok-number';
+      out += '<span class="' + cls + '">' + escHtml(m[0]) + '</span>';
+      last = m.index + m[0].length;
+    }
+    return out + escHtml(line.slice(last));
+  }
+
   function refresh() {
     var result = G.validate(state.blocks, { path: state.path });
-    document.getElementById('code').textContent = result.code;
+    var lines = result.code.replace(/\n$/, '').split('\n');
+    document.getElementById('code').innerHTML = lines.map(highlightLuaLine).join('\n');
+    document.getElementById('lineNumbers').textContent = lines.map(function (_, i) {
+      return i + 1;
+    }).join('\n');
+    document.getElementById('scriptPath').classList.toggle('invalid',
+      result.errors.some(function (e) { return e.indexOf('Путь') >= 0; }));
     renderReport(result);
     save();
+    document.getElementById('savedMark').textContent = '✓ сохранено локально';
     return result;
   }
 
@@ -513,19 +645,132 @@
     state.path = e.target.value;
     refresh();
   };
+  document.getElementById('scriptPath').onchange = function () { pushHistory(); };
 
-  document.getElementById('btnExample').onclick = function () {
-    state.blocks = demoBlocks();
-    state.path = '/lfs/scripts/demo.lua';
+  document.getElementById('paletteSearch').oninput = renderPalette;
+
+  function fillTemplates() {
+    var sel = document.getElementById('templateSelect');
+    sel.innerHTML = '';
+    G.TEMPLATES.forEach(function (tpl) {
+      var o = el('option', '', tpl.label);
+      o.value = tpl.id;
+      o.title = tpl.description;
+      sel.appendChild(o);
+    });
+  }
+
+  document.getElementById('btnTemplate').onclick = function () {
+    var id = document.getElementById('templateSelect').value;
+    var blocks = G.makeTemplate(id);
+    if (!blocks) return;
+    state.blocks = blocks;
+    state.path = '/lfs/scripts/' + id + '.lua';
     document.getElementById('scriptPath').value = state.path;
+    pushHistory();
     renderAll();
+  };
+
+  function showMessages(lines, isError) {
+    activatePanel('report');
+    var host = document.getElementById('report');
+    host.innerHTML = '';
+    lines.forEach(function (msg) {
+      host.appendChild(el('div', 'report-line ' + (isError ? 'error' : 'ok'),
+        (isError ? '✖ ' : '✓ ') + msg));
+    });
+  }
+
+  document.getElementById('btnExport').onclick = function () {
+    var payload = {
+      app: 'automatika-lua-block-editor',
+      version: 2,
+      path: state.path,
+      blocks: state.blocks
+    };
+    var blob = new Blob([JSON.stringify(payload, null, 2)],
+      { type: 'application/json;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var a = el('a');
+    a.href = url;
+    a.download = fileName().replace(/\.lua$/i, '') + '.json';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  document.getElementById('btnImport').onclick = function () {
+    document.getElementById('importFile').click();
+  };
+
+  document.getElementById('importFile').onchange = function (e) {
+    var file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      try {
+        var data = JSON.parse(String(reader.result));
+        if (!data || !Array.isArray(data.blocks)) {
+          throw new Error('В файле нет массива blocks.');
+        }
+        function normalize(list) {
+          if (!Array.isArray(list)) return [];
+          return list.filter(function (b) {
+            return b && G.DEF_BY_TYPE[b.type] && b.params && typeof b.params === 'object';
+          }).map(function (b) {
+            var copy = JSON.parse(JSON.stringify(b));
+            var def = G.DEF_BY_TYPE[copy.type];
+            if (def.container === 'list') {
+              copy.params.children = normalize(copy.params.children);
+            } else if (def.container === 'if') {
+              var kids = copy.params.children && typeof copy.params.children === 'object'
+                ? copy.params.children : {};
+              copy.params.children = {
+                then: normalize(kids.then),
+                otherwise: normalize(kids.otherwise)
+              };
+            }
+            return copy;
+          });
+        }
+        var blocks = normalize(data.blocks);
+        if (!blocks.length && data.blocks.length) {
+          throw new Error('Не найдено ни одного известного блока.');
+        }
+        state.blocks = blocks;
+        state.path = typeof data.path === 'string' && data.path
+          ? data.path : '/lfs/scripts/imported.lua';
+        document.getElementById('scriptPath').value = state.path;
+        pushHistory();
+        renderAll();
+        showMessages(['Импортировано блоков: ' + blocks.length], false);
+      } catch (err) {
+        showMessages(['Не удалось импортировать: ' + err.message], true);
+      }
+    };
+    reader.readAsText(file);
   };
 
   document.getElementById('btnClear').onclick = function () {
     if (!confirm('Очистить сценарий?')) return;
     state.blocks = [];
+    pushHistory();
     renderAll();
   };
+
+  document.getElementById('btnUndo').onclick = undo;
+  document.getElementById('btnRedo').onclick = redo;
+
+  document.addEventListener('keydown', function (e) {
+    var tag = e.target && e.target.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (!(e.ctrlKey || e.metaKey)) return;
+    var key = e.key.toLowerCase();
+    if (key === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
+    else if (key === 'y' || (key === 'z' && e.shiftKey)) { e.preventDefault(); redo(); }
+  });
 
   document.getElementById('btnCopy').onclick = function () {
     var code = currentCode();
@@ -572,9 +817,11 @@
     host.appendChild(el('div', 'report-line', 'Итого: ' + (results.length - failed) + ' / ' + results.length + ' проверок пройдено.'));
   };
 
+  fillTemplates();
   renderPalette();
-  if (!load()) state.blocks = demoBlocks();
+  if (!load()) state.blocks = G.makeTemplate('demo') || demoBlocks();
   document.getElementById('scriptPath').value = state.path;
+  pushHistory();
   renderAll();
 })();
 </script>

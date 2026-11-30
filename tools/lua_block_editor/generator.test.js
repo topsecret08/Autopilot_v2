@@ -53,5 +53,14 @@ check('Путь с .. отклонён', !bad.ok);
 const tooLongPath = G.validate(nested, { path: '/lfs/scripts/' + 'a'.repeat(120) + '.lua' });
 check('Длинный путь отклонён', !tooLongPath.ok);
 
+const pulseTemplate = G.makeTemplate('pulse_test');
+check('Шаблон pulse_test', Array.isArray(pulseTemplate) && pulseTemplate.length === 3);
+
+const stateBranch = G.makeBlock('if_state');
+stateBranch.params.children.then.push(G.makeBlock('power_off'));
+const stateCaps = G.capabilitiesFor([stateBranch]);
+check('Capabilities внутри if_state', stateCaps.indexOf('actuator.write:heater') >= 0,
+  stateCaps.join(' '));
+
 console.log('\n' + (failed ? failed + ' тест(ов) провалено' : 'Все тесты пройдены'));
 process.exit(failed ? 1 : 0);
