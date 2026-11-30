@@ -34,9 +34,10 @@
 | Область | Файлы | Статус в снимке | Результат миграции |
 |---|---|---|---|
 | Help/Lessons/Schemes UI | `main/ui/ui_help.c`, `main/ui/ui_screens.c`, `main/core/help_db.*` | Legacy `/sdcard/...` ссылки/пути; контент должен жить на HMI TF. | Контроллер не читает TF напрямую; HMI показывает локально, контроллер получает метаданные/команды. |
+| Content SD (`sd_content`) | `main/core/sd_content.c` | Чтение `/sdcard/{help,recipes,lessons,schemes,calc,lang,images}` без central guard. | Все операции проходят через `storage_controller_local_path_available()`; при отключённой локальной SD модуль гарантированно возвращает «нет контента». |
 | Recipes/learning/menu | `main/core/recipes_db.h`, `main/core/learning.c`, `main/core/menu_callbacks.c`, `main/core/menu_validator.c` | Смешение legacy путей и controller DB export. | Разделено: выполнение рецепта на контроллере, хранение/редактирование на HMI TF. |
 | Lua scripts | `main/script/lua_engine.c`, `main/script/lua_engine.h` | Legacy `PATH_SCRIPTS_SD=/sdcard/scripts`, фактически ограничение пути; SD disabled. | `/lfs/scripts` остался controller-local; HMI TF scripts — только через явный deploy/import, не прямой `/sdcard`. |
-| OTA SD | `main/ota/ota_sd.c` | Ищет `/sdcard/firmware` или `/sdcard`. | PR E: экран FOTA больше не обещает прошивку с локальной SD; канал — USB/OTA/HMI TF. |
+| OTA SD | `main/ota/ota_sd.c`, `main/ui/ui_fota.c`, `main/core/menu_tree.c` | Ищет `/sdcard/firmware` или `/sdcard`; в меню был пункт «Из SD». | Пункт меню и экран выбора файла удалены; канал прошивки — OTA из релиза, USB/веб-загрузка. Низкоуровневый `fota_flash_from_sd()` оставлен только для явного конфиг-пути. |
 | Events/log paths | `main/core/events.c`, `main/config.h` | Константы PATH_* всё ещё `/sdcard/...`. | Константы сохранены как legacy, но доступ централизованно закрыт; namespace различаются в контракте. |
 
 ### 4) HMI side (foundation реализована)

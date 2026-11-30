@@ -87,8 +87,6 @@ static const menu_item_t FLAGS[] = {
     { "fl.tg",     "☐","Telegram",             MENU_ITEM_TOGGLE, .nvs_key="telegram",         .required_role=3, .help_id="47_telegram" },
     { "fl.ntp",    "☑","NTP",                  MENU_ITEM_TOGGLE, .nvs_key="ntp",              .required_role=2, .help_id="48_ntp" },
     { "fl.api",    "☑","Web API",              MENU_ITEM_TOGGLE, .nvs_key="web_api",          .required_role=2, .help_id="49_web_api" },
-    { "fl.sd",     "☑","Логирование SD",       MENU_ITEM_TOGGLE, .nvs_key="sd_log",           .required_role=2 },
-    { "fl.ota",    "☑","OTA через SD",         MENU_ITEM_TOGGLE, .nvs_key="ota_sd",           .required_role=2, .help_id="50_ota" },
     { "fl.varp",   "☑","Датчик паров спирта",  MENU_ITEM_TOGGLE, .nvs_key="vapor_sensor",     .required_role=2, .help_id="31_mq3" },
     { "fl.i2c",    "☑","Мониторинг I2C",       MENU_ITEM_TOGGLE, .nvs_key="i2c_mon",          .required_role=2 },
     { "fl.res",    "☑","Восстановление",       MENU_ITEM_TOGGLE, .nvs_key="auto_restore",     .required_role=2, .help_id="52_recovery" },
@@ -213,7 +211,6 @@ static const menu_item_t USB_MENU[] = {
 // ============================================================
 static const menu_item_t FOTA_MENU[] = {
     { "fo.main","⬆","Обновление",  MENU_ITEM_SCREEN, .on_action=cb_fota_menu,     .required_role=2, .help_id="51_fota" },
-    { "fo.sd",  "💾","Из SD",        MENU_ITEM_ACTION, .on_action=cb_fota_pick_sd,  .required_role=2 },
     { "fo.url", "🌐","По URL",       MENU_ITEM_ACTION, .on_action=cb_fota_url,      .required_role=2 },
     { "fo.qr",  "📷","Через QR",     MENU_ITEM_ACTION, .on_action=cb_fota_qr,       .required_role=2, .help_id="100_fota_qr" },
     { "fo.ver", "📊","Версии",       MENU_ITEM_SCREEN, .on_action=cb_fota_status },

@@ -164,7 +164,6 @@ void ui_settings_flags(void) {
     items[n++] = (ui_list_item_t){"✓","MQTT",NULL,NULL,f->mqtt,1,0,NULL,NULL};
     items[n++] = (ui_list_item_t){"✓","NTP",NULL,NULL,f->ntp,1,0,NULL,NULL};
     items[n++] = (ui_list_item_t){"✓","Web API",NULL,NULL,f->web_api,1,0,NULL,NULL};
-    items[n++] = (ui_list_item_t){"✓","Логирование SD",NULL,NULL,f->sd_log,1,0,NULL,NULL};
     items[n++] = (ui_list_item_t){"✓","Датчик разлития",NULL,NULL,f->spill_sensor,1,0,NULL,NULL};
     items[n++] = (ui_list_item_t){"✓","Мешалка",NULL,NULL,f->stirrer,1,0,NULL,NULL};
     items[n++] = (ui_list_item_t){"✓","Звук",NULL,NULL,f->sound,1,0,NULL,NULL};

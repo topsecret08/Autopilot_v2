@@ -91,7 +91,6 @@ void ui_tinyml_stats(void);
 // USB / FOTA
 void ui_usb_config(void);
 void ui_fota_menu(void);
-void ui_fota_pick_sd(void);
 void ui_fota_progress(void);
 
 // Watchdog / роли / обучение / рецепты / справка

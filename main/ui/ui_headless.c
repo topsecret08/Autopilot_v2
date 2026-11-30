@@ -79,7 +79,6 @@ void ui_tinyml_stats(void) {}
 
 void ui_usb_config(void) {}
 void ui_fota_menu(void) {}
-void ui_fota_pick_sd(void) {}
 void ui_fota_progress(void) {}
 
 void ui_wd_status(void) {}
