@@ -150,7 +150,7 @@ lv_obj_t *ui_screen_rectification_create(void)
                           LV_FLEX_ALIGN_START);
     lv_obj_set_style_pad_all(s_scr, 12, 0);
     lv_obj_set_style_pad_gap(s_scr, 10, 0);
-    lv_obj_set_style_bg_color(s_scr, lv_color_hex(0x050A14), 0);
+    lv_obj_set_style_bg_color(s_scr, lv_color_hex(UI_HMI_BG_DEEP), 0);
     lv_obj_clear_flag(s_scr, LV_OBJ_FLAG_SCROLLABLE);
 
     ui_fut_header(s_scr, "РЕКТИФИКАЦИЯ", "ЭТАП: ТЕЛО");
@@ -241,7 +241,7 @@ lv_obj_t *ui_screen_rectification_create(void)
     lv_obj_set_style_line_width(s_chart, 3, LV_PART_ITEMS);
     lv_obj_set_style_bg_opa(s_chart, LV_OPA_TRANSP, LV_PART_MAIN);
     /* заметная, но тонкая сетка */
-    lv_obj_set_style_line_color(s_chart, lv_color_hex(0x24405F), LV_PART_MAIN);
+    lv_obj_set_style_line_color(s_chart, lv_color_hex(UI_HMI_BORDER), LV_PART_MAIN);
     lv_obj_set_style_line_opa(s_chart, LV_OPA_60, LV_PART_MAIN);
     lv_obj_set_style_line_width(s_chart, 1, LV_PART_MAIN);
 

@@ -129,7 +129,7 @@ lv_obj_t *ui_screen_modes_create(lv_event_cb_t on_select)
                           LV_FLEX_ALIGN_START);
     lv_obj_set_style_pad_all(scr, 12, 0);
     lv_obj_set_style_pad_gap(scr, 8, 0);
-    lv_obj_set_style_bg_color(scr, lv_color_hex(0x050A14), 0);
+    lv_obj_set_style_bg_color(scr, lv_color_hex(UI_HMI_BG_DEEP), 0);
     lv_obj_clear_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
 
     ui_fut_header(scr, "РЕЖИМЫ", "ВЫБОР ПРОЦЕССА");

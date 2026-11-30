@@ -69,6 +69,14 @@ PY_COLOR_MAP = {
     "ON_DANGER": "onDanger",
     "DANGER_CONTAINER": "dangerSoftSolid",
     "ON_DANGER_CONTAINER": "onDangerContainer",
+    "CONTROL_BG": "controlBg",
+    "BUTTON_HOVER": "buttonHover",
+    "BUTTON_DISABLED": "buttonDisabled",
+    "ACCENT_DISABLED": "accentDisabled",
+    "DANGER_BORDER": "dangerBorder",
+    "DANGER_HOVER": "dangerHover",
+    "DANGER_PRESSED": "dangerPressed",
+    "SIDEBAR_ACTIVE": "sidebarActive",
 }
 
 KT_COLOR_MAP = {

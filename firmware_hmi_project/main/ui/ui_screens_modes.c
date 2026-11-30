@@ -44,7 +44,7 @@ static lv_obj_t *make_root(const char *title)
                           LV_FLEX_ALIGN_START);
     lv_obj_set_style_pad_all(scr, 12, 0);
     lv_obj_set_style_pad_gap(scr, 10, 0);
-    lv_obj_set_style_bg_color(scr, lv_color_hex(0x050A14), 0);
+    lv_obj_set_style_bg_color(scr, lv_color_hex(UI_HMI_BG_DEEP), 0);
     lv_obj_clear_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
     ui_fut_header(scr, title, "ЭТАП: ТЕЛО");
     return scr;
@@ -126,8 +126,8 @@ static lv_obj_t *make_tile(lv_obj_t *parent, const char *cap,
     lv_obj_set_flex_grow(t, 1);
     lv_obj_set_height(t, 62);
     lv_obj_set_style_radius(t, 10, 0);
-    lv_obj_set_style_bg_color(t, lv_color_hex(0x0A1830), 0);
-    lv_obj_set_style_border_color(t, lv_color_hex(0x254363), 0);
+    lv_obj_set_style_bg_color(t, lv_color_hex(UI_HMI_TILE_BG), 0);
+    lv_obj_set_style_border_color(t, lv_color_hex(UI_HMI_TILE_BORDER), 0);
     lv_obj_set_style_border_width(t, 1, 0);
     lv_obj_set_style_pad_all(t, 8, 0);
     lv_obj_set_flex_flow(t, LV_FLEX_FLOW_COLUMN);
@@ -150,7 +150,7 @@ static lv_obj_t *make_action(lv_obj_t *parent, const char *text, bool primary)
         lv_obj_set_style_shadow_opa(b, LV_OPA_50, 0);
     }
     lv_obj_t *l = ui_fut_label(b, text, &cyr_14,
-                               primary ? c_white : lv_color_hex(0xD9F0FF));
+                               primary ? c_white : lv_color_hex(UI_ON_ACCENT_CONTAINER));
     lv_obj_center(l);
     return b;
 }

@@ -1384,7 +1384,7 @@ static lv_obj_t *gen_make_screen(ui_gen_screen_t id)
                           LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
     lv_obj_set_style_pad_all(scr, 12, 0);
     lv_obj_set_style_pad_gap(scr, 10, 0);
-    lv_obj_set_style_bg_color(scr, lv_color_hex(0x050A14), 0);
+    lv_obj_set_style_bg_color(scr, lv_color_hex(UI_HMI_BG_DEEP), 0);
     lv_obj_clear_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
 
     ui_fut_header(scr, ui_gen_title(id), "ЭТАП: ТЕЛО");

@@ -74,7 +74,7 @@ static lv_obj_t *make_card(lv_obj_t *parent)
     lv_obj_set_style_bg_color(c, c_card, 0);
     lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(c, 1, 0);
-    lv_obj_set_style_border_color(c, lv_color_hex(0x2A3555), 0);
+    lv_obj_set_style_border_color(c, lv_color_hex(UI_HMI_CARD_BORDER), 0);
     lv_obj_clear_flag(c, LV_OBJ_FLAG_SCROLLABLE);
     return c;
 }
@@ -211,7 +211,7 @@ lv_obj_t *ui_screen_home_create(void)
     lv_obj_set_size(s_power_bar, UI_PX_DENSE(260), UI_PX_DENSE(20));
     lv_bar_set_range(s_power_bar, 0, 100);
     lv_bar_set_value(s_power_bar, 0, LV_ANIM_OFF);
-    lv_obj_set_style_bg_color(s_power_bar, lv_color_hex(0x2A3555), 0);
+    lv_obj_set_style_bg_color(s_power_bar, lv_color_hex(UI_HMI_CARD_BORDER), 0);
     lv_obj_set_style_bg_color(s_power_bar, c_blue, LV_PART_INDICATOR);
     s_power_txt = make_label(power, "0%", &cyr_28, c_blue);
 

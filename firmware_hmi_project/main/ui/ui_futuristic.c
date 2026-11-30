@@ -26,7 +26,7 @@ static void ensure_colors(void)
 {
     c_glass  = lv_color_hex(UI_GLASS);
     c_glass2 = lv_color_hex(UI_GLASS_ALT);
-    c_line   = lv_color_hex(0x50BFFF);
+    c_line   = lv_color_hex(UI_HMI_LINE);
     c_cyan   = lv_color_hex(UI_NEON_CYAN);
     c_blue   = lv_color_hex(UI_NEON_BLUE);
     c_green  = lv_color_hex(UI_BRIGHT_GREEN);
@@ -66,7 +66,7 @@ lv_obj_t *ui_fut_panel(lv_obj_t *parent)
     lv_obj_set_style_bg_color(p, c_glass, 0);
     lv_obj_set_style_bg_opa(p, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(p, 1, 0);
-    lv_obj_set_style_border_color(p, lv_color_hex(0x1E3A5F), 0);
+    lv_obj_set_style_border_color(p, lv_color_hex(UI_HMI_BORDER), 0);
     lv_obj_set_style_pad_all(p, 10, 0);
     lv_obj_clear_flag(p, LV_OBJ_FLAG_SCROLLABLE);
     return p;
@@ -91,8 +91,8 @@ lv_obj_t *ui_fut_stage_pill(lv_obj_t *parent, const char *text)
     lv_obj_set_height(p, 38);
     lv_obj_set_width(p, 168);
     lv_obj_set_style_radius(p, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_bg_color(p, lv_color_hex(0x1B3A66), 0);
-    lv_obj_set_style_border_color(p, lv_color_hex(0x78C8FF), 0);
+    lv_obj_set_style_bg_color(p, lv_color_hex(UI_HMI_PANEL_BG), 0);
+    lv_obj_set_style_border_color(p, lv_color_hex(UI_HMI_PANEL_BORDER), 0);
     lv_obj_set_style_border_width(p, 2, 0);
     lv_obj_set_style_pad_all(p, 0, 0);
     lv_obj_set_style_pad_left(p, 18, 0);
@@ -100,7 +100,7 @@ lv_obj_t *ui_fut_stage_pill(lv_obj_t *parent, const char *text)
     lv_obj_clear_flag(p, LV_OBJ_FLAG_SCROLLABLE);
 
     lv_obj_t *l = ui_fut_label(p, text, &cyr_18,
-                               lv_color_hex(0xD9F0FF));
+                               lv_color_hex(UI_ON_ACCENT_CONTAINER));
     lv_obj_center(l);
     return p;
 }
@@ -178,7 +178,7 @@ lv_obj_t *ui_fut_menu_button(lv_obj_t *parent, const char *icon,
 
     /* Крупная иконка без квадратной рамки */
     lv_obj_t *ic = ui_fut_label(b, icon, &lv_font_montserrat_32,
-                                lv_color_hex(0xA9DCFF));
+                                lv_color_hex(UI_HMI_TEXT_SECONDARY));
     lv_obj_set_width(ic, 64);
     lv_obj_set_style_text_align(ic, LV_TEXT_ALIGN_CENTER, 0);
 
@@ -324,7 +324,7 @@ void ui_fut_edit_value(const char *title, float value, float min, float max,
     lv_obj_t *layer = lv_layer_top();
     s_edit.overlay = lv_obj_create(layer);
     lv_obj_set_size(s_edit.overlay, LV_PCT(100), LV_PCT(100));
-    lv_obj_set_style_bg_color(s_edit.overlay, lv_color_hex(0x000000), 0);
+    lv_obj_set_style_bg_color(s_edit.overlay, lv_color_black(), 0);
     lv_obj_set_style_bg_opa(s_edit.overlay, LV_OPA_60, 0);
     lv_obj_set_style_border_width(s_edit.overlay, 0, 0);
     lv_obj_set_style_radius(s_edit.overlay, 0, 0);
@@ -354,7 +354,7 @@ void ui_fut_edit_value(const char *title, float value, float min, float max,
     lv_obj_t *btn_minus = lv_btn_create(panel);
     lv_obj_set_size(btn_minus, 72, 52);
     lv_obj_align(btn_minus, LV_ALIGN_LEFT_MID, 8, -18);
-    lv_obj_set_style_bg_color(btn_minus, lv_color_hex(0x1B3A66), 0);
+    lv_obj_set_style_bg_color(btn_minus, lv_color_hex(UI_HMI_PANEL_BG), 0);
     lv_obj_set_style_border_color(btn_minus, c_cyan, 0);
     lv_obj_set_style_border_width(btn_minus, 1, 0);
     lv_obj_add_event_cb(btn_minus, edit_delta_cb, LV_EVENT_CLICKED, (void *)(intptr_t)-1);
@@ -365,7 +365,7 @@ void ui_fut_edit_value(const char *title, float value, float min, float max,
     lv_obj_t *btn_plus = lv_btn_create(panel);
     lv_obj_set_size(btn_plus, 72, 52);
     lv_obj_align(btn_plus, LV_ALIGN_RIGHT_MID, -8, -18);
-    lv_obj_set_style_bg_color(btn_plus, lv_color_hex(0x1B3A66), 0);
+    lv_obj_set_style_bg_color(btn_plus, lv_color_hex(UI_HMI_PANEL_BG), 0);
     lv_obj_set_style_border_color(btn_plus, c_cyan, 0);
     lv_obj_set_style_border_width(btn_plus, 1, 0);
     lv_obj_add_event_cb(btn_plus, edit_delta_cb, LV_EVENT_CLICKED, (void *)(intptr_t)1);
@@ -376,7 +376,7 @@ void ui_fut_edit_value(const char *title, float value, float min, float max,
     lv_obj_t *btn_ok = lv_btn_create(panel);
     lv_obj_set_size(btn_ok, 120, 40);
     lv_obj_align(btn_ok, LV_ALIGN_BOTTOM_RIGHT, -10, -8);
-    lv_obj_set_style_bg_color(btn_ok, lv_color_hex(0x0E5A3A), 0);
+    lv_obj_set_style_bg_color(btn_ok, lv_color_hex(UI_HMI_SUCCESS_DARK), 0);
     lv_obj_set_style_border_color(btn_ok, c_green, 0);
     lv_obj_set_style_border_width(btn_ok, 1, 0);
     lv_obj_add_event_cb(btn_ok, edit_apply_cb, LV_EVENT_CLICKED, NULL);
@@ -386,8 +386,8 @@ void ui_fut_edit_value(const char *title, float value, float min, float max,
     lv_obj_t *btn_cancel = lv_btn_create(panel);
     lv_obj_set_size(btn_cancel, 120, 40);
     lv_obj_align(btn_cancel, LV_ALIGN_BOTTOM_LEFT, 10, -8);
-    lv_obj_set_style_bg_color(btn_cancel, lv_color_hex(0x3A1B1B), 0);
-    lv_obj_set_style_border_color(btn_cancel, lv_color_hex(0xFF6B6B), 0);
+    lv_obj_set_style_bg_color(btn_cancel, lv_color_hex(UI_DANGER_SOFT), 0);
+    lv_obj_set_style_border_color(btn_cancel, lv_color_hex(UI_HMI_DANGER_BRIGHT), 0);
     lv_obj_set_style_border_width(btn_cancel, 1, 0);
     lv_obj_add_event_cb(btn_cancel, edit_cancel_cb, LV_EVENT_CLICKED, NULL);
     lv_obj_t *lc = ui_fut_label(btn_cancel, "ОТМЕНА", &cyr_16, c_white);

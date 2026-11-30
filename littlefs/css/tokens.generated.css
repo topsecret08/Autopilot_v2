@@ -32,6 +32,25 @@
   --ds-color-on-warning-container: #FFE2B8;
   --ds-color-on-danger: #FFFFFF;
   --ds-color-on-danger-container: #FFD6D6;
+  --ds-color-control-bg: #1E1E22;
+  --ds-color-button-hover: #314250;
+  --ds-color-button-disabled: #1B252E;
+  --ds-color-accent-disabled: #2A3A48;
+  --ds-color-danger-border: #6B3035;
+  --ds-color-danger-hover: #4A2529;
+  --ds-color-danger-pressed: #5A2B30;
+  --ds-color-sidebar-active: #2A2A30;
+  --ds-color-hmi-bg-deep: #050A14;
+  --ds-color-hmi-border-muted: #1E3A5F;
+  --ds-color-hmi-surface-border: #2A3555;
+  --ds-color-hmi-tile-bg: #0A1830;
+  --ds-color-hmi-tile-border: #254363;
+  --ds-color-hmi-neon-cyan: #50BFFF;
+  --ds-color-hmi-panel-bg: #1B3A66;
+  --ds-color-hmi-panel-border: #78C8FF;
+  --ds-color-hmi-text-secondary-bright: #A9DCFF;
+  --ds-color-hmi-success-dark: #0E5A3A;
+  --ds-color-hmi-danger-bright: #FF6B6B;
 
   --ds-space-4: 4px;
   --ds-space-8: 8px;
