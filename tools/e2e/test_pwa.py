@@ -114,6 +114,20 @@ def test_health_shows_degraded_storage_reason(make_page, base_url):
     assert "Bulk-передача: недоступна" in text
 
 
+def test_health_does_not_claim_local_controller_storage(make_page, base_url):
+    page = make_page(storage_status={
+        "storage_owner": "controller_local",
+        "storage_migrated_to_hmi": False,
+        "data_service": {"status": "unavailable", "reason": "not_configured"},
+    })
+    page.goto(base_url + "/?page=health")
+
+    page.wait_for_selector("#storage-status .card-row")
+    text = page.locator("#storage-status").inner_text()
+    assert "Локальные SD/БД контроллера" not in text
+    assert "controller_local · ожидается HMI TF" in text
+
+
 def test_temperature_chart_opens_log(make_page, base_url):
     page = make_page()
     page.goto(base_url + "/?page=dashboard")

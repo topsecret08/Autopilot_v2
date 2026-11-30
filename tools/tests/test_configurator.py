@@ -157,6 +157,14 @@ class TestConfigurator(unittest.TestCase):
         self.assertFalse(degraded["bulk_available"])
         self.assertIn("not_configured", storage.storage_summary(degraded))
 
+        stale = storage.parse_storage_status({
+            "storage_owner": "controller_local",
+            "storage_migrated_to_hmi": False,
+        })
+        summary = storage.storage_summary(stale)
+        self.assertNotIn("Локальные SD/БД контроллера", summary)
+        self.assertIn("controller_local · ожидается HMI TF", summary)
+
     def test_store_roundtrip(self):
         with tempfile.TemporaryDirectory() as tmp:
             old_dir, old_path = store.CONFIG_DIR, store.CONFIG_PATH
