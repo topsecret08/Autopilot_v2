@@ -213,7 +213,6 @@ static const menu_item_t USB_MENU[] = {
 // ============================================================
 static const menu_item_t FOTA_MENU[] = {
     { "fo.main","⬆","Обновление",  MENU_ITEM_SCREEN, .on_action=cb_fota_menu,     .required_role=2, .help_id="51_fota" },
-    { "fo.sd",  "💾","Из SD",        MENU_ITEM_ACTION, .on_action=cb_fota_pick_sd,  .required_role=2 },
     { "fo.url", "🌐","По URL",       MENU_ITEM_ACTION, .on_action=cb_fota_url,      .required_role=2 },
     { "fo.qr",  "📷","Через QR",     MENU_ITEM_ACTION, .on_action=cb_fota_qr,       .required_role=2, .help_id="100_fota_qr" },
     { "fo.ver", "📊","Версии",       MENU_ITEM_SCREEN, .on_action=cb_fota_status },

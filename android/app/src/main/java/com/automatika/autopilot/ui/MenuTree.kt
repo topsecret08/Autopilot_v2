@@ -183,7 +183,6 @@ private val MENU_USB_MENU: List<MenuItem> = listOf(
 
 private val MENU_FOTA_MENU: List<MenuItem> = listOf(
     MenuItem(id = "fo.main", icon = "⬆", title = "Обновление", type = MenuType.SCREEN, action = "cb_fota_menu", requiredRole = 2, helpId = "51_fota"),
-    MenuItem(id = "fo.sd", icon = "💾", title = "Из SD", type = MenuType.ACTION, action = "cb_fota_pick_sd", requiredRole = 2),
     MenuItem(id = "fo.url", icon = "🌐", title = "По URL", type = MenuType.ACTION, action = "cb_fota_url", requiredRole = 2),
     MenuItem(id = "fo.qr", icon = "📷", title = "Через QR", type = MenuType.ACTION, action = "cb_fota_qr", requiredRole = 2, helpId = "100_fota_qr"),
     MenuItem(id = "fo.ver", icon = "📊", title = "Версии", type = MenuType.SCREEN, action = "cb_fota_status"),

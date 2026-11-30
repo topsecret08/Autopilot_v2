@@ -7,21 +7,17 @@
 extern lv_obj_t* ui_make_page(const char *title);
 extern void ui_toast(const char *msg);
 
-static void cb_fota_sd(void*)     { ui_fota_pick_sd(); }
 static void cb_fota_url(void*)    { ui_toast("URL через Web"); }
 static void cb_fota_qr(void*)     { ui_toast("Сканируйте QR"); }
 static void cb_fota_rollback(void*){ fota_rollback(); }
-
-static void cb_fota_file(void *ctx) {
-    fota_flash_from_sd((const char*)ctx);
-}
 
 void ui_fota_menu(void) {
     lv_obj_t *c = ui_make_page("Обновление прошивки");
 
     lv_obj_t *l = lv_label_create(c);
     char buf[256];
-    snprintf(buf, sizeof(buf), "Текущая версия: %s\n\n%s",
+    snprintf(buf, sizeof(buf), "Текущая версия: %s\n\n%s\n\n"
+             "Каналы: OTA из релиза, USB/веб (файл или HTTPS).",
              fota_running_version(), fota_partition_status());
     lv_label_set_text(l, buf);
     lv_obj_set_width(l, LV_PCT(100));
@@ -30,40 +26,14 @@ void ui_fota_menu(void) {
     lv_obj_align(l, LV_ALIGN_TOP_MID, 0, 0);
 
     static ui_button_t btns[] = {
-        {"SD",  "💾", 0x007AFF, NULL, NULL},
         {"URL", "🌐", 0x34C759, NULL, NULL},
         {"QR",  "📷", 0xAF52DE, NULL, NULL},
         {"Откат","⟲", 0xFF9500, NULL, NULL},
     };
-    btns[0].on_click = cb_fota_sd;
-    btns[1].on_click = cb_fota_url;
-    btns[2].on_click = cb_fota_qr;
-    btns[3].on_click = cb_fota_rollback;
-    ui_build_button_bar(c, btns, 4);
-}
-
-void ui_fota_pick_sd(void) {
-    lv_obj_t *c = ui_make_page("Выбор прошивки");
-    static ui_list_item_t items[16];
-    static char names[16][64];
-    int n = fota_list_sd_images(names, 16);
-
-    for (int i = 0; i < n; i++) {
-        items[i] = (ui_list_item_t){
-            .icon = "📦", .title = names[i],
-            .subtitle = "Нажмите для прошивки",
-            .on_click = cb_fota_file,
-            .ctx = names[i]
-        };
-    }
-
-    if (n == 0) {
-        lv_obj_t *l = lv_label_create(c);
-        lv_label_set_text(l, "Прошивка с SD доступна через интерфейс HMI");
-        lv_obj_center(l);
-    } else {
-        ui_build_list(c, items, n);
-    }
+    btns[0].on_click = cb_fota_url;
+    btns[1].on_click = cb_fota_qr;
+    btns[2].on_click = cb_fota_rollback;
+    ui_build_button_bar(c, btns, 3);
 }
 
 void ui_fota_progress(void) {

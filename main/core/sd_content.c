@@ -31,8 +31,15 @@ static const char *s_ext[CT_COUNT] = {
     [CT_IMAGES]  = NULL,   // любые файлы
 };
 
+// Все пути модуля относятся к локальной SD контроллера, которая отключена.
+// Guard централизован в storage_controller_local_path_available().
+static bool content_path_available(content_type_t type) {
+    return type >= 0 && type < CT_COUNT &&
+           storage_controller_local_path_available(s_paths[type]);
+}
+
 esp_err_t sd_content_init(void) {
-    if (!storage_sd_ready()) {
+    if (!storage_sd_ready() || !content_path_available(CT_HELP)) {
         ESP_LOGW(TAG, "SD content unavailable on controller; storage migrated to HMI TF");
         return ESP_ERR_INVALID_STATE;
     }
@@ -47,7 +54,7 @@ esp_err_t sd_content_init(void) {
 }
 
 bool sd_content_ready(void) {
-    return storage_sd_ready();
+    return storage_sd_ready() && content_path_available(CT_HELP);
 }
 
 const char* sd_content_path(content_type_t type) {
@@ -68,7 +75,7 @@ static int cmp_name(const void *a, const void *b) {
 
 int sd_content_list(content_type_t type, char names[][SD_CONTENT_MAX_NAME], int max) {
     if (type < 0 || type >= CT_COUNT || !names || max <= 0) return 0;
-    if (!storage_sd_ready()) return 0;
+    if (!storage_sd_ready() || !content_path_available(type)) return 0;
 
     DIR *d = opendir(s_paths[type]);
     if (!d) return 0;
@@ -101,6 +108,7 @@ static void build_path(content_type_t type, const char *name, char *out, size_t 
 bool sd_content_read(content_type_t type, const char *name,
                      char *buf, size_t size) {
     if (type < 0 || type >= CT_COUNT || !name || !buf || size == 0) return false;
+    if (!storage_sd_ready() || !content_path_available(type)) return false;
 
     char path[192];
     build_path(type, name, path, sizeof(path));
@@ -116,6 +124,7 @@ bool sd_content_read(content_type_t type, const char *name,
 
 size_t sd_content_size(content_type_t type, const char *name) {
     if (type < 0 || type >= CT_COUNT || !name) return 0;
+    if (!storage_sd_ready() || !content_path_available(type)) return 0;
 
     char path[192];
     build_path(type, name, path, sizeof(path));

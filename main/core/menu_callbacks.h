@@ -134,7 +134,6 @@ void cb_usb_both(void*);
 
 // ==== FOTA ====
 void cb_fota_menu(void*);
-void cb_fota_pick_sd(void*);
 void cb_fota_url(void*);
 void cb_fota_qr(void*);
 void cb_fota_status(void*);

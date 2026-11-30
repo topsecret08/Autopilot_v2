@@ -307,7 +307,6 @@ void cb_usb_both(void *c)   { (void)c; extern void hal_usb_set_mode(int); hal_us
 // FOTA
 // ============================================================
 void cb_fota_menu(void *c)     { (void)c; ui_fota_menu(); }
-void cb_fota_pick_sd(void *c)  { (void)c; ui_fota_pick_sd(); }
 void cb_fota_url(void *c)      { (void)c; ui_toast("Введите URL через Web"); }
 void cb_fota_qr(void *c)       { (void)c; ui_toast("Сканируйте QR"); }
 void cb_fota_status(void *c)   { (void)c;
