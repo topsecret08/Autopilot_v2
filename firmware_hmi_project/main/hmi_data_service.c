@@ -3,8 +3,12 @@
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <stdint.h>
+#include <errno.h>
 #include <sys/stat.h>
 #include <ctype.h>
+
+#include "ff.h"
 
 #include "esp_log.h"
 #include "esp_event.h"
@@ -90,6 +94,47 @@ static esp_err_t send_err(httpd_req_t *req, const char *status, const char *code
     return httpd_resp_sendstr(req, json);
 }
 
+/* Числовые query-параметры: только десятичные цифры, без знака и мусора. */
+static bool parse_size_param(const char *s, size_t *out)
+{
+    if (!s || !s[0] || !out || !isdigit((unsigned char)s[0])) return false;
+    char *endp = NULL;
+    errno = 0;
+    unsigned long v = strtoul(s, &endp, 10);
+    if (errno != 0 || !endp || *endp != '\0') return false;
+    *out = (size_t)v;
+    return true;
+}
+
+/* Имя файла внутри logs/ без путей и обхода каталогов. */
+static bool safe_file_name(const char *name)
+{
+    if (!name || !name[0] || strstr(name, "..")) return false;
+    size_t n = strlen(name);
+    if (n > 80) return false;
+    for (const unsigned char *p = (const unsigned char *)name; *p; ++p) {
+        if (!isalnum(*p) && *p != '_' && *p != '-' && *p != '.') return false;
+    }
+    return true;
+}
+
+/* ESP-IDF newlib has no statvfs(); use FatFs on the mounted TF volume. */
+static void hmi_sd_space_kb(unsigned long *free_kb, unsigned long *total_kb)
+{
+    FATFS *fs = NULL;
+    DWORD free_clusters = 0;
+    if (f_getfree("0:", &free_clusters, &fs) != FR_OK || fs == NULL) return;
+
+    uint32_t sector_size = 512;
+#if defined(FF_MAX_SS) && defined(FF_MIN_SS) && (FF_MAX_SS != FF_MIN_SS)
+    sector_size = fs->ssize;
+#endif
+    uint64_t total_bytes = ((uint64_t)fs->n_fatent - 2U) * (uint64_t)fs->csize * sector_size;
+    uint64_t free_bytes = (uint64_t)free_clusters * (uint64_t)fs->csize * sector_size;
+    *total_kb = (unsigned long)(total_bytes / 1024ULL);
+    *free_kb = (unsigned long)(free_bytes / 1024ULL);
+}
+
 static esp_err_t h_status(httpd_req_t *req)
 {
     if (!check_auth(req)) {
@@ -101,16 +146,27 @@ static esp_err_t h_status(httpd_req_t *req)
     if (hmi_wifi_get_status_json(wifi_json, sizeof(wifi_json)) != ESP_OK) {
         snprintf(wifi_json, sizeof(wifi_json), "{}");
     }
-    char resp[1024];
+    unsigned long free_kb = 0;
+    unsigned long total_kb = 0;
+    if (ready) hmi_sd_space_kb(&free_kb, &total_kb);
+    char resp[1536];
     snprintf(resp, sizeof(resp),
-             "{\"storage_owner\":\"hmi_tf\",\"service\":\"hmi_data_service\",\"version\":1,"
+             "{\"storage_owner\":\"hmi_tf\",\"service\":\"hmi_data_service\",\"version\":2,"
              "\"status\":\"%s\",\"hmi_sd_ready\":%s,"
              "\"manifest\":\"%s\","
+             "\"free_kb\":%lu,\"total_kb\":%lu,"
+             "\"auth\":{\"type\":\"bearer\",\"required\":%s},"
+             "\"capabilities\":{\"file_read\":true,\"file_write\":false,"
+               "\"manifest\":true,\"logs\":true,\"db_export\":false,"
+               "\"bulk_transfer\":%s},"
              "\"wifi\":%s,"
              "\"controller\":{\"valid\":%s,\"sd_ready\":%s,\"hmi_tf_owner\":%s,\"db_ready\":%s,\"verify_db_ready\":%s}}",
              ready ? "available" : "degraded",
              ready ? "true" : "false",
              ready ? HMI_SD_MOUNT_POINT "/manifest.json" : "",
+             free_kb, total_kb,
+             (s_auth_required || s_api_key[0] != '\0') ? "true" : "false",
+             ready ? "true" : "false",
              wifi_json,
              cs.valid ? "true" : "false",
              cs.controller_sd_ready ? "true" : "false",
@@ -232,19 +288,17 @@ static esp_err_t h_file(httpd_req_t *req)
     size_t max_chunk = 16 * 1024;
     size_t req_len = file_size;
     if (off_s[0]) {
-        char *endp = NULL;
-        unsigned long v = strtoul(off_s, &endp, 10);
-        if (!endp || *endp != '\0') return send_err(req, "400 Bad Request", "bad_request", "invalid_offset");
-        offset = (size_t)v;
+        if (!parse_size_param(off_s, &offset)) {
+            return send_err(req, "400 Bad Request", "bad_request", "invalid_offset");
+        }
     }
     if (offset > file_size) {
         return send_err(req, "416 Range Not Satisfiable", "offset_out_of_range", "offset_out_of_range");
     }
     if (len_s[0]) {
-        char *endp = NULL;
-        unsigned long v = strtoul(len_s, &endp, 10);
-        if (!endp || *endp != '\0' || v == 0) return send_err(req, "400 Bad Request", "bad_request", "invalid_len");
-        req_len = (size_t)v;
+        if (!parse_size_param(len_s, &req_len) || req_len == 0) {
+            return send_err(req, "400 Bad Request", "bad_request", "invalid_len");
+        }
     } else {
         req_len = file_size - offset;
     }
@@ -263,13 +317,104 @@ static esp_err_t h_file(httpd_req_t *req)
     httpd_resp_set_type(req, guess_content_type(path));
     httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
-    char hdr[96];
-    snprintf(hdr, sizeof(hdr), "%u", (unsigned)file_size);
-    httpd_resp_set_hdr(req, "X-HMI-File-Size", hdr);
-    snprintf(hdr, sizeof(hdr), "%u", (unsigned)offset);
-    httpd_resp_set_hdr(req, "X-HMI-Offset", hdr);
-    snprintf(hdr, sizeof(hdr), "%u", (unsigned)remaining);
-    httpd_resp_set_hdr(req, "X-HMI-Length", hdr);
+    char hdr_size[32], hdr_offset[32], hdr_length[32];
+    snprintf(hdr_size, sizeof(hdr_size), "%u", (unsigned)file_size);
+    httpd_resp_set_hdr(req, "X-HMI-File-Size", hdr_size);
+    snprintf(hdr_offset, sizeof(hdr_offset), "%u", (unsigned)offset);
+    httpd_resp_set_hdr(req, "X-HMI-Offset", hdr_offset);
+    snprintf(hdr_length, sizeof(hdr_length), "%u", (unsigned)remaining);
+    httpd_resp_set_hdr(req, "X-HMI-Length", hdr_length);
+
+    char buf[1024];
+    esp_err_t err = ESP_OK;
+    while (remaining > 0) {
+        size_t to_read = remaining < sizeof(buf) ? remaining : sizeof(buf);
+        size_t n = fread(buf, 1, to_read, f);
+        if (n == 0) break;
+        err = httpd_resp_send_chunk(req, buf, n);
+        if (err != ESP_OK) break;
+        remaining -= n;
+    }
+    fclose(f);
+    if (err != ESP_OK) return err;
+    return httpd_resp_send_chunk(req, NULL, 0);
+}
+
+/* read-only chunked log reader: GET /api/hmi-storage/logs?file=events.csv&cursor=0&limit=16384 */
+static esp_err_t h_logs(httpd_req_t *req)
+{
+    if (!check_auth(req)) {
+        return send_err(req, "401 Unauthorized", "hmi_data_service_unauthorized", "missing_or_invalid_auth");
+    }
+    if (!hmi_storage_sd_ready()) {
+        return send_err(req, "503 Service Unavailable", "hmi_data_service_unavailable", "hmi_tf_not_ready");
+    }
+
+    char query[256];
+    char file[96] = {0};
+    char cur_s[24] = {0};
+    char limit_s[24] = {0};
+    if (httpd_req_get_url_query_str(req, query, sizeof(query)) != ESP_OK ||
+        httpd_query_key_value(query, "file", file, sizeof(file)) != ESP_OK) {
+        return send_err(req, "400 Bad Request", "bad_request", "log_file_required");
+    }
+    if (!safe_file_name(file)) {
+        return send_err(req, "400 Bad Request", "path_namespace_invalid", "unsafe_log_file");
+    }
+    httpd_query_key_value(query, "cursor", cur_s, sizeof(cur_s));
+    httpd_query_key_value(query, "limit", limit_s, sizeof(limit_s));
+
+    size_t cursor = 0;
+    size_t limit = 16 * 1024;
+    if (cur_s[0] && !parse_size_param(cur_s, &cursor)) {
+        return send_err(req, "400 Bad Request", "bad_request", "invalid_cursor");
+    }
+    if (limit_s[0] && !parse_size_param(limit_s, &limit)) {
+        return send_err(req, "400 Bad Request", "bad_request", "invalid_limit");
+    }
+    if (limit == 0) limit = 16 * 1024;
+    if (limit > 16 * 1024) limit = 16 * 1024;
+
+    char path[320];
+    int pn = snprintf(path, sizeof(path), "%s/logs/%s", HMI_SD_MOUNT_POINT, file);
+    if (pn < 0 || (size_t)pn >= sizeof(path)) {
+        return send_err(req, "400 Bad Request", "path_namespace_invalid", "path_too_long");
+    }
+    struct stat st;
+    if (stat(path, &st) != 0 || !S_ISREG(st.st_mode)) {
+        return send_err(req, "404 Not Found", "file_not_found", "log_file_not_found");
+    }
+    size_t file_size = (size_t)st.st_size;
+    if (cursor > file_size) {
+        return send_err(req, "416 Range Not Satisfiable", "offset_out_of_range", "cursor_out_of_range");
+    }
+    size_t remaining = file_size - cursor;
+    if (remaining > limit) remaining = limit;
+    size_t next_cursor = cursor + remaining;
+
+    FILE *f = fopen(path, "rb");
+    if (!f) {
+        return send_err(req, "404 Not Found", "file_not_found", "log_open_failed");
+    }
+    if (cursor > 0 && fseek(f, (long)cursor, SEEK_SET) != 0) {
+        fclose(f);
+        return send_err(req, "500 Internal Server Error", "hmi_data_service_error", "seek_failed");
+    }
+
+    httpd_resp_set_type(req, guess_content_type(path));
+    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    char hdr_size[32], hdr_offset[32], hdr_length[32], hdr_next[32];
+    snprintf(hdr_size, sizeof(hdr_size), "%u", (unsigned)file_size);
+    httpd_resp_set_hdr(req, "X-HMI-File-Size", hdr_size);
+    snprintf(hdr_offset, sizeof(hdr_offset), "%u", (unsigned)cursor);
+    httpd_resp_set_hdr(req, "X-HMI-Offset", hdr_offset);
+    snprintf(hdr_length, sizeof(hdr_length), "%u", (unsigned)remaining);
+    httpd_resp_set_hdr(req, "X-HMI-Length", hdr_length);
+    snprintf(hdr_next, sizeof(hdr_next), "%u", (unsigned)next_cursor);
+    httpd_resp_set_hdr(req, "X-HMI-Next-Cursor", hdr_next);
+    httpd_resp_set_hdr(req, "X-HMI-Has-More", next_cursor < file_size ? "true" : "false");
+    httpd_resp_set_hdr(req, "X-HMI-Log-File", file);
 
     char buf[1024];
     esp_err_t err = ESP_OK;
@@ -300,6 +445,11 @@ static const httpd_uri_t s_uri_file = {
     .uri = "/api/hmi-storage/file",
     .method = HTTP_GET,
     .handler = h_file,
+};
+static const httpd_uri_t s_uri_logs = {
+    .uri = "/api/hmi-storage/logs",
+    .method = HTTP_GET,
+    .handler = h_logs,
 };
 
 static esp_err_t h_wifi(httpd_req_t *req)
@@ -414,11 +564,12 @@ static void ip_event_handler(void *arg, esp_event_base_t base, int32_t id, void 
             cfg.server_port = 80;
             cfg.uri_match_fn = httpd_uri_match_wildcard;
             cfg.lru_purge_enable = true;
-            cfg.max_uri_handlers = 10;
+            cfg.max_uri_handlers = 12;
             if (httpd_start(&s_server, &cfg) == ESP_OK) {
                 httpd_register_uri_handler(s_server, &s_uri_status);
                 httpd_register_uri_handler(s_server, &s_uri_manifest);
                 httpd_register_uri_handler(s_server, &s_uri_file);
+                httpd_register_uri_handler(s_server, &s_uri_logs);
                 httpd_register_uri_handler(s_server, &s_uri_wifi);
                 httpd_register_uri_handler(s_server, &s_uri_wifi_cfg);
                 ESP_LOGI(TAG, "HMI data service started on port 80");
