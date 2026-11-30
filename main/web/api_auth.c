@@ -1,4 +1,5 @@
 #include "api_auth.h"
+#include "web/auth_logic.h"
 #include "core/control_config.h"
 #include "core/events.h"
 #include "web/qr_wifi.h"
@@ -62,14 +63,6 @@ esp_err_t api_reject_unauthorized(httpd_req_t *req) {
     return ESP_FAIL;
 }
 
-static bool token_eq(const char *a, const char *b) {
-    size_t la = strlen(a), lb = strlen(b);
-    uint8_t diff = (uint8_t)(la ^ lb);
-    size_t n = (la < lb) ? la : lb;
-    for (size_t i = 0; i < n; i++) diff |= (uint8_t)(a[i] ^ b[i]);
-    return diff == 0;
-}
-
 static char s_ws_token[33] = "";
 static int64_t s_ws_expires_us = 0;
 
@@ -91,10 +84,10 @@ esp_err_t api_auth_ws_token_issue(char *out, size_t out_len) {
 }
 
 bool api_auth_ws_token_check(const char *token) {
-    if (!control_config_api_has_key()) return true;  // bootstrap
-    if (!token || !token[0]) return false;
-    if (esp_timer_get_time() > s_ws_expires_us) return false;
-    return token_eq(token, s_ws_token);
+    // Политика bootstrap живёт в route_policy; здесь сохраняем текущее
+    // поведение прошивки до перевода маршрутов на единую таблицу.
+    return auth_ws_token_ok(token, s_ws_token, esp_timer_get_time(),
+                            s_ws_expires_us, !control_config_api_has_key());
 }
 
 bool api_auth_ws_handshake_ok(httpd_req_t *req) {
@@ -132,7 +125,7 @@ bool api_check_telegram_secret(httpd_req_t *req) {
                                     got, sizeof(got)) != ESP_OK)
         return false;
 
-    return token_eq(got, expected);
+    return auth_token_eq(got, expected);
 }
 
 void api_auth_get_key(char *out, size_t out_len) {

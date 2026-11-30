@@ -4,6 +4,7 @@
 #include "storage_paths.h"
 #include "param_step.h"
 #include "hmi_upload_contract.h"
+#include "test_logic_extra.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -141,6 +142,7 @@ int main(void) {
     test_storage_paths();
     test_param_step();
     test_hmi_upload_contract();
+    failures += test_logic_extra();
     if (failures) {
         fprintf(stderr, "%d host test(s) failed\n", failures);
         return 1;

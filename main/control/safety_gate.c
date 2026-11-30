@@ -1,5 +1,6 @@
 #include "safety_gate.h"
 
+#include "core/safety_logic.h"
 #include "ctrl_heater.h"
 #include "ctrl_valve_control.h"
 #include "ctrl_safety.h"
@@ -64,18 +65,14 @@ const char *safety_gate_class_name(safety_class_t cls) {
 bool safety_gate_can_apply(const char *module) {
     const module_reg_t *m = find(module);
     if (!m) return false;
-    if (!ctrl_safety_ok() || estop_actions_blocked()) return false;
-    if (!verify_is_enabled()) return m->cls == SAFETY_CLASS_CRITICAL;
-
-    if (m->cls != SAFETY_CLASS_CRITICAL &&
-        !verify_is_module_verified(m->name)) {
-        return false;
-    }
-    if (m->cls == SAFETY_CLASS_EXPERIMENTAL &&
-        verify_get_shadow_policy() == SHADOW_OFF) {
-        return false;
-    }
-    return true;
+    bool verify_on = verify_is_enabled();
+    bool verified = verify_on ? verify_is_module_verified(m->name) : false;
+    bool shadow_off = verify_on
+                          ? (verify_get_shadow_policy() == SHADOW_OFF)
+                          : false;
+    return safety_policy_allows((safety_pol_class_t)m->cls, verified, verify_on,
+                                shadow_off, ctrl_safety_ok(),
+                                estop_actions_blocked());
 }
 
 static bool is_manual_module(const char *name) {
