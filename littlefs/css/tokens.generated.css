@@ -48,7 +48,7 @@
   --ds-radius-xl: 20px;
   --ds-radius-pill: 999px;
 
-  --ds-font-ui: Inter, "Segoe UI", Roboto, system-ui, sans-serif;
+  --ds-font-ui: -apple-system, BlinkMacSystemFont, "system font Display", "system font Text", Inter, Roboto, sans-serif;
   --ds-font-mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
   --ds-font-display-size: 32px;
   --ds-font-display-line-height: 1.2;

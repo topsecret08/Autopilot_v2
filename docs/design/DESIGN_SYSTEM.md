@@ -25,6 +25,10 @@
 | `state.*` | disabled/hover/pressed/focus |
 | `layout.*` | max width, sidebar, padding, control height |
 
+`typography.fontFamily.uiCssStack` задаёт проверенный system-first порядок только
+для PWA: он сохраняет метрики текста на мобильных экранах и предотвращает
+горизонтальный overflow. Остальные платформы используют `ui`/`mono`.
+
 Генерируемые файлы:
 
 | Платформа | Файл |

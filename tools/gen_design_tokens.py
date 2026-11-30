@@ -141,7 +141,8 @@ def css_tokens(data: dict[str, Any]) -> str:
     for name, value in radius.items():
         lines.append(f"  --ds-radius-{name}: {value}px;")
     lines.append("")
-    lines.append(f"  --ds-font-ui: {css_font_stack(typography['fontFamily']['ui'])};")
+    fonts = typography["fontFamily"]
+    lines.append(f"  --ds-font-ui: {css_font_stack(fonts.get('uiCssStack', fonts['ui']))};")
     lines.append(f"  --ds-font-mono: {css_font_stack(typography['fontFamily']['mono'])};")
     for name, spec in typography["scale"].items():
         key = kebab(name)
