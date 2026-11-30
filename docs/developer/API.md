@@ -556,6 +556,19 @@ HMI data service (`http://<hmi>/api/hmi-storage`) отдаёт capability-фла
 
 Запросы требуют тот же `X-API-Key`/`Bearer`, что и остальные HMI data service endpoints, когда ключ задан в NVS `hmi_ds/api_key`. Контроллер не является владельцем БД; bulk-байты идут напрямую клиент ↔ HMI. `db_export_unsupported` сохраняется только как legacy reason для старых клиентов.
 
+### HMI data service: controlled bulk write/import
+
+Запись на HMI TF выключена по умолчанию и доступна только при `hmi_ds/write_enabled=1`, заданном API-ключе (`hmi_ds/api_key` + `auth_req=1`) и смонтированной TF-карте. `GET /api/hmi-storage/status` возвращает `capabilities.file_write`/`bulk_import` и блок `write` с лимитами. Домены записи: `help`, `lessons`, `tests`, `recipes`, `imports` (каталог `history/imports`); `logs`, `history`, `verify`, `manifest` и БД остаются read-only.
+
+| Метод | Путь | Описание |
+|---|---|---|
+| `POST` | `/api/hmi-storage/upload?domain=&path=&size=` | создать staged-сессию; ответ `id`/`next_offset`/`chunk_max`/`url`, заголовки `X-HMI-Upload-Id`/`X-HMI-Next-Offset`/`X-HMI-Chunk-Max`; существующие файлы не перезаписываются |
+| `PUT` | `/api/hmi-storage/upload/:id` | записать чанк (raw body ≤16 КБ) с заголовком `X-HMI-Offset`; только последовательные смещения, ответ `next_offset`/`complete` |
+| `POST` | `/api/hmi-storage/upload/:id` | зафиксировать полный файл: `rename()` из `.part-<id>`, обновление manifest, запись в `logs/audit.csv` |
+| `DELETE` | `/api/hmi-storage/upload/:id` | отменить сессию и удалить staged-файл |
+
+Лимиты: файл ≤1 MiB, чанк ≤16 КБ, 4 одновременные сессии, таймаут 5 минут. При нарушении порядка чанков — `409 upload_offset_mismatch`; при незавершённой записи — `409 upload_incomplete`; при выключенном флаге — `403 write_not_enabled`. Полноценная проверка import-бандла (`POST /api/hmi-storage/import`) остаётся в контракте как следующий шаг.
+
 ## 16. Верификация и теневой режим
 
 | Метод | Путь | Доступ | Описание |

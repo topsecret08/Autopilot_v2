@@ -40,6 +40,15 @@ curl -sS http://<controller>/api/preflight | python -m json.tool
 - [ ] `POST /api/hmi-storage/db/backup` возвращает `id`/`url`; `GET /api/hmi-storage/db/backup/<id>?offset=0&len=4096` возвращает ровно диапазон и `X-HMI-Backup-Id`.
 - [ ] При включённом auth запрос без ключа получает `401 hmi_data_service_unauthorized`, с `Authorization: Bearer <key>` — успех.
 
+### Controlled write (только после явного включения `hmi_ds/write_enabled=1`)
+
+- [ ] Без write-флага `POST /api/hmi-storage/upload` → `403 write_not_enabled`; `capabilities.file_write=false`.
+- [ ] С флагом, но без API-ключа write по-прежнему запрещён; `capabilities.file_write=false`, в логе — предупреждение.
+- [ ] `POST /api/hmi-storage/upload?domain=recipes&path=test.json&size=<N>` → `id`, `chunk_max=16384`; повторный create для того же path → `409 upload_target_exists`.
+- [ ] `PUT /api/hmi-storage/upload/<id>` с `X-HMI-Offset=0` и чанком ≤16 КБ → `next_offset`; неверный offset → `409 upload_offset_mismatch`; чанк >16 КБ → `413 upload_chunk_too_large`.
+- [ ] `POST /api/hmi-storage/upload/<id>` до завершения → `409 upload_incomplete`; после последнего чанка → target появился, `.part-<id>` удалён, manifest обновлён, строка добавлена в `logs/audit.csv`.
+- [ ] `DELETE /api/hmi-storage/upload/<id>` удаляет staged-файл; домены `logs`/`verify`/`manifest`/БД отклоняются как `403 path_namespace_invalid`.
+
 ## 4. Legacy-пути контроллера
 
 - [ ] `POST /api/config/export {"path":"/sdcard/cfg.json"}` → `409` с `code=storage_migrated_to_hmi`, `reason`, `storage.path_namespace=controller_legacy`.

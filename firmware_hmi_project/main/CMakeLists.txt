@@ -5,6 +5,7 @@ idf_component_register(
         "hmi_storage.c"
         "hmi_data_store.c"
         "hmi_data_service.c"
+        "hmi_upload_contract.c"
         "hmi_wifi.c"
         "hmi_telemetry.c"
         "ai/screen_registry.c"

@@ -2,14 +2,17 @@ cmake_minimum_required(VERSION 3.16)
 project(automatika_host_tests C)
 
 set(MAIN_DIR "${CMAKE_CURRENT_LIST_DIR}/../../main")
+set(HMI_MAIN_DIR "${CMAKE_CURRENT_LIST_DIR}/../../firmware_hmi_project/main")
 
 add_executable(automatika_host_tests
     test_main.c
+    "${HMI_MAIN_DIR}/hmi_upload_contract.c"
 )
 target_include_directories(automatika_host_tests PRIVATE
     "${MAIN_DIR}"
     "${MAIN_DIR}/control"
     "${MAIN_DIR}/core"
+    "${HMI_MAIN_DIR}"
 )
 target_compile_options(automatika_host_tests PRIVATE -Wall -Wextra -Werror)
 if(UNIX)

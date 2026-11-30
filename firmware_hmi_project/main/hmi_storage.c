@@ -52,6 +52,7 @@ esp_err_t hmi_storage_ensure_dirs(void)
         HMI_SD_MOUNT_POINT "/verify",
         HMI_SD_MOUNT_POINT "/history",
         HMI_SD_MOUNT_POINT "/history/backups",
+        HMI_SD_MOUNT_POINT "/history/imports",
     };
     for (size_t i = 0; i < sizeof(dirs) / sizeof(dirs[0]); ++i) {
         esp_err_t err = ensure_dir(dirs[i]);
