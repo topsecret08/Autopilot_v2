@@ -190,28 +190,6 @@ jobs:
             build/size.txt
           if-no-files-found: error
 
-  firmware-idf61:
-    # Canary: не блокирует merge, но показывает готовность к IDF 6.1.
-    name: firmware (IDF 6.1 canary)
-    runs-on: ubuntu-latest
-    container: espressif/idf:v6.1
-    continue-on-error: true
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v5
-
-      - name: Build firmware with IDF 6.1
-        shell: bash
-        run: |
-          set -euo pipefail
-          . "$IDF_PATH/export.sh"
-          idf.py set-target esp32s3
-          idf.py build
-
-      # Canary — только сигнал о совместимости с IDF 6.1. Артефакты не
-      # публикуем: при проваленной сборке загрузка с if: always() создавала
-      # файл, который нельзя прошивать, и это уже приводило к boot loop.
-
   hmi-firmware:
     name: HMI panel (esp32s3)
     runs-on: ubuntu-latest
