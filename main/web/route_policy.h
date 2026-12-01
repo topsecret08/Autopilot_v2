@@ -18,6 +18,7 @@ typedef enum {
     ROUTE_POLICY_BOOTSTRAP_ONCE, // первый ключ до выдачи; дальше только ключ
     ROUTE_POLICY_SKILL,          // /alice: проверка секрета внутри handler'а
     ROUTE_POLICY_SERVICE,        // ключ + сервисный режим
+    ROUTE_POLICY_SETUP_LOCAL,    // только в setup AP; иначе X-API-Key
 } route_policy_t;
 
 typedef struct {

@@ -38,6 +38,7 @@ const char *route_policy_name(route_policy_t policy) {
     case ROUTE_POLICY_BOOTSTRAP_ONCE: return "bootstrap-once";
     case ROUTE_POLICY_SKILL:          return "skill-secret";
     case ROUTE_POLICY_SERVICE:        return "service";
+    case ROUTE_POLICY_SETUP_LOCAL:    return "setup-local";
     default:                          return "?";
     }
 }
@@ -67,15 +68,20 @@ esp_err_t route_policy_check(httpd_req_t *req,
     case ROUTE_POLICY_BOOTSTRAP_ONCE: {
         // Только первая генерация ключа без аутентификации. После успешной
         // генерации маркер в NVS запрещает повторный анонимный bootstrap,
-        // в том числе после /api/config/clear-key.
+        // в том числе после /api/config/clear-key. Исключение — setup AP:
+        // пользователь физически подключён к устройству без STA-сети и может
+        // восстановить потерянный ключ.
         if (!control_config_api_has_key() &&
             !control_config_api_bootstrap_used()) {
             return ESP_OK;
         }
-        if (api_check_auth(req) == ESP_OK) return ESP_OK;
+        if (api_check_setup_auth(req) == ESP_OK) return ESP_OK;
         // Сервисный режим — локальное физическое подтверждение, не сеть.
         return control_config_service_enabled() ? ESP_OK : ESP_FAIL;
     }
+
+    case ROUTE_POLICY_SETUP_LOCAL:
+        return api_check_setup_auth(req);
 
     case ROUTE_POLICY_SERVICE:
         if (!control_config_service_enabled()) return ESP_FAIL;

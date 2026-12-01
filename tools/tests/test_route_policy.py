@@ -77,6 +77,17 @@ class TestRoutePolicy(unittest.TestCase):
                      if policy == "ROUTE_POLICY_BOOTSTRAP_ONCE"}
         self.assertEqual(bootstrap, {"/api/config/generate-key"})
 
+    def test_setup_local_routes_are_limited(self):
+        setup = {(uri, method) for uri, method, _handler, policy, _bucket
+                 in table_rows()
+                 if policy == "ROUTE_POLICY_SETUP_LOCAL"}
+        self.assertEqual(setup, {
+            ("/api/wifi", "HTTP_POST"),
+            ("/api/wifi/scan", "HTTP_GET"),
+            ("/api/wifi/scan", "HTTP_POST"),
+            ("/api/wifi/status", "HTTP_GET"),
+        })
+
 
 if __name__ == "__main__":
     unittest.main()
