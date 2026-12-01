@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Automatika HMI — панель управления</title>
+<style>
+:root{
+  --bg0:#030812; --bg1:#07152b;
+  --glass1:rgba(18,38,70,.88); --glass2:rgba(9,20,40,.92);
+  --border:rgba(100,205,255,.32);
+  --cyan:#22d3ee; --blue:#2e7cf6; --green:#39ff88;
+  --yellow:#ffc857; --orange:#ff8a3d; --red:#ff5470;
+  --text:#f5faff; --muted:#8aa0bc;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0; min-height:100vh;
+  background:radial-gradient(circle at 50% 12%,#0b2040 0%,#030812 70%);
+  color:var(--text); font-family:Inter,"Segoe UI","DejaVu Sans",sans-serif;
+  display:flex; align-items:center; justify-content:center; padding:18px;
+}
+.app{width:800px;max-width:100%}
+.frame{
+  width:800px; height:480px; position:relative; overflow:hidden;
+  background:linear-gradient(150deg,rgba(6,17,34,.98),rgba(2,7,16,.99));
+  border:1px solid rgba(70,170,235,.32); border-radius:18px; padding:12px;
+  display:grid; grid-template-rows:64px 1fr 42px; gap:10px;
+  box-shadow:0 24px 70px rgba(0,0,0,.8), inset 0 0 50px rgba(0,130,255,.05);
+}
+.frame:before{
+  content:""; position:absolute; inset:0; pointer-events:none;
+  background:linear-gradient(125deg,rgba(255,255,255,.035),transparent 42%);
+}
+.glass{
+  background:linear-gradient(145deg,var(--glass1),var(--glass2));
+  border:1px solid var(--border); border-radius:14px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.1),
+             inset 0 0 26px rgba(0,160,255,.1),
+             0 0 14px rgba(0,160,255,.08);
+}
+/* header */
+.header{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:0 16px}
+.ready{display:flex;align-items:center;gap:10px;font-size:15px;letter-spacing:.6px}
+.dot{width:12px;height:12px;border-radius:50%;background:var(--green);box-shadow:0 0 14px var(--green)}
+.title{font-size:27px;font-weight:800;letter-spacing:3px;text-align:center}
+.head-right{display:flex;align-items:center;justify-content:flex-end;gap:12px}
+.stage{
+  padding:6px 14px;border-radius:999px;font-size:14px;font-weight:700;
+  background:linear-gradient(180deg,rgba(46,124,246,.34),rgba(46,124,246,.16));
+  border:1px solid rgba(100,190,255,.6); color:#d9f0ff;
+}
+.clock{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}
+.mini{width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;
+  border:1px solid rgba(34,211,238,.5);border-radius:6px;color:var(--cyan);
+  font-size:12px;font-weight:700}
+/* pages */
+.page{display:none;height:100%;min-height:0}
+.page.active{display:block}
+.body{height:100%;min-height:0}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;height:100%;min-height:0}
+.col{display:grid;grid-template-rows:1fr 1fr;gap:10px;min-height:0}
+.card{padding:11px 14px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.card h3{margin:0 0 7px;font-size:12px;letter-spacing:1.8px;color:var(--muted);font-weight:600}
+.big{font-size:42px;font-weight:800;line-height:1;text-align:center;margin:8px 0 4px;color:var(--text)}
+.unit{font-size:15px;color:var(--yellow);font-weight:700;text-align:center}
+.sub{font-size:13px;color:var(--muted);text-align:center;margin-top:auto}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;
+  padding:6px 0;border-bottom:1px solid rgba(120,180,240,.12);font-size:13px;color:var(--muted)}
+.row:last-child{border-bottom:0}
+.row .v{font-size:14px;font-weight:700;color:var(--text);white-space:nowrap}
+.g{color:var(--green)!important}.y{color:var(--yellow)!important}
+.b{color:var(--cyan)!important}.o{color:var(--orange)!important}
+.sdot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);
+  box-shadow:0 0 9px var(--green);margin-right:6px}
+.bar{height:6px;border-radius:6px;background:rgba(120,180,240,.14);overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--blue),var(--cyan))}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.tile{padding:8px 10px;border-radius:10px;background:rgba(10,24,46,.6);
+  border:1px solid rgba(120,180,240,.14)}
+.tile .t{font-size:11px;color:var(--muted);letter-spacing:1px}
+.tile .n{font-size:18px;font-weight:800;margin-top:3px}
+.btn{
+  padding:9px 12px;text-align:center;border-radius:10px;font-size:12px;font-weight:700;
+  letter-spacing:.8px;background:rgba(18,38,70,.8);border:1px solid rgba(120,180,240,.22);
+  color:var(--text);cursor:default;user-select:none}
+.btn.main{background:linear-gradient(145deg,rgba(34,211,238,.28),rgba(46,124,246,.22));
+  border-color:var(--cyan);box-shadow:0 0 18px rgba(34,211,238,.3)}
+.actions{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:auto}
+.chart{padding:9px 14px;display:grid;grid-template-rows:auto 1fr auto;gap:4px}
+.chart-head{display:flex;justify-content:space-between;align-items:center}
+.legend{font-size:11px;color:var(--muted)}
+.legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin:0 5px 0 12px}
+.plot{width:100%;height:100%;min-height:0}
+.xaxis{display:flex;justify-content:space-between;font-size:10px;color:#6b83a3}
+/* menu */
+.menu-grid{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:12px;height:100%;min-height:0}
+.mode{display:grid;grid-template-columns:66px 1fr;align-items:center;gap:14px;padding:18px 22px}
+.mode .ic{width:66px;height:66px;display:flex;align-items:center;justify-content:center;
+  border-radius:14px;background:rgba(34,211,238,.1);border:1px solid rgba(34,211,238,.4);
+  font-size:30px;color:var(--cyan)}
+.mode .name{font-size:20px;font-weight:800;letter-spacing:1px}
+.mode .hint{font-size:12px;color:var(--muted);margin-top:6px}
+.mode.active{border-color:var(--cyan);box-shadow:0 0 28px rgba(34,211,238,.45),inset 0 0 26px rgba(34,211,238,.16)}
+/* footer nav */
+.nav{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.nav button{
+  font:inherit;font-size:12px;font-weight:700;letter-spacing:.7px;color:var(--muted);
+  background:rgba(12,26,50,.82);border:1px solid rgba(120,180,240,.18);border-radius:10px;
+  cursor:pointer;transition:.15s}
+.nav button:hover{color:var(--text);border-color:rgba(34,211,238,.5)}
+.nav button.active{color:#06121f;background:linear-gradient(145deg,var(--cyan),#5ee6f7);
+  border-color:var(--cyan);box-shadow:0 0 16px rgba(34,211,238,.45)}
+.hint{position:absolute;right:18px;bottom:62px;font-size:10px;color:#5f7799;z-index:2}
+@media(max-width:840px){body{padding:8px}.app,.frame{width:100%;height:auto;min-height:480px}}
+</style>
+</head>
+<body>
+<div class="app">
+<div class="frame">
+  <header class="header glass">
+    <div class="ready"><span class="dot"></span>ГОТОВ</div>
+    <div class="title">AUTOMATIKA HMI</div>
+    <div class="head-right">
+      <span class="stage" id="stage">ЭТАП: ТЕЛО</span>
+      <span class="clock" data-clock>--:--:--</span>
+      <span class="mini" title="Справка">?</span>
+      <span class="mini" title="Калькуляторы">fx</span>
+      <span class="mini" title="Сеть">≋</span>
+    </div>
+  </header>
+
+  <!-- ГЛАВНАЯ -->
+  <section class="page active" id="main">
+    <div class="body grid3">
+      <div class="col">
+        <div class="card glass">
+          <h3>ПАР</h3>
+          <div class="big" data-live="temp">78.5°</div>
+          <div class="unit">0.42 МПа</div>
+          <div class="sub">T1 / давление в котле</div>
+        </div>
+        <div class="card glass">
+          <h3>ОТБОР</h3>
+          <div class="big" data-live="flow">12.6</div>
+          <div class="unit">л/ч</div>
+          <div class="sub">СКОРОСТЬ ПРОЦЕССА</div>
+        </div>
+      </div>
+      <div class="col">
+        <div class="card glass">
+          <h3>СОСТОЯНИЕ</h3>
+          <div class="row"><span>РЕЖИМ</span><span class="v b">РЕКТИФИКАЦИЯ</span></div>
+          <div class="row"><span>НАСОС</span><span class="v g"><span class="sdot"></span>ВКЛ</span></div>
+          <div class="row"><span>ТЭН</span><span class="v y">64%</span></div>
+          <div class="row"><span>КЛАПАН</span><span class="v">ОТКРЫТ</span></div>
+        </div>
+        <div class="card glass">
+          <h3>ПРОФИЛЬ</h3>
+          <div class="row"><span>ВИНОГРАД · БЕЛЫЙ</span><span class="v g"><span class="sdot"></span>АКТИВЕН</span></div>
+          <div class="row"><span>ВРЕМЯ</span><span class="v">01:42:18</span></div>
+          <div class="row"><span>ОБЪЁМ</span><span class="v">4.8 л</span></div>
+        </div>
+      </div>
+      <div class="card glass chart">
+        <div class="chart-head">
+          <h3>ТЕМПЕРАТУРА</h3>
+          <div class="legend"><i style="background:var(--blue)"></i>КОТЕЛ<i style="background:var(--orange)"></i>КОЛОННА</div>
+        </div>
+        <svg class="plot" viewBox="0 0 240 100" preserveAspectRatio="none">
+          <path d="M0 78 C25 74 40 60 65 58 S105 42 130 40 S175 32 200 30 S225 26 240 24"
+                fill="none" stroke="#2e7cf6" stroke-width="2.4"/>
+          <path d="M0 88 C30 84 45 76 70 72 S110 66 140 60 S185 52 210 48 S230 44 240 42"
+                fill="none" stroke="#ff8a3d" stroke-width="2.4"/>
+          <line x1="0" y1="24" x2="240" y2="24" stroke="rgba(120,180,240,.14)"/>
+          <line x1="0" y1="60" x2="240" y2="60" stroke="rgba(120,180,240,.14)"/>
+        </svg>
+        <div class="xaxis"><span>-60 мин</span><span>-30</span><span>сейчас</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- МЕНЮ -->
+  <section class="page" id="menu">
+    <div class="body menu-grid">
+      <div class="card glass mode active">
+        <div class="ic">◈</div>
+        <div><div class="name">ПЕРЕГОНКА</div><div class="hint">Простой перегон, контроль по T1</div></div>
+      </div>
+      <div class="card glass mode">
+        <div class="ic">≋</div>
+        <div><div class="name">РЕКТИФИКАЦИЯ</div><div class="hint">Фракции, реflux, точный отбор</div></div>
+      </div>
+      <div class="card glass mode">
+        <div class="ic">⚙</div>
+        <div><div class="name">ПОДГОТОВКА</div><div class="hint">Профили и предпусковая проверка</div></div>
+      </div>
+      <div class="card glass mode">
+        <div class="ic">⌁</div>
+        <div><div class="name">ДИАГНОСТИКА</div><div class="hint">Журнал, приводы, сеть CAN</div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ПОДГОТОВКА -->
+  <section class="page" id="prep">
+    <div class="body grid3">
+      <div class="card glass">
+        <h3>ПРОФИЛИ</h3>
+        <div class="row"><span>ВИНОГРАД · БЕЛЫЙ</span><span class="v g"><span class="sdot"></span>АКТИВЕН</span></div>
+        <div class="row"><span>ЗЕРНО · БУРБОН</span><span class="v b">ВЫБРАТЬ ›</span></div>
+        <div class="row"><span>ТРАВЫ · ДЖИН</span><span class="v b">ВЫБРАТЬ ›</span></div>
+        <div class="row"><span>СВОЙ ПРОФИЛЬ</span><span class="v b">ВЫБРАТЬ ›</span></div>
+      </div>
+      <div class="card glass">
+        <h3>КАЛИБРОВКА</h3>
+        <div class="row"><span>ДАТЧИК T1</span><span class="v y">78.50° ✎</span></div>
+        <div class="row"><span>ДАТЧИК T2</span><span class="v">79.10° ✎</span></div>
+        <div class="row"><span>УРОВЕНЬ</span><span class="v">72% ✎</span></div>
+        <div class="row"><span>ПОТОК</span><span class="v">12.6 ✎</span></div>
+      </div>
+      <div class="card glass">
+        <h3>ПРЕДПУСК</h3>
+        <div class="tiles">
+          <div class="tile"><div class="t">ПРОМЫВКА</div><div class="n g">ГОТОВО</div></div>
+          <div class="tile"><div class="t">НАГРЕВ</div><div class="n y">24°</div></div>
+          <div class="tile"><div class="t">ГЕРМЕТИЧНОСТЬ</div><div class="n g">OK</div></div>
+        </div>
+        <div class="bar"><i style="width:64%"></i></div>
+        <div class="actions">
+          <div class="btn">ПРОМЫТЬ</div>
+          <div class="btn">ПРОГРЕТЬ</div>
+          <div class="btn main">НАЧАТЬ</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ДИАГНОСТИКА -->
+  <section class="page" id="diag">
+    <div class="body grid3">
+      <div class="card glass">
+        <h3>ЖУРНАЛ</h3>
+        <div class="row"><span>15:42:08</span><span class="v g">ПОЛЛ OK</span></div>
+        <div class="row"><span>15:41:55</span><span class="v y">T ФИКС</span></div>
+        <div class="row"><span>15:40:12</span><span class="v">СТАРТ</span></div>
+        <div class="row"><span>15:38:47</span><span class="v">ПРОФИЛЬ</span></div>
+      </div>
+      <div class="card glass">
+        <h3>ПРИВОДЫ</h3>
+        <div class="row"><span>КЛАПАН</span><span class="v g"><span class="sdot"></span>ОТКРЫТ</span></div>
+        <div class="row"><span>НАСОС</span><span class="v g">ВКЛ</span></div>
+        <div class="row"><span>МЕШАЛКА</span><span class="v">42%</span></div>
+        <div class="row"><span>ТЭН</span><span class="v y">64%</span></div>
+      </div>
+      <div class="card glass">
+        <h3>СЕТЬ</h3>
+        <div class="row"><span>CAN</span><span class="v g"><span class="sdot"></span>OK</span></div>
+        <div class="row"><span>HMI</span><span class="v b">MASTER</span></div>
+        <div class="row"><span>RX ERR</span><span class="v">0</span></div>
+        <div class="row"><span>ПОЛЛ</span><span class="v">1 Гц</span></div>
+      </div>
+    </div>
+    <div class="glass" style="position:absolute;left:12px;right:12px;bottom:64px;padding:8px 14px">
+      <div class="tiles">
+        <div class="tile"><div class="t">ЗАДЕРЖКА</div><div class="n g">12 мс</div></div>
+        <div class="tile"><div class="t">КАДРОВ</div><div class="n">18 402</div></div>
+        <div class="tile"><div class="t">HEAP</div><div class="n" data-live="heap">188 КБ</div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- СИСТЕМА -->
+  <section class="page" id="sys">
+    <div class="body grid3">
+      <div class="card glass">
+        <h3>ОБНОВЛЕНИЕ</h3>
+        <div class="row"><span>ТЕКУЩАЯ</span><span class="v">v0.9.6-hmi1</span></div>
+        <div class="row"><span>ДОСТУПНА</span><span class="v y">v0.9.7-hmi1</span></div>
+        <div class="row"><span>СТАТУС</span><span class="v g">ОЖИДАНИЕ</span></div>
+        <div class="bar"><i style="width:0%"></i></div>
+      </div>
+      <div class="card glass">
+        <h3>API</h3>
+        <div class="row"><span>GET /api/state</span><span class="v g">OK</span></div>
+        <div class="row"><span>POST /api/start</span><span class="v g">OK</span></div>
+        <div class="row"><span>ТОКЕН</span><span class="v">••••••••</span></div>
+        <div class="row"><span>LIMIT</span><span class="v">10 req/s</span></div>
+      </div>
+      <div class="card glass">
+        <h3>СЕРВИС</h3>
+        <div class="tiles">
+          <div class="tile"><div class="t">UPTIME</div><div class="n">142 ч</div></div>
+          <div class="tile"><div class="t">CPU</div><div class="n y">48°</div></div>
+          <div class="tile"><div class="t">PSRAM</div><div class="n">4.2 МБ</div></div>
+        </div>
+        <div class="actions">
+          <div class="btn">ПРОВЕРКА</div>
+          <div class="btn">BACKUP</div>
+          <div class="btn main">ПЕРЕЗАГРУЗКА</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="hint">КЛАВИШИ 1–5 — ПЕРЕКЛЮЧЕНИЕ ЭКРАНОВ</div>
+  <nav class="nav">
+    <button class="active" data-page="main">1 ГЛАВНАЯ</button>
+    <button data-page="menu">2 МЕНЮ</button>
+    <button data-page="prep">3 ПОДГОТОВКА</button>
+    <button data-page="diag">4 ДИАГНОСТИКА</button>
+    <button data-page="sys">5 СИСТЕМА</button>
+  </nav>
+</div>
+</div>
+<script>
+(function(){
+  var pages = ['main','menu','prep','diag','sys'];
+  function show(id){
+    if(pages.indexOf(id) < 0) id = 'main';
+    pages.forEach(function(p){
+      var el = document.getElementById(p);
+      if(el) el.classList.toggle('active', p === id);
+    });
+    document.querySelectorAll('.nav button').forEach(function(b){
+      b.classList.toggle('active', b.dataset.page === id);
+    });
+    document.getElementById('stage').textContent =
+      id === 'main' ? 'ЭТАП: ТЕЛО' :
+      id === 'prep' ? 'ЭТАП: ПОДГОТОВКА' :
+      id === 'diag' ? 'ЭТАП: ДИАГНОСТИКА' :
+      id === 'sys'  ? 'ЭТАП: СИСТЕМА' : 'ЭТАП: ВЫБОР';
+  }
+  document.querySelectorAll('.nav button').forEach(function(b){
+    b.addEventListener('click', function(){ show(b.dataset.page); });
+  });
+  document.addEventListener('keydown', function(e){
+    var i = parseInt(e.key,10);
+    if(i >= 1 && i <= 5) show(pages[i-1]);
+  });
+
+  function clock(){
+    var d = new Date();
+    var s = [d.getHours(),d.getMinutes(),d.getSeconds()]
+      .map(function(v){return String(v).padStart(2,'0')}).join(':');
+    document.querySelectorAll('[data-clock]').forEach(function(e){e.textContent=s});
+  }
+  clock(); setInterval(clock,1000);
+
+  // Небольшая имитация телеметрии, чтобы экран выглядел живым.
+  setInterval(function(){
+    var t = document.querySelector('[data-live="temp"]');
+    var f = document.querySelector('[data-live="flow"]');
+    var h = document.querySelector('[data-live="heap"]');
+    if(t) t.textContent = (78.3 + Math.random()*0.5).toFixed(1) + '°';
+    if(f) f.textContent = (12.3 + Math.random()*0.6).toFixed(1);
+    if(h) h.textContent = Math.round(184 + Math.random()*8) + ' КБ';
+  },2000);
+})();
+</script>
+</body>
+</html>
