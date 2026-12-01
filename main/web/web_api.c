@@ -1030,7 +1030,7 @@ static esp_err_t h_settings(httpd_req_t *r) {
 }
 
 static esp_err_t h_wifi(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
+    if (api_check_setup_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
     char body[192];
     if (recv_body(r, body, sizeof(body)) <= 0)
@@ -1084,17 +1084,17 @@ static esp_err_t h_wifi(httpd_req_t *r) {
 }
 
 static esp_err_t h_wifi_status(httpd_req_t *r) {
-    if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
+    if (api_check_setup_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     return send_json(r, wifi_prov_status_json());
 }
 
 static esp_err_t h_wifi_scan_get(httpd_req_t *r) {
-    if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
+    if (api_check_setup_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     return send_json(r, wifi_prov_scan_json());
 }
 
 static esp_err_t h_wifi_scan_post(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
+    if (api_check_setup_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     esp_err_t err = wifi_prov_scan_start();
     if (err == ESP_ERR_INVALID_STATE)
         return send_err(r, "409 Conflict", "{\"error\":\"scan_in_progress\"}");
@@ -1564,8 +1564,9 @@ static esp_err_t h_config_generate_key(httpd_req_t *r) {
     bool has_key = control_config_api_has_key();
 
     if (has_key && !service) {
-        // Ключ уже есть: сменить его можно только зная текущий.
-        if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
+        // Ключ уже есть: сменить его можно зная текущий или из setup AP —
+        // иначе потерянный ключ запирает устройство без физического доступа.
+        if (api_check_setup_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     } else if (!has_key) {
         // Bootstrap первого ключа. Без этого свежепрошитое устройство
         // недоступно для записи: ключа нет, а сервисный режим включается

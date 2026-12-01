@@ -124,6 +124,95 @@ function setApiKey(key) {
   } catch (_) { /* приватный режим */ }
 }
 
+let apiKeyDialog = null;
+
+function ensureApiKeyDialog() {
+  let modal = $('#api-key-modal');
+  if (modal) return modal;
+
+  modal = document.createElement('div');
+  modal.id = 'api-key-modal';
+  modal.className = 'temp-modal';
+  modal.innerHTML = `
+    <form id="api-key-form" class="temp-sheet">
+      <div class="temp-head">
+        <div class="temp-title">API-ключ Automatika</div>
+        <button type="button" class="btn-icon" id="api-key-close" aria-label="Закрыть">×</button>
+      </div>
+      <div class="card-row-sub">
+        Введите ключ из конфигуратора или QR-кода устройства. Если устройство
+        в режиме «Automatika-Setup», можно создать новый ключ.
+      </div>
+      <input id="api-key-input" class="input" type="password" autocomplete="off"
+             spellcheck="false" placeholder="X-API-Key">
+      <div class="btn-row">
+        <button class="btn btn-primary" type="submit">Сохранить</button>
+        <button class="btn btn-secondary" type="button" id="api-key-generate">Создать ключ</button>
+      </div>
+    </form>
+  `;
+  document.body.appendChild(modal);
+  return modal;
+}
+
+// Один диалог на все параллельные 401: раньше каждый фоновый опрос вызывал
+// window.prompt, и интерфейс выглядел зависшим/пустым.
+function promptApiKey() {
+  if (apiKeyDialog) return apiKeyDialog;
+
+  apiKeyDialog = new Promise((resolve) => {
+    const modal = ensureApiKeyDialog();
+    const input = $('#api-key-input', modal);
+    const form = $('#api-key-form', modal);
+    const close = $('#api-key-close', modal);
+    const generate = $('#api-key-generate', modal);
+
+    const finish = (value) => {
+      modal.classList.remove('open');
+      document.body.classList.remove('modal-open');
+      apiKeyDialog = null;
+      resolve(value);
+    };
+
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const value = (input.value || '').trim();
+      if (!value) return;
+      setApiKey(value);
+      finish(value);
+    });
+    close.addEventListener('click', () => finish(null));
+    generate.addEventListener('click', async () => {
+      generate.disabled = true;
+      try {
+        // Не через api(): иначе неудачный bootstrap снова откроет диалог.
+        const response = await fetch('/api/config/generate-key', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: '{}'
+        });
+        if (!response.ok) throw new Error(String(response.status));
+        const data = await response.json();
+        if (!data.api_key) throw new Error('no key');
+        setApiKey(data.api_key);
+        toast('Ключ создан и сохранён');
+        finish(data.api_key);
+      } catch (_) {
+        toast('Не удалось создать ключ: нужен setup AP или текущий ключ');
+      } finally {
+        generate.disabled = false;
+      }
+    });
+
+    input.value = apiKey();
+    modal.classList.add('open');
+    document.body.classList.add('modal-open');
+    setTimeout(() => input.focus(), 0);
+  });
+
+  return apiKeyDialog;
+}
+
 async function api(path, options = {}, retry = true) {
   const headers = Object.assign(
     { 'Content-Type': 'application/json' },
@@ -135,7 +224,7 @@ async function api(path, options = {}, retry = true) {
   const response = await fetch(path, Object.assign({}, options, { headers }));
 
   if (response.status === 401 && retry) {
-    const entered = window.prompt('Введите API-ключ Automatika');
+    const entered = await promptApiKey();
     if (entered) {
       setApiKey(entered.trim());
       return api(path, options, false);

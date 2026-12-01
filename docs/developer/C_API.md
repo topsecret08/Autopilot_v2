@@ -1,7 +1,7 @@
 # C API
 
 Сгенерировано `tools/gen_api_docs.py` из комментариев в заголовках.
-Всего функций: 198.
+Всего функций: 199.
 
 Не редактируйте вручную: измените комментарий в `.h` и перегенерируйте.
 
@@ -1343,6 +1343,14 @@ esp_err_t api_check_read_auth(httpd_req_t *req);
 
 Проверка для GET-чтения: X-API-Key обязателен всегда. Bootstrap-доступ
 до issuance ключа закрыт; политика маршрутов описана в route_policy.h.
+
+```c
+esp_err_t api_check_setup_auth(httpd_req_t *req);
+```
+
+Проверка для маршрутов настройки: без ключа разрешено только пока поднят
+setup AP (`Automatika-Setup`, нет сохранённых STA-креденшелов). Вне этого
+состояния req получает обычную проверку X-API-Key.
 
 ```c
 esp_err_t api_auth_ws_token_issue(char *out, size_t out_len);

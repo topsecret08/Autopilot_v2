@@ -34,7 +34,7 @@
 | `POST` | `/api/config` | `h_config` | ключ |
 | `POST` | `/api/config/clear-key` | `h_config_clear_key` | ключ |
 | `POST` | `/api/config/export` | `h_config_export` | ключ |
-| `POST` | `/api/config/generate-key` | `h_config_generate_key` | ключ |
+| `POST` | `/api/config/generate-key` | `h_config_generate_key` | setup AP / ключ |
 | `POST` | `/api/config/import` | `h_config_import` | ключ |
 | `GET` | `/api/control` | `h_control` | ключ |
 | `POST` | `/api/control` | `h_control` | ключ |
@@ -113,10 +113,10 @@
 | `POST` | `/api/verify/shadow` | `h_verify_shadow` | ключ |
 | `POST` | `/api/verify/stage` | `h_verify_stage` | ключ |
 | `GET` | `/api/verify/state` | `h_verify_state` | ключ |
-| `POST` | `/api/wifi` | `h_wifi` | ключ |
-| `GET` | `/api/wifi/scan` | `h_wifi_scan_get` | ключ |
-| `POST` | `/api/wifi/scan` | `h_wifi_scan_post` | ключ |
-| `GET` | `/api/wifi/status` | `h_wifi_status` | ключ |
+| `POST` | `/api/wifi` | `h_wifi` | setup AP / ключ |
+| `GET` | `/api/wifi/scan` | `h_wifi_scan_get` | setup AP / ключ |
+| `POST` | `/api/wifi/scan` | `h_wifi_scan_post` | setup AP / ключ |
+| `GET` | `/api/wifi/status` | `h_wifi_status` | setup AP / ключ |
 | `GET` | `/api/ws-token` | `h_ws_token` | ключ |
 | `GET` | `/ws` | `h_ws` | — |
 

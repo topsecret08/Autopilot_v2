@@ -21,6 +21,11 @@ esp_err_t api_check_auth(httpd_req_t *req);
 // до issuance ключа закрыт; политика маршрутов описана в route_policy.h.
 esp_err_t api_check_read_auth(httpd_req_t *req);
 
+// Проверка для маршрутов настройки: без ключа разрешено только пока поднят
+// setup AP (`Automatika-Setup`, нет сохранённых STA-креденшелов). Вне этого
+// состояния req получает обычную проверку X-API-Key.
+esp_err_t api_check_setup_auth(httpd_req_t *req);
+
 // Короткоживущий токен для WebSocket: браузер не может передать
 // X-API-Key в handshake, поэтому PWA получает токен по защищённому REST
 // и передаёт его в Sec-WebSocket-Protocol (не постоянный ключ в URL).

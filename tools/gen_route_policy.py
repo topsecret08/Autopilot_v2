@@ -33,6 +33,10 @@ OVERRIDES = {
     ("/api/ws-token", "HTTP_GET"): "ROUTE_POLICY_WS_ISSUE",
     ("/api/config/generate-key", "HTTP_POST"): "ROUTE_POLICY_BOOTSTRAP_ONCE",
     ("/ws", "HTTP_GET"): "ROUTE_POLICY_WS",
+    ("/api/wifi", "HTTP_POST"): "ROUTE_POLICY_SETUP_LOCAL",
+    ("/api/wifi/status", "HTTP_GET"): "ROUTE_POLICY_SETUP_LOCAL",
+    ("/api/wifi/scan", "HTTP_GET"): "ROUTE_POLICY_SETUP_LOCAL",
+    ("/api/wifi/scan", "HTTP_POST"): "ROUTE_POLICY_SETUP_LOCAL",
 }
 
 # Маршруты, регистрируемые вне web_api.c, но проходящие через общий wrapper.
@@ -67,7 +71,11 @@ def infer_policy(uri: str, method: str, handler: str,
         return OVERRIDES[key]
 
     body = bodies.get(handler, "")
-    if "api_check_read_auth(" in body and "api_check_auth(" not in body:
+    if "api_check_setup_auth(" in body:
+        policy = "ROUTE_POLICY_SETUP_LOCAL"
+    elif ("api_check_read_auth(" in body
+          and "api_check_auth(" not in body
+          and "api_check_setup_auth(" not in body):
         policy = "ROUTE_POLICY_READ"
     else:
         policy = "ROUTE_POLICY_KEY"

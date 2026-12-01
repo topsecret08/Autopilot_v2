@@ -16,11 +16,19 @@ static const char *TAG = "VALVES";
 static i2c_master_dev_handle_t dev = NULL;
 
 static void wr(uint8_t reg, uint8_t v) {
+    if (!dev) return;
     uint8_t b[2] = { reg, v };
-    i2c_master_transmit(dev, b, 2, 100);
+    i2c_master_transmit(dev, b, sizeof(b), 100);
 }
 
 void ctrl_valves_init(void) {
+    // bus_add_device() не проверяет presence: без probe отсутствующий
+    // PCA9685 оставлял валидный handle и давал NACK при каждом движении.
+    if (!hal_i2c_probe(PCA9685_ADDR)) {
+        ESP_LOGW(TAG, "PCA9685 not found at 0x%02X", PCA9685_ADDR);
+        return;
+    }
+
     i2c_device_config_t cfg = {
         .dev_addr_length = I2C_ADDR_BIT_LEN_7,
         .device_address = PCA9685_ADDR,

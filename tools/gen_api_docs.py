@@ -178,6 +178,8 @@ def _function_body(text: str, name: str) -> str:
 
 def _auth_for(text: str, handler: str) -> str:
     body = _function_body(text, handler)
+    if "api_check_setup_auth" in body:
+        return "setup AP / ключ"
     if ("api_check_auth" in body or "api_check_read_auth" in body or
             "check_auth(" in body):
         return "ключ"

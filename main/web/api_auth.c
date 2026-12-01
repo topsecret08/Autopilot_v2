@@ -2,6 +2,7 @@
 #include "web/auth_logic.h"
 #include "core/control_config.h"
 #include "core/events.h"
+#include "net/wifi_prov.h"
 #include "web/qr_wifi.h"
 #include "web/telegram_bot.h"
 
@@ -52,6 +53,15 @@ esp_err_t api_check_auth(httpd_req_t *req) {
 
 esp_err_t api_check_read_auth(httpd_req_t *req) {
     // Bootstrap закрыт политикой маршрутов: до issued ключа чтение недоступно.
+    return api_check_auth(req);
+}
+
+esp_err_t api_check_setup_auth(httpd_req_t *req) {
+    // Setup AP поднимается только когда нет STA-креденшелов (или пользователь
+    // явно сбросил Wi-Fi). В этом состоянии PWA должна уметь просканировать
+    // сети, применить креденшелы и восстановить API-ключ без сохранённого
+    // в браузере ключа. Вне setup AP доступ остаётся только по ключу.
+    if (wifi_prov_state() == WIFI_STATE_PROVISIONING) return ESP_OK;
     return api_check_auth(req);
 }
 
