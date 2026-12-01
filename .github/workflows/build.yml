@@ -208,15 +208,9 @@ jobs:
           idf.py set-target esp32s3
           idf.py build
 
-      - name: Upload canary artifacts
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: automatika-idf61-${{ github.sha }}
-          path: |
-            build/automatika_v2.bin
-            build/size.txt
-          if-no-files-found: warn
+      # Canary — только сигнал о совместимости с IDF 6.1. Артефакты не
+      # публикуем: при проваленной сборке загрузка с if: always() создавала
+      # файл, который нельзя прошивать, и это уже приводило к boot loop.
 
   hmi-firmware:
     name: HMI panel (esp32s3)
