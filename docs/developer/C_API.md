@@ -1349,8 +1349,9 @@ esp_err_t api_check_setup_auth(httpd_req_t *req);
 ```
 
 Проверка для маршрутов настройки: без ключа разрешено только пока поднят
-setup AP (`Automatika-Setup`, нет сохранённых STA-креденшелов). Вне этого
-состояния req получает обычную проверку X-API-Key.
+setup AP (`Automatika-Setup`: нет сохранённых STA-креденшелов или fallback
+после неудачного подключения). Вне этого состояния req получает обычную
+проверку X-API-Key.
 
 ```c
 esp_err_t api_auth_ws_token_issue(char *out, size_t out_len);

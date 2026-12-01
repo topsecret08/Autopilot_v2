@@ -86,16 +86,20 @@ static void append_json_string(char *buf, size_t cap, size_t *pos,
 }
 
 static void collect_scan_results(void) {
+    // WIFI_EVENT_SCAN_DONE выполняется в задаче sys_evt, у которой всего
+    // 2304 Б стека. APS и строковый буфер раньше жили на стеке и переполняли
+    // его (~2.7 КБ) при первом же сканировании. Держим их в статике.
+    static wifi_ap_record_t aps[SCAN_MAX_APS];
+    static char out[1024];
+
     uint16_t total = 0;
     uint16_t count = 0;
-    wifi_ap_record_t aps[SCAN_MAX_APS] = {0};
     esp_err_t err = esp_wifi_scan_get_ap_num(&total);
     if (err == ESP_OK && total > 0) {
         count = (total > SCAN_MAX_APS) ? SCAN_MAX_APS : total;
         err = esp_wifi_scan_get_ap_records(&count, aps);
     }
 
-    char out[1024];
     size_t pos = 0;
     if (err != ESP_OK) {
         pos += (size_t)snprintf(out + pos, sizeof(out) - pos,
