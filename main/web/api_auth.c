@@ -15,13 +15,15 @@
 
 static const char *TAG = "API_AUTH";
 
-// Не более одного предупреждения в секунду на запрос без ключа.
-static void log_reject(const char *why) {
+// Не более одного предупреждения в секунду на запрос без ключа. URI нужен,
+// чтобы по журналу было видно, какой именно опрос PWA получает отказ.
+static void log_reject(httpd_req_t *req, const char *why) {
     static int64_t last_us = 0;
     int64_t now = esp_timer_get_time();
     if (now - last_us < 1000000) return;
     last_us = now;
-    events_log(EVENT_WARNING, "API 401: %s", why ? why : "no key");
+    events_log(EVENT_WARNING, "API 401: %s (%s)",
+               why ? why : "no key", req ? req->uri : "?");
 }
 
 esp_err_t api_check_auth(httpd_req_t *req) {
@@ -29,7 +31,7 @@ esp_err_t api_check_auth(httpd_req_t *req) {
     if (!control_config_ready()) return ESP_ERR_INVALID_STATE;
 
     if (!control_config_api_has_key()) {
-        log_reject("api_key not provisioned");
+        log_reject(req, "api_key not provisioned");
         return ESP_ERR_INVALID_STATE;
     }
 
@@ -39,12 +41,12 @@ esp_err_t api_check_auth(httpd_req_t *req) {
                         ? httpd_req_get_hdr_value_str(req, API_KEY_HEADER, key, len)
                         : ESP_ERR_NOT_FOUND;
     if (err != ESP_OK || key[0] == '\0') {
-        log_reject("header missing");
+        log_reject(req, "header missing");
         return ESP_FAIL;
     }
 
     if (!control_config_api_check(key)) {
-        log_reject("key mismatch");
+        log_reject(req, "key mismatch");
         return ESP_FAIL;
     }
 
@@ -60,8 +62,12 @@ esp_err_t api_check_setup_auth(httpd_req_t *req) {
     // Setup AP поднимается только когда нет STA-креденшелов (или пользователь
     // явно сбросил Wi-Fi). В этом состоянии PWA должна уметь просканировать
     // сети, применить креденшелы и восстановить API-ключ без сохранённого
-    // в браузере ключа. Вне setup AP доступ остаётся только по ключу.
-    if (wifi_prov_state() == WIFI_STATE_PROVISIONING) return ESP_OK;
+    // в браузере ключа. FALLBACK_AP добавляем на случай, если менеджер
+    // provisioning не стартовал, но AP уже поднят. Вне setup AP доступ
+    // остаётся только по ключу.
+    wifi_state_t state = wifi_prov_state();
+    if (state == WIFI_STATE_PROVISIONING || state == WIFI_STATE_FALLBACK_AP)
+        return ESP_OK;
     return api_check_auth(req);
 }
 
