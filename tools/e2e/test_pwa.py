@@ -57,6 +57,62 @@ def test_start_posts_to_device(make_page, base_url, api_requests):
     assert json.loads(posts[-1]["body"] or "{}").get("mode") == "rectify"
 
 
+def test_mode_tiles_are_always_visible_and_highlight_active(make_page, base_url):
+    page = make_page({"mode": "rectify"})
+    page.goto(base_url + "/?page=dashboard")
+    page.wait_for_function(
+        "document.querySelector('#temp-cube')?.textContent === '78.5'"
+    )
+
+    picker = page.locator("#mode-picker")
+    assert picker.is_visible()
+    assert page.locator("#mode-picker [data-mode]").count() >= 6
+    active = page.locator('#mode-picker [data-mode="rectify"]')
+    assert "active" in (active.get_attribute("class") or "")
+    assert active.get_attribute("aria-pressed") == "true"
+    assert page.locator("#mode-cancel").count() == 0
+    assert "Ректификация" in page.locator("#mode-status").inner_text()
+
+
+def test_start_scrolls_to_visible_mode_picker(make_page, base_url):
+    page = make_page({"running": 0}, api_key="E2E-KEY-123")
+    page.goto(base_url + "/?page=dashboard")
+    page.wait_for_selector('#start-btn')
+
+    page.locator("#start-btn").click()
+    assert page.locator("#mode-picker").is_visible()
+    assert page.evaluate(
+        "document.activeElement === document.querySelector('#mode-picker .mode-tile')"
+    )
+
+
+def test_setup_ap_scan_without_api_key_does_not_prompt(make_page, base_url,
+                                                      api_requests):
+    page = make_page(wifi_state="fallback-ap", protect_api=True)
+    page.goto(base_url + "/?page=dashboard")
+    page.wait_for_selector("#setup-banner", state="visible")
+
+    assert "режиме настройки" in page.locator("#setup-banner").inner_text()
+    assert not page.locator("#api-key-modal.open").count()
+    # Защищённые фоновые опросы не должны запускаться без ключа.
+    assert not [r for r in api_requests if r["path"] == "/api/state"]
+    assert not [r for r in api_requests if r["path"] == "/api/hardware"]
+
+    page.goto(base_url + "/?page=network")
+    page.wait_for_selector("#wifi-scan")
+    assert "точка доступа" in page.locator("#wifi-status").inner_text()
+    assert page.locator("#network-setup-hint").is_visible()
+
+    page.locator("#wifi-scan").click()
+    page.wait_for_selector('[data-ssid="Home-2.4"]')
+
+    scan_calls = [r for r in api_requests
+                  if r["path"] == "/api/wifi/scan"]
+    assert scan_calls, "PWA не отправила запрос сканирования"
+    assert all("x-api-key" not in r["headers"] for r in scan_calls)
+    assert not page.locator("#api-key-modal.open").count()
+
+
 def test_system_group_navigation(make_page, base_url):
     page = make_page()
     page.goto(base_url + "/?tab=system")
