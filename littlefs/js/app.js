@@ -125,6 +125,59 @@ function setApiKey(key) {
 }
 
 let apiKeyDialog = null;
+let setupMode = false;
+
+// В setup AP часть маршрутов открыта без ключа. Фоновые опросы должны
+// молча пропускаться, иначе 401 открывает модальное окно поверх экрана
+// сканирования и пользователь не может подключиться к Wi-Fi.
+function isSetupLocal() {
+  return setupMode && !apiKey();
+}
+
+async function detectSetupMode() {
+  try {
+    // Не через api(): здесь 401 — нормальный признак обычного STA-режима.
+    const response = await fetch('/api/wifi/status');
+    if (!response.ok) { setupMode = false; return; }
+    const data = await response.json();
+    setupMode = data.state === 'provisioning' || data.state === 'fallback-ap';
+  } catch (_) {
+    setupMode = false;
+  }
+  updateSetupHints();
+}
+
+function setupHintMarkup() {
+  return `
+    <div class="setup-hint-body">
+      <span>Устройство в режиме настройки. Сканирование и подключение Wi-Fi
+        доступны без ключа; чтобы управлять процессом, создайте или введите ключ.</span>
+      <div class="btn-row mt-8">
+        <button class="btn btn-primary" type="button" data-setup-action="key">Создать ключ</button>
+        <button class="btn btn-secondary" type="button" data-setup-action="wifi">Перейти к Wi-Fi</button>
+      </div>
+    </div>
+  `;
+}
+
+function updateSetupHints() {
+  const show = isSetupLocal();
+  for (const selector of ['#setup-banner', '#network-setup-hint']) {
+    const node = $(selector);
+    if (!node) continue;
+    node.classList.toggle('hidden', !show);
+    if (show) node.innerHTML = setupHintMarkup();
+  }
+}
+
+function onApiKeyChanged() {
+  updateSetupHints();
+  if (!apiKey()) return;
+  // Новый ключ уже сохранён: сразу включаем отложенные фоновые опросы.
+  pollState();
+  connectWS();
+  loadStorageStatus();
+}
 
 function ensureApiKeyDialog() {
   let modal = $('#api-key-modal');
@@ -179,6 +232,7 @@ function promptApiKey() {
       const value = (input.value || '').trim();
       if (!value) return;
       setApiKey(value);
+      onApiKeyChanged();
       finish(value);
     });
     close.addEventListener('click', () => finish(null));
@@ -195,6 +249,7 @@ function promptApiKey() {
         const data = await response.json();
         if (!data.api_key) throw new Error('no key');
         setApiKey(data.api_key);
+        onApiKeyChanged();
         toast('Ключ создан и сохранён');
         finish(data.api_key);
       } catch (_) {
@@ -258,6 +313,7 @@ function renderStorageStatusBlock() {
 }
 
 async function loadStorageStatus() {
+  if (isSetupLocal()) return;
   try {
     const response = await api('/api/storage/status');
     if (!response.ok) throw new Error(String(response.status));
@@ -307,6 +363,7 @@ function wsUrl() {
 }
 
 async function connectWS() {
+  if (isSetupLocal()) return;
   if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
 
   let protocols = [];
@@ -376,7 +433,7 @@ function applyTelemetry(frame) {
 }
 
 async function pollState() {
-  if (document.hidden) return;
+  if (document.hidden || isSetupLocal()) return;
   try {
     const response = await api('/api/state');
     if (!response.ok) return;
@@ -424,6 +481,7 @@ async function pollState() {
     });
     updateMinimizeState(currentPage === 'dashboard' ? 'dashboard' : 'group',
                         state.running);
+    updateModeTiles();
     renderLiveValues();
     pushChartPoint();
   } catch (_) {
@@ -448,6 +506,22 @@ function fractionFromStage(stage) {
 
 function volumeMl() {
   return Math.max(0, (state.heads || 0) + (state.body || 0) + (state.tails || 0));
+}
+
+function modeTitle(id) {
+  return MODE_TILES.find((mode) => mode.id === id)?.title || (id ? String(id) : '—');
+}
+
+function updateModeTiles() {
+  const tiles = $$('#mode-picker [data-mode]');
+  if (!tiles.length) return;
+  tiles.forEach((tile) => {
+    const active = tile.dataset.mode === String(state.mode);
+    tile.classList.toggle('active', active);
+    tile.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
+  const label = $('#mode-status');
+  if (label) label.textContent = `Текущий режим: ${modeTitle(state.mode)}`;
 }
 
 // ------------------------------------------------------------------
@@ -547,6 +621,7 @@ function renderDashboard() {
 
   app.innerHTML = `
     <div id="safety-banner" class="banner banner-danger hidden" role="alert"></div>
+    <div id="setup-banner" class="banner banner-info hidden" role="status"></div>
 
     <section class="section">
       <div class="kpi-grid temp-grid">
@@ -687,12 +762,13 @@ function renderDashboard() {
       </div>
     </section>
 
-    <section class="section hidden" id="mode-picker">
-      <div class="section-title">Выберите режим</div>
+    <section class="section" id="mode-picker">
+      <div class="section-title">Режим работы</div>
+      <p class="hint mb-8" id="mode-status">Текущий режим: —</p>
       <div class="mode-grid">
-        ${MODE_TILES.map((m) => `<button class="mode-tile" type="button" data-mode="${m.id}"><span class="mode-icon" aria-hidden="true"><svg viewBox="0 0 96 96" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">${m.svg}</svg></span><span>${m.title}</span></button>`).join('')}
+        ${MODE_TILES.map((m) => `<button class="mode-tile" type="button" data-mode="${m.id}" aria-pressed="false"><span class="mode-icon" aria-hidden="true"><svg viewBox="0 0 96 96" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">${m.svg}</svg></span><span>${m.title}</span></button>`).join('')}
       </div>
-      <button class="btn btn-secondary btn-block mt-8" type="button" id="mode-cancel">Отмена</button>
+      <p class="hint mt-8">Нажмите плитку, чтобы запустить выбранный режим. Активный режим подсвечен.</p>
     </section>
 
     <section class="section">
@@ -725,16 +801,17 @@ function renderDashboard() {
     haptic('light');
     const picker = $('#mode-picker');
     if (!picker) return;
-    picker.classList.toggle('hidden');
-    if (!picker.classList.contains('hidden')) picker.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    picker.classList.remove('hidden');
+    picker.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    $('#mode-picker .mode-tile')?.focus({ preventScroll: true });
   });
-  $('#mode-cancel')?.addEventListener('click', () => $('#mode-picker')?.classList.add('hidden'));
   document.querySelectorAll('#mode-picker [data-mode]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      $('#mode-picker')?.classList.add('hidden');
       runAction('start', { mode: btn.dataset.mode });
     });
   });
+  updateModeTiles();
+  updateSetupHints();
 
   $('#minimize-btn')?.addEventListener('click', () => {
     haptic('light');
@@ -3024,6 +3101,7 @@ function sensorTileDefs() {
 }
 
 async function loadHardwareProfile() {
+  if (isSetupLocal()) return;
   try {
     const response = await api('/api/hardware');
     if (!response.ok) return;
@@ -3221,6 +3299,8 @@ async function renderNetwork() {
   };
 
   app.innerHTML = `
+    <div id="network-setup-hint" class="banner banner-info hidden" role="status"></div>
+
     <section class="section">
       <div class="card">
         <div class="card-row">
@@ -3261,6 +3341,8 @@ async function renderNetwork() {
     </section>
   `;
 
+  updateSetupHints();
+
   const setStatus = (data) => {
     const node = $('#wifi-status');
     if (!node) return;
@@ -3275,7 +3357,9 @@ async function renderNetwork() {
     if (!list) return;
     list.textContent = '';
     if (!emptyText && data.error) emptyText = `Ошибка сканирования: ${data.error}`;
-    const nets = Array.isArray(data.networks) ? data.networks : [];
+    const nets = (Array.isArray(data.networks) ? data.networks : [])
+      .slice()
+      .sort((a, b) => Number(b.rssi || 0) - Number(a.rssi || 0));
     if (!nets.length) {
       const hint = document.createElement('div');
       hint.className = 'hint';
@@ -3288,7 +3372,8 @@ async function renderNetwork() {
       btn.type = 'button';
       btn.className = 'btn btn-secondary btn-block wifi-network';
       btn.dataset.ssid = net.ssid || '';
-      btn.textContent = `${net.ssid || '[скрытая]'} · ${net.rssi} dBm · к${net.channel}`;
+      const auth = Number(net.auth) === 0 ? 'открытая' : 'защищённая';
+      btn.textContent = `${net.ssid || '[скрытая]'} · ${net.rssi} dBm · к${net.channel} · ${auth}`;
       btn.addEventListener('click', () => {
         const field = $('#wifi-ssid');
         if (field) field.value = net.ssid || '';
@@ -3440,9 +3525,11 @@ function renderApi() {
         <div class="btn-row mt-8">
           <button class="btn btn-secondary btn-block" type="button" id="key-clear">Забыть ключ</button>
         </div>
+        <div id="key-status" class="hint mt-8" role="status"></div>
         <p class="hint mt-8">
-          Ключ хранится только в localStorage этого браузера. Пока ключ не создан,
-          устройство разрешает bootstrap-генерацию один раз.
+          Ключ хранится только в localStorage этого браузера. Если устройство
+          в режиме «Automatika-Setup», ключ можно создать заново; иначе введите
+          ключ из конфигуратора или QR-кода устройства.
         </p>
       </div>
     </section>
@@ -3473,11 +3560,13 @@ function renderApi() {
 
   $('#key-save')?.addEventListener('click', () => {
     setApiKey((keyInput?.value || '').trim());
+    onApiKeyChanged();
     toast('Ключ сохранён');
   });
   $('#key-clear')?.addEventListener('click', () => {
     setApiKey('');
     if (keyInput) keyInput.value = '';
+    updateSetupHints();
     toast('Ключ удалён из браузера');
   });
   $('#key-generate')?.addEventListener('click', generateKey);
@@ -3578,9 +3667,12 @@ async function generateKey() {
     setApiKey(data.api_key);
     const input = $('#api-key');
     if (input) input.value = data.api_key;
+    onApiKeyChanged();
     toast('Ключ создан и сохранён');
   } catch (_) {
-    toast('Не удалось создать ключ');
+    toast('Не удалось создать ключ: нужен setup AP или текущий ключ');
+  } finally {
+    if (status) status.textContent = '';
   }
 }
 
@@ -3802,9 +3894,8 @@ window.addEventListener('appinstalled', () => {
 // ------------------------------------------------------------------
 // Инициализация
 // ------------------------------------------------------------------
-function init() {
+async function init() {
   loadTempHistory();
-  loadHardwareProfile();
   window.addEventListener('pagehide', saveTempHistory);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) saveTempHistory();
@@ -3829,6 +3920,13 @@ function init() {
       return;
     }
 
+    const setupAction = event.target.closest('[data-setup-action]');
+    if (setupAction) {
+      if (setupAction.dataset.setupAction === 'key') generateKey();
+      else if (setupAction.dataset.setupAction === 'wifi') showPage('network');
+      return;
+    }
+
     const button = event.target.closest('[data-action]');
     if (button) runAction(button.dataset.action);
   });
@@ -3845,6 +3943,8 @@ function init() {
       navigator.serviceWorker.register('/sw.js').catch(() => {});
     });
   }
+
+  await detectSetupMode();
 
   router();
   connectWS();

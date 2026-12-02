@@ -162,13 +162,26 @@ def make_page(browser, base_url, api_requests):
 
     contexts = []
 
-    def factory(state_overrides=None, api_key=None, storage_status=None):
+    def factory(state_overrides=None, api_key=None, storage_status=None,
+                wifi_state="connected", protect_api=False):
+        """Создаёт страницу.
+
+        `protect_api=True` имитирует закрытые маршруты вне setup AP: запрос
+        без совпадающего `X-API-Key` получает 401. Setup-маршруты Wi-Fi
+        остаются открытыми, как в прошивке (`ROUTE_POLICY_SETUP_LOCAL`).
+        """
         state = dict(DEFAULT_STATE)
         if state_overrides:
             state.update(state_overrides)
         storage = dict(DEFAULT_STORAGE_STATUS)
         if storage_status:
             storage.update(storage_status)
+
+        setup_routes = {
+            "/api/wifi/status",
+            "/api/wifi/scan",
+            "/api/wifi",
+        }
 
         context = browser.new_context(service_workers="block")
         if api_key:
@@ -189,6 +202,19 @@ def make_page(browser, base_url, api_requests):
                 }
             )
 
+            if (protect_api and path not in setup_routes
+                    and path not in ("/api/health", "/api/ws-token")
+                    and request.headers.get("x-api-key") != api_key):
+                route.fulfill(
+                    status=401,
+                    content_type="application/json",
+                    body=json.dumps({
+                        "error": "unauthorized",
+                        "hint": "send X-API-Key",
+                    }),
+                )
+                return
+
             payload = {}
             if path == "/api/state":
                 payload = state
@@ -204,9 +230,12 @@ def make_page(browser, base_url, api_requests):
             elif path == "/api/storage/status":
                 payload = storage
             elif path == "/api/wifi/status":
+                connected = wifi_state == "connected"
                 payload = {
-                    "state": "connected", "connected": True,
-                    "ip": "192.168.1.50", "ssid": "Old-Net",
+                    "state": wifi_state,
+                    "connected": connected,
+                    "ip": "192.168.1.50" if connected else "",
+                    "ssid": "Old-Net" if connected else "",
                     "ap_ssid": "Automatika-Setup", "version": "V1.0.1",
                 }
             elif path == "/api/wifi/scan" and request.method == "POST":

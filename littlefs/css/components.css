@@ -510,6 +510,12 @@
   color: var(--orange);
   border: 0.5px solid rgba(255, 149, 0, 0.35);
 }
+.banner-info {
+  background: rgba(0, 122, 255, 0.12);
+  color: var(--accent);
+  border: 0.5px solid rgba(0, 122, 255, 0.35);
+}
+.setup-hint-body { width: 100%; }
 .hint {
   font-size: 12px;
   line-height: 1.45;
@@ -712,6 +718,11 @@
   -webkit-tap-highlight-color: transparent;
 }
 .mode-tile:active { background: var(--ds-color-surface-hover); }
+.mode-tile.active {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.mode-tile.active .mode-icon { color: var(--accent); }
 .mode-icon {
   width: 48px;
   height: 48px;
