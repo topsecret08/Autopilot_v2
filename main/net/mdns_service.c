@@ -17,31 +17,37 @@
 
 static const char *TAG = "MDNS";
 
-#define MDNS_PORT     5353
-#define MDNS_GROUP    "224.0.0.251"
-#define MDNS_TTL      120
-#define MDNS_BUF      512
+#define MDNS_PORT        5353
+#define MDNS_GROUP       "224.0.0.251"
+#define MDNS_TTL         120
+#define MDNS_BUF         1024
+#define MDNS_RETRY_MS    5000
+#define MDNS_QU_BIT      0x8000
+#define MDNS_QTYPE_A     1
+#define MDNS_QTYPE_AAAA  28
+#define MDNS_QTYPE_ANY   255
 
-static volatile bool s_running = false;
-static TaskHandle_t s_task = NULL;
+static volatile bool s_running = false;   /* сокет слушает и отвечает */
+static TaskHandle_t  s_task    = NULL;
+static char          s_fqdn[64] = "";
 
 bool mdns_service_running(void) { return s_running; }
 
-// ------------------------------------------------------------------
-// DNS helpers
-// ------------------------------------------------------------------
+/* ------------------------------------------------------------------ */
+/* DNS helpers                                                        */
+/* ------------------------------------------------------------------ */
+
 static int skip_name(const uint8_t *buf, int len, int off) {
     while (off < len) {
         uint8_t l = buf[off];
         if (l == 0) return off + 1;
-        if ((l & 0xC0) == 0xC0) return off + 2;   // compression pointer
+        if ((l & 0xC0) == 0xC0) return off + 2;   /* compression pointer */
         off += l + 1;
     }
     return -1;
 }
 
 static bool name_equals(const uint8_t *buf, int len, int off, const char *want) {
-    // Сравнение DNS-имени без учёта регистра, с завершающей точкой.
     size_t wi = 0;
     size_t wl = strlen(want);
 
@@ -57,7 +63,6 @@ static bool name_equals(const uint8_t *buf, int len, int off, const char *want) 
             wi++;
         }
         if (wi == wl) {
-            // want исчерпан: следующая метка должна быть корнем.
             return (off < len && buf[off] == 0);
         }
         if (wi >= wl || want[wi] != '.') return false;
@@ -66,109 +71,158 @@ static bool name_equals(const uint8_t *buf, int len, int off, const char *want) 
     return wi == wl;
 }
 
-static bool get_ipv4(uint8_t out[4]) {
+/* Запись имени в виде меток (без сжатия) — ответ собираем с нуля. */
+static int put_name(uint8_t *buf, int o, const char *fqdn) {
+    const char *p = fqdn;
+    while (*p) {
+        const char *dot = strchr(p, '.');
+        size_t len = dot ? (size_t)(dot - p) : strlen(p);
+        if (len == 0 || len > 63) return -1;
+        if (o + 1 + (int)len + 1 > MDNS_BUF) return -1;
+        buf[o++] = (uint8_t)len;
+        memcpy(buf + o, p, len);
+        o += (int)len;
+        if (!dot) break;
+        p = dot + 1;
+    }
+    buf[o++] = 0;
+    return o;
+}
+
+/* Текущий IP STA. raw — в сетевом порядке, как esp_netif; oct — октеты. */
+static bool get_sta_ip(uint32_t *raw, uint8_t oct[4]) {
     esp_netif_t *n = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
     if (!n) return false;
     esp_netif_ip_info_t info;
-    if (esp_netif_get_ip_info(n, &info) != ESP_OK || info.ip.addr == 0)
-        return false;
-    uint32_t a = info.ip.addr;
-    out[0] = (uint8_t)(a & 0xFF);
-    out[1] = (uint8_t)((a >> 8) & 0xFF);
-    out[2] = (uint8_t)((a >> 16) & 0xFF);
-    out[3] = (uint8_t)((a >> 24) & 0xFF);
+    if (esp_netif_get_ip_info(n, &info) != ESP_OK || info.ip.addr == 0) return false;
+
+    if (raw) *raw = info.ip.addr;
+    if (oct) {
+        uint32_t a = info.ip.addr;
+        oct[0] = (uint8_t)(a & 0xFF);
+        oct[1] = (uint8_t)((a >> 8) & 0xFF);
+        oct[2] = (uint8_t)((a >> 16) & 0xFF);
+        oct[3] = (uint8_t)((a >> 24) & 0xFF);
+    }
     return true;
 }
+
+/* Ответ: QD=1 (вопрос с запрошенным qtype), AN=1 для A, AN=0 для негативного AAAA. */
+static int build_packet(uint8_t *out, uint16_t qtype, bool with_answer,
+                        const uint8_t oct[4]) {
+    int o = 0;
+    out[o++] = 0; out[o++] = 0;                       /* ID = 0 */
+    out[o++] = 0x84; out[o++] = 0x00;                 /* QR | AA */
+    out[o++] = 0; out[o++] = 1;                       /* QDCOUNT */
+    out[o++] = 0; out[o++] = with_answer ? 1 : 0;     /* ANCOUNT */
+    out[o++] = 0; out[o++] = 0;                       /* NSCOUNT */
+    out[o++] = 0; out[o++] = 0;                       /* ARCOUNT */
+
+    int qname = o;                                    /* = 12 */
+    o = put_name(out, o, s_fqdn);
+    if (o < 0) return -1;
+    out[o++] = (uint8_t)(qtype >> 8); out[o++] = (uint8_t)(qtype & 0xFF);
+    out[o++] = 0x00; out[o++] = 0x01;                 /* IN, QU снят */
+
+    if (with_answer) {
+        out[o++] = (uint8_t)(0xC0 | ((qname >> 8) & 0x3F));  /* pointer на вопрос */
+        out[o++] = (uint8_t)(qname & 0xFF);
+        out[o++] = 0x00; out[o++] = 0x01;             /* TYPE A */
+        out[o++] = 0x80; out[o++] = 0x01;             /* cache-flush | IN */
+        out[o++] = 0x00; out[o++] = 0x00; out[o++] = 0x00; out[o++] = (uint8_t)MDNS_TTL;
+        out[o++] = 0x00; out[o++] = 0x04;             /* RDLENGTH */
+        out[o++] = oct[0]; out[o++] = oct[1]; out[o++] = oct[2]; out[o++] = oct[3];
+    }
+    return o;
+}
+
+static void send_packet(int sock, const uint8_t *pkt, int len,
+                        bool unicast, const struct sockaddr_in *from) {
+    struct sockaddr_in dst;
+    if (unicast && from) {
+        dst = *from;                                  /* ответ только отправителю */
+    } else {
+        memset(&dst, 0, sizeof(dst));
+        dst.sin_family = AF_INET;
+        dst.sin_port = htons(MDNS_PORT);
+        inet_aton(MDNS_GROUP, &dst.sin_addr);
+    }
+    sendto(sock, pkt, len, 0, (struct sockaddr *)&dst, sizeof(dst));
+}
+
+/* Незатребованное объявление при старте: 2 пакета с интервалом 1 с. */
+static void announce(int sock) {
+    uint32_t raw;
+    uint8_t oct[4];
+    if (!get_sta_ip(&raw, oct)) return;
+
+    uint8_t pkt[MDNS_BUF];
+    int len = build_packet(pkt, MDNS_QTYPE_A, true, oct);
+    if (len <= 0) return;
+
+    for (int i = 0; i < 2; i++) {
+        send_packet(sock, pkt, len, false, NULL);
+        WD_FEED("mdns");
+        vTaskDelay(pdMS_TO_TICKS(1000));
+    }
+}
+
+/* ------------------------------------------------------------------ */
+/* Обработка запроса                                                  */
+/* ------------------------------------------------------------------ */
 
 static void handle_query(int sock, const uint8_t *q, int qlen,
                          const struct sockaddr_in *from) {
     if (qlen < 12) return;
+
     uint16_t flags = (uint16_t)((q[2] << 8) | q[3]);
-    if (flags & 0x8000) return;          // это ответ, не запрос
+    if (flags & 0x8000) return;                 /* ответ, а не запрос */
+
     uint16_t qd = (uint16_t)((q[4] << 8) | q[5]);
-    if (qd != 1) return;
+    if (qd == 0) return;                        /* без вопросов отвечать не на что */
 
-    int name_end = skip_name(q, qlen, 12);
-    if (name_end < 0 || name_end + 4 > qlen) return;
+    uint32_t raw;
+    uint8_t oct[4];
+    bool have_ip = get_sta_ip(&raw, oct);
 
-    uint16_t qtype = (uint16_t)((q[name_end] << 8) | q[name_end + 1]);
+    int off = 12;
+    for (uint16_t i = 0; i < qd; i++) {
+        if (off < 12 || off >= qlen) return;
+        int name_end = skip_name(q, qlen, off);
+        if (name_end < 0 || name_end + 4 > qlen) return;
 
-    char fqdn[64];
-    snprintf(fqdn, sizeof(fqdn), "%s.local", MDNS_HOSTNAME);
+        uint16_t qtype  = (uint16_t)((q[name_end] << 8) | q[name_end + 1]);
+        uint16_t qclass = (uint16_t)((q[name_end + 2] << 8) | q[name_end + 3]);
 
-    if (!name_equals(q, qlen, 12, fqdn)) return;
-    if (qtype != 1 && qtype != 255) return;   // A / ANY
+        bool ours    = name_equals(q, qlen, off, s_fqdn);
+        /* RFC 6762 §5.4/§6.7: QU-бит или нестандартный порт источника → unicast. */
+        bool unicast = (qclass & MDNS_QU_BIT) != 0 ||
+                       ntohs(from->sin_port) != MDNS_PORT;
 
-    uint8_t ip[4];
-    if (!get_ipv4(ip)) return;
+        if (ours && have_ip && (qtype == MDNS_QTYPE_A || qtype == MDNS_QTYPE_ANY)) {
+            uint8_t pkt[MDNS_BUF];
+            int len = build_packet(pkt, MDNS_QTYPE_A, true, oct);
+            if (len > 0) send_packet(sock, pkt, len, unicast, from);
+        } else if (ours && qtype == MDNS_QTYPE_AAAA) {
+            /* IPv6 у контроллера нет: пустой NOERROR, чтобы клиент не ждал AAAA. */
+            uint8_t pkt[MDNS_BUF];
+            int len = build_packet(pkt, MDNS_QTYPE_AAAA, false, oct);
+            if (len > 0) send_packet(sock, pkt, len, unicast, from);
+        }
 
-    uint8_t resp[MDNS_BUF];
-    int o = 0;
-
-    // Header: ID=0, flags=0x8400 (QR|AA), QD=1, AN=1.
-    resp[o++] = 0;
-    resp[o++] = 0;
-    resp[o++] = 0x84;
-    resp[o++] = 0x00;
-    resp[o++] = (uint8_t)(q[4]);
-    resp[o++] = (uint8_t)(q[5]);
-    resp[o++] = 0;
-    resp[o++] = 1;
-    resp[o++] = 0;
-    resp[o++] = 0;
-    resp[o++] = 0;
-    resp[o++] = 0;
-
-    // Question (как пришёл).
-    int qsec = name_end + 4 - 12;
-    if (12 + qsec > (int)sizeof(resp)) return;
-    memcpy(resp + o, q + 12, qsec);
-    o += qsec;
-
-    // Answer: pointer на имя вопроса, A, IN, TTL, 4 байта.
-    resp[o++] = 0xC0;
-    resp[o++] = 0x0C;
-    resp[o++] = 0x00;
-    resp[o++] = 0x01;
-    resp[o++] = 0x80;      // cache-flush + IN
-    resp[o++] = 0x01;
-    resp[o++] = 0x00;
-    resp[o++] = 0x00;
-    resp[o++] = (uint8_t)(MDNS_TTL >> 24);
-    resp[o++] = (uint8_t)(MDNS_TTL >> 16);
-    resp[o++] = (uint8_t)(MDNS_TTL >> 8);
-    resp[o++] = (uint8_t)(MDNS_TTL);
-    resp[o++] = 0x00;
-    resp[o++] = 0x04;
-    resp[o++] = ip[0];
-    resp[o++] = ip[1];
-    resp[o++] = ip[2];
-    resp[o++] = ip[3];
-
-    struct sockaddr_in dst = {
-        .sin_family = AF_INET,
-        .sin_port = htons(MDNS_PORT),
-    };
-    inet_aton(MDNS_GROUP, &dst.sin_addr);
-
-    sendto(sock, resp, o, 0, (struct sockaddr *)&dst, sizeof(dst));
-    (void)from;
+        off = name_end + 4;
+    }
 }
 
-static void announce(int sock) {
-    // Пассивное объявление: пустой mDNS-ответ не нужен, но полезно
-    // отправить запрос клиентам не требуется. Достаточно отвечать на A.
-    (void)sock;
-}
+/* ------------------------------------------------------------------ */
+/* Сокет и задача                                                     */
+/* ------------------------------------------------------------------ */
 
-static void mdns_task(void *arg) {
-    (void)arg;
-
+static int open_socket(void) {
     int sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
     if (sock < 0) {
         ESP_LOGE(TAG, "socket: %d", errno);
-        s_running = false;
-        vTaskDelete(NULL);
+        return -1;
     }
 
     int reuse = 1;
@@ -185,56 +239,109 @@ static void mdns_task(void *arg) {
     if (bind(sock, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
         ESP_LOGE(TAG, "bind: %d", errno);
         close(sock);
-        s_running = false;
-        vTaskDelete(NULL);
+        return -1;
+    }
+
+    uint32_t raw;
+    if (!get_sta_ip(&raw, NULL)) {
+        ESP_LOGW(TAG, "STA IP ещё нет — responder повторит попытку");
+        close(sock);
+        return -1;
+    }
+
+    struct in_addr ifaddr;
+    ifaddr.s_addr = raw;                       /* интерфейс STA, а не INADDR_ANY */
+    if (setsockopt(sock, IPPROTO_IP, IP_MULTICAST_IF, &ifaddr, sizeof(ifaddr)) < 0) {
+        ESP_LOGW(TAG, "IP_MULTICAST_IF: %d", errno);
     }
 
     struct ip_mreq mreq;
     memset(&mreq, 0, sizeof(mreq));
     inet_aton(MDNS_GROUP, &mreq.imr_multiaddr);
-    mreq.imr_interface.s_addr = htonl(INADDR_ANY);
+    mreq.imr_interface = ifaddr;
     if (setsockopt(sock, IPPROTO_IP, IP_ADD_MEMBERSHIP, &mreq, sizeof(mreq)) < 0) {
-        ESP_LOGW(TAG, "IP_ADD_MEMBERSHIP: %d", errno);
+        /* Без membership multicast-запросы не дойдут: это ошибка, а не warning. */
+        ESP_LOGE(TAG, "IP_ADD_MEMBERSHIP: %d", errno);
+        close(sock);
+        return -1;
     }
 
     uint8_t ttl = 255;
     setsockopt(sock, IPPROTO_IP, IP_MULTICAST_TTL, &ttl, sizeof(ttl));
 
-    struct timeval tv = { .tv_sec = 5, .tv_usec = 0 };
+    struct timeval tv = { .tv_sec = 1, .tv_usec = 0 };
     setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
 
+    return sock;
+}
+
+/* Адрес STA мог смениться после переподключения — обновляем интерфейс multicast. */
+static bool refresh_multicast_if(int sock) {
+    uint32_t raw;
+    if (!get_sta_ip(&raw, NULL)) return false;
+    struct in_addr ifaddr;
+    ifaddr.s_addr = raw;
+    setsockopt(sock, IPPROTO_IP, IP_MULTICAST_IF, &ifaddr, sizeof(ifaddr));
+    return true;
+}
+
+static void mdns_task(void *arg) {
+    (void)arg;
     wd_register("mdns", 30000, false);
 
-    ESP_LOGI(TAG, "%s.local responder started", MDNS_HOSTNAME);
-    events_log(EVENT_NETWORK, "mDNS: %s.local", MDNS_HOSTNAME);
+    snprintf(s_fqdn, sizeof(s_fqdn), "%s.local", MDNS_HOSTNAME);
 
-    announce(sock);
-
-    while (s_running) {
-        uint8_t buf[MDNS_BUF];
-        struct sockaddr_in from;
-        socklen_t fl = sizeof(from);
-
-        int n = recvfrom(sock, buf, sizeof(buf), 0,
-                         (struct sockaddr *)&from, &fl);
-        if (n > 0) {
-            handle_query(sock, buf, n, &from);
+    for (;;) {
+        int sock = open_socket();
+        if (sock < 0) {
+            WD_FEED("mdns");
+            vTaskDelay(pdMS_TO_TICKS(MDNS_RETRY_MS));
+            continue;
         }
-        WD_FEED("mdns");
-    }
 
-    close(sock);
-    vTaskDelete(NULL);
+        s_running = true;
+        ESP_LOGI(TAG, "%s.local responder started", MDNS_HOSTNAME);
+        events_log(EVENT_NETWORK, "mDNS: %s.local", MDNS_HOSTNAME);
+        announce(sock);
+
+        for (;;) {
+            uint8_t buf[MDNS_BUF];
+            struct sockaddr_in from;
+            socklen_t fl = sizeof(from);
+
+            int n = recvfrom(sock, buf, sizeof(buf), 0,
+                             (struct sockaddr *)&from, &fl);
+            WD_FEED("mdns");
+
+            if (n > 0) {
+                handle_query(sock, buf, n, &from);
+            } else if (n == 0) {
+                continue;
+            } else if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) {
+                if (!refresh_multicast_if(sock)) {
+                    ESP_LOGW(TAG, "STA IP потерян — перезапуск responder");
+                    break;
+                }
+            } else {
+                ESP_LOGW(TAG, "recvfrom: %d — перезапуск сокета", errno);
+                break;
+            }
+        }
+
+        s_running = false;
+        close(sock);
+        ESP_LOGW(TAG, "responder остановлен, повтор через %d мс", MDNS_RETRY_MS);
+        vTaskDelay(pdMS_TO_TICKS(MDNS_RETRY_MS));
+    }
 }
 
 esp_err_t mdns_service_start(void) {
-    if (s_running) return ESP_OK;
+    if (s_running || s_task) return ESP_OK;
 
-    s_running = true;
     BaseType_t ok = xTaskCreatePinnedToCore(
         mdns_task, "mdns", 4096, NULL, 2, &s_task, 0);
     if (ok != pdPASS) {
-        s_running = false;
+        s_task = NULL;
         ESP_LOGE(TAG, "failed to start task");
         return ESP_ERR_NO_MEM;
     }

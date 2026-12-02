@@ -507,9 +507,14 @@ void wifi_prov_task(void *arg) {
             fallback_done = false;
         }
 
-        if (wifi_prov_is_connected() && !mdns_done) {
-            mdns_done = true;
-            mdns_service_start();
+        if (wifi_prov_is_connected()) {
+            if (!mdns_done && mdns_service_start() == ESP_OK) {
+                mdns_done = true;
+            }
+        } else {
+            // После переподключения даём сервису шанс пересоздать сокет,
+            // если предыдущая попытка не удалась.
+            mdns_done = false;
         }
 
         vTaskDelay(pdMS_TO_TICKS(1000));
