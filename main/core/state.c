@@ -80,6 +80,7 @@ bool state_load(void) {
     tmp.volume_guard_active = false;
     tmp.volume_no_flow = false;
     tmp.volume_overflow = false;
+    tmp.overflow_latched = false;
     tmp.energy_anomaly_active = false;
     tmp.predictive_heat_active = false;
 

@@ -10,6 +10,7 @@
 #include "predictive_heat.h"
 #include "energy_anomaly.h"
 #include "control/ctrl_safety.h"
+#include "control/ctrl_overflow.h"
 #include "core/control_config.h"
 #include "core/state.h"
 #include "core/events.h"
@@ -30,6 +31,7 @@ static volatile float s_auto_pct = 0.0f;
 static volatile float s_manual_pct = 0.0f;
 static volatile bool  s_manual = false;
 static volatile bool  s_trend_cut = false;
+static volatile bool  s_overflow_hold = false;
 static SemaphoreHandle_t s_mtx = NULL;
 
 static void lock(void) {
@@ -45,11 +47,34 @@ static float clamp_power(float pct) {
     return pct;
 }
 
+static bool temp_reading_ok(float t) {
+    return isfinite(t) && t > -50.0f && t < 125.0f;
+}
+
+// Нагрев без валидного технологического датчика недопустим: при потере
+// DS18B20 мощность обязана сниматься, а не оставаться на последней уставке.
+static bool heater_temp_ok(void) {
+    if (hw_temp_available(HW_TEMP_CUBE))
+        return temp_reading_ok(hw_temp_read_fast(HW_TEMP_CUBE));
+
+    process_type_t type = state_get()->type;
+    if (type == PROCESS_FERMENT && hw_temp_available(HW_TEMP_TANK))
+        return temp_reading_ok(hw_temp_read_fast(HW_TEMP_TANK));
+    if (type == PROCESS_PVK) {
+        if (hw_temp_available(HW_TEMP_JACKET))
+            return temp_reading_ok(hw_temp_read_fast(HW_TEMP_JACKET));
+        if (hw_temp_available(HW_TEMP_TANK))
+            return temp_reading_ok(hw_temp_read_fast(HW_TEMP_TANK));
+    }
+    return false;
+}
+
 static bool heater_allowed(float pct) {
     bool process_or_service = state_get()->is_running ||
                               control_config_service_enabled();
     bool level_on = hw_has_device(HW_DEV_LEVEL);
     return heater_power_allowed(pct, estop_actions_blocked(), ctrl_safety_ok(),
+                                heater_temp_ok(),
                                 level_on && level_is_available(),
                                 level_on && level_is_too_low(),
                                 level_on && level_is_required_fault(),
@@ -112,6 +137,10 @@ static float power_compensate_pct(float pct) {
 // Применение мощности с компенсацией просадки/аномалий ZMPT. Вызывать под mutex.
 static esp_err_t heater_apply(float pct) {
     pct = clamp_power(pct);
+
+    if (s_overflow_hold)
+        pct = overflow_heat_pct(ctrl_overflow_direct_distill(state_get()->type),
+                                pct);
 
     if (!heater_allowed(pct))
         pct = 0.0f;
@@ -250,6 +279,19 @@ void ctrl_heater_force_off(void) {
     regulator_emergency_off();
     unlock();
 }
+
+void ctrl_heater_overflow_hold(bool hold) {
+    lock();
+    s_overflow_hold = hold;
+    // Ограничение должно вступить в силу сразу, не ожидая следующего
+    // пересчёта режима: переприменяем текущую уставку.
+    if (hold) {
+        (void)heater_apply(s_manual ? s_manual_pct : s_auto_pct);
+    }
+    unlock();
+}
+
+bool ctrl_heater_overflow_hold_active(void) { return s_overflow_hold; }
 
 bool ctrl_heater_manual_active(void) { return s_manual; }
 float ctrl_heater_get_percent(void) { return s_pct; }

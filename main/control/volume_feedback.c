@@ -37,9 +37,10 @@ void volume_feedback_tick(volume_feedback_t *v, bool flow_expected, uint32_t now
     if (!v) return;
     float ml = volume_feedback_ml(v);
     if (ml < 0.0f) {
-        // Если весы потеряны — не форсируем аварию, просто снимаем замкнутый контур.
+        // Весы потеряны: не форсируем no-flow (нет измерения расхода), но и не
+        // снимаем уже взведённый overflow — потеря связи не должна открывать
+        // клапаны обратно (fail-open).
         v->no_flow = false;
-        v->overflow = false;
         return;
     }
 

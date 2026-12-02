@@ -54,6 +54,7 @@
 #include "modes/beer_presets.h"
 #include "control/ctrl_heater.h"
 #include "control/ctrl_safety.h"
+#include "control/ctrl_overflow.h"
 #include "control/ctrl_dose.h"
 #include "control/pump_doser.h"
 #include "control/ctrl_pid.h"
@@ -241,7 +242,7 @@ static esp_err_t h_state(httpd_req_t *r) {
         "\"analog_max_pct\":%.2f,\"ssvr_power_sqrt\":%d,"
         "\"regulator_error\":\"%s\","
         "\"flood\":%d,\"eq_lock\":%d,\"eq_phase\":%u,"
-        "\"vol_guard\":%d,\"vol_no_flow\":%d,\"vol_overflow\":%d,"
+        "\"vol_guard\":%d,\"vol_no_flow\":%d,\"vol_overflow\":%d,\"overflow_latched\":%d,"
         "\"energy_anomaly\":%d,\"pred_heat\":%d,"
         "\"mpc_target\":%.2f,\"mpc_pred\":%.2f,\"mpc_power\":%.1f,"
         "\"conf_cube\":%.2f,\"conf_col\":%.2f,\"conf_pres\":%.2f,\"conf_scale\":%.2f,"
@@ -281,6 +282,7 @@ static esp_err_t h_state(httpd_req_t *r) {
         regulator_last_error(),
         s->flood_active ? 1 : 0, s->eq_lock_active ? 1 : 0, (unsigned)s->eq_lock_phase,
         s->volume_guard_active ? 1 : 0, s->volume_no_flow ? 1 : 0, s->volume_overflow ? 1 : 0,
+        s->overflow_latched ? 1 : 0,
         s->energy_anomaly_active ? 1 : 0, s->predictive_heat_active ? 1 : 0,
         (double)s->mpc_target_c, (double)s->mpc_predicted_c, (double)s->mpc_power_pct,
         (double)s->fusion_cube_conf, (double)s->fusion_column_conf,
@@ -502,6 +504,23 @@ static esp_err_t h_safety(httpd_req_t *r) {
                              lr.actuator_flags),
              (unsigned long)lr.latency_e2e_us);
     return send_json(r, json);
+}
+
+// --- сброс защёлки переполнения --------------------------------------
+static esp_err_t h_overflow_reset(httpd_req_t *r) {
+    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
+    if (r->method != HTTP_POST) {
+        char out[64];
+        snprintf(out, sizeof(out), "{\"overflow_latched\":%d}",
+                 ctrl_overflow_active() ? 1 : 0);
+        return send_json(r, out);
+    }
+    ctrl_overflow_clear();
+    events_log(EVENT_INFO, "Overflow latch reset by operator");
+    char out[64];
+    snprintf(out, sizeof(out), "{\"overflow_latched\":%d}",
+             ctrl_overflow_active() ? 1 : 0);
+    return send_json(r, out);
 }
 
 // --- установки управления (control_config) ----------------------------
@@ -3497,6 +3516,8 @@ void web_api_register(httpd_handle_t srv) {
         { .uri="/api/power",    .method=HTTP_POST, .handler=h_power },
         { .uri="/api/safety",   .method=HTTP_POST, .handler=h_safety },
 { .uri="/api/safety",   .method=HTTP_GET,  .handler=h_safety },
+        { .uri="/api/overflow/reset", .method=HTTP_POST, .handler=h_overflow_reset },
+        { .uri="/api/overflow/reset", .method=HTTP_GET,  .handler=h_overflow_reset },
 { .uri="/api/stepper",  .method=HTTP_GET,  .handler=h_stepper },
 { .uri="/api/stepper",  .method=HTTP_POST, .handler=h_stepper },
 { .uri="/api/hardware", .method=HTTP_GET,  .handler=h_hardware },

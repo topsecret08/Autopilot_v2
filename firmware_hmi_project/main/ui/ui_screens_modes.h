@@ -36,6 +36,7 @@ typedef struct {
     bool vol_guard;
     bool vol_no_flow;
     bool vol_overflow;
+    bool overflow_latched;
     const char *reason;
 } diag_state_t;
 

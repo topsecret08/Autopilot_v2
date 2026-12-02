@@ -1,6 +1,7 @@
 #include "regulator_math.h"
 #include "regulator_settings_logic.h"
 #include "heater_logic.h"
+#include "ctrl_overflow.h"
 #include "storage_paths.h"
 #include "param_step.h"
 #include "hmi_upload_contract.h"
@@ -63,12 +64,34 @@ static void test_gpio(void) {
 }
 
 static void test_heater_gate(void) {
-    CHECK(heater_power_allowed(50.0f, false, true, true, false, false, true));
-    CHECK(!heater_power_allowed(50.0f, true, true, true, false, false, true));
-    CHECK(!heater_power_allowed(50.0f, false, true, true, true, false, true));
-    CHECK(!heater_power_allowed(50.0f, false, true, false, false, true, true));
-    CHECK(!heater_power_allowed(50.0f, false, true, true, false, false, false));
-    CHECK(heater_power_allowed(0.0f, true, false, true, true, true, false));
+    CHECK(heater_power_allowed(50.0f, false, true, true, true, false, false, true));
+    CHECK(!heater_power_allowed(50.0f, true, true, true, true, false, false, true));
+    CHECK(!heater_power_allowed(50.0f, false, true, true, true, true, false, true));
+    CHECK(!heater_power_allowed(50.0f, false, true, true, false, false, true, true));
+    CHECK(!heater_power_allowed(50.0f, false, true, true, true, false, false, false));
+    CHECK(heater_power_allowed(0.0f, true, false, true, true, true, true, false));
+    /* No valid process temperature — heating is never allowed. */
+    CHECK(!heater_power_allowed(50.0f, false, true, false, true, false, false, true));
+}
+
+static void test_overflow_policy(void) {
+    CHECK(fabsf(overflow_heat_pct(false, 50.0f) - 45.0f) < 0.01f);
+    CHECK(fabsf(overflow_heat_pct(true, 50.0f) - 0.0f) < 0.01f);
+    CHECK(fabsf(overflow_heat_pct(false, 0.0f) - 0.0f) < 0.01f);
+    CHECK(fabsf(overflow_heat_pct(false, -10.0f) - 0.0f) < 0.01f);
+}
+
+static void test_overflow_direct_distill(void) {
+    CHECK(ctrl_overflow_direct_distill(PROCESS_DISTILL) == true);
+    CHECK(ctrl_overflow_direct_distill(PROCESS_DOUBLE) == true);
+    CHECK(ctrl_overflow_direct_distill(PROCESS_GABRIEL) == true);
+    CHECK(ctrl_overflow_direct_distill(PROCESS_RECTIFY) == false);
+    CHECK(ctrl_overflow_direct_distill(PROCESS_NBK) == false);
+    CHECK(ctrl_overflow_direct_distill(PROCESS_VACUUM) == false);
+    CHECK(ctrl_overflow_direct_distill(PROCESS_BEER) == false);
+    CHECK(ctrl_overflow_direct_distill(PROCESS_PVK) == false);
+    CHECK(ctrl_overflow_direct_distill(PROCESS_FERMENT) == false);
+    CHECK(ctrl_overflow_direct_distill(PROCESS_IDLE) == false);
 }
 
 static void test_storage_paths(void) {
@@ -139,6 +162,8 @@ int main(void) {
     test_ssvr();
     test_gpio();
     test_heater_gate();
+    test_overflow_policy();
+    test_overflow_direct_distill();
     test_storage_paths();
     test_param_step();
     test_hmi_upload_contract();

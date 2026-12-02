@@ -9,6 +9,7 @@
 #include "hal/baro.h"
 #include "hal/pressure_sensor.h"
 #include "control/ctrl_heater.h"
+#include "control/ctrl_overflow.h"
 #include "control/ctrl_safety.h"
 #include "control/ctrl_dose.h"
 #include "control/ctrl_valves.h"
@@ -182,7 +183,7 @@ static proc_stage_t d_update(float dt) {
         break;
 
     case ST_HEATUP:
-        ctrl_heater_set_percent(PREHEAT_POWER);
+        mode_heater_set(PREHEAT_POWER);
         if (cube > 70.0f) { s_stage = ST_STABILIZE; s_stage_t = 0; }
         break;
 
@@ -201,9 +202,9 @@ static proc_stage_t d_update(float dt) {
         st->eq_lock_active = (eq_ph != EQ_IDLE);
         st->eq_lock_phase = (uint8_t)eq_ph;
         if (eq_ph == EQ_RAMP_DOWN || eq_ph == EQ_EQUILIBRATE || eq_ph == EQ_LOCKED) {
-            ctrl_heater_set_percent(s_eq.power_current);
+            mode_heater_set(s_eq.power_current);
         } else {
-            ctrl_heater_set_percent(50.0f);
+            mode_heater_set(50.0f);
         }
         bool converged = stab_tick(&s_stab, isfinite(col) ? col : cube, st->target_column_t > 0 ? st->target_column_t : 78.0f, now);
         bool ready = (eq_ph == EQ_LOCKED) || converged || s_stage_t > 900.0f;
@@ -239,9 +240,9 @@ static proc_stage_t d_update(float dt) {
         st->eq_lock_phase = (uint8_t)eq_ph;
         bool eq_guard_pause = (eq_ph == EQ_RAMP_DOWN || eq_ph == EQ_EQUILIBRATE);
         if (eq_ph == EQ_RAMP_DOWN || eq_ph == EQ_EQUILIBRATE || eq_ph == EQ_LOCKED)
-            ctrl_heater_set_percent(s_eq.power_current);
+            mode_heater_set(s_eq.power_current);
         else
-            ctrl_heater_set_percent(40.0f);
+            mode_heater_set(40.0f);
         float heads_pct = eq_guard_pause ? 0.0f : 20.0f;
         valve_set_pct(VALVE_HEADS, heads_pct);
         {
@@ -255,8 +256,7 @@ static proc_stage_t d_update(float dt) {
             st->volume_no_flow = volume_feedback_no_flow(&s_heads_fb);
             st->volume_overflow = volume_feedback_overflow(&s_heads_fb);
             if (volume_feedback_overflow(&s_heads_fb)) {
-                valve_set_pct(VALVE_HEADS, 0.0f);
-                events_log(EVENT_WARNING, "Distill: heads overflow guard");
+                ctrl_overflow_engage("DISTILL_HEADS");
             }
             if (volume_feedback_no_flow(&s_heads_fb)) {
                 valve_set_pct(VALVE_HEADS, 0.0f);
@@ -290,9 +290,9 @@ static proc_stage_t d_update(float dt) {
         bool eq_hold = (eq_ph == EQ_RAMP_DOWN || eq_ph == EQ_EQUILIBRATE) ||
                        (isfinite(col) && fabsf(target_col - col) > 0.20f);
         if (eq_ph == EQ_RAMP_DOWN || eq_ph == EQ_EQUILIBRATE || eq_ph == EQ_LOCKED)
-            ctrl_heater_set_percent(s_eq.power_current);
+            mode_heater_set(s_eq.power_current);
         else
-            ctrl_heater_set_percent(BODY_POWER);
+            mode_heater_set(BODY_POWER);
 
         if (flags_get_by_key("auto92") && cube > 85.0f) {
             float factor = 6.04f - 0.06f * cube;
@@ -311,7 +311,7 @@ static proc_stage_t d_update(float dt) {
             st->volume_guard_active = true;
             st->volume_no_flow = volume_feedback_no_flow(&s_body_fb);
             st->volume_overflow = volume_feedback_overflow(&s_body_fb);
-            if (volume_feedback_overflow(&s_body_fb)) { ctrl_dose_stop(); events_log(EVENT_WARNING, "Distill: body overflow guard"); }
+            if (volume_feedback_overflow(&s_body_fb)) { ctrl_overflow_engage("DISTILL_BODY"); ctrl_dose_stop(); }
             if (volume_feedback_no_flow(&s_body_fb)) { ctrl_dose_stop(); events_log(EVENT_WARNING, "Distill: body no-flow"); }
         }
 
@@ -327,7 +327,7 @@ static proc_stage_t d_update(float dt) {
     case ST_TAILS:
         st->eq_lock_active = false;
         st->eq_lock_phase = (uint8_t)EQ_IDLE;
-        ctrl_heater_set_percent(TAIL_POWER);
+        mode_heater_set(TAIL_POWER);
         valve_set_pct(VALVE_TAILS, 30.0f);
         {
             float flow = control_config_get_flow_ml_min();
@@ -339,7 +339,7 @@ static proc_stage_t d_update(float dt) {
             st->volume_guard_active = true;
             st->volume_no_flow = volume_feedback_no_flow(&s_tails_fb);
             st->volume_overflow = volume_feedback_overflow(&s_tails_fb);
-            if (volume_feedback_overflow(&s_tails_fb)) { valve_set_pct(VALVE_TAILS, 0.0f); events_log(EVENT_WARNING, "Distill: tails overflow guard"); }
+            if (volume_feedback_overflow(&s_tails_fb)) { ctrl_overflow_engage("DISTILL_TAILS"); }
             if (volume_feedback_no_flow(&s_tails_fb)) { valve_set_pct(VALVE_TAILS, 0.0f); events_log(EVENT_WARNING, "Distill: tails no-flow"); }
         }
 

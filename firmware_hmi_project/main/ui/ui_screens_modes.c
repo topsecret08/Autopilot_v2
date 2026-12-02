@@ -18,7 +18,7 @@ static lv_obj_t *p_rinse, *p_sealed, *p_preheat;
 /* --- диагностика --- */
 static lv_obj_t *d_scr, *d_can, *d_rxerr, *d_frames, *d_latency;
 static lv_obj_t *d_heap, *d_valve, *d_pump, *d_mixer, *d_heater;
-static lv_obj_t *d_flood, *d_eq, *d_vg, *d_reason;
+static lv_obj_t *d_flood, *d_eq, *d_vg, *d_reason, *d_ovf_banner;
 
 /* --- система --- */
 static lv_obj_t *s_scr, *s_version, *s_available, *s_api, *s_uptime;
@@ -246,6 +246,9 @@ lv_obj_t *ui_screen_diagnostics_create(void)
     d_scr = make_root("ДИАГНОСТИКА");
     lv_obj_t *body = make_body(d_scr);
 
+    d_ovf_banner = ui_fut_label(body, "", &cyr_16, c_orange);
+    lv_obj_set_width(d_ovf_banner, LV_PCT(100));
+
     lv_obj_t *top = lv_obj_create(body);
     lv_obj_set_width(top, LV_PCT(100));
     lv_obj_set_height(top, 190);
@@ -341,7 +344,7 @@ void ui_screen_diagnostics_update(const diag_state_t *s)
         lv_obj_set_style_text_color(d_eq, c_white, 0);
     }
 
-    if (s->vol_overflow) {
+    if (s->overflow_latched || s->vol_overflow) {
         lv_label_set_text(d_vg, "OVERFLOW");
         lv_obj_set_style_text_color(d_vg, c_orange, 0);
     } else if (s->vol_no_flow) {
@@ -353,6 +356,14 @@ void ui_screen_diagnostics_update(const diag_state_t *s)
     } else {
         lv_label_set_text(d_vg, "OK");
         lv_obj_set_style_text_color(d_vg, c_green, 0);
+    }
+
+    if (s->overflow_latched) {
+        lv_label_set_text(d_ovf_banner,
+            "ПЕРЕПОЛНЕНИЕ: клапаны закрыты, нагрев ограничен");
+        lv_obj_set_style_text_color(d_ovf_banner, c_orange, 0);
+    } else {
+        lv_label_set_text(d_ovf_banner, "");
     }
 
     lv_label_set_text(d_reason, (s->reason && s->reason[0]) ? s->reason : "—");

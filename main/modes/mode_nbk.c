@@ -8,6 +8,7 @@
 #include "hal/hal_relay.h"
 #include "hal/pressure_sensor.h"
 #include "control/ctrl_heater.h"
+#include "control/ctrl_overflow.h"
 #include "control/ctrl_pid.h"
 #include "control/ctrl_dose.h"
 #include "control/ctrl_valves.h"
@@ -80,7 +81,7 @@ static proc_stage_t n_update(float dt) {
 
     // Прогрев: подача закрыта, мощность ограничена.
     if (cube < 90.0f) {
-        ctrl_heater_set_percent(80.0f);
+        mode_heater_set(80.0f);
         if (hw_has_device(HW_DEV_REFLUX)) reflux_enable(false);
         st->stage = ST_WARMUP;
         return ST_WARMUP;
@@ -88,7 +89,7 @@ static proc_stage_t n_update(float dt) {
 
     // Стабилизация: ждём колонну, только потом подаём брагу.
     if (!s_stable) {
-        ctrl_heater_set_percent(60.0f);
+        mode_heater_set(60.0f);
         bool col_ok = isfinite(col) && col > 70.0f;
         if (col_ok || s_run_time > 600.0f) {
             s_stable = true;
@@ -135,7 +136,8 @@ static proc_stage_t n_update(float dt) {
     st->volume_no_flow = volume_feedback_no_flow(&s_fb);
     st->volume_overflow = volume_feedback_overflow(&s_fb);
     if (volume_feedback_overflow(&s_fb)) {
-        events_log(EVENT_WARNING, "NBK: overflow guard");
+        // Колонный режим: клапаны закрыты, нагрев −10 %, равновесие сохраняется.
+        ctrl_overflow_engage("NBK");
         ctrl_dose_stop();
     }
     if (volume_feedback_no_flow(&s_fb)) {

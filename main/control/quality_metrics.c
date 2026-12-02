@@ -21,13 +21,13 @@ void quality_metrics_update(process_state_t *st) {
 
     if (st->flood_active) { score -= 15.0f; s_warnings++; if (!s_prev_flood) alerts_add(ALERT_CRIT, "FLOOD", "Flood detector active"); }
     if (st->volume_no_flow) { score -= 10.0f; s_warnings++; if (!s_prev_no_flow) alerts_add(ALERT_WARN, "NO_FLOW", "Volume guard: no flow detected"); }
-    if (st->volume_overflow) { score -= 20.0f; s_warnings++; if (!s_prev_overflow) alerts_add(ALERT_CRIT, "OVERFLOW", "Volume guard: overflow detected"); }
+    if (st->volume_overflow || st->overflow_latched) { score -= 20.0f; s_warnings++; if (!s_prev_overflow) alerts_add(ALERT_CRIT, "OVERFLOW", "Volume guard: overflow detected"); }
     if (st->energy_anomaly_active) { score -= 10.0f; s_warnings++; if (!s_prev_energy) alerts_add(ALERT_WARN, "ENERGY", "Energy anomaly detected"); }
     if (st->emergency) { score -= 30.0f; s_warnings++; if (!s_prev_emergency) alerts_add(ALERT_CRIT, "EMERGENCY", "Emergency: %s", st->emergency_reason); }
 
     s_prev_flood = st->flood_active;
     s_prev_no_flow = st->volume_no_flow;
-    s_prev_overflow = st->volume_overflow;
+    s_prev_overflow = st->volume_overflow || st->overflow_latched;
     s_prev_energy = st->energy_anomaly_active;
     s_prev_emergency = st->emergency;
 

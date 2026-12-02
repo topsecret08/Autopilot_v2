@@ -3,6 +3,7 @@
 #include "lvgl.h"
 #endif
 #include "core/state.h"
+#include "esp_err.h"
 
 typedef struct {
     const char   *name;
@@ -20,6 +21,9 @@ void                  mode_set(const process_mode_t *m);
 const process_mode_t* mode_get(void);
 void                  mode_task(void *arg);
 const process_mode_t* mode_from_type(process_type_t t);
+
+// Нагрев из режима проходит через safety gate, а не напрямую.
+esp_err_t mode_heater_set(float pct);
 
 extern const process_mode_t MODE_DISTILL, MODE_RECTIFY, MODE_BEER, MODE_PVK;
 extern const process_mode_t MODE_NBK, MODE_VACUUM, MODE_DOUBLE, MODE_FERMENT;

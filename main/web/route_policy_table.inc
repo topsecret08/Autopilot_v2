@@ -59,6 +59,8 @@
     { "/api/ota/confirm", HTTP_POST, "h_ota_confirm", ROUTE_POLICY_KEY, RL_BUCKET_OTA },
     { "/api/ota/secure", HTTP_POST, "h_ota_secure", ROUTE_POLICY_KEY, RL_BUCKET_OTA },
     { "/api/ota/url", HTTP_POST, "h_ota_url", ROUTE_POLICY_KEY, RL_BUCKET_OTA },
+    { "/api/overflow/reset", HTTP_GET, "h_overflow_reset", ROUTE_POLICY_KEY, RL_BUCKET_API },
+    { "/api/overflow/reset", HTTP_POST, "h_overflow_reset", ROUTE_POLICY_KEY, RL_BUCKET_API },
     { "/api/param", HTTP_GET, "h_param_get", ROUTE_POLICY_READ, RL_BUCKET_API },
     { "/api/param", HTTP_POST, "h_param_post", ROUTE_POLICY_KEY, RL_BUCKET_API },
     { "/api/pause", HTTP_POST, "h_pause", ROUTE_POLICY_KEY, RL_BUCKET_API },

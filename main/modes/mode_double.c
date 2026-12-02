@@ -6,6 +6,7 @@
 #include "hal/hal_1wire.h"
 #include "hal/baro.h"
 #include "control/ctrl_heater.h"
+#include "control/ctrl_overflow.h"
 #include "control/ctrl_valves.h"
 #include "control/ctrl_valve_control.h"
 #include "control/fraction_periodic.h"
@@ -56,7 +57,7 @@ static proc_stage_t db_update(float dt) {
     float stop1 = baro_correct_boiling_point(98.0f, p_hpa);
     float stop2 = baro_correct_boiling_point(92.0f, p_hpa);
 
-    ctrl_heater_set_percent(70.0f);
+    mode_heater_set(70.0f);
     bool flow_expected = hw_has_device(HW_DEV_VALVES);
     if (flow_expected) valve_set_pct(VALVE_BODY, s_pass == 1 ? 40.0f : 20.0f);
 
@@ -66,13 +67,9 @@ static proc_stage_t db_update(float dt) {
     st->volume_no_flow = volume_feedback_no_flow(&s_fb);
     st->volume_overflow = volume_feedback_overflow(&s_fb);
     if (volume_feedback_overflow(&s_fb)) {
-        events_log(EVENT_WARNING, "Double: overflow guard");
-        ctrl_heater_force_off();
-        ctrl_valves_close_all();
-        st->is_running = false;
-        st->stage = ST_DONE;
-        scale_update_state(st, true, 0.0f);
-        return ST_DONE;
+        // Ёмкость заполнена: клапаны закрыты, нагрев ограничен
+        // (в прямом перегоне — снят). Процесс не останавливаем.
+        ctrl_overflow_engage("DOUBLE");
     }
     if (volume_feedback_no_flow(&s_fb)) {
         events_log(EVENT_WARNING, "Double: no-flow detected");

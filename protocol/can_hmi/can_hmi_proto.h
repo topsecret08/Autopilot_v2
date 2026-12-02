@@ -103,6 +103,7 @@
 #define CAN_HMI_F3_PRED_HEAT        0x10u
 #define CAN_HMI_F3_ENERGY_ANOM      0x20u
 #define CAN_HMI_F3_DB_READY         0x40u
+#define CAN_HMI_F3_OVERFLOW_LATCHED 0x80u
 
 /* Reason codes for TLM_E byte 7 (0 = none) */
 #define CAN_HMI_REASON_NONE         0x00u
