@@ -12,6 +12,7 @@
 #include "control/ctrl_safety.h"
 #include "control/ctrl_valve_control.h"
 #include "control/ctrl_heater.h"
+#include "control/safety_gate.h"
 #include "control/reflux.h"
 #include "hal/baro.h"
 #include "hal/hal_1wire.h"
@@ -792,17 +793,17 @@ bool fsel_mode_tick(process_state_t *st, float power_heads,
 
     switch (ss) {
     case FSEL_STAGE_HEADS:
-        ctrl_heater_set_percent(power_heads);
+        safety_gate_submit("mode_heater", power_heads);
         reflux_enable(false);
         st->stage = ST_HEADS;
         break;
     case FSEL_STAGE_BODY:
-        ctrl_heater_set_percent(power_body);
+        safety_gate_submit("mode_heater", power_body);
         reflux_enable(true);
         st->stage = ST_BODY;
         break;
     case FSEL_STAGE_TAILS:
-        ctrl_heater_set_percent(power_tails);
+        safety_gate_submit("mode_heater", power_tails);
         reflux_enable(true);
         st->stage = ST_TAILS;
         break;

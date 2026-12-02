@@ -17,6 +17,7 @@
 - [FAQ.md](user/FAQ.md) — частые вопросы.
 - [developer/OTA_SIGNING.md](developer/OTA_SIGNING.md) - подпись образа прошивки для OTA, ключи, первая прошивка по USB.
 - [RELEASES.md](RELEASES.md) - какой коммит и какие артефакты входят в каждый релиз.
+- [README_TECHNICAL.md](../README_TECHNICAL.md) — прежний технический обзор проекта (архитектура, API, BOM, CI, ограничения).
 - [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) - что не включено в управление, что значит degraded.
 - [TROUBLESHOOTING.md](service/TROUBLESHOOTING.md) — дерево диагностики.
 - [API.md](developer/API.md) — реальные эндпоинты прошивки.

@@ -4,6 +4,8 @@
 #include "core/watchdog.h"
 #include "control/ctrl_safety.h"
 #include "control/ctrl_dose.h"
+#include "control/ctrl_overflow.h"
+#include "control/safety_gate.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -11,10 +13,17 @@
 static const process_mode_t *s_cur = NULL;
 static int64_t s_last_us = 0;
 
+esp_err_t mode_heater_set(float pct) {
+    return safety_gate_submit("mode_heater", pct);
+}
+
 void mode_set(const process_mode_t *m) {
     if (!m) return;
     if (s_cur && s_cur->stop) s_cur->stop();
     ctrl_dose_stop();
+    // Новый процесс начинается с чистого листа: замок переполнения
+    // предыдущего прогона не должен блокировать отбор.
+    ctrl_overflow_clear();
     s_cur = m;
     events_log(EVENT_INFO, "Mode: %s", m->name);
     if (m->init) m->init();

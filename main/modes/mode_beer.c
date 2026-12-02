@@ -182,9 +182,9 @@ static proc_stage_t b_update(float dt) {
         if (target > 0.0f) {
             float err = target - t;
             if (err > 3.0f && step_is_heat(cur->type)) {
-                ctrl_heater_set_percent(100.0f);
+                mode_heater_set(100.0f);
             } else if (cur->type == BST_BOIL && target >= 99.0f) {
-                ctrl_heater_set_percent(100.0f);
+                mode_heater_set(100.0f);
             } else {
                 ctrl_pid_set_setpoint(target);
                 ctrl_pid_compute_and_apply(t);

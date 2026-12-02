@@ -9,6 +9,7 @@
 #include "hal/baro.h"
 #include "hal/pressure_sensor.h"
 #include "control/ctrl_heater.h"
+#include "control/ctrl_overflow.h"
 #include "control/ctrl_dose.h"
 #include "control/ctrl_valves.h"
 #include "control/ctrl_valve_control.h"
@@ -134,7 +135,7 @@ static void flood_enter(float col) {
     if (s_flooded) return;
     s_flooded = true;
     s_flood_hold = FLOOD_HOLD_SEC;
-    ctrl_heater_set_percent(20.0f);
+    mode_heater_set(20.0f);
     if (hw_has_device(HW_DEV_REFLUX)) reflux_enable(false);
     if (hw_has_device(HW_DEV_VALVES)) ctrl_valves_close_all();
     events_log(EVENT_WARNING, "Rectify: flood detected at %.2f C", col);
@@ -216,7 +217,7 @@ static proc_stage_t r_update(float dt) {
         break;
 
     case ST_HEATUP:
-        ctrl_heater_set_percent(80.0f);
+        mode_heater_set(80.0f);
         if (cube > 70.0f) {
             s_stage = ST_STABILIZE;
             s_stab_time = 0;
@@ -245,9 +246,9 @@ static proc_stage_t r_update(float dt) {
             st->eq_lock_active = (eq_ph != EQ_IDLE);
             st->eq_lock_phase = (uint8_t)eq_ph;
             if (eq_ph == EQ_RAMP_DOWN || eq_ph == EQ_EQUILIBRATE || eq_ph == EQ_LOCKED) {
-                ctrl_heater_set_percent(s_eq.power_current);
+                mode_heater_set(s_eq.power_current);
             } else {
-                ctrl_heater_set_percent(50.0f);
+                mode_heater_set(50.0f);
             }
 
             float target = st->target_column_t > 0.0f
@@ -294,9 +295,9 @@ static proc_stage_t r_update(float dt) {
         st->eq_lock_active = (eq_ph != EQ_IDLE);
         st->eq_lock_phase = (uint8_t)eq_ph;
         if (eq_ph == EQ_RAMP_DOWN || eq_ph == EQ_EQUILIBRATE || eq_ph == EQ_LOCKED) {
-            ctrl_heater_set_percent(s_eq.power_current);
+            mode_heater_set(s_eq.power_current);
         } else {
-            ctrl_heater_set_percent(45.0f);
+            mode_heater_set(45.0f);
         }
         if (has_reflux) { reflux_set_ratio(8.0f); reflux_enable(true); }
 
@@ -315,7 +316,7 @@ static proc_stage_t r_update(float dt) {
             st->volume_no_flow = volume_feedback_no_flow(&s_heads_fb);
             st->volume_overflow = volume_feedback_overflow(&s_heads_fb);
             if (volume_feedback_overflow(&s_heads_fb)) {
-                events_log(EVENT_WARNING, "Heads overflow guard triggered");
+                ctrl_overflow_engage("RECTIFY_HEADS");
                 if (eq_lock_phase(&s_eq) != EQ_IDLE) eq_lock_release(&s_eq);
                 s_stab_before_body = true;
                 s_stage = ST_STABILIZE;
@@ -361,9 +362,9 @@ static proc_stage_t r_update(float dt) {
 
         bool eq_hold = (eq_ph == EQ_RAMP_DOWN || eq_ph == EQ_EQUILIBRATE) || (shelf_err > 0.20f);
         if (eq_ph == EQ_RAMP_DOWN || eq_ph == EQ_EQUILIBRATE || eq_ph == EQ_LOCKED) {
-            ctrl_heater_set_percent(s_eq.power_current);
+            mode_heater_set(s_eq.power_current);
         } else {
-            ctrl_heater_set_percent(50.0f);
+            mode_heater_set(50.0f);
         }
         if (has_reflux) { reflux_set_ratio(REFLUX_RATIO_DEFAULT); reflux_enable(true); }
 
@@ -400,9 +401,8 @@ static proc_stage_t r_update(float dt) {
             st->volume_no_flow = volume_feedback_no_flow(&s_body_fb);
             st->volume_overflow = volume_feedback_overflow(&s_body_fb);
             if (volume_feedback_overflow(&s_body_fb)) {
-                events_log(EVENT_WARNING, "Body overflow guard triggered");
+                ctrl_overflow_engage("RECTIFY_BODY");
                 ctrl_dose_stop();
-                if (has_valves) ctrl_valves_close_all();
             }
             if (volume_feedback_no_flow(&s_body_fb)) {
                 events_log(EVENT_WARNING, "Body no-flow detected");
@@ -422,7 +422,7 @@ static proc_stage_t r_update(float dt) {
         // EQ_LOCK исключён на хвостах: равновесие намеренно нарушается.
         st->eq_lock_active = false;
         st->eq_lock_phase = (uint8_t)EQ_IDLE;
-        ctrl_heater_set_percent(70.0f);
+        mode_heater_set(70.0f);
         if (has_reflux) {
             reflux_set_ratio(1.0f);
             reflux_enable(true);
@@ -440,8 +440,7 @@ static proc_stage_t r_update(float dt) {
             st->volume_no_flow = volume_feedback_no_flow(&s_tails_fb);
             st->volume_overflow = volume_feedback_overflow(&s_tails_fb);
             if (volume_feedback_overflow(&s_tails_fb)) {
-                events_log(EVENT_WARNING, "Tails overflow guard triggered");
-                if (has_valves) valve_set_pct(VALVE_TAILS, 0.0f);
+                ctrl_overflow_engage("RECTIFY_TAILS");
             }
             if (volume_feedback_no_flow(&s_tails_fb)) {
                 events_log(EVENT_WARNING, "Tails no-flow detected");

@@ -132,6 +132,7 @@ void hmi_telemetry_from_json(const uint8_t *payload, uint16_t len)
     s_t.volume_guard_active = jbool(root, "vg", false);
     s_t.volume_no_flow      = jbool(root, "vnf", false);
     s_t.volume_overflow     = jbool(root, "vof", false);
+    s_t.overflow_latched    = jbool(root, "overflow_latched", false);
 
     cJSON_Delete(root);
 }
@@ -180,6 +181,7 @@ void hmi_telemetry_apply_can(const can_hmi_tlm_a_t *a, const can_hmi_tlm_b_t *b,
     s_t.volume_guard_active = (a->flags2 & CAN_HMI_F2_VOL_GUARD) != 0;
     s_t.volume_no_flow = (a->flags2 & CAN_HMI_F2_VOL_NO_FLOW) != 0;
     s_t.volume_overflow = (a->flags2 & CAN_HMI_F2_VOL_OVERFLOW) != 0;
+    s_t.overflow_latched = (a->flags3 & CAN_HMI_F3_OVERFLOW_LATCHED) != 0;
     s_t.scale_ready = (a->flags2 & CAN_HMI_F2_SCALE_READY) != 0;
     s_t.scale_active = (a->flags2 & CAN_HMI_F2_SCALE_ACTIVE) != 0;
     s_t.zmpt_fault = (a->flags2 & CAN_HMI_F2_ZMPT_FAULT) != 0;
@@ -281,6 +283,7 @@ void hmi_telemetry_apply_ui(void)
     d.vol_guard  = s_t.volume_guard_active;
     d.vol_no_flow = s_t.volume_no_flow;
     d.vol_overflow = s_t.volume_overflow;
+    d.overflow_latched = s_t.overflow_latched;
     d.reason     = s_t.reason;
     ui_screen_diagnostics_update(&d);
 

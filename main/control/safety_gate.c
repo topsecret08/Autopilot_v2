@@ -31,6 +31,8 @@ static const module_reg_t s_modules[] = {
     { "lua_power",       SAFETY_CLASS_CRITICAL },
     { "mqtt_power",      SAFETY_CLASS_CRITICAL },
     { "ui_power",        SAFETY_CLASS_CRITICAL },
+    { "hmi_power",       SAFETY_CLASS_CRITICAL },
+    { "mode_heater",     SAFETY_CLASS_CRITICAL },
     { "valve_core",      SAFETY_CLASS_CRITICAL },
     { "valve_ui",        SAFETY_CLASS_CRITICAL },
     { "heads_detector",  SAFETY_CLASS_QUALITY },
@@ -80,7 +82,8 @@ static bool is_manual_module(const char *name) {
            strcmp(name, "telegram_power") == 0 ||
            strcmp(name, "mqtt_power") == 0 ||
            strcmp(name, "lua_power") == 0 ||
-           strcmp(name, "ui_power") == 0;
+           strcmp(name, "ui_power") == 0 ||
+           strcmp(name, "hmi_power") == 0;
 }
 
 esp_err_t safety_gate_apply(const char *module, float value) {

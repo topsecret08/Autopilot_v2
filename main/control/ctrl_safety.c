@@ -1,5 +1,6 @@
 #include "ctrl_safety.h"
 #include "ctrl_heater.h"
+#include "ctrl_overflow.h"
 #include "ctrl_dose.h"
 #include "ctrl_stepper.h"
 #include "ctrl_phlegm_pump.h"
@@ -44,12 +45,17 @@ static volatile bool s_ok = true;
 
 /* edge-детекторы для уведомлений, чтобы не спамить Telegram */
 static bool s_level_low_last = false;
-static bool s_level_over_last = false;
 static bool s_run_done_notified = false;
 static bool s_dry_run_latched = false;
 static bool s_level_fault_latched = false;
 static bool s_was_running = false;
 static char s_reset_error[64] = "";
+
+// Роль считается настроенной, даже если датчик пропал с шины: потеря
+// DS18B20 не должна отключать проверку SENSOR_LOST (fail-open).
+static bool temp_role_configured(hw_temp_role_t role) {
+    return hw_temp_index(role) >= 0 || hw_temp_backup_index(role) >= 0;
+}
 
 static esp_err_t reset_refused(const char *why) {
     snprintf(s_reset_error, sizeof(s_reset_error), "%s", why);
@@ -60,9 +66,9 @@ static esp_err_t reset_refused(const char *why) {
 const char *ctrl_safety_reset_error(void) { return s_reset_error; }
 
 void ctrl_safety_init(void) {
+    ctrl_overflow_init();
     s_ok = true;
     s_level_low_last = false;
-    s_level_over_last = false;
     s_run_done_notified = false;
     s_dry_run_latched = false;
     s_level_fault_latched = false;
@@ -73,7 +79,17 @@ void ctrl_safety_init(void) {
 bool ctrl_safety_ok(void) { return s_ok; }
 
 void ctrl_safety_trigger(const char *reason) {
-    if (!s_ok) return;
+    if (!s_ok) {
+        // Система уже в аварии: повторно выходы не дёргаем, но сохраняем
+        // последнюю причину — она важна для диагностики.
+        process_state_t *st = state_get();
+        if (reason && strcmp(st->emergency_reason, reason) != 0) {
+            strncpy(st->emergency_reason, reason,
+                    sizeof(st->emergency_reason) - 1);
+            st->emergency_reason[sizeof(st->emergency_reason) - 1] = '\0';
+        }
+        return;
+    }
     s_ok = false;
 
     ctrl_heater_force_off();
@@ -113,6 +129,8 @@ esp_err_t ctrl_safety_reset(void) {
         return reset_refused("E-STOP active (release the button first)");
     if (estop_bench_mode())
         return reset_refused("SENSOR_ONLY_BENCH: actions blocked");
+    if (!estop_acknowledge())
+        return reset_refused("E-STOP latch is not cleared / forced");
     if (level_is_available() && level_is_too_low() &&
         hw_has_device(HW_DEV_LEVEL))
         return reset_refused("liquid level is still low");
@@ -122,6 +140,7 @@ esp_err_t ctrl_safety_reset(void) {
     s_ok = true;
     s_dry_run_latched = false;
     s_reset_error[0] = '\0';
+    ctrl_overflow_clear();
     st->emergency = false;
     st->emergency_reason[0] = '\0';
 #if !defined(CONFIG_SAFETY_RELAY_ENABLE) || CONFIG_SAFETY_RELAY_ENABLE
@@ -211,16 +230,17 @@ void ctrl_safety_task(void *arg) {
         if (hw_has_device(HW_DEV_PRESSURE) && pres > SAFE_MAX_PRESSURE)
             ctrl_safety_trigger("OVERPRESSURE");
 
-        // -127 °C — нет ответа от DS18B20; при работающем процессе это
-        // означает потерю контроля температуры. Отключённая в профиле
-        // колонна не должна давать аварию.
-        if (running && hw_temp_available(HW_TEMP_CUBE) &&
+        // -127 °C/NAN — нет ответа от DS18B20. Роль, настроенная в профиле,
+        // обязана давать валидное показание даже если датчик исчез с шины
+        // (иначе hw_temp_available() становится false и проверка обходится).
+        // Отключённая в профиле колонна не должна давать аварию.
+        if (running && temp_role_configured(HW_TEMP_CUBE) &&
             (!isfinite(cube) || cube <= -50.0f || cube > 125.0f)) {
-            ctrl_safety_trigger("SENSOR_FAIL");
+            ctrl_safety_trigger("SENSOR_LOST_CUBE");
         }
-        if (running && hw_temp_available(HW_TEMP_COLUMN) &&
+        if (running && temp_role_configured(HW_TEMP_COLUMN) &&
             (!isfinite(col) || col <= -50.0f || col > 125.0f)) {
-            ctrl_safety_trigger("SENSOR_FAIL");
+            ctrl_safety_trigger("SENSOR_LOST_COLUMN");
         }
 
         // ---- Проток охлаждающей воды ----
@@ -295,13 +315,10 @@ void ctrl_safety_task(void *arg) {
             s_level_fault_latched = false;
         }
         if (level_enabled && level_is_overflow()) {
-            if (s_level_over_last != true) {
-                s_level_over_last = true;
-                telegram_notify_alert("АВАРИЯ", "Переполнение ёмкости — процесс остановлен");
-            }
-            ctrl_safety_trigger("LEVEL_OVERFLOW");
-        } else {
-            s_level_over_last = false;
+            // Переполнение приёмной ёмкости не останавливает процесс:
+            // закрываем клапаны, уведомляем и ограничиваем нагрев
+            // (−10 % в колонных режимах, стоп в прямом перегоне).
+            ctrl_overflow_engage("LEVEL_OVERFLOW");
         }
 
         // ---- Завершение процесса ----

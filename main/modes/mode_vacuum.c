@@ -8,6 +8,7 @@
 #include "hal/hal_adc.h"
 #include "hal/hal_relay.h"
 #include "control/ctrl_heater.h"
+#include "control/ctrl_overflow.h"
 #include "control/ctrl_pid.h"
 #include "control/ctrl_valves.h"
 #include "control/ctrl_valve_control.h"
@@ -129,8 +130,7 @@ static proc_stage_t v_update(float dt) {
     st->volume_no_flow = volume_feedback_no_flow(&s_fb);
     st->volume_overflow = volume_feedback_overflow(&s_fb);
     if (volume_feedback_overflow(&s_fb)) {
-        events_log(EVENT_WARNING, "Vacuum: overflow guard");
-        ctrl_valves_close_all();
+        ctrl_overflow_engage("VACUUM");
     }
     if (volume_feedback_no_flow(&s_fb)) {
         events_log(EVENT_WARNING, "Vacuum: no-flow detected");

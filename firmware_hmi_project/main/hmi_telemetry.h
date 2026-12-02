@@ -64,6 +64,7 @@ typedef struct {
     bool     volume_guard_active;
     bool     volume_no_flow;
     bool     volume_overflow;
+    bool     overflow_latched;
 
     /* link diagnostics */
     uint32_t rx_err;

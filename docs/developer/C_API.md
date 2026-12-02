@@ -1,7 +1,7 @@
 # C API
 
 Сгенерировано `tools/gen_api_docs.py` из комментариев в заголовках.
-Всего функций: 199.
+Всего функций: 201.
 
 Не редактируйте вручную: измените комментарий в `.h` и перегенерируйте.
 
@@ -166,6 +166,15 @@ void ctrl_stepper_status_json(char *out, size_t cap);
 ```
 
 JSON для /api/stepper. Буфер не меньше 768 байт.
+
+## `main/control/ctrl_valve_control.h`
+
+```c
+void valve_overflow_lock(bool locked);
+```
+
+Замок переполнения: пока взведён, любой запрос открытия клапана
+принудительно превращается в 0. Снимается только явным сбросом.
 
 ## `main/control/fraction_periodic.h`
 
@@ -874,6 +883,14 @@ void beer_recipe_start(int idx);
 ```
 
 Runtime
+
+## `main/modes/mode_base.h`
+
+```c
+esp_err_t mode_heater_set(float pct);
+```
+
+Нагрев из режима проходит через safety gate, а не напрямую.
 
 ## `main/net/mdns_service.h`
 

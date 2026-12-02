@@ -82,7 +82,7 @@ static uint8_t reason_code_from_state(const process_state_t *s)
     if (!s) return CAN_HMI_REASON_NONE;
     if (estop_is_pressed()) return CAN_HMI_REASON_ESTOP;
     if (estop_bench_mode()) return CAN_HMI_REASON_BENCH;
-    if (s->volume_overflow) return CAN_HMI_REASON_VOL_OVERFLOW;
+    if (s->volume_overflow || s->overflow_latched) return CAN_HMI_REASON_VOL_OVERFLOW;
     if (s->volume_no_flow) return CAN_HMI_REASON_VOL_NO_FLOW;
     if (s->volume_guard_active) return CAN_HMI_REASON_VOL_GUARD;
     if (s->eq_lock_active) return CAN_HMI_REASON_EQ_LOCK;
@@ -144,6 +144,7 @@ static void send_telemetry_snapshot(uint8_t seq)
     uint8_t flags3 = 0;
     if (s.predictive_heat_active) flags3 |= CAN_HMI_F3_PRED_HEAT;
     if (s.energy_anomaly_active) flags3 |= CAN_HMI_F3_ENERGY_ANOM;
+    if (s.overflow_latched) flags3 |= CAN_HMI_F3_OVERFLOW_LATCHED;
     /* DB ready not directly in state; leave 0 or set from caller context */
 
     can_hmi_tlm_a_t a = {

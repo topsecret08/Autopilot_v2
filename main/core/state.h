@@ -69,6 +69,7 @@ typedef struct {
     bool  volume_guard_active;
     bool  volume_no_flow;
     bool  volume_overflow;
+    bool  overflow_latched;
     bool  energy_anomaly_active;
     bool  predictive_heat_active;
     float mpc_target_c;

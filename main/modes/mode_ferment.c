@@ -52,7 +52,7 @@ static proc_stage_t f_update(float dt) {
     bool cool = hw_has_device(HW_DEV_COOLING_PUMP);
     if (t < s_target - s_hyst) {
         if (cool) hal_relay_set(RELAY_COOLING_PUMP, false);
-        ctrl_heater_set_percent(100.0f);
+        mode_heater_set(100.0f);
     } else if (t > s_target + s_hyst) {
         ctrl_heater_force_off();
         if (cool) {
