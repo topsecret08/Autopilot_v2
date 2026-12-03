@@ -34,6 +34,8 @@ extern const uint8_t index_html_start[] asm("_binary_index_html_start");
 extern const uint8_t index_html_end[]   asm("_binary_index_html_end");
 extern const uint8_t app_js_start[]     asm("_binary_app_js_start");
 extern const uint8_t app_js_end[]       asm("_binary_app_js_end");
+extern const uint8_t ux_js_start[]      asm("_binary_ux_js_start");
+extern const uint8_t ux_js_end[]        asm("_binary_ux_js_end");
 extern const uint8_t menu_js_start[]    asm("_binary_menu_js_start");
 extern const uint8_t menu_js_end[]      asm("_binary_menu_js_end");
 extern const uint8_t gestures_js_start[] asm("_binary_gestures_js_start");
@@ -130,6 +132,10 @@ static esp_err_t h_index(httpd_req_t *r) {
 static esp_err_t h_appjs(httpd_req_t *r) {
     return send_embedded(r, "/js/app.js", "application/javascript; charset=utf-8",
                          app_js_start, app_js_end);
+}
+static esp_err_t h_uxjs(httpd_req_t *r) {
+    return send_embedded(r, "/js/ux.js", "application/javascript; charset=utf-8",
+                         ux_js_start, ux_js_end);
 }
 static esp_err_t h_menujs(httpd_req_t *r) {
     return send_embedded(r, "/js/menu.js", "application/javascript; charset=utf-8",
@@ -381,6 +387,7 @@ static void register_static(httpd_handle_t srv) {
         { .uri="/",              .method=HTTP_GET, .handler=h_index },
         { .uri="/index.html",    .method=HTTP_GET, .handler=h_index },
         { .uri="/js/app.js",     .method=HTTP_GET, .handler=h_appjs },
+        { .uri="/js/ux.js",      .method=HTTP_GET, .handler=h_uxjs },
         { .uri="/js/menu.js",    .method=HTTP_GET, .handler=h_menujs },
         { .uri="/js/gestures.js", .method=HTTP_GET, .handler=h_gesturesjs },
         { .uri="/js/tab-swipe.js", .method=HTTP_GET, .handler=h_tabswipejs },

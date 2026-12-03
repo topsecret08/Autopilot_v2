@@ -87,6 +87,35 @@
   --header-height: 56px;
 }
 
+/* Светлая тема. Значения подобраны под тот же контраст, что и тёмная:
+ * фон не белый, чтобы длинные вечера не слепили, а акцент остаётся синим. */
+:root[data-theme="light"] {
+  --ds-color-bg: #F4F6F8;
+  --ds-color-bg-elevated: #FFFFFF;
+  --ds-color-surface: #FFFFFF;
+  --ds-color-surface-alt: #EEF2F6;
+  --ds-color-surface-hover: #E4EAF0;
+  --ds-color-border: #D3DBE3;
+  --ds-color-border-strong: #B6C2CD;
+  --ds-color-text: #16202A;
+  --ds-color-text-muted: #4F5F6D;
+  --ds-color-text-subtle: #6D7D8A;
+  --ds-color-accent: #1F6FDD;
+  --ds-color-accent-hover: #175DC0;
+  --ds-color-accent-pressed: #124EA3;
+  --ds-color-accent-soft: rgba(31, 111, 221, 0.12);
+  --ds-color-success: #1F8F4D;
+  --ds-color-warning: #A86400;
+  --ds-color-danger: #C03636;
+  --ds-color-danger-soft: rgba(192, 54, 54, 0.12);
+  --ds-color-focus: #1F6FDD;
+  --ds-color-overlay: rgba(16, 24, 32, 0.35);
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
+}
+
 @media (prefers-color-scheme: dark) {
   /* Тема уже тёмная; блок оставлен пустым для будущих переопределений. */
 }

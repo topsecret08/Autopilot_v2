@@ -49,12 +49,72 @@ def test_start_posts_to_device(make_page, base_url, api_requests):
 
     page.locator('#start-btn').click()
     page.locator('#mode-picker [data-mode="rectify"]').click()
+
+    # Старт опасен: перед POST появляется подтверждение из ux.js.
+    page.wait_for_selector('#ux-confirm.open')
+    page.locator('#ux-confirm-ok').click()
     page.wait_for_timeout(300)
 
     posts = [r for r in api_requests
              if r["path"] == "/api/start" and r["method"] == "POST"]
     assert posts, "выбор режима не отправил POST /api/start"
     assert json.loads(posts[-1]["body"] or "{}").get("mode") == "rectify"
+
+
+def test_start_can_be_cancelled(make_page, base_url, api_requests):
+    page = make_page({"running": 0}, api_key="E2E-KEY-123")
+    page.goto(base_url + "/?page=dashboard")
+    page.wait_for_selector('#start-btn')
+
+    page.locator('#start-btn').click()
+    page.locator('#mode-picker [data-mode="rectify"]').click()
+    page.wait_for_selector('#ux-confirm.open')
+    page.locator('#ux-confirm-cancel').click()
+    page.wait_for_timeout(300)
+
+    posts = [r for r in api_requests
+             if r["path"] == "/api/start" and r["method"] == "POST"]
+    assert not posts, "отмена подтверждения не должна отправлять POST /api/start"
+
+
+def test_overflow_banner_and_reset(make_page, base_url, api_requests):
+    page = make_page({"overflow_latched": 1, "running": 0},
+                     api_key="E2E-KEY-123")
+    page.goto(base_url + "/?page=dashboard")
+
+    banner = page.locator("#overflow-banner")
+    page.wait_for_selector("#overflow-banner:not(.hidden)")
+    assert "Переполнение" in banner.inner_text()
+    page.wait_for_function(
+        "document.querySelector('#connection-label')?.textContent === 'Перелив'"
+    )
+
+    page.locator('#overflow-banner [data-action="overflow-reset"]').click()
+    page.wait_for_selector('#ux-confirm.open')
+    page.locator('#ux-confirm-ok').click()
+    page.wait_for_timeout(300)
+
+    posts = [r for r in api_requests
+             if r["path"] == "/api/overflow/reset" and r["method"] == "POST"]
+    assert posts, "кнопка сброса не отправила POST /api/overflow/reset"
+
+
+def test_observer_mode_blocks_commands(make_page, base_url, api_requests):
+    page = make_page({"running": 0}, api_key="E2E-KEY-123")
+    page.add_init_script(
+        "localStorage.setItem('automatika.ux.observer', 'true');"
+    )
+    page.goto(base_url + "/?page=dashboard")
+    page.wait_for_selector('#start-btn')
+
+    page.locator('#start-btn').click()
+    page.locator('#mode-picker [data-mode="rectify"]').click()
+    page.wait_for_timeout(300)
+
+    assert page.locator('#ux-confirm.open').count() == 0
+    posts = [r for r in api_requests
+             if r["path"] == "/api/start" and r["method"] == "POST"]
+    assert not posts, "режим наблюдателя не должен отправлять команды"
 
 
 def test_mode_tiles_are_always_visible_and_highlight_active(make_page, base_url):

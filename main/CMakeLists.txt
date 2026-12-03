@@ -95,7 +95,7 @@ idf_component_register(
     # офлайн-страница и иконки. Символы _binary_*_start/end не меняются,
     # потому что IDF берёт только basename файла.
     EMBED_FILES
-        "${WEB_DIR}/index.html" "${WEB_DIR}/js/app.js" "${WEB_DIR}/js/menu.js"
+        "${WEB_DIR}/index.html" "${WEB_DIR}/js/app.js" "${WEB_DIR}/js/ux.js" "${WEB_DIR}/js/menu.js"
         "${WEB_DIR}/js/gestures.js" "${WEB_DIR}/js/tab-swipe.js"
         "${WEB_DIR}/js/swipe-delete.js" "${WEB_DIR}/js/pull-refresh.js"
         "${WEB_DIR}/js/session-widget.js" "${WEB_DIR}/js/storage-status.js"
