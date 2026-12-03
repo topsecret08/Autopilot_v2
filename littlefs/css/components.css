@@ -1059,6 +1059,110 @@
 .temp-actions { display: flex; gap: var(--space-8); flex-wrap: wrap; }
 body.modal-open { overflow: hidden; }
 
+/* ------------------------------------------------------------------ */
+/* UX-слой: баннеры, журнал, настройки, история                        */
+/* ------------------------------------------------------------------ */
+.banner-action {
+  flex: 0 0 auto;
+  align-self: center;
+  padding: 6px 12px;
+  min-height: 0;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.log-actions { gap: var(--space-8); }
+
+.log-filter {
+  display: flex;
+  gap: var(--space-4);
+  overflow-x: auto;
+  margin-bottom: var(--space-8);
+  padding-bottom: 2px;
+}
+.log-filter button {
+  flex: 0 0 auto;
+  border: 1px solid var(--card-border);
+  background: transparent;
+  color: var(--text-secondary);
+  border-radius: var(--radius-capsule);
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.log-filter button.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--ds-color-on-accent);
+}
+
+.ux-sheet { width: min(520px, 100%); }
+.ux-settings { display: flex; flex-direction: column; }
+.ux-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  padding: var(--space-12) 0;
+  border-bottom: 1px solid var(--separator);
+  font-size: 15px;
+}
+.ux-row:last-child { border-bottom: 0; }
+.ux-row input[type="checkbox"] {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 auto;
+  accent-color: var(--accent);
+}
+.ux-row .btn { flex: 0 0 auto; }
+.ux-sheet .section-title { margin-top: var(--space-12); }
+
+.ux-wizard-list { display: flex; flex-direction: column; gap: var(--space-8); }
+.ux-wizard-list label {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-8);
+  padding: var(--space-8);
+  border-radius: var(--radius-btn);
+  background: var(--bg-primary);
+}
+.ux-wizard-list input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+  flex: 0 0 auto;
+  accent-color: var(--accent);
+}
+
+.ux-firstrun {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  flex-wrap: wrap;
+  margin-top: var(--space-16);
+  padding: var(--space-16);
+  border-radius: var(--radius-card);
+  background: var(--bg-card-solid);
+  box-shadow: var(--glass-shadow);
+}
+.ux-firstrun-text { flex: 1 1 220px; font-size: 14px; }
+.ux-firstrun-actions { display: flex; gap: var(--space-8); }
+
+.ux-history { display: flex; flex-direction: column; gap: var(--space-8); }
+.ux-history-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-8) var(--space-12);
+  border-radius: var(--radius-btn);
+  background: var(--bg-primary);
+}
+.ux-history-main { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.ux-history-main strong { font-size: 14px; }
+.ux-history-main span { font-size: 12px; color: var(--text-secondary); }
+.ux-history-remove { flex: 0 0 auto; }
+
 
 /* Общие правила фокуса и движения */
 a:focus-visible, button:focus-visible, input:focus-visible,

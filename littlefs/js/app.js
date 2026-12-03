@@ -25,6 +25,7 @@ import {
   storageStatusLabel,
   storageStatusLines
 } from './storage-status.js';
+import * as ux from './ux.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
@@ -71,6 +72,7 @@ const state = {
   tails: 0,
   safety: 1,
   estop: 0,
+  overflow: false,
   estopHealthy: true,
   service: false,
   levelRequiredFault: false,
@@ -88,6 +90,9 @@ let tempSaveTick = 0;
 let hardwareProfile = null;
 let storageInfo = null;
 let currentPage = 'dashboard';
+let logEvents = [];
+let logFilter = 'all';
+let simTimer = null;
 
 const TEMP_HISTORY_MAX = 7200;          // ~2 часа при 1 Гц
 const TEMP_HISTORY_KEY = 'automatika.tempHistory';
@@ -290,6 +295,7 @@ async function api(path, options = {}, retry = true) {
 }
 
 async function postJson(path, body) {
+  if (commandsBlocked()) throw new Error('commands blocked');
   return api(path, {
     method: 'POST',
     body: body === undefined ? undefined : JSON.stringify(body)
@@ -343,15 +349,34 @@ function toast(message) {
   toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
 }
 
+// Наблюдатель и симулятор — только чтение. Проверка стоит и в postJson,
+// чтобы случайная кнопка на любой странице не отправила команду.
+function commandsBlocked() {
+  const uxSettings = ux.getSettings();
+  if (uxSettings.observer) {
+    toast('Режим наблюдателя: команды отключены');
+    return true;
+  }
+  if (uxSettings.sim) {
+    toast('Симулятор: команды отключены');
+    return true;
+  }
+  return false;
+}
+
 function setStatus(online) {
   state.online = online;
   const dot = $('#connection-status');
   const label = $('#connection-label');
   if (!dot || !label) return;
 
-  const alarm = state.estop || !state.safety;
-  dot.className = 'status-dot ' + (alarm ? 'warn' : (online ? 'online' : 'offline'));
-  label.textContent = alarm ? 'Авария' : (online ? 'Online' : 'Offline');
+  const alarm = !!state.estop || !state.safety;
+  const overflow = !!state.overflow;
+  dot.className = 'status-dot ' +
+    (alarm || overflow ? 'warn' : (online ? 'online' : 'offline'));
+  if (alarm) label.textContent = 'Авария';
+  else if (overflow) label.textContent = 'Перелив';
+  else label.textContent = online ? 'Online' : 'Offline';
 }
 
 // ------------------------------------------------------------------
@@ -363,7 +388,7 @@ function wsUrl() {
 }
 
 async function connectWS() {
-  if (isSetupLocal()) return;
+  if (isSetupLocal() || ux.getSettings().sim) return;
   if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
 
   let protocols = [];
@@ -399,6 +424,7 @@ async function connectWS() {
 
   ws.onerror = () => { try { ws.close(); } catch (_) {} };
   ws.onclose = () => {
+    if (ux.getSettings().sim) return;
     setStatus(false);
     scheduleWS();
   };
@@ -418,6 +444,7 @@ function setRunning(value) {
 }
 
 function applyTelemetry(frame) {
+  if (ux.getSettings().sim) return;
   if (typeof frame.tc === 'number') state.tc = frame.tc;
   if (typeof frame.ts === 'number') state.ts = frame.ts;
   if (typeof frame.p === 'number') state.power = frame.p;
@@ -428,12 +455,13 @@ function applyTelemetry(frame) {
   if (typeof frame.sa === 'number') state.safety = frame.sa;
   if (typeof frame.es === 'number') state.estop = frame.es;
 
+  ux.track(uxSnapshot());
   renderLiveValues();
   pushChartPoint();
 }
 
 async function pollState() {
-  if (document.hidden || isSetupLocal()) return;
+  if (document.hidden || isSetupLocal() || ux.getSettings().sim) return;
   try {
     const response = await api('/api/state');
     if (!response.ok) return;
@@ -472,6 +500,10 @@ async function pollState() {
     if (typeof data.tails !== 'undefined') state.tails = data.tails;
     if (typeof data.safety !== 'undefined') state.safety = data.safety;
     if (typeof data.estop !== 'undefined') state.estop = data.estop;
+    if (typeof data.overflow_latched !== 'undefined') {
+      state.overflow = !!data.overflow_latched;
+    }
+    ux.track(uxSnapshot());
     updateSession({
       running: !!state.running,
       visible: currentPage === 'dashboard',
@@ -487,6 +519,47 @@ async function pollState() {
   } catch (_) {
     setStatus(false);
   }
+}
+
+// Демо-режим: не трогает устройство и не отправляет команды. Через четыре
+// секунды имитирует переполнение, чтобы проверить баннер и звук.
+function setSimulator(enabled) {
+  if (simTimer) {
+    clearInterval(simTimer);
+    simTimer = null;
+  }
+  if (!enabled) {
+    state.online = false;
+    setStatus(false);
+    toast('Симулятор выключен');
+    connectWS();
+    pollState();
+    return;
+  }
+
+  let tick = 0;
+  state.online = true;
+  setStatus(true);
+  toast('Симулятор: демонстрационные данные');
+  simTimer = setInterval(() => {
+    tick += 1;
+    state.tc = 78 + Math.sin(tick / 5) * 2.2;
+    state.ts = 55 + Math.cos(tick / 7) * 1.8;
+    state.power = Math.round(45 + Math.sin(tick / 6) * 12);
+    state.rate = 2.4 + Math.sin(tick / 9) * 0.4;
+    state.heads = 120 + tick * 2;
+    state.body = 640 + tick * 6;
+    state.tails = 0;
+    state.stage = 4;
+    state.running = 1;
+    state.safety = 1;
+    state.estop = 0;
+    state.overflow = tick >= 4;
+    if (!state.mode) state.mode = 'distill';
+    ux.track(uxSnapshot());
+    renderLiveValues();
+    pushChartPoint();
+  }, 1000);
 }
 
 // ------------------------------------------------------------------
@@ -506,6 +579,18 @@ function fractionFromStage(stage) {
 
 function volumeMl() {
   return Math.max(0, (state.heads || 0) + (state.body || 0) + (state.tails || 0));
+}
+
+// Снимок для UX-слоя: звук, уведомления и история прогонов.
+function uxSnapshot() {
+  return {
+    running: !!state.running,
+    overflow: !!state.overflow,
+    estop: !!state.estop,
+    safety: !!state.safety,
+    mode: state.mode,
+    volume: volumeMl()
+  };
 }
 
 function modeTitle(id) {
@@ -621,6 +706,12 @@ function renderDashboard() {
 
   app.innerHTML = `
     <div id="safety-banner" class="banner banner-danger hidden" role="alert"></div>
+    <div id="overflow-banner" class="banner banner-warn hidden" role="alert">
+      <span class="grow">Переполнение приёмной ёмкости: клапаны отбора закрыты.
+        Проверьте уровень и снимите защёлку вручную.</span>
+      <button class="btn btn-danger banner-action" type="button"
+              data-action="overflow-reset">Снять защёлку</button>
+    </div>
     <div id="setup-banner" class="banner banner-info hidden" role="status"></div>
 
     <section class="section">
@@ -829,6 +920,10 @@ function renderDashboard() {
     });
     slider.addEventListener('change', async () => {
       powerDragging = false;
+      if (commandsBlocked()) {
+        slider.value = String(Math.round(state.power || 0));
+        return;
+      }
       try {
         const response = await postJson('/api/power', {
           power: Number(slider.value)
@@ -858,6 +953,7 @@ function renderDashboard() {
   }
 
   $('#power-auto')?.addEventListener('click', async () => {
+    if (commandsBlocked()) return;
     try {
       const response = await postJson('/api/power', { mode: 'auto' });
       const data = await response.json().catch(() => ({}));
@@ -982,16 +1078,24 @@ function renderLiveValues() {
     }
   }
 
+  const overflowBanner = $('#overflow-banner');
+  if (overflowBanner) {
+    overflowBanner.classList.toggle('hidden', !state.overflow);
+  }
+
   const safetyLine = $('#safety-line');
   if (safetyLine) {
-    const bad = !!state.estop || !state.safety;
+    const bad = !!state.estop || !state.safety || !!state.overflow;
     safetyLine.classList.toggle('bad', bad);
     $('#safety-text').textContent = state.estop
       ? 'E-STOP активен'
-      : (!state.safety ? 'Защита сработала' : 'Защита в норме');
+      : (!state.safety ? 'Защита сработала'
+        : (state.overflow ? 'Переполнение: клапаны закрыты' : 'Защита в норме'));
     $('#safety-note').textContent = state.estop
       ? 'Нагрев снят, проверьте причину'
-      : (!state.safety ? 'Проверьте журнал' : (state.powerManual ? 'Ручная мощность активна' : 'Аварийная кнопка отпущена'));
+      : (!state.safety ? 'Проверьте журнал'
+        : (state.overflow ? 'Снимите защёлку после проверки уровня'
+          : (state.powerManual ? 'Ручная мощность активна' : 'Аварийная кнопка отпущена')));
   }
 
   updateStatusOnly();
@@ -1848,35 +1952,80 @@ const MODE_TILES = [
   { id: 'vacuum', title: 'Вакуумная перегонка', svg: '<path d="M30 14h30v22"/><path d="M28 36h34v38a6 6 0 0 1-6 6H34a6 6 0 0 1-6-6z"/><path d="M22 80h44M42 46h4"/><circle cx="76" cy="62" r="8"/><path d="M68 62h-6"/>' },
 ];
 
-async function runAction(action, body = {}) {
+async function runAction(action, payload = {}) {
   const endpoints = {
     start: '/api/start',
     pause: '/api/pause',
     stop: '/api/stop',
-    safety: '/api/safety'
+    safety: '/api/safety',
+    'overflow-reset': '/api/overflow/reset'
   };
   const path = endpoints[action];
   if (!path) return;
+
+  if (commandsBlocked()) return;
 
   if (!apiKey()) {
     toast('Сначала задайте API-ключ: Система → API-ключ');
     return;
   }
 
+  // Подтверждения для действий, которые меняют нагрев или снимают защиту.
+  // Пауза безопасна и остаётся без диалога.
+  if (action === 'start') {
+    const ok = await ux.confirmAction(
+      'Запустить процесс?',
+      `Режим: ${modeTitle(payload.mode)}. Проверьте E-STOP, датчики и уровень.`,
+      { okText: 'Запустить' }
+    );
+    if (!ok) return;
+  } else if (action === 'stop') {
+    const ok = await ux.confirmAction(
+      'Остановить процесс?',
+      'Нагрев и отбор будут остановлены.',
+      { okText: 'Остановить', danger: true }
+    );
+    if (!ok) return;
+  } else if (action === 'safety') {
+    const ok = await ux.confirmAction(
+      'Сбросить аварию?',
+      'Убедитесь, что причина срабатывания устранена.',
+      { okText: 'Сбросить' }
+    );
+    if (!ok) return;
+  } else if (action === 'overflow-reset') {
+    const ok = await ux.confirmAction(
+      'Снять защёлку переполнения?',
+      'Клапаны отбора снова смогут открыться. Проверьте уровень в приёмной ёмкости.',
+      { okText: 'Снять', danger: true }
+    );
+    if (!ok) return;
+  }
+
   try {
-    const response = await postJson(path, body);
+    const response = await postJson(path, payload);
     if (!response.ok) {
       let message = 'Ошибка ' + response.status;
       try {
-        const body = await response.json();
-        if (body && body.error) message = String(body.error);
+        const errorBody = await response.json();
+        if (errorBody && errorBody.error) message = String(errorBody.error);
       } catch (_) {}
       haptic('error');
       toast(message);
       return;
     }
+    const data = await response.json().catch(() => ({}));
     haptic('light');
-    toast('Команда принята');
+    if (action === 'overflow-reset') {
+      if (typeof data.overflow_latched !== 'undefined') {
+        state.overflow = !!data.overflow_latched;
+      } else {
+        state.overflow = false;
+      }
+      toast('Защёлка переполнения снята');
+    } else {
+      toast('Команда принята');
+    }
     await pollState();
   } catch (_) {
     haptic('error');
@@ -3768,6 +3917,14 @@ function promptInstall() {
 // ------------------------------------------------------------------
 // Журнал
 // ------------------------------------------------------------------
+const LOG_LEVELS = [
+  ['all', 'Все'],
+  ['emergency', 'Аварии'],
+  ['error', 'Ошибки'],
+  ['warning', 'Предупреждения'],
+  ['info', 'Инфо']
+];
+
 async function renderLog() {
   const app = $('#app');
   if (!app) return;
@@ -3776,8 +3933,19 @@ async function renderLog() {
     <section class="section">
       <div class="row">
         <div class="section-title">Последние события</div>
-        <button class="btn btn-secondary" type="button" id="log-refresh">Обновить</button>
+        <div class="btn-row log-actions">
+          <button class="btn btn-secondary" type="button" id="log-refresh">Обновить</button>
+          <button class="btn btn-secondary" type="button" id="log-export">Экспорт</button>
+        </div>
       </div>
+      <div class="log-filter" role="group" aria-label="Фильтр по уровню">
+        ${LOG_LEVELS.map(([id, label]) => `
+          <button type="button" data-log-filter="${id}"
+                  class="${id === logFilter ? 'active' : ''}"
+                  aria-pressed="${id === logFilter ? 'true' : 'false'}">${label}</button>
+        `).join('')}
+      </div>
+      <p id="log-count" class="hint"></p>
       <div id="log-list" class="log-list">
         <div class="empty">Загрузка…</div>
       </div>
@@ -3785,6 +3953,22 @@ async function renderLog() {
   `;
 
   $('#log-refresh')?.addEventListener('click', loadLog);
+  $('#log-export')?.addEventListener('click', () => {
+    ux.exportEvents(ux.filterEvents(logEvents, logFilter));
+  });
+
+  $$('#log-filter [data-log-filter]').forEach((button) => {
+    button.addEventListener('click', () => {
+      logFilter = button.dataset.logFilter;
+      $$('#log-filter [data-log-filter]').forEach((item) => {
+        const active = item.dataset.logFilter === logFilter;
+        item.classList.toggle('active', active);
+        item.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+      renderLogRows();
+    });
+  });
+
   loadLog();
 }
 
@@ -3794,6 +3978,7 @@ async function loadLog() {
   list.innerHTML = '<div class="empty">Загрузка…</div>';
 
   if (!apiKey()) {
+    logEvents = [];
     list.innerHTML = '<div class="empty">Укажите API-ключ: Система → API-ключ.</div>';
     return;
   }
@@ -3805,65 +3990,82 @@ async function loadLog() {
       return;
     }
     const events = await response.json();
-    if (!Array.isArray(events) || events.length === 0) {
-      list.innerHTML = '<div class="empty">Событий нет</div>';
-      return;
-    }
-
-    list.textContent = '';
-    events.slice().reverse().forEach((event) => {
-      const row = document.createElement('div');
-      row.className = 'log-row';
-
-      const message = document.createElement('div');
-      message.className = 'log-msg';
-
-      const type = document.createElement('span');
-      const typeName = event.type === 2 ? 'error'
-        : event.type === 1 ? 'warning'
-        : event.type === 3 ? 'emergency' : 'info';
-      type.className = 'log-type ' + typeName;
-      type.textContent = typeName;
-      message.appendChild(type);
-
-      const text = document.createElement('span');
-      text.textContent = event.msg || '';
-      message.appendChild(text);
-      row.appendChild(message);
-
-      const when = event.ts ? new Date(event.ts * 1000).toLocaleString() : '';
-
-      if (event.ts) {
-        const time = document.createElement('div');
-        time.className = 'log-time';
-        time.textContent = when;
-        row.appendChild(time);
-      }
-
-      list.appendChild(row);
-
-      const copyText = `${when} ${typeName} ${event.msg || ''}`.trim();
-      attachSwipeAction(row, {
-        label: 'Копировать',
-        danger: false,
-        removeOnAction: false,
-        onAction: async () => {
-          try {
-            await navigator.clipboard.writeText(copyText);
-            haptic('light');
-            toast('Событие скопировано');
-            return true;
-          } catch (_) {
-            haptic('error');
-            toast('Буфер обмена недоступен');
-            return false;
-          }
-        }
-      });
-    });
+    logEvents = Array.isArray(events) ? events.slice().reverse() : [];
+    renderLogRows();
   } catch (_) {
+    logEvents = [];
     list.innerHTML = '<div class="empty">НЕТ СВЯЗИ.</div>';
   }
+}
+
+function renderLogRows() {
+  const list = $('#log-list');
+  if (!list) return;
+
+  const filtered = ux.filterEvents(logEvents, logFilter);
+  const count = $('#log-count');
+  if (count) {
+    count.textContent = logEvents.length
+      ? `Показано ${filtered.length} из ${logEvents.length}`
+      : '';
+  }
+
+  if (filtered.length === 0) {
+    list.innerHTML = logEvents.length
+      ? '<div class="empty">Нет событий выбранного уровня</div>'
+      : '<div class="empty">Событий нет</div>';
+    return;
+  }
+
+  list.textContent = '';
+  filtered.forEach((event) => {
+    const row = document.createElement('div');
+    row.className = 'log-row';
+
+    const message = document.createElement('div');
+    message.className = 'log-msg';
+
+    const typeName = ux.eventLevel(event);
+    const type = document.createElement('span');
+    type.className = 'log-type ' + typeName;
+    type.textContent = typeName;
+    message.appendChild(type);
+
+    const text = document.createElement('span');
+    text.textContent = event.msg || '';
+    message.appendChild(text);
+    row.appendChild(message);
+
+    const when = event.ts ? new Date(event.ts * 1000).toLocaleString('ru-RU') : '';
+
+    if (event.ts) {
+      const time = document.createElement('div');
+      time.className = 'log-time';
+      time.textContent = when;
+      row.appendChild(time);
+    }
+
+    list.appendChild(row);
+
+    const copyText = `${when} ${typeName} ${event.msg || ''}`.trim();
+    attachSwipeAction(row, {
+      label: 'Копировать',
+      danger: false,
+      removeOnAction: false,
+      onAction: async () => {
+        try {
+          await navigator.clipboard.writeText(copyText);
+          haptic('light');
+          toast('Событие скопировано');
+          return true;
+        } catch (_) {
+          haptic('error');
+          toast('Буфер обмена недоступен');
+          return false;
+        }
+      }
+    });
+  });
 }
 
 // ------------------------------------------------------------------
@@ -3896,6 +4098,7 @@ window.addEventListener('appinstalled', () => {
 // ------------------------------------------------------------------
 async function init() {
   loadTempHistory();
+  ux.init({ toast, modeTitle, onSimulator: setSimulator });
   window.addEventListener('pagehide', saveTempHistory);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) saveTempHistory();
@@ -3945,6 +4148,7 @@ async function init() {
   }
 
   await detectSetupMode();
+  ux.setSetupMode(setupMode);
 
   router();
   connectWS();

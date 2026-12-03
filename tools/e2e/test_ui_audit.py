@@ -143,3 +143,23 @@ def test_dark_theme_is_default(context, base_url):
     })""")
     assert result["scheme"] == "dark"
     assert result["bg"] in ("rgb(18, 24, 32)", "rgba(18, 24, 32, 1)")
+
+
+def test_theme_toggle_persists(context, base_url):
+    page = context.new_page()
+    page.goto(base_url + "/?page=dashboard")
+    page.wait_for_selector("#ux-theme-btn")
+    page.locator("#ux-theme-btn").click()
+
+    result = page.evaluate("""() => ({
+      theme: document.documentElement.dataset.theme,
+      scheme: document.querySelector('meta[name="color-scheme"]')?.content,
+      bg: getComputedStyle(document.body).backgroundColor
+    })""")
+    assert result["theme"] == "light"
+    assert result["scheme"] == "light"
+    assert result["bg"] in ("rgb(244, 246, 248)", "rgba(244, 246, 248, 1)")
+
+    page.reload()
+    page.wait_for_selector("#ux-theme-btn")
+    assert page.evaluate("document.documentElement.dataset.theme") == "light"

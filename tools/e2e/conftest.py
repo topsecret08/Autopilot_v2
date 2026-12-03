@@ -35,6 +35,7 @@ DEFAULT_STATE = {
     "elapsed": 600,
     "safety": 1,
     "estop": 0,
+    "overflow_latched": 0,
     "estop_healthy": 1,
     "service": 0,
     "level_required_fault": 0,
@@ -278,6 +279,8 @@ def make_page(browser, base_url, api_requests):
                         {"id": "vacuum", "ready": 0, "reason": "нужен датчик вакуума"},
                     ],
                 }
+            elif path == "/api/overflow/reset":
+                payload = {"overflow_latched": False}
             elif path in ("/api/start", "/api/stop", "/api/pause", "/api/safety",
                           "/api/power", "/api/control", "/api/beer"):
                 payload = {"ok": True}
