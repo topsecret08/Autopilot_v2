@@ -19,6 +19,7 @@
     { "name": "Работа", "url": "/?tab=work", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "Подготовка", "url": "/?tab=prepare", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "Диагностика", "url": "/?tab=diagnose", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
-    { "name": "Система", "url": "/?tab=system", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] }
+    { "name": "Система", "url": "/?tab=system", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Виджет", "url": "/widget.html", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] }
   ]
 }

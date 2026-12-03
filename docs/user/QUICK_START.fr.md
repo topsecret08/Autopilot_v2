@@ -71,7 +71,7 @@ et propose des raccourcis vers « Tableau de bord », « Journal » et « Param�
 ## 6. Premier lancement d'un processus
 
 1. Vérifiez les relevés : la cucurbite et la colonne doivent être proches de la température ambiante,
-   et le débit de refroidissement supérieur à 0,5 l/min.
+   et le débit de refroidissement supérieur à 0,3 l/min.
 2. Réglez la puissance manuellement (par exemple 30–40 %) et vérifiez que la température monte.
 3. Pour le mode automatique, configurez un profil et le PID (voir
    [USER_GUIDE.md](USER_GUIDE.md), section « Profils et PID »).

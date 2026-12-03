@@ -72,7 +72,7 @@ und hat Verknüpfungen zu „Dashboard“, „Protokoll“ und „Einstellungen�
 ## 6. Erster Prozessstart
 
 1. Prüfen Sie die Messwerte: Blase und Kolonne sollten nahe Raumtemperatur liegen,
-   der Kühlwasserdurchfluss über 0,5 l/min.
+   der Kühlwasserdurchfluss über 0,3 l/min.
 2. Stellen Sie die Leistung manuell ein (z. B. 30–40 %) und prüfen Sie, dass die Temperatur steigt.
 3. Für den Automatikbetrieb richten Sie ein Profil und PID ein (siehe
    [USER_GUIDE.md](USER_GUIDE.md), Abschnitt „Profile und PID“).

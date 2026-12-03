@@ -26,6 +26,8 @@ import {
   storageStatusLines
 } from './storage-status.js';
 import * as ux from './ux.js';
+import * as uxV3 from './ux-v3.js';
+import './qr.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
@@ -76,8 +78,13 @@ const state = {
   estopHealthy: true,
   service: false,
   levelRequiredFault: false,
+  actionsBlocked: false,
+  actionsBlockReason: '',
+  abv: 0,
+  scaleG: NaN,
   mode: 'distill',
-  online: false
+  online: false,
+  httpOnline: false
 };
 
 let ws = null;
@@ -466,6 +473,7 @@ async function pollState() {
     const response = await api('/api/state');
     if (!response.ok) return;
     const data = await response.json();
+    state.httpOnline = true;
     if (typeof data.cube !== 'undefined') state.tc = data.cube;
     if (typeof data.col !== 'undefined') state.ts = data.col;
     if (typeof data.power !== 'undefined') state.power = data.power;
@@ -500,6 +508,10 @@ async function pollState() {
     if (typeof data.tails !== 'undefined') state.tails = data.tails;
     if (typeof data.safety !== 'undefined') state.safety = data.safety;
     if (typeof data.estop !== 'undefined') state.estop = data.estop;
+    if (typeof data.actions_blocked !== 'undefined') state.actionsBlocked = !!data.actions_blocked;
+    if (typeof data.actions_block_reason !== 'undefined') state.actionsBlockReason = String(data.actions_block_reason || '');
+    if (typeof data.mb_abv !== 'undefined') state.abv = Number(data.mb_abv);
+    if (typeof data.scale_g !== 'undefined') state.scaleG = Number(data.scale_g);
     if (typeof data.overflow_latched !== 'undefined') {
       state.overflow = !!data.overflow_latched;
     }
@@ -515,8 +527,10 @@ async function pollState() {
                         state.running);
     updateModeTiles();
     renderLiveValues();
+    uxV3.onState();
     pushChartPoint();
   } catch (_) {
+    state.httpOnline = false;
     setStatus(false);
   }
 }
@@ -713,6 +727,7 @@ function renderDashboard() {
               data-action="overflow-reset">Снять защёлку</button>
     </div>
     <div id="setup-banner" class="banner banner-info hidden" role="status"></div>
+    ${uxV3.hintMarkup()}
 
     <section class="section">
       <div class="kpi-grid temp-grid">
@@ -869,6 +884,8 @@ function renderDashboard() {
       </div>
     </section>
 
+    ${uxV3.dashboardMarkup()}
+
     <section class="section">
       <div class="btn-row">
         <button class="btn btn-primary" type="button" id="start-btn">Старт</button>
@@ -984,6 +1001,8 @@ function renderDashboard() {
       }
     });
   }
+
+  uxV3.bindDashboard();
 }
 
 function renderLiveValues() {
@@ -2011,7 +2030,8 @@ async function runAction(action, payload = {}) {
         if (errorBody && errorBody.error) message = String(errorBody.error);
       } catch (_) {}
       haptic('error');
-      toast(message);
+      if (action === 'start') uxV3.showStartBlock(message);
+      else toast(message);
       return;
     }
     const data = await response.json().catch(() => ({}));
@@ -3289,6 +3309,7 @@ async function renderHealth() {
   if (!app) return;
 
   app.innerHTML = `
+    ${uxV3.healthMarkup()}
     <section class="section">
       <div class="section-title">Здоровье системы</div>
       <div id="health-list" class="card"><div class="empty">Загрузка…</div></div>
@@ -3311,13 +3332,6 @@ async function renderHealth() {
     <section class="section">
       <div class="section-title">Отчёт прогона / рекомендации</div>
       <div id="run-report" class="card"><div class="empty">Загрузка…</div></div>
-    </section>
-    <section class="section">
-      <div class="section-title">Сравнение прогонов</div>
-      <div class="card">
-        <div id="runs-compare" class="hint">Загрузка…</div>
-        <div id="runs-chart" style="margin-top:8px"></div>
-      </div>
     </section>
   `;
   loadStorageStatus();
@@ -3408,31 +3422,7 @@ async function renderHealth() {
     $('#run-report').innerHTML = '<div class="empty">Нет данных отчёта</div>';
   }
 
-  try {
-    const r = await fetch('/api/history/processes?limit=8');
-    const d = await r.json();
-    const items = Array.isArray(d) ? d : (d.items || d.processes || []);
-    if (!items.length) {
-      $('#runs-compare').textContent = 'Нет данных прогонов';
-    } else {
-      const rows = items.slice(0,8).map(it => {
-        const id = it.id ?? it.process_id ?? '?';
-        const q = it.quality ?? it.quality_score ?? '-';
-        const body = it.body_ml ?? it.body_collected_ml ?? '-';
-        const loss = it.loss_pct ?? it.mass_balance_loss_pct ?? '-';
-        return `<div class="card-row"><span class="card-row-title">#${id}</span><span class="card-row-value">body ${body} мл | loss ${loss}% | Q ${q}</span></div>`;
-      }).join('');
-      $('#runs-compare').innerHTML = rows;
-      const vals = items.slice(0,8).map(it => Number(it.quality ?? it.quality_score ?? 0)).filter(v=>Number.isFinite(v));
-      if (vals.length) {
-        const w=280,h=80,max=Math.max(100,...vals),min=0;
-        const pts = vals.map((v,i)=>{const x=10+i*((w-20)/Math.max(1,vals.length-1)); const y=h-10-((v-min)/(max-min||1))*(h-20); return `${x},${y}`;}).join(' ');
-        $('#runs-chart').innerHTML = `<svg width="100%" viewBox="0 0 ${w} ${h}"><polyline fill="none" stroke="currentColor" stroke-width="2" points="${pts}"></polyline></svg><div class="hint">Качество последних прогонов</div>`;
-      }
-    }
-  } catch (_) {
-    $('#runs-compare').textContent = 'История недоступна';
-  }
+  uxV3.bindHealth();
 }
 
 async function renderNetwork() {
@@ -4099,6 +4089,22 @@ window.addEventListener('appinstalled', () => {
 async function init() {
   loadTempHistory();
   ux.init({ toast, modeTitle, onSimulator: setSimulator });
+  uxV3.init({
+    state,
+    api,
+    postJson,
+    toast,
+    modeTitle,
+    escapeHtml,
+    volumeMl,
+    stageName: (index) => STAGE_NAMES[index] || '—',
+    hasApiKey: () => !!apiKey(),
+    runAction,
+    showPage,
+    pollState,
+    promptApiKey,
+    ux
+  });
   window.addEventListener('pagehide', saveTempHistory);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) saveTempHistory();

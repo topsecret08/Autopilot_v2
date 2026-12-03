@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#070b11">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="Automatika — компактный виджет процесса">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Automatika">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" type="image/png" href="/icons/icon-192.png">
+  <link rel="stylesheet" href="/css/tokens.css">
+  <link rel="stylesheet" href="/css/widget.css">
+  <title>Automatika — виджет</title>
+</head>
+<body>
+  <header class="widget-head">
+    <a class="widget-back" href="/" aria-label="Открыть основной интерфейс">←</a>
+    <span class="widget-title">Automatika</span>
+    <span id="widget-status" class="widget-dot" data-state="off" aria-label="Нет связи"></span>
+  </header>
+
+  <main class="widget-main">
+    <section class="widget-hero">
+      <div class="widget-label">Колонна</div>
+      <div class="widget-big"><span id="widget-col">--.-</span><small>°C</small></div>
+    </section>
+
+    <section class="widget-grid">
+      <div class="widget-card">
+        <span>Куб</span>
+        <strong id="widget-cube">--.- °C</strong>
+      </div>
+      <div class="widget-card">
+        <span>Мощность</span>
+        <strong id="widget-power">—</strong>
+      </div>
+      <div class="widget-card">
+        <span>Собрано</span>
+        <strong id="widget-volume">—</strong>
+      </div>
+      <div class="widget-card">
+        <span>Режим</span>
+        <strong id="widget-mode">—</strong>
+      </div>
+    </section>
+
+    <div id="widget-stage" class="widget-stage">Ожидание</div>
+    <div id="widget-note" class="widget-note" role="status">Загрузка…</div>
+    <button id="widget-refresh" class="widget-refresh" type="button">Обновить</button>
+  </main>
+
+  <script src="/js/widget.js" defer></script>
+</body>
+</html>
