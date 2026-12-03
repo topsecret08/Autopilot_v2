@@ -279,6 +279,46 @@ def make_page(browser, base_url, api_requests):
                         {"id": "vacuum", "ready": 0, "reason": "нужен датчик вакуума"},
                     ],
                 }
+            elif path == "/api/preflight":
+                payload = {
+                    "ok": True, "ready": True,
+                    "checks": {
+                        "cube_sensor": True, "column_sensor": True,
+                        "scale": True, "zmpt": True, "estop_clear": True,
+                        "sd": False, "sd_migrated_to_hmi": True,
+                        "running": bool(state["running"]),
+                    },
+                    "storage": {
+                        "owner": "hmi_tf", "migrated_to_hmi": True,
+                        "controller_local_sd": False,
+                        "reason": "storage_migrated_to_hmi",
+                    },
+                    "warnings": 0,
+                }
+            elif path == "/api/history/processes":
+                payload = [
+                    {"id": 1, "started_ms": 1733000000000,
+                     "duration_sec": 7200, "heads_ml": 120,
+                     "body_ml": 640, "tails_ml": 80, "rating": 4,
+                     "recipe_id": "sugar"},
+                    {"id": 2, "started_ms": 1733100000000,
+                     "duration_sec": 6900, "heads_ml": 110,
+                     "body_ml": 700, "tails_ml": 60, "rating": 5,
+                     "recipe_id": "sugar"},
+                ]
+            elif path == "/api/run/report":
+                payload = {"quality": 82, "loss_pct": 2.5,
+                           "recommendations": []}
+            elif path == "/api/alerts":
+                payload = []
+            elif path in ("/api/calib/scale/tare", "/api/calib/scale/start"):
+                payload = {"ok": True}
+            elif path == "/api/calib/scale/points":
+                payload = {"points": []}
+            elif path in ("/api/calib/scale/points/add",
+                          "/api/calib/scale/points/clear",
+                          "/api/calib/scale/points/apply"):
+                payload = {"ok": True}
             elif path == "/api/overflow/reset":
                 payload = {"overflow_latched": False}
             elif path in ("/api/start", "/api/stop", "/api/pause", "/api/safety",

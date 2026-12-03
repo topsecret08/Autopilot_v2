@@ -72,7 +72,7 @@ and has shortcuts to "Dashboard", "Log" and "Settings".
 ## 6. First run of a process
 
 1. Check the readings: the still and column should be close to room temperature, and
-   the cooling flow should be above 0.5 l/min.
+   the cooling flow should be above 0.3 l/min.
 2. Set the power manually (for example 30–40 %) and check that the temperature rises.
 3. For the automatic mode, set up a profile and PID (see
    [USER_GUIDE.md](USER_GUIDE.md), section "Profiles and PID").

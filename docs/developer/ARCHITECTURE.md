@@ -89,9 +89,9 @@ HX711   ─┘             │                    A4988)
    переводит `/api/health` в `fail` при `estop active`, `safety fault`,
    нехватке внутренней RAM (< 40 КБ) или зависшей задаче.
 
-Пороговые значения — в `main/config.h`: `SAFE_MAX_PRESSURE = 3.0`,
-`SAFE_MAX_CUBE_T = 130 °C`, `SAFE_MAX_COLUMN_T = 105 °C`,
-`SAFE_MIN_FLOW = 0.5 л/мин`.
+Пороговые значения — в `main/config.h`: `SAFE_MAX_PRESSURE = 0.8`,
+`SAFE_MAX_CUBE_T = 110 °C`, `SAFE_MAX_COLUMN_T = 100 °C`,
+`SAFE_MIN_FLOW = 0.3 л/мин`.
 
 ## 5. Веб-слой и PWA
 

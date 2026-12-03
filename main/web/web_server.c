@@ -36,6 +36,10 @@ extern const uint8_t app_js_start[]     asm("_binary_app_js_start");
 extern const uint8_t app_js_end[]       asm("_binary_app_js_end");
 extern const uint8_t ux_js_start[]      asm("_binary_ux_js_start");
 extern const uint8_t ux_js_end[]        asm("_binary_ux_js_end");
+extern const uint8_t ux_v3_js_start[]   asm("_binary_ux_v3_js_start");
+extern const uint8_t ux_v3_js_end[]     asm("_binary_ux_v3_js_end");
+extern const uint8_t qr_js_start[]      asm("_binary_qr_js_start");
+extern const uint8_t qr_js_end[]        asm("_binary_qr_js_end");
 extern const uint8_t menu_js_start[]    asm("_binary_menu_js_start");
 extern const uint8_t menu_js_end[]      asm("_binary_menu_js_end");
 extern const uint8_t gestures_js_start[] asm("_binary_gestures_js_start");
@@ -60,6 +64,12 @@ extern const uint8_t tokens_generated_css_start[] asm("_binary_tokens_generated_
 extern const uint8_t tokens_generated_css_end[]   asm("_binary_tokens_generated_css_end");
 extern const uint8_t components_css_start[] asm("_binary_components_css_start");
 extern const uint8_t components_css_end[]   asm("_binary_components_css_end");
+extern const uint8_t widget_css_start[] asm("_binary_widget_css_start");
+extern const uint8_t widget_css_end[]   asm("_binary_widget_css_end");
+extern const uint8_t widget_html_start[] asm("_binary_widget_html_start");
+extern const uint8_t widget_html_end[]   asm("_binary_widget_html_end");
+extern const uint8_t widget_js_start[]  asm("_binary_widget_js_start");
+extern const uint8_t widget_js_end[]    asm("_binary_widget_js_end");
 extern const uint8_t charts_js_start[]  asm("_binary_charts_js_start");
 extern const uint8_t charts_js_end[]    asm("_binary_charts_js_end");
 extern const uint8_t api_js_start[]     asm("_binary_api_js_start");
@@ -137,6 +147,14 @@ static esp_err_t h_uxjs(httpd_req_t *r) {
     return send_embedded(r, "/js/ux.js", "application/javascript; charset=utf-8",
                          ux_js_start, ux_js_end);
 }
+static esp_err_t h_uxv3js(httpd_req_t *r) {
+    return send_embedded(r, "/js/ux-v3.js", "application/javascript; charset=utf-8",
+                         ux_v3_js_start, ux_v3_js_end);
+}
+static esp_err_t h_qrjs(httpd_req_t *r) {
+    return send_embedded(r, "/js/qr.js", "application/javascript; charset=utf-8",
+                         qr_js_start, qr_js_end);
+}
 static esp_err_t h_menujs(httpd_req_t *r) {
     return send_embedded(r, "/js/menu.js", "application/javascript; charset=utf-8",
                          menu_js_start, menu_js_end);
@@ -164,6 +182,18 @@ static esp_err_t h_sessionwidgetjs(httpd_req_t *r) {
 static esp_err_t h_storagestatusjs(httpd_req_t *r) {
     return send_embedded(r, "/js/storage-status.js", "application/javascript; charset=utf-8",
                          storage_status_js_start, storage_status_js_end);
+}
+static esp_err_t h_widget(httpd_req_t *r) {
+    return send_embedded(r, "/widget.html", "text/html; charset=utf-8",
+                         widget_html_start, widget_html_end);
+}
+static esp_err_t h_widgetjs(httpd_req_t *r) {
+    return send_embedded(r, "/js/widget.js", "application/javascript; charset=utf-8",
+                         widget_js_start, widget_js_end);
+}
+static esp_err_t h_widgetcss(httpd_req_t *r) {
+    return send_embedded(r, "/css/widget.css", "text/css; charset=utf-8",
+                         widget_css_start, widget_css_end);
 }
 static esp_err_t h_uplotjs(httpd_req_t *r) {
     return send_embedded(r, "/vendor/uPlot.iife.min.js",
@@ -388,6 +418,8 @@ static void register_static(httpd_handle_t srv) {
         { .uri="/index.html",    .method=HTTP_GET, .handler=h_index },
         { .uri="/js/app.js",     .method=HTTP_GET, .handler=h_appjs },
         { .uri="/js/ux.js",      .method=HTTP_GET, .handler=h_uxjs },
+        { .uri="/js/ux-v3.js",   .method=HTTP_GET, .handler=h_uxv3js },
+        { .uri="/js/qr.js",      .method=HTTP_GET, .handler=h_qrjs },
         { .uri="/js/menu.js",    .method=HTTP_GET, .handler=h_menujs },
         { .uri="/js/gestures.js", .method=HTTP_GET, .handler=h_gesturesjs },
         { .uri="/js/tab-swipe.js", .method=HTTP_GET, .handler=h_tabswipejs },
@@ -395,6 +427,9 @@ static void register_static(httpd_handle_t srv) {
         { .uri="/js/pull-refresh.js", .method=HTTP_GET, .handler=h_pullrefreshjs },
         { .uri="/js/session-widget.js", .method=HTTP_GET, .handler=h_sessionwidgetjs },
         { .uri="/js/storage-status.js", .method=HTTP_GET, .handler=h_storagestatusjs },
+        { .uri="/widget.html",   .method=HTTP_GET, .handler=h_widget },
+        { .uri="/js/widget.js",  .method=HTTP_GET, .handler=h_widgetjs },
+        { .uri="/css/widget.css", .method=HTTP_GET, .handler=h_widgetcss },
         { .uri="/vendor/uPlot.iife.min.js", .method=HTTP_GET, .handler=h_uplotjs },
         { .uri="/vendor/uPlot.min.css",     .method=HTTP_GET, .handler=h_uplotcss },
         { .uri="/app.js",        .method=HTTP_GET, .handler=h_appjs },

@@ -71,7 +71,7 @@ capa offline y tiene accesos directos a «Panel», «Registro» y «Ajustes».
 ## 6. Primer arranque de un proceso
 
 1. Comprueba las lecturas: el hervidor y la columna deben estar cerca de la temperatura
-   ambiente, y el caudal de refrigeración por encima de 0,5 l/min.
+   ambiente, y el caudal de refrigeración por encima de 0,3 l/min.
 2. Ajusta la potencia manualmente (por ejemplo 30–40 %) y comprueba que la temperatura sube.
 3. Para el modo automático, configura un perfil y el PID (ver
    [USER_GUIDE.md](USER_GUIDE.md), sección «Perfiles y PID»).
