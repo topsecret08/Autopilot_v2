@@ -60,6 +60,19 @@ class CalculatorsTest {
     }
 
     @Test
+    fun headsAreShareOfAbsoluteAlcohol() {
+        // 20 л × 12 % = 2.4 л абс. спирта; 7 % голов = 168 мл.
+        assertEquals(168.0, Calculators.headsMl(20.0, 12.0, 7.0), 1e-6)
+        assertEquals(240.0, Calculators.headsMl(20.0, 12.0, 10.0), 1e-6)
+    }
+
+    @Test
+    fun headsCalculatorShowsMillilitres() {
+        val lines = CalcKind.HEADS.result(listOf(20.0, 12.0, 7.0))
+        assertTrue(lines.contains("Головы: 168 мл"))
+    }
+
+    @Test
     fun sugarGivesAlcoholYield() {
         assertEquals(3.0, Calculators.sugarAlcohol(5.0), delta)
         assertEquals(2.5, Calculators.sugarAlcoholPractical(5.0), delta)

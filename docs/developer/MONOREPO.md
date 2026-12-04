@@ -451,7 +451,7 @@ protocol   : 2.0.0 OK
 Automatika-Controller-v1.0.1.zip
 Automatika-HMI-v0.9.6-hmi1.zip
 Automatika-v1.0.1-ctrl1.exe    # существующий конфигуратор
-Autopilot-v1.1.0.apk           # текущее Android-приложение (versionName 1.1.0, versionCode 12)
+Autopilot-v1.1.1.apk           # текущее Android-приложение (versionName 1.1.1, versionCode 13)
 manifest.json                  # из VERSION.json
 sbom-controller.spdx.json
 sbom-hmi.spdx.json
