@@ -85,6 +85,10 @@ static bool parse_cmd_json(const char *json, can_hmi_cmd_t *out)
         out->cmd = CAN_HMI_CMD_STOP;
     } else if (strcmp(cmd, "pause") == 0) {
         out->cmd = CAN_HMI_CMD_PAUSE;
+    } else if (strcmp(cmd, "resume") == 0 || strcmp(cmd, "continue") == 0) {
+        out->cmd = CAN_HMI_CMD_RESUME;
+    } else if (strcmp(cmd, "overflow_reset") == 0 || strcmp(cmd, "reset_overflow") == 0) {
+        out->cmd = CAN_HMI_CMD_OVERFLOW_RESET;
     } else if (strcmp(cmd, "power") == 0) {
         out->cmd = CAN_HMI_CMD_POWER;
         const cJSON *v = cJSON_GetObjectItemCaseSensitive(root, "value");
@@ -103,6 +107,22 @@ static bool parse_cmd_json(const char *json, can_hmi_cmd_t *out)
         out->cmd = CAN_HMI_CMD_SAFETY_RESET;
     } else if (strcmp(cmd, "ping") == 0) {
         out->cmd = CAN_HMI_CMD_PING;
+    } else if (strcmp(cmd, "get_param") == 0 || strcmp(cmd, "read_param") == 0) {
+        out->cmd = CAN_HMI_CMD_GET_PARAM;
+        const cJSON *pj = cJSON_GetObjectItemCaseSensitive(root, "param");
+        const char *param = cJSON_IsString(pj) ? pj->valuestring : "";
+        if (strcmp(param, "t_fix") == 0) out->p0 = CAN_HMI_PARAM_T_FIX;
+        else if (strcmp(param, "open_s") == 0 || strcmp(param, "open_time_sec") == 0) out->p0 = CAN_HMI_PARAM_OPEN_S;
+        else if (strcmp(param, "close_s") == 0 || strcmp(param, "close_time_sec") == 0) out->p0 = CAN_HMI_PARAM_CLOSE_S;
+        else if (strcmp(param, "hysteresis") == 0) out->p0 = CAN_HMI_PARAM_HYSTERESIS;
+        else if (strcmp(param, "decrement") == 0) out->p0 = CAN_HMI_PARAM_DECREMENT;
+        else if (strcmp(param, "min_open") == 0) out->p0 = CAN_HMI_PARAM_MIN_OPEN;
+        else if (strcmp(param, "heads_timer") == 0) out->p0 = CAN_HMI_PARAM_HEADS_TIMER;
+        else if (strcmp(param, "tails_end") == 0) out->p0 = CAN_HMI_PARAM_TAILS_END;
+        else if (strcmp(param, "reflux") == 0 || strcmp(param, "phlegm") == 0) out->p0 = CAN_HMI_PARAM_REFLUX;
+        else if (strcmp(param, "power") == 0) out->p0 = CAN_HMI_PARAM_POWER;
+        else if (strcmp(param, "setpoint") == 0) out->p0 = CAN_HMI_PARAM_SETPOINT;
+        else ok = false;
     } else if (strcmp(cmd, "set_param") == 0) {
         out->cmd = CAN_HMI_CMD_SET_PARAM;
         const cJSON *pj = cJSON_GetObjectItemCaseSensitive(root, "param");
@@ -111,15 +131,65 @@ static bool parse_cmd_json(const char *json, can_hmi_cmd_t *out)
         if (strcmp(param, "t_fix") == 0) out->p0 = CAN_HMI_PARAM_T_FIX;
         else if (strcmp(param, "open_s") == 0 || strcmp(param, "open_time_sec") == 0) out->p0 = CAN_HMI_PARAM_OPEN_S;
         else if (strcmp(param, "close_s") == 0 || strcmp(param, "close_time_sec") == 0) out->p0 = CAN_HMI_PARAM_CLOSE_S;
+        else if (strcmp(param, "hysteresis") == 0 || strcmp(param, "body_hysteresis_c") == 0) out->p0 = CAN_HMI_PARAM_HYSTERESIS;
+        else if (strcmp(param, "decrement") == 0 || strcmp(param, "body_decrement_percent") == 0) out->p0 = CAN_HMI_PARAM_DECREMENT;
+        else if (strcmp(param, "min_open") == 0 || strcmp(param, "min_open_s") == 0 || strcmp(param, "body_min_open_time_sec") == 0) out->p0 = CAN_HMI_PARAM_MIN_OPEN;
+        else if (strcmp(param, "heads_timer") == 0 || strcmp(param, "heads_timer_min") == 0) out->p0 = CAN_HMI_PARAM_HEADS_TIMER;
+        else if (strcmp(param, "tails_end") == 0 || strcmp(param, "tails_temperature_end") == 0) out->p0 = CAN_HMI_PARAM_TAILS_END;
+        else if (strcmp(param, "reflux") == 0 || strcmp(param, "phlegm") == 0) out->p0 = CAN_HMI_PARAM_REFLUX;
+        else if (strcmp(param, "power") == 0) out->p0 = CAN_HMI_PARAM_POWER;
+        else if (strcmp(param, "setpoint") == 0 || strcmp(param, "ustavka") == 0) out->p0 = CAN_HMI_PARAM_SETPOINT;
         else ok = false;
         if (ok) {
             if (!cJSON_IsNumber(vj)) ok = false;
             else {
                 float v = (float)vj->valuedouble;
-                int16_t raw = (int16_t)lroundf(v * 100.0f);
-                can_hmi_put_i16(&out->p1, raw);
+                bool is_valve_time = (out->p0 == CAN_HMI_PARAM_OPEN_S || out->p0 == CAN_HMI_PARAM_CLOSE_S);
+                if (is_valve_time) {
+                    uint16_t raw = (uint16_t)lroundf(v * 10.0f);
+                    can_hmi_put_u16(&out->p1, raw);
+                } else {
+                    int16_t raw = (int16_t)lroundf(v * 100.0f);
+                    can_hmi_put_i16(&out->p1, raw);
+                }
             }
         }
+    } else if (strcmp(cmd, "profile_list") == 0) {
+        out->cmd = CAN_HMI_CMD_PROFILE_LIST;
+    } else if (strcmp(cmd, "profile_save") == 0) {
+        out->cmd = CAN_HMI_CMD_PROFILE_SAVE;
+    } else if (strcmp(cmd, "profile_load") == 0) {
+        out->cmd = CAN_HMI_CMD_PROFILE_LOAD;
+    } else if (strcmp(cmd, "profile_delete") == 0) {
+        out->cmd = CAN_HMI_CMD_PROFILE_DELETE;
+    } else if (strcmp(cmd, "pid_set") == 0) {
+        out->cmd = CAN_HMI_CMD_PID_SET;
+    } else if (strcmp(cmd, "pid_get") == 0) {
+        out->cmd = CAN_HMI_CMD_PID_GET;
+    } else if (strcmp(cmd, "pid_autotune_start") == 0) {
+        out->cmd = CAN_HMI_CMD_PID_AUTOTUNE_START;
+    } else if (strcmp(cmd, "pid_autotune_stop") == 0) {
+        out->cmd = CAN_HMI_CMD_PID_AUTOTUNE_STOP;
+    } else if (strcmp(cmd, "ota_begin") == 0) {
+        out->cmd = CAN_HMI_CMD_OTA_BEGIN;
+    } else if (strcmp(cmd, "ota_chunk") == 0) {
+        out->cmd = CAN_HMI_CMD_OTA_CHUNK;
+    } else if (strcmp(cmd, "ota_end") == 0) {
+        out->cmd = CAN_HMI_CMD_OTA_END;
+    } else if (strcmp(cmd, "ota_status") == 0) {
+        out->cmd = CAN_HMI_CMD_OTA_STATUS;
+    } else if (strcmp(cmd, "ota_rollback") == 0) {
+        out->cmd = CAN_HMI_CMD_OTA_ROLLBACK;
+    } else if (strcmp(cmd, "mode_settings_get") == 0) {
+        out->cmd = CAN_HMI_CMD_MODE_SETTINGS_GET;
+    } else if (strcmp(cmd, "mode_settings_set") == 0) {
+        out->cmd = CAN_HMI_CMD_MODE_SETTINGS_SET;
+    } else if (strcmp(cmd, "mode_settings_reset") == 0) {
+        out->cmd = CAN_HMI_CMD_MODE_SETTINGS_RESET;
+    } else if (strcmp(cmd, "wifi_config_set") == 0) {
+        out->cmd = CAN_HMI_CMD_WIFI_CONFIG_SET;
+    } else if (strcmp(cmd, "get_mode_settings") == 0) {
+        out->cmd = CAN_HMI_CMD_GET_MODE_SETTINGS;
     } else {
         ok = false;
     }

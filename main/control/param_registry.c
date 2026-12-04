@@ -51,8 +51,8 @@ static void  p_setpoint_set(float v) { state_get()->target_cube_t = v; }
  * decimals — канонический источник для REST, LCD, PWA и HMI. */
 static const param_def_t s_params[PARAM_COUNT] = {
     [PARAM_T_FIX]      = { "t_fix",       "T фиксации",          "°C", 0.0f,  150.0f, 0.01f, true,  p_t_fix_get,       p_t_fix_set,       2 },
-    [PARAM_OPEN_TIME]  = { "open_time",   "Время открыт",        "с",  0.0f,  3600.0f, 0.01f, true,  p_open_get,        p_open_set,        2 },
-    [PARAM_CLOSE_TIME] = { "close_time",  "Время закрыт",        "с",  0.0f,  3600.0f, 0.01f, true,  p_close_get,       p_close_set,       2 },
+    [PARAM_OPEN_TIME]  = { "open_time",   "Время открыт",        "с",  0.0f,  6553.5f, 0.1f, true,  p_open_get,        p_open_set,        1 },
+    [PARAM_CLOSE_TIME] = { "close_time",  "Время закрыт",        "с",  0.0f,  6553.5f, 0.1f, true,  p_close_get,       p_close_set,       1 },
     [PARAM_HYSTERESIS] = { "hysteresis",  "Гистерезис",          "°C", 0.0f,  20.0f,  0.01f, true,  p_hyst_get,        p_hyst_set,        2 },
     [PARAM_DECREMENT]  = { "decrement",   "Декремент",           "%",  0.0f,  100.0f, 1.0f,  true,  p_decr_get,        p_decr_set,        0 },
     [PARAM_MIN_OPEN]   = { "min_open",    "Минимальный открыт",  "с",  0.01f, 60.0f,  0.01f, true,  p_min_open_get,    p_min_open_set,    2 },

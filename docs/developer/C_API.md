@@ -1,7 +1,7 @@
 # C API
 
 Сгенерировано `tools/gen_api_docs.py` из комментариев в заголовках.
-Всего функций: 201.
+Всего функций: 202.
 
 Не редактируйте вручную: измените комментарий в `.h` и перегенерируйте.
 
@@ -945,6 +945,14 @@ void wifi_prov_set_httpd_handle(httpd_handle_t handle);
 
 Передать внешний httpd handle, чтобы provisioning использовал наш web server
 (избегает конфликта порта 80 в режиме AP/provisioning).
+
+## `main/net/wifi_reserve.h`
+
+```c
+esp_err_t wifi_reserve_send(const uint8_t *payload, size_t payload_len);
+```
+
+Отправить один кадр (payload) подключённому HMI. Возвращает ESP_OK при успехе.
 
 ## `main/ota/ota_guard.h`
 

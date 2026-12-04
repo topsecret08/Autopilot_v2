@@ -8,6 +8,9 @@ add_executable(automatika_host_tests
     test_main.c
     test_logic_extra.c
     "${HMI_MAIN_DIR}/hmi_upload_contract.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../../protocol/wifi_hmi/wifi_hmi_proto.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../../main/control/profile_logic.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../../main/control/ota_chunk_logic.c"
 )
 target_include_directories(automatika_host_tests PRIVATE
     "${MAIN_DIR}"
@@ -16,6 +19,7 @@ target_include_directories(automatika_host_tests PRIVATE
     "${MAIN_DIR}/web"
     "${MAIN_DIR}/ota"
     "${HMI_MAIN_DIR}"
+    "${CMAKE_CURRENT_LIST_DIR}/../../protocol"
 )
 target_compile_options(automatika_host_tests PRIVATE -Wall -Wextra -Werror)
 if(UNIX)

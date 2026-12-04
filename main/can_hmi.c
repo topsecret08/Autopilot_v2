@@ -2,6 +2,7 @@
 
 #include "can_hmi_proto.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -20,8 +21,10 @@
 #include "control/ctrl_dose.h"
 #include "control/ctrl_heater.h"
 #include "control/ctrl_safety.h"
+#include "control/ctrl_overflow.h"
 #include "control/safety_gate.h"
 #include "control/fraction_periodic.h"
+#include "control/param_registry.h"
 #include "core/storage.h"
 #include "db/db_manager.h"
 #include "verify/verify_db.h"
@@ -285,20 +288,81 @@ static void handle_cmd(const can_hmi_cmd_t *cmd)
         return;
     }
     case CAN_HMI_CMD_SET_PARAM: {
-        int16_t raw = can_hmi_i16(&cmd->p1);
-        float value = (float)raw / 100.0f;
-        const char *name = NULL;
+        param_id_t pid;
+        bool known = true;
+        bool valve_time = false;
         switch (cmd->p0) {
-        case CAN_HMI_PARAM_T_FIX:   name = "t_fix"; break;
-        case CAN_HMI_PARAM_OPEN_S:  name = "open_time_sec"; break;
-        case CAN_HMI_PARAM_CLOSE_S: name = "close_time_sec"; break;
-        default: break;
+        case CAN_HMI_PARAM_T_FIX: pid = PARAM_T_FIX; break;
+        case CAN_HMI_PARAM_OPEN_S: pid = PARAM_OPEN_TIME; valve_time = true; break;
+        case CAN_HMI_PARAM_CLOSE_S: pid = PARAM_CLOSE_TIME; valve_time = true; break;
+        case CAN_HMI_PARAM_HYSTERESIS: pid = PARAM_HYSTERESIS; break;
+        case CAN_HMI_PARAM_DECREMENT: pid = PARAM_DECREMENT; break;
+        case CAN_HMI_PARAM_MIN_OPEN: pid = PARAM_MIN_OPEN; break;
+        case CAN_HMI_PARAM_HEADS_TIMER: pid = PARAM_HEADS_TIMER; break;
+        case CAN_HMI_PARAM_TAILS_END: pid = PARAM_TAILS_END; break;
+        case CAN_HMI_PARAM_REFLUX: pid = PARAM_REFLUX; break;
+        case CAN_HMI_PARAM_POWER: pid = PARAM_POWER; break;
+        case CAN_HMI_PARAM_SETPOINT: pid = PARAM_SETPOINT; break;
+        default: known = false; break;
         }
-        if (!name) { err = CAN_HMI_ERR_UNKNOWN; }
+        if (!known) { err = CAN_HMI_ERR_UNKNOWN; }
+        else if (param_is_locked(pid)) { err = CAN_HMI_ERR_MODE; }
         else {
-            esp_err_t e = fsel_set_param(name, value);
-            ok = (e == ESP_OK);
+            float value;
+            if (valve_time) {
+                uint16_t raw = can_hmi_u16(&cmd->p1);
+                value = (float)raw / 10.0f; /* 0.1 s units -> seconds */
+            } else {
+                int16_t raw = can_hmi_i16(&cmd->p1);
+                value = (float)raw / 100.0f;
+            }
+            if (cmd->p0 == CAN_HMI_PARAM_HEADS_TIMER) value = value; /* minutes */
+            ok = param_write(pid, value);
             err = ok ? CAN_HMI_ERR_OK : CAN_HMI_ERR_VALUE;
+        }
+        break;
+    }
+    case CAN_HMI_CMD_RESUME: {
+        if (!state_get()->is_running) { err = CAN_HMI_ERR_NOT_RUNNING; }
+        else { state_get()->is_paused = false; ok = true; err = CAN_HMI_ERR_OK; }
+        break;
+    }
+    case CAN_HMI_CMD_OVERFLOW_RESET: {
+        ctrl_overflow_clear();
+        ok = true; err = CAN_HMI_ERR_OK;
+        break;
+    }
+    case CAN_HMI_CMD_GET_PARAM: {
+        param_id_t pid;
+        bool known = true;
+        bool valve_time = false;
+        switch (cmd->p0) {
+        case CAN_HMI_PARAM_T_FIX: pid = PARAM_T_FIX; break;
+        case CAN_HMI_PARAM_OPEN_S: pid = PARAM_OPEN_TIME; valve_time = true; break;
+        case CAN_HMI_PARAM_CLOSE_S: pid = PARAM_CLOSE_TIME; valve_time = true; break;
+        case CAN_HMI_PARAM_HYSTERESIS: pid = PARAM_HYSTERESIS; break;
+        case CAN_HMI_PARAM_DECREMENT: pid = PARAM_DECREMENT; break;
+        case CAN_HMI_PARAM_MIN_OPEN: pid = PARAM_MIN_OPEN; break;
+        case CAN_HMI_PARAM_HEADS_TIMER: pid = PARAM_HEADS_TIMER; break;
+        case CAN_HMI_PARAM_TAILS_END: pid = PARAM_TAILS_END; break;
+        case CAN_HMI_PARAM_REFLUX: pid = PARAM_REFLUX; break;
+        case CAN_HMI_PARAM_POWER: pid = PARAM_POWER; break;
+        case CAN_HMI_PARAM_SETPOINT: pid = PARAM_SETPOINT; break;
+        default: known = false; break;
+        }
+        if (!known) { err = CAN_HMI_ERR_UNKNOWN; }
+        else {
+            float v = param_read(pid);
+            uint16_t raw;
+            if (valve_time) raw = (uint16_t)lroundf(v * 10.0f);
+            else raw = (uint16_t)lroundf(v * 100.0f);
+            const param_def_t *def = param_get_at((int)pid);
+            uint8_t data4[4] = { (uint8_t)(raw & 0xFFu), (uint8_t)((raw >> 8) & 0xFFu),
+                                 param_is_locked(pid) ? 1u : 0u,
+                                 def ? (uint8_t)def->decimals : 0u };
+            ok = true; err = CAN_HMI_ERR_OK;
+            send_ack(cmd->seq, CAN_HMI_ACK_PARAM, ok, err, data4);
+            return;
         }
         break;
     }
@@ -312,6 +376,27 @@ static void handle_cmd(const can_hmi_cmd_t *cmd)
         send_ack(cmd->seq, CAN_HMI_ACK_STORAGE, true, CAN_HMI_ERR_OK, data4);
         return;
     }
+    case CAN_HMI_CMD_PROFILE_LIST:
+    case CAN_HMI_CMD_PROFILE_SAVE:
+    case CAN_HMI_CMD_PROFILE_LOAD:
+    case CAN_HMI_CMD_PROFILE_DELETE:
+    case CAN_HMI_CMD_PID_SET:
+    case CAN_HMI_CMD_PID_GET:
+    case CAN_HMI_CMD_PID_AUTOTUNE_START:
+    case CAN_HMI_CMD_PID_AUTOTUNE_STOP:
+    case CAN_HMI_CMD_OTA_BEGIN:
+    case CAN_HMI_CMD_OTA_CHUNK:
+    case CAN_HMI_CMD_OTA_END:
+    case CAN_HMI_CMD_OTA_STATUS:
+    case CAN_HMI_CMD_OTA_ROLLBACK:
+    case CAN_HMI_CMD_MODE_SETTINGS_GET:
+    case CAN_HMI_CMD_MODE_SETTINGS_SET:
+    case CAN_HMI_CMD_MODE_SETTINGS_RESET:
+    case CAN_HMI_CMD_WIFI_CONFIG_SET:
+    case CAN_HMI_CMD_GET_MODE_SETTINGS:
+        /* v2.2 stubs: recognized, full implementation pending NVS/PID/OTA */
+        ok = true; err = CAN_HMI_ERR_OK;
+        break;
     default:
         err = CAN_HMI_ERR_UNKNOWN;
         break;
