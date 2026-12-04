@@ -53,6 +53,15 @@ private val APP_TILE = MenuItem(
     colorCategory = 10,
 )
 
+/** Пункт «Справочник»: калькуляторы, рецепты, справка и техдокументация внутри APK. */
+private val REF_TILE = MenuItem(
+    id = "app.reference",
+    icon = "📚",
+    title = "Справочник",
+    type = MenuType.SCREEN,
+    colorCategory = 9,
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AutopilotScreen(vm: AutopilotViewModel) {
@@ -60,7 +69,7 @@ fun AutopilotScreen(vm: AutopilotViewModel) {
     val role = ui.settings.role
 
     val context = LocalContext.current
-    val rootMenu = remember(context) { HmiMenu.load(context) + APP_TILE }
+    val rootMenu = remember(context) { listOf(REF_TILE) + HmiMenu.load(context) + APP_TILE }
     val stack = remember { mutableStateListOf<MenuItem>() }
     var editor by remember { mutableStateOf<MenuOutcome.Editor?>(null) }
     var view by remember { mutableStateOf<MenuOutcome.View?>(null) }
@@ -73,16 +82,20 @@ fun AutopilotScreen(vm: AutopilotViewModel) {
     var help by remember { mutableStateOf<MenuOutcome.Help?>(null) }
     var diag by remember { mutableStateOf<MenuOutcome.Diag?>(null) }
     var appPage by remember { mutableStateOf(false) }
+    var reference by remember { mutableStateOf<RefTab?>(null) }
+    var doc by remember { mutableStateOf<String?>(null) }
     var pending by remember { mutableStateOf<Pair<MenuItem, MenuOutcome>?>(null) }
     var notice by remember { mutableStateOf("") }
 
     val currentEditor = editor
-    val atRoot = currentEditor == null && view == null && calc == null && !graph && !historyOpen && !aiOpen && maint == null && recipes == null && help == null && diag == null && !appPage && stack.isEmpty()
+    val currentReference = reference
+    val atRoot = currentEditor == null && view == null && calc == null && !graph && !historyOpen && !aiOpen && maint == null && recipes == null && help == null && diag == null && !appPage && currentReference == null && doc == null && stack.isEmpty()
 
     fun back() {
         when {
             currentEditor != null -> editor = null
             view != null -> view = null
+            doc != null -> doc = null
             calc != null -> calc = null
             graph -> graph = false
             historyOpen -> historyOpen = false
@@ -91,6 +104,7 @@ fun AutopilotScreen(vm: AutopilotViewModel) {
             recipes != null -> recipes = null
             help != null -> help = null
             diag != null -> diag = null
+            currentReference != null -> reference = null
             appPage -> appPage = false
             stack.isNotEmpty() -> stack.removeAt(stack.lastIndex)
         }
@@ -100,6 +114,10 @@ fun AutopilotScreen(vm: AutopilotViewModel) {
         notice = ""
         if (item.id == APP_TILE.id) {
             appPage = true
+            return
+        }
+        if (item.id == REF_TILE.id) {
+            reference = RefTab.CALC
             return
         }
         if (!MenuRules.isAvailable(item, role)) {
@@ -136,6 +154,8 @@ fun AutopilotScreen(vm: AutopilotViewModel) {
         recipes != null -> recipes?.title ?: "Рецепты"
         help != null -> help?.title ?: "Справка"
         diag != null -> diag?.kind?.title ?: "Диагностика"
+        doc != null -> "Техническая документация"
+        currentReference != null -> "Справочник: ${currentReference.title}"
         appPage -> "Приложение и подключение"
         stack.isNotEmpty() -> stack.last().title
         else -> "Главное меню"
@@ -159,7 +179,7 @@ fun AutopilotScreen(vm: AutopilotViewModel) {
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             LinkBanner(ui)
-            if (atRoot) Dashboard(ui, vm) else StatusStrip(ui, vm)
+            if (atRoot) Dashboard(ui, vm, onReference = { reference = it }) else StatusStrip(ui, vm)
             if (notice.isNotBlank()) {
                 Card(Modifier.fillMaxWidth()) {
                     Text(notice, Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium)
@@ -173,9 +193,18 @@ fun AutopilotScreen(vm: AutopilotViewModel) {
                 historyOpen -> HistoryCard(vm)
                 aiOpen -> AiStatusCard(vm)
                 maint != null -> maint?.let { MaintenanceCard(it.kind, vm) }
-                recipes != null -> recipes?.let { RecipesCard(it.category, it.title, vm) }
+                recipes != null -> recipes?.let { RecipesCard(it.category, it.title) }
                 help != null -> help?.let { HelpCard(it.articleId, it.title, vm) }
                 diag != null -> diag?.let { DiagCard(it.kind, vm) }
+                doc != null -> doc?.let { DocCard(it) }
+                currentReference != null -> ReferenceScreen(
+                    tab = currentReference,
+                    onTab = { reference = it },
+                    onCalc = { calc = MenuOutcome.Calc(it) },
+                    onRecipes = { category, title -> recipes = MenuOutcome.Recipes(category, title) },
+                    onHelp = { id, title -> help = MenuOutcome.Help(id, title) },
+                    onDoc = { doc = it },
+                )
                 appPage -> AppPage(ui, vm)
                 stack.isEmpty() -> groupRootMenu(rootMenu).forEach { (section, items) ->
                     Text(section, style = MaterialTheme.typography.titleMedium)
@@ -306,7 +335,7 @@ private fun RoleCard(settings: Settings, onRole: (Int) -> Unit) {
 
 /** Главный экран по образцу дисплея: температуры, мощность, пауза и стоп, строка безопасности. */
 @Composable
-private fun Dashboard(ui: UiState, vm: AutopilotViewModel) {
+private fun Dashboard(ui: UiState, vm: AutopilotViewModel, onReference: (RefTab) -> Unit) {
     val state = ui.state
     val running = state?.running == true
     val alarm = state != null && (!state.safetyOk || state.estop)
@@ -317,6 +346,7 @@ private fun Dashboard(ui: UiState, vm: AutopilotViewModel) {
             TempCard("ЦАРГА", fmt(state?.column), Modifier.weight(1f))
         }
         PowerCard(ui, vm)
+        QuickReference(onOpen = onReference)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(
                 onClick = { vm.pause() },
@@ -337,6 +367,31 @@ private fun Dashboard(ui: UiState, vm: AutopilotViewModel) {
                 color = if (alarm) MaterialTheme.colorScheme.error else Color(0xFF2ECC71),
                 fontWeight = FontWeight.SemiBold,
             )
+        }
+    }
+}
+
+@Composable
+private fun QuickReference(onOpen: (RefTab) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            "Справочник",
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(RefTab.CALC, RefTab.RECIPES).forEach { tab ->
+                OutlinedButton(onClick = { onOpen(tab) }, modifier = Modifier.weight(1f)) {
+                    Text("${tab.icon} ${tab.title}")
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(RefTab.HELP, RefTab.DOCS).forEach { tab ->
+                OutlinedButton(onClick = { onOpen(tab) }, modifier = Modifier.weight(1f)) {
+                    Text("${tab.icon} ${tab.title}")
+                }
+            }
         }
     }
 }

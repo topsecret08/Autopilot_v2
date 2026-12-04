@@ -61,9 +61,16 @@ data class AiStatus(
 )
 
 /** Рецепт в списке (/api/recipes). */
-data class RecipeSummary(val id: String, val name: String, val category: String, val description: String)
+data class RecipeSummary(
+    val id: String,
+    val name: String,
+    val category: String,
+    val description: String,
+    val abv: Double? = null,
+    val ibu: Double? = null,
+)
 
-/** Полный рецепт (/api/recipe?id=...): ингредиенты и шаги в Markdown. */
+/** Полный рецепт (/api/recipe?id=...): ингредиенты, параметры и шаги в Markdown. */
 data class RecipeDetail(
     val id: String,
     val name: String,
@@ -71,6 +78,13 @@ data class RecipeDetail(
     val description: String,
     val ingredients: String,
     val stepsMd: String,
+    val og: Double? = null,
+    val fg: Double? = null,
+    val abv: Double? = null,
+    val ibu: Double? = null,
+    val srm: Double? = null,
+    val mashTemp: Double? = null,
+    val mashMin: Double? = null,
 )
 
 /** Статья справки (/api/help?id=...): Markdown из APK или с контроллера. */

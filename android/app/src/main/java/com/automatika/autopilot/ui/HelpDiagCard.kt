@@ -63,7 +63,14 @@ fun HelpCard(articleId: String, title: String, vm: AutopilotViewModel) {
                 }
             }) { Text("Обновить") }
             if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodySmall)
-            article?.let { Text(it.contentMd, style = MaterialTheme.typography.bodyMedium) }
+            article?.let {
+                MarkdownText(it.contentMd)
+                Text(
+                    "Статья встроена в приложение и доступна без контроллера.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }

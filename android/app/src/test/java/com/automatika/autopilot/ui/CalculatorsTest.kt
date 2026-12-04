@@ -53,6 +53,19 @@ class CalculatorsTest {
     }
 
     @Test
+    fun blendUsesWeightedAverage() {
+        assertEquals(50.0, Calculators.blendAbv(10.0, 60.0, 10.0, 40.0), delta)
+        assertEquals(60.0, Calculators.blendAbv(10.0, 60.0, 0.0, 0.0), delta)
+        assertEquals(0.0, Calculators.blendAbv(0.0, 0.0, 0.0, 0.0), delta)
+    }
+
+    @Test
+    fun sugarGivesAlcoholYield() {
+        assertEquals(3.0, Calculators.sugarAlcohol(5.0), delta)
+        assertEquals(2.5, Calculators.sugarAlcoholPractical(5.0), delta)
+    }
+
+    @Test
     fun formatUsesDotDecimalSeparator() {
         assertEquals("1.40", formatNumber(1.4, 2))
     }

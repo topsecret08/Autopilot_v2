@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Статические данные для Android-приложения: справка и каталог рецептов.
+"""Статические данные для Android-приложения: справка, каталог рецептов и техдокументация.
 
 Источник — generate_sdcard.py (тот же набор, что уходит на SD-карту).
 Результат кладётся в android/app/src/main/assets/static/ и вшивается в APK,
@@ -23,6 +23,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 GENERATOR = ROOT / "generate_sdcard.py"
 TARGET = ROOT / "android" / "app" / "src" / "main" / "assets" / "static"
+DOC_SOURCE = ROOT / "android" / "content" / "docs"
 RECIPE_FILES = ("beer.json", "spirits.json", "mash.json")
 MINI_READMES = (
     "README.mini.md",
@@ -44,6 +45,7 @@ def build_into(out: Path) -> None:
             path = out / rel
             if path.is_file():
                 preserved[rel] = path.read_bytes()
+
     with tempfile.TemporaryDirectory() as tmp:
         # Генератор печатает кириллицу: не зависим от кодировки консоли (на CI — cp1252).
         env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
@@ -60,6 +62,12 @@ def build_into(out: Path) -> None:
             copy_lf(md, help_out / md.name)
         for name in RECIPE_FILES:
             copy_lf(src / "recipes" / name, recipes_out / name)
+        # Техдокументация живёт в android/content/docs (руками), а в APK
+        # попадает как assets/static/docs — тогда её видно и в --check.
+        docs_out = out / "docs"
+        docs_out.mkdir(parents=True)
+        for md in sorted(DOC_SOURCE.glob("*.md")):
+            copy_lf(md, docs_out / md.name)
         for rel, data in preserved.items():
             dst = out / rel
             dst.parent.mkdir(parents=True, exist_ok=True)

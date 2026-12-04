@@ -53,6 +53,18 @@ object Calculators {
     fun gabrielDilution(volume: Double, abvPct: Double): Double = gabrielAlcohol(volume, abvPct) / 0.28
 
     fun gabrielYield(volume: Double, abvPct: Double): Double = gabrielAlcohol(volume, abvPct) * 0.85 / 0.65
+
+    /** Итоговая крепость смеси двух объёмов. Нулевой объём даёт 0. */
+    fun blendAbv(v1: Double, a1: Double, v2: Double, a2: Double): Double {
+        val total = v1 + v2
+        return if (total <= 0.0) 0.0 else (v1 * a1 + v2 * a2) / total
+    }
+
+    /** Теоретический выход спирта из сахара: 0,6 л абсолютного спирта на 1 кг. */
+    fun sugarAlcohol(sugarKg: Double): Double = sugarKg * 0.6
+
+    /** Практический выход с учётом потерь: около 0,5 л абсолютного спирта на 1 кг сахара. */
+    fun sugarAlcoholPractical(sugarKg: Double): Double = sugarKg * 0.5
 }
 
 /** Ползунок калькулятора: подпись, границы, шаг, единица и значение по умолчанию (как в C). */
@@ -167,4 +179,49 @@ enum class CalcKind(
             )
         },
     ),
+    BLEND(
+        "Купаж",
+        listOf(
+            CalcSlider("Объём 1", 0.1, 50.0, 0.1, " л", 10.0),
+            CalcSlider("Крепость 1", 0.0, 96.0, 1.0, "%", 60.0),
+            CalcSlider("Объём 2", 0.1, 50.0, 0.1, " л", 10.0),
+            CalcSlider("Крепость 2", 0.0, 96.0, 1.0, "%", 40.0),
+        ),
+        { v ->
+            val total = v[0] + v[2]
+            val abv = Calculators.blendAbv(v[0], v[1], v[2], v[3])
+            listOf(
+                "Итого: ${formatNumber(total, 2)} л",
+                "Крепость смеси: ${formatNumber(abv, 1)} %",
+                "Чистый спирт: ${formatNumber(total * abv / 100.0, 2)} л",
+            )
+        },
+    ),
+    SUGAR_ALCOHOL(
+        "Сахар → спирт",
+        listOf(CalcSlider("Сахар", 1.0, 50.0, 0.5, " кг", 5.0)),
+        { v ->
+            val sugar = v[0]
+            listOf(
+                "Теоретический спирт: ${formatNumber(Calculators.sugarAlcohol(sugar), 2)} л",
+                "Практический выход: ${formatNumber(Calculators.sugarAlcoholPractical(sugar), 2)} л",
+                "Брага 20 %: ${formatNumber(Calculators.sugarAlcoholPractical(sugar) * 5, 1)} л",
+            )
+        },
+    ),
 }
+
+/** Короткое пояснение для списка калькуляторов: что считает и когда применять. */
+val CalcKind.summary: String
+    get() = when (this) {
+        CalcKind.DILUTION -> "Сколько воды добавить, чтобы получить нужную крепость"
+        CalcKind.SUGAR -> "Сахар, дрожжи и вода для сахарной браги"
+        CalcKind.GRAIN -> "Вода, ферменты и дрожжи для зерновой браги"
+        CalcKind.YIELD -> "Сколько напитка получится из браги"
+        CalcKind.ABV -> "Крепость пива по начальной и конечной плотности"
+        CalcKind.TEMP -> "Крепость дистиллята по температуре кипения"
+        CalcKind.PRESSURE -> "Поправка температуры кипения под давление"
+        CalcKind.GABRIEL -> "Фракции и разбавление по методу Габриэля"
+        CalcKind.BLEND -> "Крепость смеси двух спиртов"
+        CalcKind.SUGAR_ALCOHOL -> "Выход спирта из сахара"
+    }
