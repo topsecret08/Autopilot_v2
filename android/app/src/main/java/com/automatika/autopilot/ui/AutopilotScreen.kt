@@ -279,9 +279,22 @@ private fun StatusStrip(ui: UiState, vm: AutopilotViewModel) {
                 Text("Царга ${fmt(state?.column)} °C")
                 Text("Мощность ${fmt(state?.power)} %")
             }
+            if ((state?.abvStream ?: 0.0) > 0.0) {
+                Text(
+                    "Крепость в струе ${fmt(state?.abvStream)} %",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text(processText(state, alarm), style = MaterialTheme.typography.bodyMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (state?.paused == true) {
+                        OutlinedButton(
+                            onClick = { vm.resume() },
+                            enabled = !ui.busy && running,
+                        ) { Text("Продолжить") }
+                    }
                     OutlinedButton(
                         onClick = { vm.pause() },
                         enabled = !ui.busy && running && state?.paused != true,
@@ -345,9 +358,23 @@ private fun Dashboard(ui: UiState, vm: AutopilotViewModel, onReference: (RefTab)
             TempCard("КУБ", fmt(state?.cube), Modifier.weight(1f))
             TempCard("ЦАРГА", fmt(state?.column), Modifier.weight(1f))
         }
+        if ((state?.abvStream ?: 0.0) > 0.0) {
+            Text(
+                "Крепость в струе: ${fmt(state?.abvStream)} %",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
         PowerCard(ui, vm)
         QuickReference(onOpen = onReference)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (state?.paused == true) {
+                OutlinedButton(
+                    onClick = { vm.resume() },
+                    enabled = !ui.busy && running,
+                    modifier = Modifier.weight(1f),
+                ) { Text("ПРОДОЛЖИТЬ") }
+            }
             OutlinedButton(
                 onClick = { vm.pause() },
                 enabled = !ui.busy && running && state?.paused != true,

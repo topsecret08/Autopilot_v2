@@ -1,5 +1,7 @@
 package com.automatika.autopilot.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -20,9 +22,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.automatika.autopilot.data.BeerXml
+import com.automatika.autopilot.data.BeerXmlStore
 import com.automatika.autopilot.data.RecipeDetail
+import com.automatika.autopilot.data.RecipeSummary
 import com.automatika.autopilot.data.RecipePlan
 import com.automatika.autopilot.data.StaticContent
 import java.util.Locale
@@ -34,9 +40,33 @@ import java.util.Locale
 @Composable
 fun RecipesCard(category: String, title: String) {
     val recipes = remember(category) { StaticContent.recipes(category) }
+    val context = LocalContext.current
+    var imported by remember(category) { mutableStateOf(BeerXmlStore.recipes(context)) }
     var query by remember { mutableStateOf("") }
     var selectedId by remember { mutableStateOf<String?>(null) }
-    val selected = remember(selectedId) { selectedId?.let { StaticContent.recipe(it) } }
+    var importError by remember { mutableStateOf<String?>(null) }
+    val selected = remember(selectedId, imported) {
+        selectedId?.let { id -> imported.firstOrNull { it.id == id } ?: StaticContent.recipe(id) }
+    }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            try {
+                val text = context.contentResolver.openInputStream(uri)?.use {
+                    it.readBytes().toString(Charsets.UTF_8)
+                }.orEmpty()
+                val parsed = BeerXml.parseMany(text)
+                if (parsed.isEmpty()) {
+                    importError = "В файле не найдено рецептов BeerXML."
+                } else {
+                    BeerXmlStore.add(context, text)
+                    imported = BeerXmlStore.recipes(context)
+                    importError = null
+                }
+            } catch (e: Exception) {
+                importError = "Не удалось прочитать файл: ${e.message}"
+            }
+        }
+    }
 
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -50,7 +80,31 @@ fun RecipesCard(category: String, title: String) {
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                val visible = recipes.filter {
+                if (category == "beer") {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        OutlinedButton(onClick = {
+                            picker.launch(arrayOf("text/xml", "application/xml", "*/*"))
+                        }) { Text("Импорт BeerXML") }
+                        Text(
+                            if (imported.isEmpty()) "Файл .xml из Beersmith, Brewfather и др."
+                            else "Загружено: ${imported.size}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    importError?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
+                }
+                val importedSummaries = imported.map {
+                    RecipeSummary(it.id, it.name, it.category, it.description, it.abv, it.ibu)
+                }
+                val all = importedSummaries + recipes
+                val visible = all.filter {
                     query.isBlank() ||
                         it.name.contains(query.trim(), ignoreCase = true) ||
                         it.description.contains(query.trim(), ignoreCase = true)
@@ -100,7 +154,12 @@ fun RecipesCard(category: String, title: String) {
 private fun RecipeDetails(recipe: RecipeDetail, onBack: () -> Unit) {
     var factor by remember(recipe.id) { mutableFloatStateOf(1f) }
     val ingredients = RecipePlan.scaleIngredients(recipe.ingredients, factor.toDouble())
-    val steps = RecipePlan.plan(recipe, factor.toDouble())
+    val extraSteps = if (recipe.id.startsWith("bx-")) {
+        recipe.stepsMd.lines().map { it.trim() }.filter { it.isNotEmpty() }
+    } else {
+        emptyList()
+    }
+    val steps = RecipePlan.plan(recipe, factor.toDouble()) + extraSteps
 
     Text(recipe.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
     if (recipe.description.isNotBlank()) {

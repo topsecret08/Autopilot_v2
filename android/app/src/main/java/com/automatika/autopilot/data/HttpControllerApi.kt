@@ -41,6 +41,10 @@ class HttpControllerApi(
         request("POST", "/api/pause", "{}")
     }
 
+    override suspend fun resume() {
+        request("POST", "/api/resume", "{}")
+    }
+
     override suspend fun setPower(percent: Double?) {
         val body = if (percent == null) {
             JSONObject().put("mode", "auto")

@@ -108,6 +108,14 @@ class DemoController(
         if (pausedAtMs == null) pausedAtMs = clock()
     }
 
+    override suspend fun resume() {
+        if (runStartMs == null) throw ControllerException("процесс не запущен")
+        val paused = pausedAtMs ?: return
+        accumulatedMs = elapsedMs(paused)
+        runStartMs = clock()
+        pausedAtMs = null
+    }
+
     override suspend fun setPower(percent: Double?) {
         if (percent == null) {
             manualPower = null

@@ -19,6 +19,7 @@ object ControllerParser {
         tails = json.optDouble("tails", 0.0),
         mode = json.optString("mode", ""),
         elapsedSec = json.optInt("elapsed", 0),
+        abvStream = json.optDouble("abv_stream", 0.0),
     )
 
     /** /api/events отдаёт массив {ts_ms, type, name, msg}; выводим "имя  текст". */

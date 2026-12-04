@@ -17,6 +17,8 @@ data class ControllerState(
     val tails: Double,
     val mode: String,
     val elapsedSec: Int,
+    /** Живая крепость в струе, % (0 — нет данных/не перегонный режим). */
+    val abvStream: Double = 0.0,
 )
 
 data class ControllerHealth(val version: String, val uptimeSec: Long)
@@ -139,6 +141,8 @@ interface ControllerApi {
     suspend fun start(mode: String = "")
     suspend fun stop()
     suspend fun pause()
+    /** Снять паузу после восстановления сессии или потери датчика. */
+    suspend fun resume()
     /** null — автоматический режим мощности, иначе ручная мощность в процентах. */
     suspend fun setPower(percent: Double?)
     suspend fun resetSafety()

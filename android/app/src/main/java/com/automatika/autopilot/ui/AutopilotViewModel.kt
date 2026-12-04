@@ -100,6 +100,7 @@ class AutopilotViewModel(
     fun start(mode: String = "") = execute { it.start(mode) }
     fun stop() = execute { it.stop() }
     fun pause() = execute { it.pause() }
+    fun resume() = execute { it.resume() }
     fun setPower(percent: Double?) = execute { it.setPower(percent) }
     fun resetSafety() = execute { it.resetSafety() }
 

@@ -65,6 +65,13 @@ object Calculators {
 
     /** Практический выход с учётом потерь: около 0,5 л абсолютного спирта на 1 кг сахара. */
     fun sugarAlcoholPractical(sugarKg: Double): Double = sugarKg * 0.5
+
+    /**
+     * Объём голов в миллилитрах. Головы — доля абсолютного спирта в браге
+     * (обычно 5–10 %). Считаем: объём × крепость × доля.
+     */
+    fun headsMl(volumeL: Double, abvPct: Double, percentOfAlcohol: Double): Double =
+        volumeL * abvPct / 100.0 * (percentOfAlcohol / 100.0) * 1000.0
 }
 
 /** Ползунок калькулятора: подпись, границы, шаг, единица и значение по умолчанию (как в C). */
@@ -197,6 +204,23 @@ enum class CalcKind(
             )
         },
     ),
+    HEADS(
+        "Объём голов",
+        listOf(
+            CalcSlider("Объём браги", 5.0, 200.0, 1.0, " л", 20.0),
+            CalcSlider("Крепость браги", 5.0, 25.0, 0.5, "%", 12.0),
+            CalcSlider("Доля голов", 3.0, 12.0, 0.5, "% от спирта", 7.0),
+        ),
+        { v ->
+            val alcohol = Calculators.yieldPure(v[0], v[1])
+            val headsMl = Calculators.headsMl(v[0], v[1], v[2])
+            listOf(
+                "Чистый спирт: ${formatNumber(alcohol, 2)} л",
+                "Головы: ${formatNumber(headsMl, 0)} мл",
+                "Тело: ~${formatNumber(alcohol - headsMl / 1000.0, 2)} л абс. спирта",
+            )
+        },
+    ),
     SUGAR_ALCOHOL(
         "Сахар → спирт",
         listOf(CalcSlider("Сахар", 1.0, 50.0, 0.5, " кг", 5.0)),
@@ -224,4 +248,5 @@ val CalcKind.summary: String
         CalcKind.GABRIEL -> "Фракции и разбавление по методу Габриэля"
         CalcKind.BLEND -> "Крепость смеси двух спиртов"
         CalcKind.SUGAR_ALCOHOL -> "Выход спирта из сахара"
+        CalcKind.HEADS -> "Сколько голов отобрать из браги (5–10 % от спирта)"
     }
