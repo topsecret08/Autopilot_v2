@@ -1,26 +1,47 @@
-# Changes summary (v2.2.0)
+# v2.2.0 — завершающая итерация
 
-Protocol bumped to 2.2.0 (CAN + Wi-Fi), backward-incompatible.
+## Ввод с тач-панели
+- Числовые поля PID, «Параметров» и «Тонких настроек» открывают редактор
+  `ui_fut_edit_value` с границами и шагом (клапаны 0…6553.5 с, проценты 0…100 и т.д.);
+  значение применяется к экрану, отправка — кнопкой «ПРИМЕНИТЬ».
+- Текстовые поля (имя профиля, путь рецепта) получили экранную клавиатуру:
+  `ui_fut_keyboard()`/`ui_fut_keyboard_bind()`, клавиатура скрыта до фокуса.
 
-## Protocol
-- New CAN HMI commands: PROFILE_LIST/SAVE/LOAD/DELETE, PID_SET/GET/AUTOTUNE_START/STOP, OTA_BEGIN/CHUNK/END/STATUS/ROLLBACK, MODE_SETTINGS_GET/SET/RESET, WIFI_CONFIG_SET, GET_MODE_SETTINGS.
-- New ACK kinds and error codes.
-- Valve open/close time now uint16 (0.1s, up to 6553.5s).
+## OTA
+- `hmi_can_ota_file()` больше не грузит образ в RAM: чтение блоками по 1024 байта,
+  CRC32 считается инкрементально (`hmi_crc32_feed`).
+- `OTA_BEGIN`/`OTA_END` дублируются по Wi-Fi, если CAN не ответил.
+- `OTA_STATUS` отдаёт признак ошибки; HMI хранит его (`hmi_can_get_ota_error`)
+  и показывает на экране диагностики.
 
-## Controller (main)
-- can_hmi.c: SET_PARAM maps all 11 params via param_registry; RESUME, OVERFLOW_RESET, GET_PARAM; stub handlers for v2.2 commands.
-- param_registry.c: valve time max 6553.5s.
-- New structs: mode_settings.h, pid_params.h, profiles.h.
-- profile_logic.c, ota_chunk_logic.c (host-testable).
-- wifi_reserve.c/h: TCP server port 3333.
+## Wi-Fi ACK
+- HMI принимает ACK по Wi-Fi: rx-callback складывает 8-байтовые кадры в очередь,
+  `hmi_wait_ack()`/`hmi_cmd_data()` проверяют и CAN, и Wi-Fi. Команды по резервному
+  каналу теперь подтверждаются.
 
-## HMI (firmware_hmi_project)
-- hmi_can.c: parse_cmd_json maps v2.2 commands; valve time uint16.
-- hmi_wifi_reserve.c/h: TCP client default 192.168.4.1:3333.
+## Профили
+- Активный слот подсвечивается зелёным по данным `PROFILE_LIST`.
+- «ЗАГРУЗИТЬ» выполняет синхронную загрузку и показывает результат или ошибку.
+- Имя до 32 символов сохраняется одной командой `profile_save` c `name`.
 
-## Wi-Fi protocol
-- protocol/wifi_hmi: AWH1 frames, CRC16, streaming parser, port/host/limit constants.
+## Рецепты
+- «ПРОВЕРИТЬ» читает файл и показывает размер и первую строку.
+- Список до 32 файлов.
 
-## Tests
-- test/host/test_main.c + CMakeLists updated; host tests pass.
-- PROTO TEST OK; versions consistent.
+## Диагностика
+- Добавлены: ошибка OTA, версия прошивки HMI, версия контроллера.
+- Новая команда протокола `CAN_HMI_CMD_VERSION` (0x27), обработчик на контроллере,
+  чтение в HMI; проверка макроса в host-тестах.
+
+## Документация
+- `files/v2.2_hmi_guide.md`: ввод значений, профили, рецепты, диагностика, автотюн, OTA.
+- CHANGELOG дополнен пользовательским описанием.
+
+## Проверки
+- host-тесты: OK; PROTO TEST OK; версии согласованы.
+- `idf.py build` и стенд не выполнялись: ESP-IDF и плат в окружении нет.
+
+## Ограничения
+- Сборка HMI/контроллера не проверена; возможны замечания компилятора LVGL/IDF.
+- Список рецептов — только корень `/sdcard/recipes`, без подкаталогов.
+- Прогресс автотюна — статусом, без графика.

@@ -10,7 +10,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
-#include "../protocol/wifi_hmi/wifi_hmi_proto.h"
+#include "wifi_hmi/wifi_hmi_proto.h"
 
 static const char *TAG = "wifi_reserve";
 

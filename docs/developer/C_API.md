@@ -1,7 +1,7 @@
 # C API
 
 Сгенерировано `tools/gen_api_docs.py` из комментариев в заголовках.
-Всего функций: 202.
+Всего функций: 208.
 
 Не редактируйте вручную: измените комментарий в `.h` и перегенерируйте.
 
@@ -217,6 +217,45 @@ float predictive_heat_mpc_power(const pred_heat_in_t *in, float ambient_c);
 ```
 
 Полный MPC: возвращает рекомендованную мощность [0..max_power_pct].
+
+## `main/control/profile_store.h`
+
+```c
+int profile_store_list(char names[][PROFILE_STORE_NAME_MAX], int max);
+```
+
+Возвращает число сохранённых профилей и заполняет имена (могут быть NULL).
+
+```c
+int profile_store_active(void);
+```
+
+Индекс активного профиля или -1.
+
+```c
+esp_err_t profile_store_save(int slot, const char *name);
+```
+
+Сохранить текущие 11 параметров в слот. name может быть NULL — тогда
+используется имя "Profile N" (для существующего слота имя сохраняется).
+
+```c
+esp_err_t profile_store_load(int slot);
+```
+
+Применить профиль из слота в рабочую память и сделать его активным.
+
+```c
+esp_err_t profile_store_rename(int slot, const char *name);
+```
+
+Переименовать сохранённый профиль (имя до 31 символа).
+
+```c
+esp_err_t profile_store_get_name(int slot, char *out, size_t max);
+```
+
+Прочитать имя слота. ESP_ERR_NOT_FOUND, если слот пуст.
 
 ## `main/control/pump_doser.h`
 

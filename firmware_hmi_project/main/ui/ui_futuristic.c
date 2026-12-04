@@ -393,3 +393,40 @@ void ui_fut_edit_value(const char *title, float value, float min, float max,
     lv_obj_t *lc = ui_fut_label(btn_cancel, "ОТМЕНА", &cyr_16, c_white);
     lv_obj_center(lc);
 }
+
+/* --- Экранная клавиатура для текстовых полей --- */
+static void kb_focus_cb(lv_event_t *e)
+{
+    lv_obj_t *kb = (lv_obj_t *)lv_event_get_user_data(e);
+    lv_obj_t *ta = lv_event_get_target(e);
+    if (!kb) return;
+    lv_keyboard_set_textarea(kb, ta);
+    lv_obj_clear_flag(kb, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_move_foreground(kb);
+}
+
+static void kb_blur_cb(lv_event_t *e)
+{
+    lv_obj_t *kb = (lv_obj_t *)lv_event_get_user_data(e);
+    if (kb) lv_obj_add_flag(kb, LV_OBJ_FLAG_HIDDEN);
+}
+
+lv_obj_t *ui_fut_keyboard(lv_obj_t *scr, lv_keyboard_mode_t mode)
+{
+    lv_obj_t *kb = lv_keyboard_create(scr);
+    lv_obj_set_size(kb, LV_PCT(100), 150);
+    lv_obj_align(kb, LV_ALIGN_BOTTOM_MID, 0, 0);
+    lv_obj_set_style_text_font(kb, &cyr_16, 0);
+    lv_keyboard_set_mode(kb, mode);
+    lv_obj_add_flag(kb, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_event_cb(kb, kb_blur_cb, LV_EVENT_READY, kb);
+    lv_obj_add_event_cb(kb, kb_blur_cb, LV_EVENT_CANCEL, kb);
+    return kb;
+}
+
+void ui_fut_keyboard_bind(lv_obj_t *kb, lv_obj_t *ta)
+{
+    if (!kb || !ta) return;
+    lv_obj_add_event_cb(ta, kb_focus_cb, LV_EVENT_FOCUSED, kb);
+    lv_obj_add_event_cb(ta, kb_blur_cb, LV_EVENT_DEFOCUSED, kb);
+}

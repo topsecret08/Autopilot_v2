@@ -4,9 +4,12 @@
 
 typedef enum {
     UI_MENU_WORK = 0,
-    UI_MENU_PREP,
-    UI_MENU_DIAG,
-    UI_MENU_SYS,
+    UI_MENU_PARAMS,
+    UI_MENU_RECIPES,
+    UI_MENU_PROFILES,
+    UI_MENU_PID,
+    UI_MENU_OTA,
+    UI_MENU_NET,
     UI_MENU_MODES,
     UI_MENU_COUNT
 } ui_menu_item_t;

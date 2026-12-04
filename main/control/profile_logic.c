@@ -3,11 +3,11 @@
 #include <ctype.h>
 #include <string.h>
 
-bool profile_name_valid(const char *name)
+bool profile_name_ok(const char *name)
 {
     if (!name || !name[0]) return false;
     size_t len = strlen(name);
-    if (len >= 32) return false;
+    if (len > 32) return false;
     for (size_t i = 0; i < len; i++) {
         unsigned char c = (unsigned char)name[i];
         if (!(isalnum(c) || c == ' ' || c == '_' || c == '-')) return false;

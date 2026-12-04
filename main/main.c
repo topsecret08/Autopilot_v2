@@ -18,6 +18,7 @@
 #include "core/state.h"
 #include "core/session_manager.h"
 #include "control/param_registry.h"
+#include "control/profile_store.h"
 #include "core/events.h"
 #include "core/roles.h"
 #include "core/flags.h"
@@ -42,6 +43,7 @@
 #include "net/mdns_service.h"
 #include "net/time_sync.h"
 #include "net/wifi_prov.h"
+#include "net/wifi_reserve.h"
 
 #include "hal/hal_i2c.h"
 #include "hal/hal_touch.h"
@@ -167,6 +169,23 @@ static void expansion_sensors_task(void *arg) {
     }
 }
 
+static void wifi_reserve_rx(const uint8_t *payload, size_t len)
+{
+    if (len >= 4 && memcmp(payload, "RCP1", 4) == 0) {
+        can_hmi_handle_wifi_recipe(payload, len);
+        return;
+    }
+    if (len == 4 && memcmp(payload, "PING", 4) == 0) {
+        wifi_reserve_send((const uint8_t *)"PONG", 4);
+        return;
+    }
+    if (len > 8 && memcmp(payload, "OTA1", 4) == 0) {
+        can_hmi_handle_wifi_ota(payload, len);
+        return;
+    }
+    can_hmi_handle_wifi_frame(payload, len);
+}
+
 void app_main(void) {
     ESP_LOGI(TAG, "=========== %s ===========", FW_NAME);
     ESP_LOGI(TAG, "Build: %s %s", __DATE__, __TIME__);
@@ -263,6 +282,7 @@ void app_main(void) {
     storage_init();
     flash_fs_init();
     profiles_init();
+    profile_store_init();
     /* CDC включается при старте, чтобы конфигуратор на ПК находил плату
      * по COM-порту без ручного выбора режима в меню. */
     hal_usb_init(USB_MODE_CDC);
@@ -346,6 +366,10 @@ void app_main(void) {
 
     menu_validate_all();
     can_hmi_init();
+    wifi_reserve_set_rx_callback(wifi_reserve_rx);
+    if (wifi_reserve_server_start() != ESP_OK) {
+        ESP_LOGW(TAG, "Wi-Fi reserve server not started");
+    }
 
 #ifndef CONFIG_HMI_EXTERNAL_UI
     if (state_load() && flags_get_by_key("auto_restore")) {

@@ -7,6 +7,8 @@ idf_component_register(
         "hmi_data_service.c"
         "hmi_upload_contract.c"
         "hmi_wifi.c"
+        "hmi_wifi_reserve.c"
+        "hmi_link_cfg.c"
         "hmi_telemetry.c"
         "ai/screen_registry.c"
         "ai/page_predictor.c"
@@ -16,6 +18,14 @@ idf_component_register(
         "ui/ui_screen_modes.c"
         "ui/ui_screen_rectification.c"
         "ui/ui_screens_modes.c"
+        "ui/ui_screen_profiles.c"
+        "ui/ui_screen_pid.c"
+        "ui/ui_screen_ota.c"
+        "ui/ui_screen_net.c"
+        "ui/ui_screen_diag.c"
+        "ui/ui_screen_mode_settings.c"
+        "ui/ui_screen_params.c"
+        "ui/ui_screen_recipes.c"
         "ui/ui_generated.c"
         "ui/fonts/cyr_12.c"
         "ui/fonts/cyr_14.c"
@@ -35,6 +45,8 @@ idf_component_register(
     REQUIRES
         driver
         can_hmi
+        wifi_hmi
+        esp_app_format
         esp_event
         esp_http_server
         esp_lcd

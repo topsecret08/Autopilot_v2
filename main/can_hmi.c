@@ -4,6 +4,7 @@
 
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "cJSON.h"
@@ -25,6 +26,14 @@
 #include "control/safety_gate.h"
 #include "control/fraction_periodic.h"
 #include "control/param_registry.h"
+#include "control/profile_store.h"
+#include "control/pid_store.h"
+#include "control/mode_settings_store.h"
+#include "control/ctrl_pid.h"
+#include "net/wifi_reserve.h"
+#include "net/wifi_cfg_store.h"
+#include "ota/ota_hmi.h"
+#include "ota/ota_manager.h"
 #include "core/storage.h"
 #include "db/db_manager.h"
 #include "verify/verify_db.h"
@@ -107,12 +116,17 @@ static esp_err_t can_send(uint32_t id, const uint8_t data[8])
     return twai_transmit(&msg, pdMS_TO_TICKS(50));
 }
 
+static bool s_cmd_from_wifi;
+
 static void send_ack(uint8_t seq, uint8_t kind, bool ok, uint8_t err, const uint8_t data4[4])
 {
     can_hmi_ack_t a = { .seq = seq, .kind = kind, .ok = ok ? 1 : 0, .err_code = err };
     if (data4) memcpy(a.data, data4, 4);
     uint8_t d[8];
-    if (can_hmi_pack_ack(d, &a)) can_send(CAN_HMI_ID_ACK, d);
+    if (can_hmi_pack_ack(d, &a)) {
+        can_send(CAN_HMI_ID_ACK, d);
+        if (s_cmd_from_wifi) wifi_reserve_send(d, sizeof(d));
+    }
 }
 
 static void send_telemetry_snapshot(uint8_t seq)
@@ -215,6 +229,86 @@ static void send_telemetry_snapshot(uint8_t seq)
     can_hmi_put_u16(&meta[0], heap_kb);
     can_hmi_put_u16(&meta[2], (uint16_t)(elapsed32 & 0xFFFFu));
     send_ack(seq, CAN_HMI_ACK_SNAPSHOT, true, CAN_HMI_ERR_OK, meta);
+}
+
+/* Chunked rename state (up to 31 chars, 5 bytes per CAN frame). */
+static char   s_profile_name[PROFILE_STORE_NAME_MAX];
+static size_t s_profile_name_total;
+static size_t s_profile_name_len;
+static uint8_t s_profile_name_next;
+static int     s_profile_name_slot = -1;
+
+/* v2.2: PID/OTA/WiFi state. */
+static pid_params_t s_pid;
+static bool s_pid_loaded;
+static wifi_cfg_t s_wifi_cfg;
+static bool s_wifi_loaded;
+static uint8_t s_wifi_buf_idx[4] = {0, 0, 0, 0};
+static char s_ota_url[256];
+static uint8_t s_ota_url_idx;
+
+static float cmd_float_p1(const can_hmi_cmd_t *c)
+{
+    uint32_t u = (uint32_t)c->p1 | ((uint32_t)c->p2 << 8) |
+                 ((uint32_t)c->p3 << 16) | ((uint32_t)c->p4 << 24);
+    float f;
+    memcpy(&f, &u, sizeof(f));
+    return f;
+}
+
+static float cmd_float_p2(const can_hmi_cmd_t *c)
+{
+    uint32_t u = (uint32_t)c->p2 | ((uint32_t)c->p3 << 8) |
+                 ((uint32_t)c->p4 << 16) | ((uint32_t)c->p5 << 24);
+    float f;
+    memcpy(&f, &u, sizeof(f));
+    return f;
+}
+
+static void put_float(uint8_t out[4], float v)
+{
+    uint32_t u;
+    memcpy(&u, &v, sizeof(u));
+    out[0] = (uint8_t)(u & 0xFF);
+    out[1] = (uint8_t)((u >> 8) & 0xFF);
+    out[2] = (uint8_t)((u >> 16) & 0xFF);
+    out[3] = (uint8_t)((u >> 24) & 0xFF);
+}
+
+static pid_params_t *pid_state(void)
+{
+    if (!s_pid_loaded) {
+        pid_store_load(&s_pid);
+        s_pid_loaded = true;
+    }
+    return &s_pid;
+}
+
+static bool s_autotune_saved;
+static bool s_autotune_running;
+
+static void pid_autotune_poll(void)
+{
+    if (s_autotune_saved || !ctrl_pid_autotune_done()) return;
+    float kp, ki, kd;
+    ctrl_pid_autotune_get(&kp, &ki, &kd);
+    pid_params_t *p = pid_state();
+    p->kp = kp; p->ki = ki; p->kd = kd;
+    if (pid_params_valid(p) && pid_store_save(p) == ESP_OK) {
+        pid_store_apply(p);
+        s_autotune_saved = true;
+        s_autotune_running = false;
+        ESP_LOGI(TAG, "autotune result saved kp=%.3f ki=%.3f kd=%.3f", kp, ki, kd);
+    }
+}
+
+static wifi_cfg_t *wifi_state(void)
+{
+    if (!s_wifi_loaded) {
+        wifi_cfg_load(&s_wifi_cfg);
+        s_wifi_loaded = true;
+    }
+    return &s_wifi_cfg;
 }
 
 static void handle_cmd(const can_hmi_cmd_t *cmd)
@@ -376,27 +470,323 @@ static void handle_cmd(const can_hmi_cmd_t *cmd)
         send_ack(cmd->seq, CAN_HMI_ACK_STORAGE, true, CAN_HMI_ERR_OK, data4);
         return;
     }
-    case CAN_HMI_CMD_PROFILE_LIST:
-    case CAN_HMI_CMD_PROFILE_SAVE:
-    case CAN_HMI_CMD_PROFILE_LOAD:
-    case CAN_HMI_CMD_PROFILE_DELETE:
-    case CAN_HMI_CMD_PID_SET:
-    case CAN_HMI_CMD_PID_GET:
-    case CAN_HMI_CMD_PID_AUTOTUNE_START:
-    case CAN_HMI_CMD_PID_AUTOTUNE_STOP:
-    case CAN_HMI_CMD_OTA_BEGIN:
-    case CAN_HMI_CMD_OTA_CHUNK:
-    case CAN_HMI_CMD_OTA_END:
-    case CAN_HMI_CMD_OTA_STATUS:
-    case CAN_HMI_CMD_OTA_ROLLBACK:
-    case CAN_HMI_CMD_MODE_SETTINGS_GET:
-    case CAN_HMI_CMD_MODE_SETTINGS_SET:
-    case CAN_HMI_CMD_MODE_SETTINGS_RESET:
-    case CAN_HMI_CMD_WIFI_CONFIG_SET:
-    case CAN_HMI_CMD_GET_MODE_SETTINGS:
-        /* v2.2 stubs: recognized, full implementation pending NVS/PID/OTA */
+    case CAN_HMI_CMD_PROFILE_LIST: {
+        char names[PROFILE_STORE_SLOTS][PROFILE_STORE_NAME_MAX];
+        int count = profile_store_list(names, PROFILE_STORE_SLOTS);
+        int active = profile_store_active();
+        uint8_t data4[4] = { (uint8_t)count,
+                             (uint8_t)(active >= 0 ? active : 0xFF),
+                             0, 0 };
+        send_ack(cmd->seq, CAN_HMI_ACK_PROFILE, true, CAN_HMI_ERR_OK, data4);
+        return;
+    }
+    case CAN_HMI_CMD_PROFILE_SAVE: {
+        int slot = cmd->p0 & 0x0F;
+        char name[8];
+        size_t nl = 0;
+        const uint8_t raw[5] = { cmd->p1, cmd->p2, cmd->p3, cmd->p4, cmd->p5 };
+        for (size_t i = 0; i < sizeof(raw) && raw[i]; i++) {
+            name[nl++] = (char)raw[i];
+        }
+        name[nl] = '\0';
+        esp_err_t e = profile_store_save(slot, nl ? name : NULL);
+        ok = (e == ESP_OK);
+        err = ok ? CAN_HMI_ERR_OK
+                 : (e == ESP_ERR_INVALID_ARG ? CAN_HMI_ERR_VALUE : CAN_HMI_ERR_HW);
+        break;
+    }
+    case CAN_HMI_CMD_PROFILE_LOAD: {
+        int slot = cmd->p0 & 0x0F;
+        esp_err_t e = profile_store_load(slot);
+        ok = (e == ESP_OK);
+        err = ok ? CAN_HMI_ERR_OK
+                 : (e == ESP_ERR_NOT_FOUND ? CAN_HMI_ERR_PROFILE_NOT_FOUND
+                                           : CAN_HMI_ERR_VALUE);
+        break;
+    }
+    case CAN_HMI_CMD_PROFILE_DELETE: {
+        int slot = cmd->p0 & 0x0F;
+        esp_err_t e = profile_store_delete(slot);
+        ok = (e == ESP_OK);
+        err = ok ? CAN_HMI_ERR_OK
+                 : (e == ESP_ERR_NOT_FOUND ? CAN_HMI_ERR_PROFILE_NOT_FOUND
+                                           : CAN_HMI_ERR_HW);
+        break;
+    }
+    case CAN_HMI_CMD_PROFILE_NAME_BEGIN: {
+        uint8_t total = cmd->p1;
+        if (total == 0 || total >= PROFILE_STORE_NAME_MAX) { err = CAN_HMI_ERR_VALUE; break; }
+        s_profile_name_slot = cmd->p0 & 0x0F;
+        s_profile_name_total = total;
+        s_profile_name_len = 0;
+        s_profile_name_next = 0;
+        memset(s_profile_name, 0, sizeof(s_profile_name));
         ok = true; err = CAN_HMI_ERR_OK;
         break;
+    }
+    case CAN_HMI_CMD_PROFILE_NAME_CHUNK: {
+        if (s_profile_name_slot < 0 || s_profile_name_len >= s_profile_name_total ||
+            cmd->p0 != s_profile_name_next) { err = CAN_HMI_ERR_VALUE; break; }
+        const uint8_t raw[5] = { cmd->p1, cmd->p2, cmd->p3, cmd->p4, cmd->p5 };
+        for (size_t i = 0; i < sizeof(raw) && s_profile_name_len < s_profile_name_total; i++) {
+            s_profile_name[s_profile_name_len++] = (char)raw[i];
+        }
+        s_profile_name_next++;
+        ok = true; err = CAN_HMI_ERR_OK;
+        break;
+    }
+    case CAN_HMI_CMD_PROFILE_NAME_END: {
+        if (s_profile_name_slot < 0 || s_profile_name_len != s_profile_name_total) {
+            err = CAN_HMI_ERR_VALUE; break;
+        }
+        s_profile_name[s_profile_name_len] = '\0';
+        esp_err_t e = profile_store_rename(s_profile_name_slot, s_profile_name);
+        s_profile_name_slot = -1;
+        s_profile_name_total = 0;
+        s_profile_name_len = 0;
+        s_profile_name_next = 0;
+        ok = (e == ESP_OK);
+        err = ok ? CAN_HMI_ERR_OK
+                 : (e == ESP_ERR_NOT_FOUND ? CAN_HMI_ERR_PROFILE_NOT_FOUND
+                                           : CAN_HMI_ERR_VALUE);
+        break;
+    }
+    case CAN_HMI_CMD_VERSION: {
+        uint8_t data4[4] = { 2, 2, 0, 0 };
+        send_ack(cmd->seq, CAN_HMI_ACK_PARAM, true, CAN_HMI_ERR_OK, data4);
+        return;
+    }
+    case CAN_HMI_CMD_PROFILE_INFO: {
+        int slot = cmd->p0 & 0x0F;
+        int chunk = cmd->p1;
+        char name[PROFILE_STORE_NAME_MAX];
+        if (chunk < 0 || chunk > 7 ||
+            profile_store_get_name(slot, name, sizeof(name)) != ESP_OK) {
+            err = CAN_HMI_ERR_PROFILE_NOT_FOUND;
+            break;
+        }
+        size_t len = strnlen(name, sizeof(name));
+        uint8_t data4[4] = {0, 0, 0, 0};
+        for (int i = 0; i < 4; i++) {
+            size_t off = (size_t)chunk * 4u + (size_t)i;
+            data4[i] = (off < len) ? (uint8_t)name[off] : 0;
+        }
+        send_ack(cmd->seq, CAN_HMI_ACK_PROFILE, true, CAN_HMI_ERR_OK, data4);
+        return;
+    }
+    case CAN_HMI_CMD_MODE_SETTINGS_COPY: {
+        esp_err_t e = mode_settings_copy(cmd->p0, cmd->p1);
+        ok = (e == ESP_OK);
+        err = ok ? CAN_HMI_ERR_OK
+                 : (e == ESP_ERR_INVALID_ARG ? CAN_HMI_ERR_MODE_UNKNOWN : CAN_HMI_ERR_HW);
+        break;
+    }
+    case CAN_HMI_CMD_PID_SET: {
+        pid_params_t *p = pid_state();
+        pid_params_t c = *p;
+        float v = cmd_float_p1(cmd);
+        switch (cmd->p0) {
+        case 0: c.kp = v; break;
+        case 1: c.ki = v; break;
+        case 2: c.kd = v; break;
+        case 3: c.setpoint = v; break;
+        case 4: c.out_min = v; break;
+        case 5: c.out_max = v; break;
+        case 6: c.period_ms = (uint32_t)v; break;
+        case 7: c.antiwindup = cmd->p1 ? 1 : 0; break;
+        default: err = CAN_HMI_ERR_PID_INVALID; break;
+        }
+        if (err == CAN_HMI_ERR_UNKNOWN) {
+            if (!pid_params_valid(&c)) { err = CAN_HMI_ERR_PID_INVALID; }
+            else if (pid_store_save(&c) != ESP_OK) { err = CAN_HMI_ERR_HW; }
+            else { *p = c; pid_store_apply(p); ok = true; err = CAN_HMI_ERR_OK; }
+        }
+        break;
+    }
+    case CAN_HMI_CMD_PID_GET: {
+        pid_params_t *p = pid_state();
+        float v = 0.0f;
+        switch (cmd->p0) {
+        case 0: v = p->kp; break;
+        case 1: v = p->ki; break;
+        case 2: v = p->kd; break;
+        case 3: v = p->setpoint; break;
+        case 4: v = p->out_min; break;
+        case 5: v = p->out_max; break;
+        case 6: v = (float)p->period_ms; break;
+        case 7: v = p->antiwindup ? 1.0f : 0.0f; break;
+        case 8: v = s_autotune_running ? 1.0f
+                  : (ctrl_pid_autotune_done() ? 2.0f : 0.0f); break;
+        default: err = CAN_HMI_ERR_PID_INVALID; break;
+        }
+        if (err == CAN_HMI_ERR_UNKNOWN) {
+            uint8_t data4[4]; put_float(data4, v);
+            send_ack(cmd->seq, CAN_HMI_ACK_PID, true, CAN_HMI_ERR_OK, data4);
+            return;
+        }
+        break;
+    }
+    case CAN_HMI_CMD_PID_AUTOTUNE_START: {
+        process_state_t *st = state_get();
+        if (st->is_running) { err = CAN_HMI_ERR_BUSY; }
+        else if (!ctrl_safety_ok()) { err = CAN_HMI_ERR_SAFETY; }
+        else if (st->cube_temp >= 80.0f) { err = CAN_HMI_ERR_SAFETY; }
+        else {
+            ctrl_pid_autotune_start();
+            s_autotune_saved = false;
+            s_autotune_running = true;
+            ok = true; err = CAN_HMI_ERR_OK;
+        }
+        break;
+    }
+    case CAN_HMI_CMD_PID_AUTOTUNE_STOP: {
+        ctrl_pid_autotune_stop();
+        s_autotune_running = false;
+        if (ctrl_pid_autotune_done()) {
+            float kp, ki, kd;
+            ctrl_pid_autotune_get(&kp, &ki, &kd);
+            pid_params_t *p = pid_state();
+            p->kp = kp; p->ki = ki; p->kd = kd;
+            if (pid_params_valid(p) && pid_store_save(p) == ESP_OK) {
+                pid_store_apply(p);
+            } else {
+                err = CAN_HMI_ERR_PID_INVALID;
+            }
+        }
+        ok = (err == CAN_HMI_ERR_UNKNOWN || err == CAN_HMI_ERR_OK);
+        if (ok) err = CAN_HMI_ERR_OK;
+        break;
+    }
+    case CAN_HMI_CMD_OTA_BEGIN: {
+        uint32_t total = (uint32_t)cmd->p0 | ((uint32_t)cmd->p1 << 8) |
+                         ((uint32_t)cmd->p2 << 16) | ((uint32_t)cmd->p3 << 24);
+        esp_err_t e = ota_hmi_begin(total);
+        ok = (e == ESP_OK);
+        err = ok ? CAN_HMI_ERR_OK
+                 : (e == ESP_ERR_INVALID_SIZE ? CAN_HMI_ERR_OTA_TOO_LARGE
+                                              : CAN_HMI_ERR_HW);
+        break;
+    }
+    case CAN_HMI_CMD_OTA_CHUNK: {
+        uint8_t data5[5] = { cmd->p1, cmd->p2, cmd->p3, cmd->p4, cmd->p5 };
+        esp_err_t e = ota_hmi_write(data5, sizeof(data5));
+        ok = (e == ESP_OK);
+        err = ok ? CAN_HMI_ERR_OK : CAN_HMI_ERR_HW;
+        break;
+    }
+    case CAN_HMI_CMD_OTA_END: {
+        uint32_t crc = (uint32_t)cmd->p0 | ((uint32_t)cmd->p1 << 8) |
+                       ((uint32_t)cmd->p2 << 16) | ((uint32_t)cmd->p3 << 24);
+        esp_err_t e = ota_hmi_end(crc);
+        ok = (e == ESP_OK);
+        err = ok ? CAN_HMI_ERR_OK
+                 : (e == ESP_ERR_INVALID_CRC ? CAN_HMI_ERR_OTA_BAD_CRC : CAN_HMI_ERR_HW);
+        break;
+    }
+    case CAN_HMI_CMD_OTA_STATUS: {
+        uint8_t st = (uint8_t)ota_hmi_state();
+        uint8_t pr = ota_hmi_progress();
+        if (st == OTA_HMI_IDLE && ota_manager_update_running()) {
+            st = OTA_HMI_RUNNING;
+            pr = ota_manager_progress();
+        }
+        uint8_t data4[4] = { st, pr, (uint8_t)(st == OTA_HMI_FAILED ? 1 : 0), 0 };
+        send_ack(cmd->seq, CAN_HMI_ACK_OTA, true, CAN_HMI_ERR_OK, data4);
+        return;
+    }
+    case CAN_HMI_CMD_OTA_ROLLBACK: {
+        esp_err_t e = ota_hmi_rollback();
+        ok = (e == ESP_OK);
+        err = ok ? CAN_HMI_ERR_OK : CAN_HMI_ERR_HW;
+        break;
+    }
+    case CAN_HMI_CMD_OTA_URL: {
+        bool last = (cmd->p0 & 0x80) != 0;
+        uint8_t idx = cmd->p1;
+        if ((size_t)idx * 4u >= sizeof(s_ota_url) || idx != s_ota_url_idx) {
+            err = CAN_HMI_ERR_VALUE; break;
+        }
+        const uint8_t raw[4] = { cmd->p2, cmd->p3, cmd->p4, cmd->p5 };
+        size_t off = (size_t)idx * 4u;
+        for (size_t i = 0; i < sizeof(raw) && off + i < sizeof(s_ota_url) - 1; i++) {
+            s_ota_url[off + i] = (char)raw[i];
+        }
+        s_ota_url_idx = idx + 1;
+        if (last) {
+            s_ota_url[sizeof(s_ota_url) - 1] = '\0';
+            esp_err_t e = ota_manager_start_update(s_ota_url);
+            s_ota_url_idx = 0;
+            ok = (e == ESP_OK);
+            err = ok ? CAN_HMI_ERR_OK : CAN_HMI_ERR_HW;
+        } else {
+            ok = true; err = CAN_HMI_ERR_OK;
+        }
+        break;
+    }
+    case CAN_HMI_CMD_MODE_SETTINGS_GET:
+    case CAN_HMI_CMD_GET_MODE_SETTINGS: {
+        float v = 0.0f;
+        if (!mode_settings_get_field(cmd->p0, cmd->p1, &v)) {
+            err = (cmd->p0 >= MODE_COUNT) ? CAN_HMI_ERR_MODE_UNKNOWN
+                                          : CAN_HMI_ERR_VALUE;
+        } else {
+            uint8_t data4[4]; put_float(data4, v);
+            send_ack(cmd->seq, CAN_HMI_ACK_MODE_SETTINGS, true, CAN_HMI_ERR_OK, data4);
+            return;
+        }
+        break;
+    }
+    case CAN_HMI_CMD_MODE_SETTINGS_SET: {
+        esp_err_t e = mode_settings_set_field(cmd->p0, cmd->p1, cmd_float_p2(cmd));
+        ok = (e == ESP_OK);
+        err = ok ? CAN_HMI_ERR_OK
+                 : (e == ESP_ERR_INVALID_ARG ? CAN_HMI_ERR_VALUE : CAN_HMI_ERR_HW);
+        break;
+    }
+    case CAN_HMI_CMD_MODE_SETTINGS_RESET: {
+        esp_err_t e = mode_settings_reset(cmd->p0);
+        ok = (e == ESP_OK);
+        err = ok ? CAN_HMI_ERR_OK
+                 : (e == ESP_ERR_INVALID_ARG ? CAN_HMI_ERR_MODE_UNKNOWN : CAN_HMI_ERR_HW);
+        break;
+    }
+    case CAN_HMI_CMD_WIFI_CONFIG_SET: {
+        int field = cmd->p0 & 0x03; /* 0 ssid, 1 pass, 2 host, 3 port */
+        bool last = (cmd->p0 & 0x80) != 0;
+        uint8_t idx = cmd->p1;
+        wifi_cfg_t *cfg = wifi_state();
+        char *dst = (field == 0) ? cfg->ssid
+                   : (field == 1) ? cfg->pass
+                   : (field == 2) ? cfg->host : NULL;
+        size_t cap = (field == 0) ? sizeof(cfg->ssid)
+                    : (field == 1) ? sizeof(cfg->pass)
+                    : (field == 2) ? sizeof(cfg->host) : 5;
+        if (s_wifi_buf_idx[field] != idx) { err = CAN_HMI_ERR_VALUE; break; }
+        const uint8_t raw[4] = { cmd->p2, cmd->p3, cmd->p4, cmd->p5 };
+        size_t off = (size_t)idx * 4u;
+        if (field == 3) {
+            char portbuf[8] = {0};
+            for (int i = 0; i < 4; i++) portbuf[i] = (char)raw[i];
+            int port = atoi(portbuf);
+            if (port > 0 && port < 65536) cfg->port = (uint16_t)port;
+        } else if (dst) {
+            if (off >= cap - 1) { err = CAN_HMI_ERR_VALUE; break; }
+            for (size_t i = 0; i < sizeof(raw) && off + i < cap - 1; i++) {
+                dst[off + i] = (char)raw[i];
+            }
+            dst[cap - 1] = '\0';
+        }
+        s_wifi_buf_idx[field] = idx + 1;
+        if (last) {
+            esp_err_t e = wifi_cfg_save(cfg);
+            memset(s_wifi_buf_idx, 0, sizeof(s_wifi_buf_idx));
+            ok = (e == ESP_OK);
+            err = ok ? CAN_HMI_ERR_OK : CAN_HMI_ERR_HW;
+        } else {
+            ok = true; err = CAN_HMI_ERR_OK;
+        }
+        break;
+    }
     default:
         err = CAN_HMI_ERR_UNKNOWN;
         break;
@@ -653,6 +1043,7 @@ static void can_hmi_task(void *arg)
         esp_err_t r = twai_receive(&msg, pdMS_TO_TICKS(CAN_HMI_RX_TIMEOUT_MS));
         if (r != ESP_OK) {
             if (r != ESP_ERR_TIMEOUT) can_hmi_recover_if_bus_off();
+            pid_autotune_poll();
             continue;
         }
         if (msg.extd || msg.rtr || msg.data_length_code < 2) continue;
@@ -743,4 +1134,52 @@ uint32_t can_hmi_last_cmd_age_ms(void)
     if (!s_ready || s_last_cmd_ms == 0) return UINT32_MAX;
     uint32_t now = (uint32_t)(esp_timer_get_time() / 1000ULL);
     return now - s_last_cmd_ms;
+}
+
+void can_hmi_handle_wifi_frame(const uint8_t *payload, size_t len)
+{
+    if (!payload || len < 8) return;
+    can_hmi_cmd_t cmd;
+    if (!can_hmi_unpack_cmd(payload, &cmd)) return;
+    s_last_cmd_ms = (uint32_t)(esp_timer_get_time() / 1000ULL);
+    s_cmd_from_wifi = true;
+    handle_cmd(&cmd);
+    s_cmd_from_wifi = false;
+}
+
+/* Рецепт одним Wi-Fi кадром: разбиваем на 5-байтовые CAN-чанки. */
+void can_hmi_handle_wifi_recipe(const uint8_t *payload, size_t len)
+{
+    if (!payload || len < CAN_HMI_RECIPE_HDR_SIZE) return;
+    size_t off = 0;
+    uint8_t idx = 0;
+    while (off < len) {
+        uint8_t d[8] = {0};
+        d[0] = 0;
+        d[1] = idx;
+        if (off == 0) d[2] |= CAN_HMI_RECIPE_F_BEGIN;
+        size_t chunk = len - off;
+        if (chunk > 5) chunk = 5;
+        if (off + chunk >= len) d[2] |= CAN_HMI_RECIPE_F_END;
+        memcpy(&d[3], payload + off, chunk);
+        handle_recipe_chunk(d, (uint8_t)(3 + chunk));
+        off += chunk;
+        idx++;
+    }
+}
+
+/* OTA-чанк по Wi-Fi: "OTA1" + offset(4, LE) + data. */
+void can_hmi_handle_wifi_ota(const uint8_t *payload, size_t len)
+{
+    if (!payload || len <= 8) return;
+    uint32_t off = (uint32_t)payload[4] | ((uint32_t)payload[5] << 8) |
+                   ((uint32_t)payload[6] << 16) | ((uint32_t)payload[7] << 24);
+    if (off != ota_hmi_written()) {
+        ESP_LOGW(TAG, "OTA Wi-Fi offset %u != written %u", (unsigned)off,
+                 (unsigned)ota_hmi_written());
+        return;
+    }
+    if (ota_hmi_write(payload + 8, len - 8) != ESP_OK) {
+        ESP_LOGW(TAG, "OTA Wi-Fi write failed");
+    }
 }

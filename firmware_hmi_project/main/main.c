@@ -26,11 +26,20 @@
 #include "hmi_data_service.h"
 #include "hmi_wifi.h"
 #include "hmi_telemetry.h"
+#include "hmi_link_cfg.h"
+#include "hmi_wifi_reserve.h"
 
 #include "ai/page_predictor.h"
 #include "ui_generated.h"
 #include "ui_screen_menu.h"
 #include "ui_screen_modes.h"
+#include "ui_screen_profiles.h"
+#include "ui_screen_pid.h"
+#include "ui_screen_ota.h"
+#include "ui_screen_net.h"
+#include "ui_screen_mode_settings.h"
+#include "ui_screen_params.h"
+#include "ui_screen_recipes.h"
 
 static const char *TAG = "hmi_main";
 
@@ -81,30 +90,56 @@ static void lvgl_tick_cb(void *arg)
     lv_tick_inc(2);
 }
 
+static void on_menu_select(lv_event_t *e);
+
+static void on_screen_back(lv_event_t *e)
+{
+    (void)e;
+    if (lvgl_lock(-1)) {
+        lv_obj_t *old = lv_scr_act();
+        ui_gen_screen_create(UI_GEN_MAIN, on_menu_select);
+        if (old && old != lv_scr_act()) lv_obj_del_async(old);
+        lvgl_unlock();
+    }
+}
+
 static void on_menu_select(lv_event_t *e)
 {
     ui_menu_item_t *item = (ui_menu_item_t *)lv_event_get_user_data(e);
     if (!item) return;
 
-    if (*item == UI_MENU_MODES) {
-        if (lvgl_lock(-1)) {
-            ui_screen_modes_create(on_menu_select);
-            lvgl_unlock();
-        }
-        return;
-    }
-
-    ui_gen_screen_t target = UI_GEN_MAIN;
-    switch (*item) {
-        case UI_MENU_WORK: target = UI_GEN_WORK_RECTIFICATION; break;
-        case UI_MENU_PREP: target = UI_GEN_PREPARATION; break;
-        case UI_MENU_DIAG: target = UI_GEN_DIAGNOSTICS; break;
-        case UI_MENU_SYS:  target = UI_GEN_SYSTEM; break;
-        default: break;
-    }
-
     if (lvgl_lock(-1)) {
-        ui_gen_screen_create(target, on_menu_select);
+        lv_obj_t *old = lv_scr_act();
+        switch (*item) {
+        case UI_MENU_MODES:
+            ui_screen_modes_create(on_menu_select);
+            break;
+        case UI_MENU_PROFILES:
+            ui_screen_profiles_create(on_screen_back);
+            break;
+        case UI_MENU_PID:
+            ui_screen_pid_create(on_screen_back);
+            break;
+        case UI_MENU_OTA:
+            ui_screen_ota_create(on_screen_back);
+            break;
+        case UI_MENU_NET:
+            ui_screen_net_create(on_screen_back);
+            break;
+        case UI_MENU_RECIPES:
+            ui_screen_recipes_create(on_screen_back);
+            break;
+        case UI_MENU_PARAMS:
+            ui_screen_params_create(on_screen_back);
+            break;
+        default: {
+            ui_gen_screen_t target = UI_GEN_MAIN;
+            if (*item == UI_MENU_WORK) target = UI_GEN_WORK_RECTIFICATION;
+            ui_gen_screen_create(target, on_menu_select);
+            break;
+        }
+        }
+        if (old && old != lv_scr_act()) lv_obj_del_async(old);
         lvgl_unlock();
     }
 }
@@ -218,6 +253,10 @@ void app_main(void)
     ESP_ERROR_CHECK(esp_timer_start_periodic(tick_timer, 2000));
 
     hmi_can_init();
+
+    hmi_link_cfg_init();
+    const hmi_link_cfg_t *link = hmi_link_cfg_get();
+    hmi_wifi_reserve_init(link->host, link->port);
 
     if (lvgl_lock(-1)) {
         ui_gen_init_overlays();
