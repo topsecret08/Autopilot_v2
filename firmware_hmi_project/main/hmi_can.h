@@ -1,6 +1,7 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 #include "esp_err.h"
 
@@ -16,3 +17,17 @@ esp_err_t hmi_can_send_recipe(const char *path, uint8_t type, uint32_t timeout_m
 /* Stats for diagnostics screen. */
 void hmi_can_get_stats(uint32_t *rx_err, uint32_t *frames,
                        uint16_t *latency_ms, bool *link);
+
+/* v2.2 helpers. */
+esp_err_t hmi_can_profile_name(int slot, char *out, size_t max);
+esp_err_t hmi_can_profile_save(int slot, const char *name);
+esp_err_t hmi_can_profile_load(int slot);
+esp_err_t hmi_can_profile_active(int *active);
+esp_err_t hmi_can_read_controller_version(uint8_t *major, uint8_t *minor, uint8_t *patch);
+esp_err_t hmi_can_ota_file(const char *path);
+void      hmi_can_get_ota(uint8_t *state, uint8_t *progress);
+uint8_t   hmi_can_get_ota_error(void);
+esp_err_t hmi_can_wifi_ping(uint32_t timeout_ms);
+esp_err_t hmi_can_read_pid_field(int field, float *out);
+esp_err_t hmi_can_read_param(int index, float *out);
+esp_err_t hmi_can_read_mode_field(int mode, int field, float *out);

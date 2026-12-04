@@ -75,6 +75,14 @@
 #define CAN_HMI_CMD_MODE_SETTINGS_RESET 0x1Eu
 #define CAN_HMI_CMD_WIFI_CONFIG_SET     0x1Fu
 #define CAN_HMI_CMD_GET_MODE_SETTINGS   0x20u
+/* Chunked rename: up to 32 bytes, 5 payload bytes per frame. */
+#define CAN_HMI_CMD_PROFILE_NAME_BEGIN  0x21u
+#define CAN_HMI_CMD_PROFILE_NAME_CHUNK  0x22u
+#define CAN_HMI_CMD_PROFILE_NAME_END    0x23u
+#define CAN_HMI_CMD_OTA_URL             0x24u
+#define CAN_HMI_CMD_PROFILE_INFO        0x25u
+#define CAN_HMI_CMD_MODE_SETTINGS_COPY  0x26u
+#define CAN_HMI_CMD_VERSION             0x27u
 
 /* SET_PARAM p0: param id, p1-p2: int16 value_x100 LE */
 #define CAN_HMI_PARAM_T_FIX         0x01u

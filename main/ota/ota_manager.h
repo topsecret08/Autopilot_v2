@@ -48,5 +48,6 @@ esp_err_t    ota_manager_flash_url(const char *url);
 ota_state_t  ota_manager_state(void);
 const char  *ota_manager_state_name(void);
 bool         ota_manager_update_running(void);
+uint8_t      ota_manager_progress(void);
 const char  *ota_manager_last_error(void);
 const char  *ota_manager_status_json(void);

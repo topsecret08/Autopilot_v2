@@ -30,7 +30,7 @@ idf_component_register(
         "core/menu_callbacks.c" "core/menu_validator.c"
         "core/help_db.c" "core/learning.c" "core/recipes_db.c"
         "core/sd_content.c"
-        "net/wifi_prov.c" "net/time_sync.c" "net/mdns_service.c"
+        "net/wifi_prov.c" "net/time_sync.c" "net/mdns_service.c" "net/wifi_reserve.c"
         "hal/hal_i2c.c" "hal/i2c_stepper.c" "hal/hal_1wire.c" "hal/temp_filter.c" "hal/sensor_pipeline.c"
         "hal/sensor_trust.c" "hal/zone_consensus.c"
         "hal/hal_actuator_readback.c" "hal/hal_safety_relay.c" "hal/hal_ext_watchdog.c"
@@ -49,6 +49,9 @@ idf_component_register(
         "control/ctrl_sensor_calib.c"
         "control/fraction_logic.c" "control/fraction_periodic.c" "control/alcohol_balance.c"
         "control/param_registry.c"
+        "control/profile_logic.c" "control/ota_chunk_logic.c" "control/profile_store.c"
+        "control/pid_store.c" "control/mode_settings_store.c"
+        "net/wifi_cfg_store.c" "ota/ota_hmi.c"
         "control/select_algorithm.c"
         "control/regulator_driver.c"
         "control/safety_gate.c"
@@ -112,7 +115,7 @@ idf_component_register(
         "${WEB_DIR}/icons/apple-touch-icon.png"
     REQUIRES
         nvs_flash esp_wifi esp_http_server esp_https_server esp_timer
-        can_hmi
+        can_hmi wifi_hmi
         esp_netif json driver fatfs sdmmc spi_flash
         app_update mqtt esp_http_client spiffs vfs esp_event esp_https_ota
         mbedtls lwip wifi_provisioning

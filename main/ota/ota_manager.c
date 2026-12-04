@@ -39,6 +39,7 @@ static volatile bool        s_update_running = false;
 static volatile int64_t     s_window_start_us = 0;
 static volatile int64_t     s_stable_since_us = 0;
 static volatile bool        s_confirm_done = false;
+static volatile uint8_t     s_progress = 0;
 static char                 s_error[96] = "";
 
 static void set_error(const char *msg) {
@@ -230,6 +231,7 @@ static esp_err_t flash_from_url(const char *url) {
         WD_FEED("ota");
 
         uint8_t pct = (uint8_t)((int64_t)written * 100 / len);
+        s_progress = pct;
         if (pct >= last_pct + 20) {
             last_pct = pct;
             ESP_LOGI(TAG, "OTA %u %%", pct);
@@ -270,6 +272,7 @@ static esp_err_t flash_from_url(const char *url) {
         set_error("set boot partition failed");
         return err;
     }
+    s_progress = 100;
 
     events_log(EVENT_INFO, "OTA: image staged (%d bytes), rebooting", len);
     telegram_notify("Обновление загружено, устройство перезагружается");
@@ -314,6 +317,7 @@ esp_err_t ota_manager_start_update(const char *firmware_url) {
     strncpy(job->url, firmware_url, sizeof(job->url) - 1);
 
     s_update_running = true;
+    s_progress = 0;
     ota_guard_release();
     set_error("");
     events_log(EVENT_INFO, "OTA: download started");
@@ -343,6 +347,7 @@ const char *ota_manager_state_name(void) {
 bool ota_manager_update_running(void) {
     return s_update_running || secure_ota_in_progress();
 }
+uint8_t ota_manager_progress(void) { return s_progress; }
 const char *ota_manager_last_error(void) { return s_error; }
 
 const char *ota_manager_status_json(void) {

@@ -212,14 +212,27 @@ static void test_protocol_macros(void) {
     CHECK(CAN_HMI_CMD_MODE_SETTINGS_GET == 0x1C);
     CHECK(CAN_HMI_CMD_WIFI_CONFIG_SET == 0x1F);
     CHECK(CAN_HMI_CMD_GET_MODE_SETTINGS == 0x20);
+    CHECK(CAN_HMI_CMD_PROFILE_NAME_BEGIN == 0x21);
+    CHECK(CAN_HMI_CMD_PROFILE_NAME_CHUNK == 0x22);
+    CHECK(CAN_HMI_CMD_PROFILE_NAME_END == 0x23);
+    CHECK(CAN_HMI_CMD_OTA_URL == 0x24);
+    CHECK(CAN_HMI_CMD_PROFILE_INFO == 0x25);
+    CHECK(CAN_HMI_CMD_MODE_SETTINGS_COPY == 0x26);
+    CHECK(CAN_HMI_CMD_VERSION == 0x27);
 }
 
 static void test_profile_logic(void) {
-    CHECK(profile_name_valid("Default"));
-    CHECK(!profile_name_valid(""));
-    CHECK(!profile_name_valid(NULL));
-    CHECK(profile_name_valid("a_b-c 1"));
-    CHECK(!profile_name_valid("bad!"));
+    CHECK(profile_name_ok("Default"));
+    CHECK(!profile_name_ok(""));
+    CHECK(!profile_name_ok(NULL));
+    CHECK(profile_name_ok("a_b-c 1"));
+    CHECK(!profile_name_ok("bad!"));
+    {
+        char n32[33]; memset(n32, 'a', 32); n32[32] = '\0';
+        char n33[34]; memset(n33, 'a', 33); n33[33] = '\0';
+        CHECK(profile_name_ok(n32));
+        CHECK(!profile_name_ok(n33));
+    }
     CHECK(ip4_valid("192.168.4.1"));
     CHECK(ip4_valid("0.0.0.0"));
     CHECK(ip4_valid("255.255.255.255"));

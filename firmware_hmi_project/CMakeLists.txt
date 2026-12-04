@@ -5,6 +5,7 @@ add_compile_options("-Wno-attributes")
 # Единый источник истины для кадров CAN HMI.
 set(EXTRA_COMPONENT_DIRS
     "${CMAKE_CURRENT_LIST_DIR}/../protocol/can_hmi"
+    "${CMAKE_CURRENT_LIST_DIR}/../protocol/wifi_hmi"
     "${CMAKE_CURRENT_LIST_DIR}/../components/esp_sqlite3"
 )
 

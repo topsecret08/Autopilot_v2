@@ -30,6 +30,10 @@ void ui_fut_clock_set_epoch(uint32_t epoch);
 
 /* Popup ручного ввода: +/- по последнему разряду (step = 10^-decimals). */
 typedef void (*ui_fut_value_apply_cb_t)(float value, void *user_data);
+/* Экранная клавиатура (скрыта, пока поле не в фокусе). */
+lv_obj_t *ui_fut_keyboard(lv_obj_t *scr, lv_keyboard_mode_t mode);
+void ui_fut_keyboard_bind(lv_obj_t *kb, lv_obj_t *ta);
+
 void ui_fut_edit_value(const char *title, float value, float min, float max,
                        int decimals, const char *suffix,
                        ui_fut_value_apply_cb_t on_apply, void *user_data);

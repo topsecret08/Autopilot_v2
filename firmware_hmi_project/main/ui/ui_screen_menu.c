@@ -1,6 +1,5 @@
 /*
- * Экран 2: "Главное меню" 2x2.
- * Активная кнопка — с неоновой светящейся рамкой.
+ * Главное меню HMI: 4x2, восемь разделов v2.2.
  */
 
 #include "ui_screen_menu.h"
@@ -11,7 +10,8 @@
 static lv_obj_t *s_scr;
 static lv_obj_t *s_btn[UI_MENU_COUNT];
 static ui_menu_item_t s_ids[UI_MENU_COUNT] = {
-    UI_MENU_WORK, UI_MENU_PREP, UI_MENU_DIAG, UI_MENU_SYS, UI_MENU_MODES
+    UI_MENU_WORK, UI_MENU_PARAMS, UI_MENU_RECIPES, UI_MENU_PROFILES,
+    UI_MENU_PID, UI_MENU_OTA, UI_MENU_NET, UI_MENU_MODES
 };
 
 static lv_color_t c_white, c_muted, c_cyan;
@@ -32,7 +32,7 @@ static lv_obj_t *make_row(lv_obj_t *parent)
     lv_obj_set_flex_align(r, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START,
                           LV_FLEX_ALIGN_START);
     lv_obj_set_style_pad_all(r, 0, 0);
-    lv_obj_set_style_pad_gap(r, 12, 0);
+    lv_obj_set_style_pad_gap(r, 10, 0);
     lv_obj_set_style_bg_opa(r, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(r, 0, 0);
     lv_obj_clear_flag(r, LV_OBJ_FLAG_SCROLLABLE);
@@ -48,45 +48,46 @@ lv_obj_t *ui_screen_menu_create(lv_event_cb_t on_select)
     lv_obj_set_flex_flow(s_scr, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(s_scr, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START,
                           LV_FLEX_ALIGN_START);
-    lv_obj_set_style_pad_all(s_scr, 12, 0);
-    lv_obj_set_style_pad_gap(s_scr, 10, 0);
+    lv_obj_set_style_pad_all(s_scr, 10, 0);
+    lv_obj_set_style_pad_gap(s_scr, 8, 0);
     lv_obj_set_style_bg_color(s_scr, lv_color_hex(UI_HMI_BG_DEEP), 0);
     lv_obj_clear_flag(s_scr, LV_OBJ_FLAG_SCROLLABLE);
 
-    ui_fut_header(s_scr, "ГЛАВНОЕ МЕНЮ", "ЭТАП: ТЕЛО");
+    ui_fut_header(s_scr, "ГЛАВНОЕ МЕНЮ", "v2.2");
 
     lv_obj_t *grid = lv_obj_create(s_scr);
     lv_obj_set_width(grid, LV_PCT(100));
     lv_obj_set_flex_grow(grid, 1);
     lv_obj_set_flex_flow(grid, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_all(grid, 0, 0);
-    lv_obj_set_style_pad_gap(grid, 12, 0);
+    lv_obj_set_style_pad_gap(grid, 8, 0);
     lv_obj_set_style_bg_opa(grid, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(grid, 0, 0);
 
-    lv_obj_t *row1 = make_row(grid);
-    lv_obj_t *row2 = make_row(grid);
-    lv_obj_t *row3 = make_row(grid);
+    static const struct { const char *icon, *title, *sub; } items[UI_MENU_COUNT] = {
+        {LV_SYMBOL_PLAY,     "Управление",  "пуск · стоп · пауза"},
+        {LV_SYMBOL_SETTINGS, "Параметры",   "11 общих параметров"},
+        {LV_SYMBOL_LIST,     "Рецепты",     "передача рецепта"},
+        {LV_SYMBOL_SAVE,     "Профили",     "NVS · 8 слотов"},
+        {LV_SYMBOL_REFRESH,  "PID",         "автотюн · коэффициенты"},
+        {LV_SYMBOL_DOWNLOAD, "OTA",         "обновление контроллера"},
+        {LV_SYMBOL_WIFI,     "Сеть",        "IP · SSID · пароль"},
+        {LV_SYMBOL_LIST,     "Режимы",      "9 режимов процесса"},
+    };
 
-    s_btn[0] = ui_fut_menu_button(row1, LV_SYMBOL_PLAY,
-        "Работа", "Управление процессом", true, on_select, &s_ids[0]);
-    s_btn[1] = ui_fut_menu_button(row1, LV_SYMBOL_LIST,
-        "Подготовка", "Профили · Калибровка", false, on_select, &s_ids[1]);
-    s_btn[2] = ui_fut_menu_button(row2, LV_SYMBOL_WARNING,
-        "Диагностика", "Журнал · Приводы · Сеть", false, on_select, &s_ids[2]);
-    s_btn[3] = ui_fut_menu_button(row2, LV_SYMBOL_SETTINGS,
-        "Система", "Обновление · API · Язык", false, on_select, &s_ids[3]);
-    s_btn[4] = ui_fut_menu_button(row3, LV_SYMBOL_LIST,
-        "Режимы", "9 режимов процесса", false, on_select, &s_ids[4]);
-
-    /* Пять кнопок должны помещаться в 800x480 вместе с шапкой и футером. */
-    for (int i = 0; i < UI_MENU_COUNT; i++) {
-        lv_obj_set_height(s_btn[i], 100);
+    for (int r = 0; r < 4; r++) {
+        lv_obj_t *row = make_row(grid);
+        for (int c = 0; c < 2; c++) {
+            int i = r * 2 + c;
+            s_btn[i] = ui_fut_menu_button(row, items[i].icon,
+                items[i].title, items[i].sub, i == 0, on_select, &s_ids[i]);
+            lv_obj_set_height(s_btn[i], 70);
+        }
     }
 
     lv_obj_t *footer = lv_obj_create(s_scr);
     lv_obj_set_width(footer, LV_PCT(100));
-    lv_obj_set_height(footer, 24);
+    lv_obj_set_height(footer, 22);
     lv_obj_set_style_bg_opa(footer, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(footer, 0, 0);
     lv_obj_set_style_pad_all(footer, 0, 0);
