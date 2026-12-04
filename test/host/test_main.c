@@ -6,6 +6,10 @@
 #include "param_step.h"
 #include "hmi_upload_contract.h"
 #include "test_logic_extra.h"
+#include "wifi_hmi/wifi_hmi_proto.h"
+#include "can_hmi/can_hmi_proto.h"
+#include "profile_logic.h"
+#include "ota_chunk_logic.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -157,6 +161,88 @@ static void test_hmi_upload_contract(void) {
     CHECK(!hmi_upload_id_allowed("../1234567890"));
 }
 
+static void test_wifi_hmi(void) {
+    uint8_t payload[] = "hello";
+    uint8_t frame[64]; size_t flen = 0;
+    CHECK(wifi_hmi_frame_encode(frame, &flen, payload, 5));
+    CHECK(flen == 5 + 4 + 2);
+    uint8_t out[64]; size_t olen = 0;
+    CHECK(wifi_hmi_frame_decode(frame, flen, out, &olen));
+    CHECK(olen == 5);
+    CHECK(memcmp(out, payload, 5) == 0);
+
+    /* parser byte-by-byte */
+    wifi_hmi_parser_t p; wifi_hmi_parser_init(&p);
+    int c = 0;
+    for (size_t i = 0; i < flen; i++) c += wifi_hmi_parser_feed(&p, frame + i, 1);
+    CHECK(c == 1);
+    CHECK(p.payload_len == 5);
+
+    /* bad crc */
+    frame[flen-1] ^= 0xFF;
+    CHECK(!wifi_hmi_frame_decode(frame, flen, out, &olen));
+}
+
+static void test_protocol_macros(void) {
+    CHECK(CAN_HMI_CMD_STOP == 0x02);
+    CHECK(CAN_HMI_CMD_PAUSE == 0x03);
+    CHECK(CAN_HMI_CMD_RESUME == 0x0A);
+    CHECK(CAN_HMI_CMD_CONTINUE == CAN_HMI_CMD_RESUME);
+    CHECK(CAN_HMI_CMD_OVERFLOW_RESET == 0x0B);
+    CHECK(CAN_HMI_CMD_RESET_OVERFLOW == CAN_HMI_CMD_OVERFLOW_RESET);
+    CHECK(CAN_HMI_CMD_SET_PARAM == 0x08);
+    CHECK(CAN_HMI_CMD_GET_PARAM == 0x0C);
+    CHECK(CAN_HMI_PARAM_T_FIX == 0x01);
+    CHECK(CAN_HMI_PARAM_OPEN_S == 0x02);
+    CHECK(CAN_HMI_PARAM_CLOSE_S == 0x03);
+    CHECK(CAN_HMI_PARAM_HYSTERESIS == 0x04);
+    CHECK(CAN_HMI_PARAM_DECREMENT == 0x05);
+    CHECK(CAN_HMI_PARAM_MIN_OPEN == 0x06);
+    CHECK(CAN_HMI_PARAM_HEADS_TIMER == 0x07);
+    CHECK(CAN_HMI_PARAM_TAILS_END == 0x08);
+    CHECK(CAN_HMI_PARAM_REFLUX == 0x09);
+    CHECK(CAN_HMI_PARAM_POWER == 0x0A);
+    CHECK(CAN_HMI_PARAM_SETPOINT == 0x0B);
+    CHECK(WIFI_HMI_FRAME_MAX_PAYLOAD == 2047);
+    CHECK(WIFI_HMI_TCP_PORT == 3333);
+    CHECK(WIFI_HMI_CAN_FALLBACK_MS == 800);
+    CHECK(CAN_HMI_CMD_PROFILE_LIST == 0x0F);
+    CHECK(CAN_HMI_CMD_PID_SET == 0x13);
+    CHECK(CAN_HMI_CMD_OTA_BEGIN == 0x17);
+    CHECK(CAN_HMI_CMD_MODE_SETTINGS_GET == 0x1C);
+    CHECK(CAN_HMI_CMD_WIFI_CONFIG_SET == 0x1F);
+    CHECK(CAN_HMI_CMD_GET_MODE_SETTINGS == 0x20);
+}
+
+static void test_profile_logic(void) {
+    CHECK(profile_name_valid("Default"));
+    CHECK(!profile_name_valid(""));
+    CHECK(!profile_name_valid(NULL));
+    CHECK(profile_name_valid("a_b-c 1"));
+    CHECK(!profile_name_valid("bad!"));
+    CHECK(ip4_valid("192.168.4.1"));
+    CHECK(ip4_valid("0.0.0.0"));
+    CHECK(ip4_valid("255.255.255.255"));
+    CHECK(!ip4_valid("256.1.1.1"));
+    CHECK(!ip4_valid("1.2.3"));
+    CHECK(!ip4_valid("1.2.3.4.5"));
+    CHECK(!ip4_valid("abc"));
+    CHECK(mode_id_valid(0));
+    CHECK(mode_id_valid(8));
+    CHECK(!mode_id_valid(9));
+    CHECK(!mode_id_valid(-1));
+    CHECK(profile_slot_count() == 8);
+}
+
+static void test_ota_logic(void) {
+    CHECK(!ota_chunk_size_ok(0));
+    CHECK(ota_chunk_size_ok(1));
+    CHECK(ota_chunk_size_ok(OTA_CHUNK_MAX));
+    CHECK(!ota_chunk_size_ok(OTA_CHUNK_MAX + 1));
+    const char *s = "123456789";
+    CHECK(ota_crc32(s, 9) == 0xCBF43926u);
+}
+
 int main(void) {
     test_duty();
     test_ssvr();
@@ -167,6 +253,10 @@ int main(void) {
     test_storage_paths();
     test_param_step();
     test_hmi_upload_contract();
+    test_wifi_hmi();
+    test_protocol_macros();
+    test_profile_logic();
+    test_ota_logic();
     failures += test_logic_extra();
     if (failures) {
         fprintf(stderr, "%d host test(s) failed\n", failures);

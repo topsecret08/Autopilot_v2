@@ -50,11 +50,48 @@
 #define CAN_HMI_CMD_GET_CONFIG      0x07u
 #define CAN_HMI_CMD_SET_PARAM       0x08u
 #define CAN_HMI_CMD_GET_STORAGE     0x09u /* query storage ownership/status */
+#define CAN_HMI_CMD_RESUME          0x0Au /* continue/resume process */
+#define CAN_HMI_CMD_CONTINUE        CAN_HMI_CMD_RESUME
+#define CAN_HMI_CMD_OVERFLOW_RESET  0x0Bu /* reset overflow latch */
+#define CAN_HMI_CMD_RESET_OVERFLOW  CAN_HMI_CMD_OVERFLOW_RESET
+#define CAN_HMI_CMD_GET_PARAM      0x0Cu /* read controller param value */
+#define CAN_HMI_CMD_READ_PARAM     CAN_HMI_CMD_GET_PARAM
+/* v2.2 profile/PID/OTA/mode settings commands */
+#define CAN_HMI_CMD_PROFILE_LIST   0x0Fu
+#define CAN_HMI_CMD_PROFILE_SAVE   0x10u
+#define CAN_HMI_CMD_PROFILE_LOAD   0x11u
+#define CAN_HMI_CMD_PROFILE_DELETE 0x12u
+#define CAN_HMI_CMD_PID_SET        0x13u
+#define CAN_HMI_CMD_PID_GET        0x14u
+#define CAN_HMI_CMD_PID_AUTOTUNE_START 0x15u
+#define CAN_HMI_CMD_PID_AUTOTUNE_STOP  0x16u
+#define CAN_HMI_CMD_OTA_BEGIN      0x17u
+#define CAN_HMI_CMD_OTA_CHUNK      0x18u
+#define CAN_HMI_CMD_OTA_END        0x19u
+#define CAN_HMI_CMD_OTA_STATUS     0x1Au
+#define CAN_HMI_CMD_OTA_ROLLBACK   0x1Bu
+#define CAN_HMI_CMD_MODE_SETTINGS_GET   0x1Cu
+#define CAN_HMI_CMD_MODE_SETTINGS_SET   0x1Du
+#define CAN_HMI_CMD_MODE_SETTINGS_RESET 0x1Eu
+#define CAN_HMI_CMD_WIFI_CONFIG_SET     0x1Fu
+#define CAN_HMI_CMD_GET_MODE_SETTINGS   0x20u
 
 /* SET_PARAM p0: param id, p1-p2: int16 value_x100 LE */
 #define CAN_HMI_PARAM_T_FIX         0x01u
 #define CAN_HMI_PARAM_OPEN_S        0x02u
 #define CAN_HMI_PARAM_CLOSE_S       0x03u
+#define CAN_HMI_PARAM_HYSTERESIS    0x04u
+#define CAN_HMI_PARAM_BODY_HYSTERESIS CAN_HMI_PARAM_HYSTERESIS
+#define CAN_HMI_PARAM_DECREMENT     0x05u
+#define CAN_HMI_PARAM_MIN_OPEN      0x06u
+#define CAN_HMI_PARAM_MIN_OPEN_S    CAN_HMI_PARAM_MIN_OPEN
+#define CAN_HMI_PARAM_HEADS_TIMER   0x07u
+#define CAN_HMI_PARAM_TAILS_END     0x08u
+#define CAN_HMI_PARAM_REFLUX        0x09u
+#define CAN_HMI_PARAM_PHLEGM        CAN_HMI_PARAM_REFLUX
+#define CAN_HMI_PARAM_POWER         0x0Au
+#define CAN_HMI_PARAM_SETPOINT      0x0Bu
+#define CAN_HMI_PARAM_USTAVKA       CAN_HMI_PARAM_SETPOINT
 
 /* ACK kinds (ACK frame byte 1) */
 #define CAN_HMI_ACK_ACK             0x01u
@@ -64,6 +101,12 @@
 #define CAN_HMI_ACK_LOG_END         0x05u  /* end of log poll response; data[0]=events, data[1]=more */
 #define CAN_HMI_ACK_RECIPE          0x06u  /* recipe chunk ack; data[0]=idx, data[1]=status */
 #define CAN_HMI_ACK_STORAGE         0x07u  /* data[0]=ctrl_sd_ready data[1]=hmi_tf_owner data[2]=db_ready data[3]=verify_db_ready */
+#define CAN_HMI_ACK_PARAM           0x08u  /* data[0..1]=value (uint16), data[2]=locked, data[3]=decimals-ish */
+#define CAN_HMI_ACK_PROFILE         0x09u
+#define CAN_HMI_ACK_PID             0x0Au
+#define CAN_HMI_ACK_AUTOTUNE        0x0Bu
+#define CAN_HMI_ACK_OTA             0x0Cu
+#define CAN_HMI_ACK_MODE_SETTINGS   0x0Du
 
 /* ACK error codes (ACK frame byte 3) */
 #define CAN_HMI_ERR_OK              0x00u
@@ -78,6 +121,13 @@
 #define CAN_HMI_ERR_GATE            0x09u
 #define CAN_HMI_ERR_HW              0x0Au
 #define CAN_HMI_ERR_BUSY            0x0Bu
+#define CAN_HMI_ERR_PROFILE_NOT_FOUND 0x0Cu
+#define CAN_HMI_ERR_PROFILE_FULL      0x0Du
+#define CAN_HMI_ERR_PID_INVALID       0x0Eu
+#define CAN_HMI_ERR_AUTOTUNE_BUSY     0x0Fu
+#define CAN_HMI_ERR_OTA_BAD_CRC       0x10u
+#define CAN_HMI_ERR_OTA_TOO_LARGE     0x11u
+#define CAN_HMI_ERR_MODE_UNKNOWN      0x12u
 
 /* TLM_A flags1 byte 3 */
 #define CAN_HMI_F1_RUN              0x01u
