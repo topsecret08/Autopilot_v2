@@ -16,6 +16,15 @@ static ui_menu_item_t s_ids[UI_MENU_COUNT] = {
 
 static lv_color_t c_white, c_muted, c_cyan;
 
+/* The navigator deletes the old menu screen asynchronously; clear the cache so
+ * ui_screen_menu_set_active() cannot touch freed objects. */
+static void on_scr_delete(lv_event_t *e)
+{
+    (void)e;
+    s_scr = NULL;
+    for (int i = 0; i < UI_MENU_COUNT; i++) s_btn[i] = NULL;
+}
+
 static void init_colors(void)
 {
     c_white = lv_color_hex(UI_WHITE);
@@ -96,14 +105,16 @@ lv_obj_t *ui_screen_menu_create(lv_event_cb_t on_select)
         &cyr_14, c_muted);
     lv_obj_center(hint);
 
+    lv_obj_add_event_cb(s_scr, on_scr_delete, LV_EVENT_DELETE, NULL);
     lv_scr_load(s_scr);
     return s_scr;
 }
 
 void ui_screen_menu_set_active(ui_menu_item_t item)
 {
-    if (item < 0 || item >= UI_MENU_COUNT) return;
+    if (item < 0 || item >= UI_MENU_COUNT || !s_scr) return;
     for (int i = 0; i < UI_MENU_COUNT; i++) {
+        if (!s_btn[i]) continue;
         bool active = (i == (int)item);
         lv_obj_set_style_bg_color(s_btn[i],
             lv_color_hex(active ? UI_GLASS_ALT : UI_GLASS), 0);

@@ -17,6 +17,13 @@ CONFIG_SPIRAM_SPEED_80M=y
 # ~120 KB of internal RAM and the RGB panel cannot get its DMA bounce buffer
 # (esp_lcd_rgb_panel: "no mem for bounce buffer").
 CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y
+# LVGL allocates through malloc (CONFIG_LV_MEM_CUSTOM). Without the PSRAM
+# malloc hooks every widget object stayed in internal RAM and competed with
+# the RGB bounce buffer; large blocks now come from PSRAM, small ones stay
+# in internal RAM for speed.
+CONFIG_SPIRAM_USE_MALLOC=y
+CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=16384
+CONFIG_SPIRAM_MALLOC_RESERVE_INTERNAL=32768
 CONFIG_FREERTOS_HZ=1000
 
 # SD card (FAT) must accept names longer than 8.3: manifest.json, recipes, OTA images.

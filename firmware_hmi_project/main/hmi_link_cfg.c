@@ -14,7 +14,10 @@ static hmi_link_cfg_t s_cfg;
 esp_err_t hmi_link_cfg_init(void)
 {
     memset(&s_cfg, 0, sizeof(s_cfg));
-    strncpy(s_cfg.host, "192.168.4.1", sizeof(s_cfg.host) - 1);
+    /* No default peer. 192.168.4.1 is the HMI's own SoftAP address, so the
+     * reserve client used to connect to itself and never reach a controller.
+     * The address is configured from the Network screen and persisted in NVS. */
+    s_cfg.host[0] = '\0';
     s_cfg.port = 3333;
 
     nvs_handle_t h;

@@ -1064,7 +1064,9 @@ static esp_err_t h_db_export(httpd_req_t *req)
         err = db_send_chunk(req, &chunk, &used, line);
     }
     while (err == ESP_OK && sqlite3_step(stmt) == SQLITE_ROW) {
-        char line[4096];
+        /* 4 KB row buffer kept in .bss: the HTTP task stack is only 8 KB and
+         * already carries cols[16][64] plus the SQL/query buffers. */
+        static char line[4096];
         line[0] = '\0';
         if (strcmp(format, "csv") == 0) {
             for (size_t i = 0; i < col_count && err == ESP_OK; ++i) {
@@ -1449,6 +1451,9 @@ static void ip_event_handler(void *arg, esp_event_base_t base, int32_t id, void 
         if (s_server == NULL) {
             httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
             cfg.server_port = 80;
+            /* The DB export/log handlers build CSV/JSON rows and SQLite calls
+             * on this stack; the 4096 B default overflowed it. */
+            cfg.stack_size = 8192;
             cfg.uri_match_fn = httpd_uri_match_wildcard;
             cfg.lru_purge_enable = true;
             cfg.max_uri_handlers = 16;

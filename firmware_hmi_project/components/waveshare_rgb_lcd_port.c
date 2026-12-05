@@ -14,6 +14,7 @@
 
 static const char *TAG = "lcd_port";
 static bool s_i2c_ready = false;
+static bool s_exio_synced = false;
 /* CH422G EXIO output shadow (see the pin map in the header). 0x0A is the value
  * the official examples start from: TF CS selected, TP/LCD resets released. */
 static uint8_t s_exio_out = 0x0A;
@@ -63,7 +64,27 @@ static esp_err_t touch_reset_gpio_init(void)
 static esp_err_t ch422g_init_for_output(void)
 {
     uint8_t write_buf = 0x01;
-    return i2c_master_write_to_device(I2C_MASTER_NUM, 0x24, &write_buf, 1, I2C_MASTER_TIMEOUT_MS / portTICK_PERIOD_MS);
+    esp_err_t ret = i2c_master_write_to_device(I2C_MASTER_NUM, 0x24, &write_buf, 1,
+                                               I2C_MASTER_TIMEOUT_MS / portTICK_PERIOD_MS);
+    if (ret != ESP_OK) {
+        return ret;
+    }
+
+    /* The CH422G output register is not readable, so the shadow cannot be
+     * recovered from the chip after a reset. Drive the documented idle value
+     * once instead of only assuming it: TF CS asserted, resets released,
+     * backlight on (the 0x0A the official examples start from). */
+    if (!s_exio_synced) {
+        uint8_t init_val = 0x0A;
+        ret = i2c_master_write_to_device(I2C_MASTER_NUM, 0x38, &init_val, 1,
+                                         I2C_MASTER_TIMEOUT_MS / portTICK_PERIOD_MS);
+        if (ret != ESP_OK) {
+            return ret;
+        }
+        s_exio_out = init_val;
+        s_exio_synced = true;
+    }
+    return ESP_OK;
 }
 
 static esp_err_t ch422g_write_exio(uint8_t value)
@@ -78,8 +99,16 @@ static esp_err_t ch422g_write_exio(uint8_t value)
 
 esp_err_t waveshare_rgb_lcd_exio_set_bits(uint8_t mask, bool set)
 {
-    ESP_ERROR_CHECK(i2c_master_init_if_needed());
-    ESP_ERROR_CHECK(ch422g_init_for_output());
+    /* Never ESP_ERROR_CHECK here: this runs from the storage path, and a
+     * missing CH422G must degrade to "no SD", not reboot the panel. */
+    esp_err_t ret = i2c_master_init_if_needed();
+    if (ret != ESP_OK) {
+        return ret;
+    }
+    ret = ch422g_init_for_output();
+    if (ret != ESP_OK) {
+        return ret;
+    }
     uint8_t value = s_exio_out;
     if (set) value |= mask;
     else value &= (uint8_t)~mask;
@@ -90,14 +119,16 @@ static esp_err_t waveshare_esp32_s3_touch_reset(void)
 {
     uint8_t write_buf = (uint8_t)(0x2Cu | (s_exio_out & WAVESHARE_EXIO_TF_CS));
 
-    ESP_ERROR_CHECK(ch422g_init_for_output());
-    ESP_ERROR_CHECK(touch_reset_gpio_init());
-    ESP_ERROR_CHECK(ch422g_write_exio(write_buf));
+    esp_err_t ret = ch422g_init_for_output();
+    if (ret == ESP_OK) ret = touch_reset_gpio_init();
+    if (ret == ESP_OK) ret = ch422g_write_exio(write_buf);
+    if (ret != ESP_OK) return ret;
     esp_rom_delay_us(100 * 1000);
     gpio_set_level(EXAMPLE_TOUCH_RESET_GPIO, 0);
     esp_rom_delay_us(100 * 1000);
     write_buf = (uint8_t)(0x2Eu | (s_exio_out & WAVESHARE_EXIO_TF_CS));
-    ESP_ERROR_CHECK(ch422g_write_exio(write_buf));
+    ret = ch422g_write_exio(write_buf);
+    if (ret != ESP_OK) return ret;
     esp_rom_delay_us(200 * 1000);
     return ESP_OK;
 }
@@ -110,8 +141,10 @@ esp_err_t waveshare_rgb_lcd_backlight_on(void)
     write_buf = (uint8_t)((write_buf & ~WAVESHARE_EXIO_TF_CS) |
                           (s_exio_out & WAVESHARE_EXIO_TF_CS));
 
-    ESP_ERROR_CHECK(i2c_master_init_if_needed());
-    ESP_ERROR_CHECK(ch422g_init_for_output());
+    esp_err_t ret = i2c_master_init_if_needed();
+    if (ret != ESP_OK) return ret;
+    ret = ch422g_init_for_output();
+    if (ret != ESP_OK) return ret;
     return ch422g_write_exio(write_buf);
 }
 
@@ -193,16 +226,20 @@ esp_err_t waveshare_esp32_s3_rgb_lcd_init(uint8_t num_fbs,
     ESP_ERROR_CHECK(esp_lcd_panel_init(*panel_handle));
 
 #if CONFIG_EXAMPLE_LCD_TOUCH_CONTROLLER_GT911
-    ESP_ERROR_CHECK(i2c_master_init_if_needed());
-    ESP_ERROR_CHECK(waveshare_esp32_s3_touch_reset());
+    /* Touch is optional. ESP_ERROR_CHECK here turned a transient I2C/GT911
+     * failure into an abort+reboot loop before the UI ever appeared. */
+    esp_err_t tp_err = i2c_master_init_if_needed();
+    if (tp_err == ESP_OK) tp_err = waveshare_esp32_s3_touch_reset();
 
     esp_lcd_panel_io_handle_t tp_io_handle = NULL;
     esp_lcd_panel_io_i2c_config_t tp_io_config = ESP_LCD_TOUCH_IO_I2C_GT911_CONFIG();
-    tp_io_config.scl_speed_hz = 0;
+    tp_io_config.scl_speed_hz = I2C_MASTER_FREQ_HZ;
     ESP_LOGI(TAG, "Initialize I2C panel IO");
-    ESP_ERROR_CHECK(esp_lcd_new_panel_io_i2c((esp_lcd_i2c_bus_handle_t)I2C_MASTER_NUM, &tp_io_config, &tp_io_handle));
+    if (tp_err == ESP_OK) {
+        tp_err = esp_lcd_new_panel_io_i2c((esp_lcd_i2c_bus_handle_t)I2C_MASTER_NUM,
+                                         &tp_io_config, &tp_io_handle);
+    }
 
-    ESP_LOGI(TAG, "Initialize touch controller GT911");
     const esp_lcd_touch_config_t tp_cfg = {
         .x_max = EXAMPLE_LCD_H_RES,
         .y_max = EXAMPLE_LCD_V_RES,
@@ -218,7 +255,15 @@ esp_err_t waveshare_esp32_s3_rgb_lcd_init(uint8_t num_fbs,
             .mirror_y = 0,
         },
     };
-    ESP_ERROR_CHECK(esp_lcd_touch_new_i2c_gt911(tp_io_handle, &tp_cfg, touch_handle));
+    if (tp_err == ESP_OK) {
+        ESP_LOGI(TAG, "Initialize touch controller GT911");
+        tp_err = esp_lcd_touch_new_i2c_gt911(tp_io_handle, &tp_cfg, touch_handle);
+    }
+    if (tp_err != ESP_OK) {
+        ESP_LOGW(TAG, "GT911 touch unavailable (%s); UI starts without touch",
+                 esp_err_to_name(tp_err));
+        *touch_handle = NULL;
+    }
 #endif
 
     return ESP_OK;

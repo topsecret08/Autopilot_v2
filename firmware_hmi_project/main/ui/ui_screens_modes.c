@@ -24,6 +24,30 @@ static lv_obj_t *d_flood, *d_eq, *d_vg, *d_reason, *d_ovf_banner;
 static lv_obj_t *s_scr, *s_version, *s_available, *s_api, *s_uptime;
 static lv_obj_t *s_cpu, *s_psram, *s_progress;
 
+/* Screens are deleted asynchronously by the navigator; these hooks drop the
+ * cached pointers so the periodic update functions never write freed objects. */
+static void on_prep_delete(lv_event_t *e)
+{
+    (void)e;
+    p_scr = NULL; p_profile = NULL; p_t1 = NULL; p_t2 = NULL;
+    p_level = NULL; p_flow = NULL; p_rinse = NULL; p_sealed = NULL; p_preheat = NULL;
+}
+
+static void on_diag_delete(lv_event_t *e)
+{
+    (void)e;
+    d_scr = NULL; d_can = NULL; d_rxerr = NULL; d_frames = NULL; d_latency = NULL;
+    d_heap = NULL; d_valve = NULL; d_pump = NULL; d_mixer = NULL; d_heater = NULL;
+    d_flood = NULL; d_eq = NULL; d_vg = NULL; d_reason = NULL; d_ovf_banner = NULL;
+}
+
+static void on_system_delete(lv_event_t *e)
+{
+    (void)e;
+    s_scr = NULL; s_version = NULL; s_available = NULL; s_api = NULL;
+    s_uptime = NULL; s_cpu = NULL; s_psram = NULL; s_progress = NULL;
+}
+
 static void init_colors(void)
 {
     c_white  = lv_color_hex(UI_WHITE);
@@ -221,6 +245,7 @@ lv_obj_t *ui_screen_preparation_create(void)
     make_action(btns, "ПРОГРЕТЬ", false);
     make_action(btns, "НАЧАТЬ ПОДГОТОВКУ", true);
 
+    lv_obj_add_event_cb(p_scr, on_prep_delete, LV_EVENT_DELETE, NULL);
     add_footer(p_scr);
     lv_scr_load(p_scr);
     return p_scr;
@@ -313,6 +338,7 @@ lv_obj_t *ui_screen_diagnostics_create(void)
     make_action(btns, "ТЕСТ ПРИВОДОВ", false);
     make_action(btns, "ПИНГ КОНТРОЛЛЕРА", true);
 
+    lv_obj_add_event_cb(d_scr, on_diag_delete, LV_EVENT_DELETE, NULL);
     add_footer(d_scr);
     lv_scr_load(d_scr);
     return d_scr;
@@ -446,6 +472,7 @@ lv_obj_t *ui_screen_system_create(void)
     make_action(btns, "BACKUP КОНФИГА", false);
     make_action(btns, "ПЕРЕЗАГРУЗКА HMI", true);
 
+    lv_obj_add_event_cb(s_scr, on_system_delete, LV_EVENT_DELETE, NULL);
     add_footer(s_scr);
     lv_scr_load(s_scr);
     return s_scr;
