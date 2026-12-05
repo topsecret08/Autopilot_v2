@@ -1,5 +1,30 @@
 # v2.2.0 — завершающая итерация
 
+## Последняя правка: `LVGL task create failed`
+Лог платы подтвердил, что SD в порядке (`SD mounted at /sdcard`, `manifest refreshed`,
+`HMI data store ready`), а панель не рисует по другой причине: после `CAN HMI ready`
+шло `E hmi_main: LVGL task create failed`. К концу `app_main` (Wi-Fi + RGB-панель +
+GT911 + объекты LVGL уже заняли внутреннюю RAM) 16 КБ непрерывной внутренней памяти
+не выделялись, задача LVGL не создавалась, UI не строился — отсюда пустой экран и «висит».
+
+`firmware_hmi_project/main/main.c`:
+- задача LVGL создаётся сразу после мьютекса, до инициализации дисплея и LVGL-объектов,
+  пока внутренняя куча целая;
+- UI ждёт бинарный семафор `s_ui_ready`, который отдаётся в конце `app_main` (после
+  панели, `lv_disp_drv_register`, индева и тика), поэтому порядок лога сохранён:
+  `HMI ready` по-прежнему печатается до `ui: ...`;
+- если 16 КБ не выделились, пробуются 12 КБ и 8 КБ — панель не останется без UI
+  из-за одной неудачной попытки;
+- добавлен лог памяти `internal free / largest / psram free` на шагах
+  `boot: before lvgl task`, `ui: task start`, `boot: done`.
+
+Что смотреть в новом логе: `boot: before lvgl task: internal free=... largest=...` —
+`largest` должен быть заметно больше 16 КБ; если снова `lvgl task create failed`,
+там будет видно, сколько реально осталось.
+
+`firmware_hmi_project/sdkconfig.defaults` / корневой `sdkconfig.defaults`:
+`CONFIG_FATFS_MAX_LFN=255` (длинные имена файлов на SD).
+
 ## Исправления после первого запуска
 - HMI: первый экран создаётся в задаче LVGL (стек 16 КБ), а не в `app_main`; добавлены
   boot-логи и heartbeat `alive: heap/psram` каждые 5 с.
