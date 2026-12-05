@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **HMI: сенсор GT911 (P18).** Поле `tp_io_config.scl_speed_hz` установлено в
+  `0` (а не удалено): legacy I2C panel IO драйвер отвергал ненулевое/
+  неинициализированное значение с `ESP_ERR_INVALID_ARG`; явный `0` совпадает
+  с официальным примером Waveshare. Версия HMI → `2.2.0-hmi7`.
+
 - **HMI: сенсор и шрифты (P17).** Убрана `scl_speed_hz` из конфига GT911
   (legacy I2C driver отвергал поле, тач не поднимался); в sdkconfig.defaults
   добавлены `LV_FONT_DEFAULT_MONTSERRAT_14` и `LV_FONT_FMT_TXT_LARGE` —
