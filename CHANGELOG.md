@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **HMI: устранён watchdog/падение при старте.** Создание первого экрана перенесено из
+  `app_main` в задачу LVGL (рендер кадра 800×480 блокирует ~0.8 с), стек задачи увеличен
+  до 16 КБ. Добавлены boot-логи (`boot: CAN init` → `boot: link cfg` → `boot: wifi reserve`)
+  и heartbeat `alive: heap=… psram=…` каждые 5 с. В `sdkconfig.defaults` включены длинные
+  имена FATFS (`CONFIG_FATFS_LFN_HEAP`, `CONFIG_FATFS_MAX_LFN=255`) и стек `app_main` 8192.
+
 - **APK 1.1.1: BeerXML, «Продолжить» и живая крепость.** Добавлен одиннадцатый
   калькулятор «Объём голов» (доля 3–12 % от абсолютного спирта). В разделе
   «Справочник → Рецепты → Пиво» появился импорт BeerXML из Beersmith,

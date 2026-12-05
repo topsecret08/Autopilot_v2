@@ -15,6 +15,14 @@ CONFIG_SPIRAM_RODATA=y
 CONFIG_SPIRAM_SPEED_80M=y
 CONFIG_FREERTOS_HZ=1000
 
+# SD card (FAT) must accept names longer than 8.3: manifest.json, recipes, OTA images.
+# Without LFN, f_open("/sdcard/manifest.json") fails with FR_INVALID_NAME (errno=22).
+CONFIG_FATFS_LFN_HEAP=y
+CONFIG_FATFS_MAX_LFN=255
+
+# app_main only starts services; the UI is created by the LVGL task (16 KB stack).
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
+
 # HMI uses SQLite only for read-only DB export / backup snapshots.
 CONFIG_ESP_SQLITE3_PROFILE_MINIMAL=y
 CONFIG_ESP32S3_INSTRUCTION_CACHE_32KB=y
