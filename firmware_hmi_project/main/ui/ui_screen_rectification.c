@@ -28,6 +28,17 @@ static lv_chart_series_t *s_kub;
 static lv_chart_series_t *s_par;
 
 static float s_cur_t_fix = 78.50f;
+
+/* Cleared when the navigator deletes this screen, so the telemetry update and
+ * the chart tick cannot write freed objects. */
+static void on_scr_delete(lv_event_t *e)
+{
+    (void)e;
+    s_scr = NULL; s_steam = NULL; s_steam_set = NULL; s_steam_fix = NULL;
+    s_tfix = NULL; s_open = NULL; s_close = NULL; s_remain = NULL;
+    s_valve = NULL; s_alcohol = NULL; s_strength = NULL;
+    s_chart = NULL; s_kub = NULL; s_par = NULL;
+}
 static float s_cur_open_s = 5.0f;
 static float s_cur_close_s = 10.0f;
 
@@ -274,6 +285,7 @@ lv_obj_t *ui_screen_rectification_create(void)
     ui_fut_label(axis, "-1M", &cyr_12, c_muted);
     ui_fut_label(axis, "сейчас", &cyr_12, c_muted);
 
+    lv_obj_add_event_cb(s_scr, on_scr_delete, LV_EVENT_DELETE, NULL);
     lv_scr_load(s_scr);
     return s_scr;
 }

@@ -357,7 +357,9 @@ void app_main(void)
     const hmi_link_cfg_t *link = hmi_link_cfg_get();
     ESP_LOGI(TAG, "boot: wifi reserve -> %s:%u", link->host, (unsigned)link->port);
     esp_err_t res_err = hmi_wifi_reserve_init(link->host, link->port);
-    if (res_err != ESP_OK) {
+    if (res_err == ESP_ERR_INVALID_STATE) {
+        ESP_LOGI(TAG, "wifi reserve: no controller address configured");
+    } else if (res_err != ESP_OK) {
         ESP_LOGW(TAG, "wifi reserve init failed: %s", esp_err_to_name(res_err));
     }
 

@@ -1705,8 +1705,12 @@ void ui_gen_clock_set_epoch(uint32_t epoch)
 static void gen_overlay_cb(void *ud)
 {
     int which = (int)(intptr_t)ud;
+    lv_obj_t *old = lv_scr_act();
     ui_gen_screen_create(
         which == 0 ? UI_GEN_HELP : UI_GEN_CALCULATORS, NULL);
+    /* Help/calculators replace the current screen; without this the previous
+     * screen stayed allocated forever (one full tree leaked per overlay). */
+    if (old && old != lv_scr_act()) lv_obj_del_async(old);
 }
 
 void ui_gen_init_overlays(void)

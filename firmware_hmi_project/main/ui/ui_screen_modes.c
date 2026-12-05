@@ -6,6 +6,7 @@
 
 #include "ui_screen_modes.h"
 
+#include <stdint.h>
 #include <stdio.h>
 
 #include "esp_log.h"
@@ -89,7 +90,10 @@ static lv_obj_t *make_button(lv_obj_t *row, const char *title,
     return b;
 }
 
-static void on_mode_click(lv_event_t *e)
+/* A short tap only opens the mode screen. Starting a process is a long press:
+ * the old handler sent {"cmd":"start"} on the first touch, so a mis-tap
+ * immediately started a run. */
+static void on_mode_start_long(lv_event_t *e)
 {
     const mode_entry_t *m = (const mode_entry_t *)lv_event_get_user_data(e);
     if (!m) return;
@@ -103,18 +107,34 @@ static void on_mode_click(lv_event_t *e)
                      m->id, esp_err_to_name(err));
         }
     }
+}
 
-    if (s_on_select) {
-        ui_gen_screen_create(m->screen, s_on_select);
-    } else {
-        ui_gen_screen_create(m->screen, NULL);
-    }
+static void on_mode_click(lv_event_t *e)
+{
+    const mode_entry_t *m = (const mode_entry_t *)lv_event_get_user_data(e);
+    if (!m) return;
+
+    lv_obj_t *old = lv_scr_act();
+    ui_gen_screen_create(m->screen, s_on_select);
+    /* The modes screen is not the active screen any more: delete it instead of
+     * leaking a full tree on every navigation. */
+    if (old && old != lv_scr_act()) lv_obj_del_async(old);
+}
+
+static void on_nav_click(lv_event_t *e)
+{
+    ui_gen_screen_t screen = (ui_gen_screen_t)(intptr_t)lv_event_get_user_data(e);
+    lv_obj_t *old = lv_scr_act();
+    ui_gen_screen_create(screen, s_on_select);
+    if (old && old != lv_scr_act()) lv_obj_del_async(old);
 }
 
 static void on_back_click(lv_event_t *e)
 {
     (void)e;
+    lv_obj_t *old = lv_scr_act();
     ui_gen_screen_create(UI_GEN_MAIN, s_on_select);
+    if (old && old != lv_scr_act()) lv_obj_del_async(old);
 }
 
 lv_obj_t *ui_screen_modes_create(lv_event_cb_t on_select)
@@ -147,9 +167,30 @@ lv_obj_t *ui_screen_modes_create(lv_event_cb_t on_select)
     for (size_t i = 0; i < modes_count; i += 3) {
         lv_obj_t *row = make_row(grid);
         for (size_t j = i; j < modes_count && j < i + 3; j++) {
-            make_button(row, s_modes[j].title, s_modes[j].subtitle,
-                        on_mode_click, (void *)&s_modes[j]);
+            lv_obj_t *b = make_button(row, s_modes[j].title, s_modes[j].subtitle,
+                                      on_mode_click, (void *)&s_modes[j]);
+            lv_obj_add_event_cb(b, on_mode_start_long, LV_EVENT_LONG_PRESSED,
+                                (void *)&s_modes[j]);
         }
+    }
+
+    /* Подготовка / Диагностика / Система раньше были недостижимы: их
+     * update-функции вызываются телеметрией, но в навигации их не было. */
+    lv_obj_t *nav_row = make_row(grid);
+    lv_obj_set_height(nav_row, 46);
+    static const struct {
+        const char *title;
+        const char *sub;
+        ui_gen_screen_t screen;
+    } nav[] = {
+        { "ПОДГОТОВКА",  "проверка · промывка", UI_GEN_PREPARATION },
+        { "ДИАГНОСТИКА", "CAN · гарды",         UI_GEN_DIAGNOSTICS },
+        { "СИСТЕМА",     "версия · API",        UI_GEN_SYSTEM },
+    };
+    for (size_t i = 0; i < sizeof(nav) / sizeof(nav[0]); i++) {
+        lv_obj_t *b = make_button(nav_row, nav[i].title, nav[i].sub, on_nav_click,
+                                  (void *)(intptr_t)nav[i].screen);
+        lv_obj_set_height(b, 46);
     }
 
     lv_obj_t *back_row = make_row(grid);

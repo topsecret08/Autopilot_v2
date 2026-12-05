@@ -1,8 +1,11 @@
 #include "hmi_wifi_reserve.h"
 
 #include <errno.h>
+#include <fcntl.h>
 #include <string.h>
+#include <sys/select.h>
 #include <sys/socket.h>
+#include <sys/time.h>
 #include <netinet/in.h>
 #include <netdb.h>
 #include <unistd.h>
@@ -10,6 +13,7 @@
 #include "esp_log.h"
 #include "esp_netif.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
 #include "freertos/task.h"
 
 #include "wifi_hmi/wifi_hmi_proto.h"
@@ -19,12 +23,20 @@ static const char *TAG = "hmi_wifi_reserve";
 #define HMI_WIFI_RESERVE_STACK 8192
 #define HMI_WIFI_RESERVE_PRIO  4
 #define HMI_WIFI_RESERVE_RXBUF (WIFI_HMI_FRAME_MAX_PAYLOAD + WIFI_HMI_FRAME_OVERHEAD + 16)
+#define HMI_WIFI_RESERVE_IO_TIMEOUT_MS 1000
+#define HMI_WIFI_RESERVE_CONNECT_TIMEOUT_S 3
+#define HMI_WIFI_RESERVE_RETRY_MS 2000
+#define HMI_WIFI_RESERVE_STOP_WAIT_MS 5000
 
-static char s_host[64] = "192.168.4.1";
+/* Empty = no peer configured. The previous default (192.168.4.1) is the HMI's
+ * own SoftAP address, so the client connected to itself and never reached a
+ * controller. The host comes from NVS via hmi_link_cfg. */
+static char s_host[64] = "";
 static uint16_t s_port = 3333;
 static volatile bool s_running;
 static TaskHandle_t s_task;
 static int s_sock = -1;
+static SemaphoreHandle_t s_sock_mutex;
 static hmi_wifi_reserve_rx_cb_t s_rx_cb;
 
 /* The receive buffer (2069 B) and the streaming parser (2060 B, it embeds a
@@ -54,6 +66,42 @@ static bool resolve_host(struct in_addr *out)
     return true;
 }
 
+/* connect() has no SO_*TIMEO equivalent, so dial non-blocking with select()
+ * bounded by HMI_WIFI_RESERVE_CONNECT_TIMEOUT_S; otherwise a dead peer would
+ * keep the task blocked for the lwIP connect timeout and stop() could never
+ * join it. */
+static bool connect_with_timeout(int sock, const struct sockaddr *addr, socklen_t addr_len)
+{
+    int flags = fcntl(sock, F_GETFL, 0);
+    if (flags < 0) return false;
+    if (fcntl(sock, F_SETFL, flags | O_NONBLOCK) != 0) return false;
+
+    bool ok = false;
+    if (connect(sock, addr, addr_len) == 0) {
+        ok = true;
+    } else if (errno == EINPROGRESS) {
+        fd_set wf;
+        FD_ZERO(&wf);
+        FD_SET(sock, &wf);
+        struct timeval tv = { .tv_sec = HMI_WIFI_RESERVE_CONNECT_TIMEOUT_S, .tv_usec = 0 };
+        int rc = select(sock + 1, NULL, &wf, NULL, &tv);
+        if (rc > 0) {
+            int so_err = 0;
+            socklen_t len = sizeof(so_err);
+            if (getsockopt(sock, SOL_SOCKET, SO_ERROR, &so_err, &len) == 0 && so_err == 0) {
+                ok = true;
+            } else {
+                errno = so_err;
+            }
+        } else if (rc == 0) {
+            errno = ETIMEDOUT;
+        }
+    }
+
+    (void)fcntl(sock, F_SETFL, flags);
+    return ok;
+}
+
 static void client_task(void *arg)
 {
     (void)arg;
@@ -61,33 +109,67 @@ static void client_task(void *arg)
         struct sockaddr_in addr = {0};
         addr.sin_family = AF_INET;
         addr.sin_port = htons(s_port);
-        if (!resolve_host(&addr.sin_addr)) { vTaskDelay(pdMS_TO_TICKS(2000)); continue; }
-
-        int sock = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-        if (sock < 0) { vTaskDelay(pdMS_TO_TICKS(2000)); continue; }
-
-        if (connect(sock, (struct sockaddr *)&addr, sizeof(addr)) != 0) {
-            close(sock);
-            vTaskDelay(pdMS_TO_TICKS(2000));
+        if (!resolve_host(&addr.sin_addr)) {
+            ESP_LOGW(TAG, "cannot resolve peer '%s'", s_host);
+            vTaskDelay(pdMS_TO_TICKS(HMI_WIFI_RESERVE_RETRY_MS));
             continue;
         }
-        s_sock = sock;
-        ESP_LOGI(TAG, "connected to %s:%u", s_host, s_port);
+
+        int sock = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+        if (sock < 0) {
+            ESP_LOGW(TAG, "socket() failed: errno=%d", errno);
+            vTaskDelay(pdMS_TO_TICKS(HMI_WIFI_RESERVE_RETRY_MS));
+            continue;
+        }
+
+        /* Bounded blocking so recv() wakes up and the loop can notice stop(). */
+        struct timeval io_tv = {
+            .tv_sec = HMI_WIFI_RESERVE_IO_TIMEOUT_MS / 1000,
+            .tv_usec = (HMI_WIFI_RESERVE_IO_TIMEOUT_MS % 1000) * 1000,
+        };
+        (void)setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &io_tv, sizeof(io_tv));
+        (void)setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, &io_tv, sizeof(io_tv));
+
+        if (!connect_with_timeout(sock, (struct sockaddr *)&addr, sizeof(addr))) {
+            ESP_LOGW(TAG, "connect %s:%u failed: errno=%d", s_host, (unsigned)s_port, errno);
+            close(sock);
+            if (!s_running) break;
+            vTaskDelay(pdMS_TO_TICKS(HMI_WIFI_RESERVE_RETRY_MS));
+            continue;
+        }
+
+        if (xSemaphoreTake(s_sock_mutex, portMAX_DELAY) == pdTRUE) {
+            s_sock = sock;
+            xSemaphoreGive(s_sock_mutex);
+        }
+        ESP_LOGI(TAG, "connected to %s:%u", s_host, (unsigned)s_port);
 
         wifi_hmi_parser_init(&s_parser);
         while (s_running) {
             int n = recv(sock, s_rx_buf, sizeof(s_rx_buf), 0);
-            if (n <= 0) break;
+            if (n == 0) break;
+            if (n < 0) {
+                if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) continue;
+                ESP_LOGW(TAG, "recv failed: errno=%d", errno);
+                break;
+            }
             int done = wifi_hmi_parser_feed(&s_parser, s_rx_buf, (size_t)n);
             if (done > 0 && s_rx_cb) {
                 s_rx_cb(s_parser.payload, s_parser.payload_len);
                 wifi_hmi_parser_init(&s_parser);
             }
         }
+
+        if (xSemaphoreTake(s_sock_mutex, portMAX_DELAY) == pdTRUE) {
+            if (s_sock == sock) s_sock = -1;
+            xSemaphoreGive(s_sock_mutex);
+        }
         close(sock);
-        s_sock = -1;
+        if (!s_running) break;
         vTaskDelay(pdMS_TO_TICKS(1000));
     }
+
+    s_task = NULL;
     vTaskDelete(NULL);
 }
 
@@ -96,9 +178,22 @@ esp_err_t hmi_wifi_reserve_init(const char *host, uint16_t port)
     if (host && host[0]) {
         strncpy(s_host, host, sizeof(s_host) - 1);
         s_host[sizeof(s_host) - 1] = '\0';
+    } else {
+        s_host[0] = '\0';
     }
     if (port) s_port = port;
+
+    if (s_host[0] == '\0') {
+        ESP_LOGW(TAG, "no peer configured; reserve link disabled");
+        return ESP_ERR_INVALID_STATE;
+    }
     if (s_running) return ESP_OK;
+
+    if (!s_sock_mutex) {
+        s_sock_mutex = xSemaphoreCreateMutex();
+        if (!s_sock_mutex) return ESP_ERR_NO_MEM;
+    }
+
     s_running = true;
     BaseType_t rc = xTaskCreate(client_task, "hmi_wifi_res", HMI_WIFI_RESERVE_STACK,
                                 NULL, HMI_WIFI_RESERVE_PRIO, &s_task);
@@ -109,25 +204,58 @@ esp_err_t hmi_wifi_reserve_init(const char *host, uint16_t port)
 void hmi_wifi_reserve_stop(void)
 {
     s_running = false;
-    if (s_sock >= 0) { close(s_sock); s_sock = -1; }
-    if (s_task) { vTaskDelay(pdMS_TO_TICKS(50)); s_task = NULL; }
+    if (s_sock_mutex && xSemaphoreTake(s_sock_mutex, portMAX_DELAY) == pdTRUE) {
+        /* Wake a blocked recv(); the client task owns the descriptor and is the
+         * only one that close()s it (two owners here would double-close). */
+        if (s_sock >= 0) (void)shutdown(s_sock, SHUT_RDWR);
+        xSemaphoreGive(s_sock_mutex);
+    }
+    /* Wait for the task to leave its loop and delete itself, so a later init()
+     * does not race two client tasks sharing s_parser/s_sock. */
+    for (int i = 0; i < HMI_WIFI_RESERVE_STOP_WAIT_MS / 10 && s_task; ++i) {
+        vTaskDelay(pdMS_TO_TICKS(10));
+    }
+    if (s_task) {
+        ESP_LOGW(TAG, "client task did not stop in time");
+        s_task = NULL;
+    }
 }
 
-bool hmi_wifi_reserve_connected(void) { return s_sock >= 0; }
+bool hmi_wifi_reserve_connected(void)
+{
+    return s_sock >= 0;
+}
 
 esp_err_t hmi_wifi_reserve_send(const uint8_t *payload, size_t payload_len)
 {
-    if (s_sock < 0) return ESP_ERR_INVALID_STATE;
+    if (!s_sock_mutex) return ESP_ERR_INVALID_STATE;
     uint8_t frame[WIFI_HMI_FRAME_MAX_PAYLOAD + WIFI_HMI_FRAME_OVERHEAD];
     size_t flen = 0;
     if (!wifi_hmi_frame_encode(frame, &flen, payload, payload_len)) return ESP_ERR_INVALID_SIZE;
-    size_t sent = 0;
-    while (sent < flen) {
-        int n = send(s_sock, frame + sent, flen - sent, 0);
-        if (n <= 0) return ESP_FAIL;
-        sent += (size_t)n;
+
+    /* The client task and CAN/OTA callers share the socket; serialise writes
+     * so two senders cannot interleave a frame. */
+    if (xSemaphoreTake(s_sock_mutex, pdMS_TO_TICKS(2000)) != pdTRUE) {
+        return ESP_ERR_TIMEOUT;
     }
-    return ESP_OK;
+    esp_err_t err = ESP_OK;
+    int sock = s_sock;
+    if (sock < 0) {
+        err = ESP_ERR_INVALID_STATE;
+    } else {
+        size_t sent = 0;
+        while (sent < flen) {
+            int n = send(sock, frame + sent, flen - sent, 0);
+            if (n <= 0) {
+                ESP_LOGW(TAG, "send failed: errno=%d", errno);
+                err = ESP_FAIL;
+                break;
+            }
+            sent += (size_t)n;
+        }
+    }
+    xSemaphoreGive(s_sock_mutex);
+    return err;
 }
 
 void hmi_wifi_reserve_set_rx_callback(hmi_wifi_reserve_rx_cb_t cb) { s_rx_cb = cb; }

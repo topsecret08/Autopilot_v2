@@ -14,6 +14,9 @@
 #include "esp_vfs_fat.h"
 #include "sdmmc_cmd.h"
 
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+
 #include "waveshare_rgb_lcd_port.h"
 
 static const char *TAG = "hmi_storage";
@@ -112,9 +115,19 @@ esp_err_t hmi_storage_init(void)
         .allocation_unit_size = 16 * 1024,
     };
 
-    esp_err_t ret = esp_vfs_fat_sdspi_mount(HMI_SD_MOUNT_POINT, &host, &slot_config, &mount_config, &s_card);
+    /* A card that is still powering up fails the first init (seen on hardware
+     * as sdmmc_card_init 0x107). Retry a few times before giving up. */
+    esp_err_t ret = ESP_FAIL;
+    for (int attempt = 1; attempt <= 3; ++attempt) {
+        ret = esp_vfs_fat_sdspi_mount(HMI_SD_MOUNT_POINT, &host, &slot_config,
+                                      &mount_config, &s_card);
+        if (ret == ESP_OK) break;
+        ESP_LOGW(TAG, "SD mount attempt %d/3 failed: %s", attempt, esp_err_to_name(ret));
+        s_card = NULL;
+        vTaskDelay(pdMS_TO_TICKS(250));
+    }
     if (ret != ESP_OK) {
-        ESP_LOGW(TAG, "SD mount failed: %s", esp_err_to_name(ret));
+        ESP_LOGW(TAG, "SD mount failed: %s (continuing without SD)", esp_err_to_name(ret));
         s_card = NULL;
         waveshare_rgb_lcd_exio_set_bits(WAVESHARE_EXIO_TF_CS, true);
         return ret;
