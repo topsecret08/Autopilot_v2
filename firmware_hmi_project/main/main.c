@@ -7,6 +7,7 @@
 #include <assert.h>
 
 #include "freertos/FreeRTOS.h"
+#include "freertos/idf_additions.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 
@@ -70,6 +71,11 @@ static void lvgl_unlock(void)
     if (s_lvgl_mux) xSemaphoreGiveRecursive(s_lvgl_mux);
 }
 
+/* Direct mode: color_map is one of the panel's own frame buffers, so the RGB
+ * driver only switches the displayed buffer (no copy). The switch happens at
+ * the next VSYNC, so the buffer is free as soon as draw_bitmap() returns and
+ * flush_ready() can be given right away - the same thing esp_lvgl_port does
+ * for RGB panels. */
 static void lvgl_flush_cb(lv_disp_drv_t *drv, const lv_area_t *area, lv_color_t *color_map)
 {
     esp_lcd_panel_handle_t panel = (esp_lcd_panel_handle_t)drv->user_data;
@@ -238,29 +244,42 @@ void app_main(void)
     s_ui_ready = xSemaphoreCreateBinary();
     assert(s_ui_ready);
 
-    /* Create the LVGL task before the RGB panel / touch / LVGL object
-     * allocations: with everything initialised, 16 KB of contiguous internal
-     * RAM is no longer available and xTaskCreate fails ("LVGL task create
-     * failed", no UI at all). */
+    /* The LVGL task is created before the RGB panel / touch / LVGL object
+     * allocations, and its stack lives in PSRAM: internal RAM is what the RGB
+     * panel needs for its DMA bounce buffer. This mirrors the official
+     * Waveshare example (esp_lvgl_adapter: stack_in_psram = true, 12 KB).
+     * Keeping the stack in internal RAM is what produced both
+     * "LVGL task create failed" and "no mem for bounce buffer". */
     log_internal_heap("boot: before lvgl task");
     bool lvgl_task_ok = false;
-    const size_t stacks[] = {16 * 1024, 12 * 1024, 8 * 1024};
-    for (size_t i = 0; i < sizeof(stacks) / sizeof(stacks[0]); ++i) {
-        if (xTaskCreatePinnedToCore(lvgl_task, "lvgl", stacks[i], NULL, 4, NULL, 1) == pdPASS) {
-            ESP_LOGI(TAG, "lvgl task: %u B stack", (unsigned)stacks[i]);
-            lvgl_task_ok = true;
-            break;
+    bool lvgl_stack_psram = false;
+    if (xTaskCreatePinnedToCoreWithCaps(lvgl_task, "lvgl", 12 * 1024, NULL, 4, NULL, 1,
+                                       MALLOC_CAP_SPIRAM) == pdPASS) {
+        ESP_LOGI(TAG, "lvgl task: %u B stack in PSRAM", 12u * 1024u);
+        lvgl_task_ok = true;
+        lvgl_stack_psram = true;
+    } else {
+        ESP_LOGW(TAG, "lvgl task: PSRAM stack failed, falling back to internal RAM");
+        log_internal_heap("boot: lvgl psram stack failed");
+        const size_t stacks[] = {16 * 1024, 12 * 1024, 8 * 1024};
+        for (size_t i = 0; i < sizeof(stacks) / sizeof(stacks[0]); ++i) {
+            if (xTaskCreatePinnedToCore(lvgl_task, "lvgl", stacks[i], NULL, 4, NULL, 1) == pdPASS) {
+                ESP_LOGI(TAG, "lvgl task: %u B stack in internal RAM", (unsigned)stacks[i]);
+                lvgl_task_ok = true;
+                break;
+            }
+            ESP_LOGW(TAG, "lvgl task create failed (%u B stack)", (unsigned)stacks[i]);
+            log_internal_heap("boot: lvgl task retry");
         }
-        ESP_LOGW(TAG, "lvgl task create failed (%u B stack)", (unsigned)stacks[i]);
-        log_internal_heap("boot: lvgl task retry");
     }
     if (!lvgl_task_ok) ESP_LOGE(TAG, "UI unavailable: no LVGL task");
 
-    /* The task stack came out of the same internal block the RGB panel needs
-     * for its DMA bounce buffer, so log what is left right before the panel
-     * allocates (see waveshare_rgb_lcd_port.c). */
+    /* The RGB panel allocates its DMA bounce buffer in internal RAM: ask for
+     * the official 10 lines (16 KB) only when the LVGL stack did not take that
+     * block. */
+    uint8_t bounce_lines = lvgl_stack_psram ? 10 : 6;
     log_internal_heap("boot: before rgb lcd init");
-    ESP_ERROR_CHECK(waveshare_esp32_s3_rgb_lcd_init(2, &s_panel, &s_touch));
+    ESP_ERROR_CHECK(waveshare_esp32_s3_rgb_lcd_init(2, bounce_lines, &s_panel, &s_touch));
     ESP_ERROR_CHECK(waveshare_rgb_lcd_backlight_on());
 
     esp_err_t sd_err = hmi_storage_init();
@@ -280,14 +299,23 @@ void app_main(void)
 
     lv_init();
 
-    // Two full frame buffers in PSRAM for RGB direct mode.
+    /* RGB direct mode, as in the official example (tear-avoid "Mode 3"): LVGL
+     * draws straight into the two PSRAM frame buffers of the panel. This saves
+     * the 1.5 MB of extra LVGL buffers and the full-frame memcpy that
+     * esp_lcd_panel_draw_bitmap() did on every refresh (it detects its own
+     * frame buffers and only switches the displayed one). */
     size_t buf_pixels = EXAMPLE_LCD_H_RES * EXAMPLE_LCD_V_RES;
-    lv_color_t *buf1 = heap_caps_malloc(buf_pixels * sizeof(lv_color_t), MALLOC_CAP_SPIRAM);
-    lv_color_t *buf2 = heap_caps_malloc(buf_pixels * sizeof(lv_color_t), MALLOC_CAP_SPIRAM);
-    assert(buf1 && buf2);
+    void *fb0 = NULL;
+    void *fb1 = NULL;
+    esp_err_t fb_err = esp_lcd_rgb_panel_get_frame_buffer(s_panel, 2, &fb0, &fb1);
+    if (fb_err != ESP_OK) {
+        ESP_LOGE(TAG, "RGB frame buffers unavailable: %s", esp_err_to_name(fb_err));
+    }
+    ESP_ERROR_CHECK(fb_err);
+    ESP_LOGI(TAG, "ui: LVGL draws into panel frame buffers %p / %p", fb0, fb1);
 
     static lv_disp_draw_buf_t draw_buf;
-    lv_disp_draw_buf_init(&draw_buf, buf1, buf2, buf_pixels);
+    lv_disp_draw_buf_init(&draw_buf, (lv_color_t *)fb0, (lv_color_t *)fb1, buf_pixels);
 
     static lv_disp_drv_t disp_drv;
     lv_disp_drv_init(&disp_drv);
@@ -297,6 +325,7 @@ void app_main(void)
     disp_drv.draw_buf = &draw_buf;
     disp_drv.user_data = s_panel;
     disp_drv.full_refresh = 1;
+    disp_drv.direct_mode = 1;   /* draw_buf holds the panel's own frame buffers */
     lv_disp_t *disp = lv_disp_drv_register(&disp_drv);
     assert(disp != NULL);
     (void)disp;

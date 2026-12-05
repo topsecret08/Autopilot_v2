@@ -29,10 +29,11 @@
 #define EXAMPLE_RGB_BIT_PER_PIXEL       (16)
 #define EXAMPLE_RGB_DATA_WIDTH          (16)
 /* Bounce buffer lives in internal DMA RAM (bounce_lines * 800 * 2 bytes).
- * 10 lines = 16000 B did not fit next to the 16 KB LVGL task stack, so the
- * panel driver aborted with "no mem for bounce buffer". 6 lines = 9600 B
- * still streams a frame in 80 DMA chunks (one IRQ per ~300 us). */
-#define EXAMPLE_RGB_BOUNCE_LINES        (6)
+ * 10 lines = 16000 B, the value used by the official Waveshare example; the
+ * size must satisfy size * N = width * height with N even (8000 * 48).
+ * main.c passes fewer lines only if the LVGL task stack had to fall back to
+ * internal RAM and that block is no longer free. */
+#define EXAMPLE_RGB_BOUNCE_LINES        (10)
 #define EXAMPLE_RGB_BOUNCE_BUFFER_SIZE  (EXAMPLE_LCD_H_RES * EXAMPLE_RGB_BOUNCE_LINES)
 #define EXAMPLE_LCD_IO_RGB_DISP         (-1)
 #define EXAMPLE_LCD_IO_RGB_VSYNC        (GPIO_NUM_3)
@@ -66,14 +67,24 @@
 #define EXAMPLE_PIN_NUM_TOUCH_INT       (-1)
 
 esp_err_t waveshare_esp32_s3_rgb_lcd_init(uint8_t num_fbs,
+                                          uint8_t bounce_lines,
                                           esp_lcd_panel_handle_t *panel_handle,
                                           esp_lcd_touch_handle_t *touch_handle);
 
 esp_err_t waveshare_rgb_lcd_backlight_on(void);
 
 /* CH422G EXIO output bit control (mask bits set/cleared in EXIO register 0x38).
- * EXIO4 (0x10) is TF card CS on Waveshare ESP32-S3-Touch-LCD-7, active low. */
-#define WAVESHARE_EXIO_TF_CS 0x10u
+ * Map of Waveshare ESP32-S3-Touch-LCD-7 (same as BOARD_WAVESHARE_ESP32_S3_TOUCH_LCD_7
+ * in the official repo, and the 0x0A value the official SD example writes):
+ *   EXIO0 (0x01) = TF card CS, active low
+ *   EXIO1 (0x02) = GT911 reset
+ *   EXIO2 (0x04) = LCD backlight
+ *   EXIO3 (0x08) = LCD reset
+ */
+#define WAVESHARE_EXIO_TF_CS   0x01u
+#define WAVESHARE_EXIO_TP_RST  0x02u
+#define WAVESHARE_EXIO_LCD_BL  0x04u
+#define WAVESHARE_EXIO_LCD_RST 0x08u
 esp_err_t waveshare_rgb_lcd_exio_set_bits(uint8_t mask, bool set);
 
 #endif
