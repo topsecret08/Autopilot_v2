@@ -233,9 +233,12 @@ esp_err_t waveshare_esp32_s3_rgb_lcd_init(uint8_t num_fbs,
 
     esp_lcd_panel_io_handle_t tp_io_handle = NULL;
     esp_lcd_panel_io_i2c_config_t tp_io_config = ESP_LCD_TOUCH_IO_I2C_GT911_CONFIG();
-    /* scl_speed_hz is not accepted by the legacy I2C panel IO driver; setting
-     * it made esp_lcd_new_panel_io_i2c() return ESP_ERR_INVALID_ARG and the
-     * GT911 touch never initialized. */
+    /* The legacy I2C panel IO driver ignores scl_speed_hz (the clock is set
+     * by i2c_param_config above). The field must be explicitly zeroed: if it
+     * is left uninitialized (garbage) esp_lcd_new_panel_io_i2c() rejects the
+     * config with ESP_ERR_INVALID_ARG and GT911 never initializes. This
+     * matches the official Waveshare example (scl_speed_hz = 0). */
+    tp_io_config.scl_speed_hz = 0;
     ESP_LOGI(TAG, "Initialize I2C panel IO");
     if (tp_err == ESP_OK) {
         tp_err = esp_lcd_new_panel_io_i2c((esp_lcd_i2c_bus_handle_t)I2C_MASTER_NUM,
