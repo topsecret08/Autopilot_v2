@@ -1,6 +1,46 @@
 # v2.2.0 — завершающая итерация
 
-## Последняя правка: сверка с официальным репозиторием Waveshare
+## Последняя правка: переполнение стека задачи Wi-Fi-резерва
+
+Новый лог платы: панель, тач, CAN и HTTP-сервис поднимаются, а сразу после
+`boot: wifi reserve -> 192.168.4.1:3333` прилетает
+
+```
+assert failed: xQueueGenericSend queue.c:937
+Backtrace: sys_sem_signal <- lwip_netconn_do_gethostbyname <- tcpip_thread
+```
+
+Это не lwIP: он падает на уже испорченной куче. Причина арифметическая.
+В `firmware_hmi_project/main/hmi_wifi_reserve.c` задача `hmi_wifi_res`
+создавалась со стеком 4096 Б, а её локальные данные на стеке составляли
+**4129 Б** ещё до первого вызова:
+
+- `uint8_t buf[HMI_WIFI_RESERVE_RXBUF]` — 2047 + 6 + 16 = **2069 Б**;
+- `wifi_hmi_parser_t parser` — `payload[2047]` + поля = **2060 Б**
+  (`sizeof` проверен на хосте по `protocol/wifi_hmi/wifi_hmi_proto.h`).
+
+Стек переполнялся при входе в задачу, затирая соседнюю кучу; `gethostbyname()`
+для `192.168.4.1` идёт через семафор lwIP, и `xSemaphoreGive()` получал
+испорченный дескриптор — отсюда assert в `queue.c:937`
+(`pvItemToQueue == NULL && uxItemSize != 0`) и `abort()`.
+
+Исправлено в `firmware_hmi_project/main/hmi_wifi_reserve.c`:
+
+1. Приёмный буфер и парсер вынесены в файловые `static s_rx_buf` / `s_parser`
+   (задача-клиент одна) — со стека ушли все 4129 Б.
+2. Стек задачи увеличен 4096 → **8192 Б**: остаётся место на цепочку
+   `recv()`/`send()` lwIP, callback и резолв имени.
+3. Резолв адреса вынесен в `resolve_host()`: сначала
+   `esp_netif_str_to_ip4()` (обычный случай — IP-литерал, DNS не задействован),
+   и только для настоящего имени вызывается `gethostbyname()` с проверкой
+   `h_addrtype`/`h_length`.
+
+Что смотреть в новом логе: строка `boot: wifi reserve -> ...` больше не должна
+обрываться assert'ом; если контроллер в сети, появится
+`I hmi_wifi_reserve: connected to <host>:<port>`, иначе — тихие повторы
+подключения раз в 2 с (это нормально, пока нет контроллера).
+
+## Предыдущая правка: сверка с официальным репозиторием Waveshare
 
 Сравнил наш board bring-up с `github.com/waveshareteam/ESP32-S3-Touch-LCD-7`
 (`examples/ESP-IDF/08_lvgl_v8_demo`, `03_SD_Test`, `06/07_TWAI*` и карта платы
