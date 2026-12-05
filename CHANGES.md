@@ -1,6 +1,81 @@
 # v2.2.0 — завершающая итерация
 
-## Последняя правка: `LVGL task create failed`
+## Последняя правка: `no mem for bounce buffer` (RGB-панель)
+
+Новый лог платы: задача LVGL создаётся (`lvgl task: 16384 B stack`), но сразу после
+этого падает инициализация панели:
+
+```
+I hmi_main: boot: before lvgl task: internal free=70299 largest=31744 psram free=6127104
+I hmi_main: lvgl task: 16384 B stack
+E lcd_panel.rgb: lcd_rgb_panel_alloc_frame_buffers(185): no mem for bounce buffer
+E lcd_panel.rgb: esp_lcd_new_rgb_panel(353): alloc frame buffers failed
+```
+
+Причина в цифрах: `largest=31744` — замер **до** создания задачи LVGL. Стек 16 КБ + TCB
+вырезаются из этого же непрерывного блока, остаётся ~15,4 КБ, а RGB-драйверу нужен
+bounce-буфер `800 × 10 × 2 = 16 000` Б DMA-памяти во внутренней RAM. Не хватало
+~600 байт, отсюда `ESP_ERR_NO_MEM` и `abort()`. Фреймбуферы не виноваты: они в PSRAM
+(`fb_in_psram=1`, свободно 6,1 МБ).
+
+Что изменено:
+
+`firmware_hmi_project/components/waveshare_rgb_lcd_port.h`
+- `EXAMPLE_RGB_BOUNCE_LINES` 10 → 6: bounce-буфер 9 600 Б вместо 16 000 Б, с запасом
+  к остатку блока. Кадр по-прежнему отдаётся 80 DMA-чанками (прерывание ~каждые 300 мкс
+  при PCLK 16 МГц) — на картинку не влияет.
+
+`firmware_hmi_project/sdkconfig.defaults`
+- `CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y`: буферы Wi-Fi/LWIP выделяются в PSRAM первыми.
+  Без этого AP+STA занимали ~120 КБ внутренней RAM (в логе до задачи LVGL свободно
+  всего 70 КБ), а внутренняя RAM нужна DMA и стекам задач. В корневом проекте
+  контроллера эта опция уже была, в HMI — нет.
+
+`firmware_hmi_project/main/main.c`
+- добавлен замер `boot: before rgb lcd init: internal free=... largest=...`
+  непосредственно перед `waveshare_esp32_s3_rgb_lcd_init()`.
+
+`firmware_hmi_project/components/waveshare_rgb_lcd_port.c`
+- перед созданием панели печатается
+  `RGB 800x480 fbs=2 bounce=6 lines (9600 B), internal free=... largest=...`,
+  чтобы следующий отказ по памяти был виден без догадок.
+
+### Важно при сборке
+
+`sdkconfig.defaults` применяется только при создании `sdkconfig`. Чтобы новая опция
+PSRAM попала в сборку, удалите старый `sdkconfig` (или `idf.py fullclean` + `rm sdkconfig`)
+и соберите заново:
+
+```
+cd firmware_hmi_project
+rm -f sdkconfig sdkconfig.old
+idf.py build
+```
+
+Проверить, что опция применилась: `grep SPIRAM_TRY_ALLOCATE_WIFI_LWIP sdkconfig`
+должен дать `=y`.
+
+### Ожидаемый лог после прошивки
+
+```
+I hmi_main: boot: before lvgl task: internal free=... largest=...
+I hmi_main: lvgl task: 16384 B stack
+I hmi_main: boot: before rgb lcd init: internal free=... largest=...
+I lcd_port: RGB 800x480 fbs=2 bounce=6 lines (9600 B), internal free=... largest=...
+I lcd_port: Initialize RGB LCD panel
+...
+I hmi_main: HMI ready: 800x480, ...
+I hmi_main: ui: create overlays
+I hmi_main: ui: main screen created
+I hmi_main: alive: heap=... psram=...
+```
+
+Если снова `no mem for bounce buffer` — в логе будет видно `largest` прямо перед
+панелью: при `largest < 9600` дальше снижать `EXAMPLE_RGB_BOUNCE_LINES` до 2–3 либо
+уменьшать `CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL` (сейчас 16 КБ: мелкие аллокации
+остаются во внутренней RAM).
+
+## Предыдущая правка: `LVGL task create failed`
 Лог платы подтвердил, что SD в порядке (`SD mounted at /sdcard`, `manifest refreshed`,
 `HMI data store ready`), а панель не рисует по другой причине: после `CAN HMI ready`
 шло `E hmi_main: LVGL task create failed`. К концу `app_main` (Wi-Fi + RGB-панель +

@@ -256,6 +256,10 @@ void app_main(void)
     }
     if (!lvgl_task_ok) ESP_LOGE(TAG, "UI unavailable: no LVGL task");
 
+    /* The task stack came out of the same internal block the RGB panel needs
+     * for its DMA bounce buffer, so log what is left right before the panel
+     * allocates (see waveshare_rgb_lcd_port.c). */
+    log_internal_heap("boot: before rgb lcd init");
     ESP_ERROR_CHECK(waveshare_esp32_s3_rgb_lcd_init(2, &s_panel, &s_touch));
     ESP_ERROR_CHECK(waveshare_rgb_lcd_backlight_on());
 

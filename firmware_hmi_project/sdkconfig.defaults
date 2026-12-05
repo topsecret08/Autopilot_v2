@@ -13,6 +13,10 @@ CONFIG_SPIRAM_XIP_FROM_PSRAM=y
 CONFIG_SPIRAM_MEMTEST=n
 CONFIG_SPIRAM_RODATA=y
 CONFIG_SPIRAM_SPEED_80M=y
+# Wi-Fi/LWIP buffers go to PSRAM first. Without this the AP+STA stack takes
+# ~120 KB of internal RAM and the RGB panel cannot get its DMA bounce buffer
+# (esp_lcd_rgb_panel: "no mem for bounce buffer").
+CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y
 CONFIG_FREERTOS_HZ=1000
 
 # SD card (FAT) must accept names longer than 8.3: manifest.json, recipes, OTA images.
