@@ -13,6 +13,8 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "esp_event.h"
+#include "esp_heap_caps.h"
+#include "esp_system.h"
 #include "esp_netif.h"
 #include "nvs_flash.h"
 #include "lvgl.h"
@@ -151,18 +153,45 @@ static void hmi_ui_tick_cb(lv_timer_t *timer)
     hmi_telemetry_apply_ui();
 }
 
+/* UI is built here, not in app_main: LVGL rendering of an 800x480 frame blocks
+ * for ~0.8 s on a bounce-buffer RGB panel, and app_main has a small stack.
+ * Building the first screen inside the LVGL task also keeps the boot log in
+ * order: "HMI ready" is printed before any UI work starts. */
 static void lvgl_task(void *arg)
 {
     (void)arg;
+
+    ESP_LOGI(TAG, "ui: create overlays");
+    if (lvgl_lock(-1)) {
+        ui_gen_init_overlays();
+        ESP_LOGI(TAG, "ui: create main screen");
+        ui_gen_screen_create(UI_GEN_MAIN, on_menu_select);
+        ui_screen_menu_set_active(UI_MENU_WORK);
+        lv_timer_create(hmi_ui_tick_cb, HMI_POLL_MS, NULL);
+        lvgl_unlock();
+        ESP_LOGI(TAG, "ui: main screen created");
+    } else {
+        ESP_LOGE(TAG, "ui: LVGL lock failed, UI not created");
+    }
+
+    uint32_t hb_ms = 0;
     while (1) {
+        uint32_t wait = 20;
         if (lvgl_lock(-1)) {
             uint32_t ms = lv_timer_handler();
             lvgl_unlock();
             if (ms < 1) ms = 1;
             if (ms > 20) ms = 20;
-            vTaskDelay(pdMS_TO_TICKS(ms));
-        } else {
-            vTaskDelay(pdMS_TO_TICKS(10));
+            wait = ms;
+        }
+        vTaskDelay(pdMS_TO_TICKS(wait));
+
+        hb_ms += wait;
+        if (hb_ms >= 5000) {
+            hb_ms = 0;
+            ESP_LOGI(TAG, "alive: heap=%u psram=%u",
+                     (unsigned)esp_get_free_heap_size(),
+                     (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
         }
     }
 }
@@ -252,22 +281,23 @@ void app_main(void)
     ESP_ERROR_CHECK(esp_timer_create(&tick_args, &tick_timer));
     ESP_ERROR_CHECK(esp_timer_start_periodic(tick_timer, 2000));
 
+    ESP_LOGI(TAG, "boot: CAN init");
     hmi_can_init();
 
+    ESP_LOGI(TAG, "boot: link cfg");
     hmi_link_cfg_init();
     const hmi_link_cfg_t *link = hmi_link_cfg_get();
-    hmi_wifi_reserve_init(link->host, link->port);
-
-    if (lvgl_lock(-1)) {
-        ui_gen_init_overlays();
-        ui_gen_screen_create(UI_GEN_MAIN, on_menu_select);
-        ui_screen_menu_set_active(UI_MENU_WORK);
-        lvgl_unlock();
+    ESP_LOGI(TAG, "boot: wifi reserve -> %s:%u", link->host, (unsigned)link->port);
+    esp_err_t res_err = hmi_wifi_reserve_init(link->host, link->port);
+    if (res_err != ESP_OK) {
+        ESP_LOGW(TAG, "wifi reserve init failed: %s", esp_err_to_name(res_err));
     }
 
-    lv_timer_create(hmi_ui_tick_cb, HMI_POLL_MS, NULL);
-
-    xTaskCreatePinnedToCore(lvgl_task, "lvgl", 12 * 1024, NULL, 4, NULL, 1);
+    BaseType_t task_ok = xTaskCreatePinnedToCore(lvgl_task, "lvgl", 16 * 1024,
+                                                 NULL, 4, NULL, 1);
+    if (task_ok != pdPASS) {
+        ESP_LOGE(TAG, "LVGL task create failed");
+    }
 
     ESP_LOGI(TAG, "HMI ready: 800x480, CAN %d kbps TX=%d RX=%d, poll %d ms",
              HMI_CAN_BITRATE_KBPS, HMI_CAN_TX_GPIO, HMI_CAN_RX_GPIO, HMI_POLL_MS);
