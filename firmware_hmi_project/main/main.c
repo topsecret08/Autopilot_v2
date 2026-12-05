@@ -46,8 +46,17 @@
 static const char *TAG = "hmi_main";
 
 static SemaphoreHandle_t s_lvgl_mux;
+static SemaphoreHandle_t s_ui_ready;   /* given once panel, LVGL drivers and tick exist */
 static esp_lcd_panel_handle_t s_panel;
 static esp_lcd_touch_handle_t s_touch;
+
+static void log_internal_heap(const char *step)
+{
+    ESP_LOGI(TAG, "%s: internal free=%u largest=%u psram free=%u", step,
+             (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
+             (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+}
 
 static bool lvgl_lock(int timeout_ms)
 {
@@ -161,6 +170,12 @@ static void lvgl_task(void *arg)
 {
     (void)arg;
 
+    /* The task is created early in boot, while internal RAM is still one big
+     * block; the semaphore holds the UI back until the RGB panel, LVGL display
+     * driver and tick timer exist. */
+    xSemaphoreTake(s_ui_ready, portMAX_DELAY);
+    log_internal_heap("ui: task start");
+
     ESP_LOGI(TAG, "ui: create overlays");
     if (lvgl_lock(-1)) {
         ui_gen_init_overlays();
@@ -220,6 +235,26 @@ void app_main(void)
 
     s_lvgl_mux = xSemaphoreCreateRecursiveMutex();
     assert(s_lvgl_mux);
+    s_ui_ready = xSemaphoreCreateBinary();
+    assert(s_ui_ready);
+
+    /* Create the LVGL task before the RGB panel / touch / LVGL object
+     * allocations: with everything initialised, 16 KB of contiguous internal
+     * RAM is no longer available and xTaskCreate fails ("LVGL task create
+     * failed", no UI at all). */
+    log_internal_heap("boot: before lvgl task");
+    bool lvgl_task_ok = false;
+    const size_t stacks[] = {16 * 1024, 12 * 1024, 8 * 1024};
+    for (size_t i = 0; i < sizeof(stacks) / sizeof(stacks[0]); ++i) {
+        if (xTaskCreatePinnedToCore(lvgl_task, "lvgl", stacks[i], NULL, 4, NULL, 1) == pdPASS) {
+            ESP_LOGI(TAG, "lvgl task: %u B stack", (unsigned)stacks[i]);
+            lvgl_task_ok = true;
+            break;
+        }
+        ESP_LOGW(TAG, "lvgl task create failed (%u B stack)", (unsigned)stacks[i]);
+        log_internal_heap("boot: lvgl task retry");
+    }
+    if (!lvgl_task_ok) ESP_LOGE(TAG, "UI unavailable: no LVGL task");
 
     ESP_ERROR_CHECK(waveshare_esp32_s3_rgb_lcd_init(2, &s_panel, &s_touch));
     ESP_ERROR_CHECK(waveshare_rgb_lcd_backlight_on());
@@ -293,12 +328,13 @@ void app_main(void)
         ESP_LOGW(TAG, "wifi reserve init failed: %s", esp_err_to_name(res_err));
     }
 
-    BaseType_t task_ok = xTaskCreatePinnedToCore(lvgl_task, "lvgl", 16 * 1024,
-                                                 NULL, 4, NULL, 1);
-    if (task_ok != pdPASS) {
-        ESP_LOGE(TAG, "LVGL task create failed");
-    }
-
     ESP_LOGI(TAG, "HMI ready: 800x480, CAN %d kbps TX=%d RX=%d, poll %d ms",
              HMI_CAN_BITRATE_KBPS, HMI_CAN_TX_GPIO, HMI_CAN_RX_GPIO, HMI_POLL_MS);
+    log_internal_heap("boot: done");
+
+    if (lvgl_task_ok) {
+        xSemaphoreGive(s_ui_ready);
+    } else {
+        ESP_LOGE(TAG, "UI not built: LVGL task was never created");
+    }
 }
