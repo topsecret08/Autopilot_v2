@@ -8,6 +8,7 @@
 #include <unistd.h>
 
 #include "esp_log.h"
+#include "esp_netif.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
@@ -15,7 +16,7 @@
 
 static const char *TAG = "hmi_wifi_reserve";
 
-#define HMI_WIFI_RESERVE_STACK 4096
+#define HMI_WIFI_RESERVE_STACK 8192
 #define HMI_WIFI_RESERVE_PRIO  4
 #define HMI_WIFI_RESERVE_RXBUF (WIFI_HMI_FRAME_MAX_PAYLOAD + WIFI_HMI_FRAME_OVERHEAD + 16)
 
@@ -26,20 +27,44 @@ static TaskHandle_t s_task;
 static int s_sock = -1;
 static hmi_wifi_reserve_rx_cb_t s_rx_cb;
 
+/* The receive buffer (2069 B) and the streaming parser (2060 B, it embeds a
+ * 2047-byte payload) used to live on the task stack: 4129 B of locals on a
+ * 4096 B stack. The task overflowed on entry, smashed the heap and lwIP
+ * aborted later in sys_sem_signal() (xSemaphoreGive on a clobbered handle).
+ * There is exactly one client task, so file scope is enough. */
+static uint8_t s_rx_buf[HMI_WIFI_RESERVE_RXBUF];
+static wifi_hmi_parser_t s_parser;
+
+/* The configured peer is normally a plain IPv4 literal, so resolve it without
+ * lwIP's DNS path (gethostbyname allocates a semaphore and talks to the tcpip
+ * thread for every call). Only real host names go through gethostbyname. */
+static bool resolve_host(struct in_addr *out)
+{
+    esp_ip4_addr_t ip4;
+    if (esp_netif_str_to_ip4(s_host, &ip4) == ESP_OK) {
+        out->s_addr = ip4.addr;
+        return true;
+    }
+    struct hostent *he = gethostbyname(s_host);
+    if (!he || he->h_addrtype != AF_INET || !he->h_addr ||
+        he->h_length != (int)sizeof(out->s_addr)) {
+        return false;
+    }
+    memcpy(out, he->h_addr, sizeof(out->s_addr));
+    return true;
+}
+
 static void client_task(void *arg)
 {
     (void)arg;
     while (s_running) {
-        struct hostent *he = gethostbyname(s_host);
-        if (!he) { vTaskDelay(pdMS_TO_TICKS(2000)); continue; }
-
-        int sock = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-        if (sock < 0) { vTaskDelay(pdMS_TO_TICKS(2000)); continue; }
-
         struct sockaddr_in addr = {0};
         addr.sin_family = AF_INET;
         addr.sin_port = htons(s_port);
-        memcpy(&addr.sin_addr, he->h_addr, he->h_length);
+        if (!resolve_host(&addr.sin_addr)) { vTaskDelay(pdMS_TO_TICKS(2000)); continue; }
+
+        int sock = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+        if (sock < 0) { vTaskDelay(pdMS_TO_TICKS(2000)); continue; }
 
         if (connect(sock, (struct sockaddr *)&addr, sizeof(addr)) != 0) {
             close(sock);
@@ -49,16 +74,14 @@ static void client_task(void *arg)
         s_sock = sock;
         ESP_LOGI(TAG, "connected to %s:%u", s_host, s_port);
 
-        uint8_t buf[HMI_WIFI_RESERVE_RXBUF];
-        wifi_hmi_parser_t parser;
-        wifi_hmi_parser_init(&parser);
+        wifi_hmi_parser_init(&s_parser);
         while (s_running) {
-            int n = recv(sock, buf, sizeof(buf), 0);
+            int n = recv(sock, s_rx_buf, sizeof(s_rx_buf), 0);
             if (n <= 0) break;
-            int done = wifi_hmi_parser_feed(&parser, buf, (size_t)n);
+            int done = wifi_hmi_parser_feed(&s_parser, s_rx_buf, (size_t)n);
             if (done > 0 && s_rx_cb) {
-                s_rx_cb(parser.payload, parser.payload_len);
-                wifi_hmi_parser_init(&parser);
+                s_rx_cb(s_parser.payload, s_parser.payload_len);
+                wifi_hmi_parser_init(&s_parser);
             }
         }
         close(sock);
