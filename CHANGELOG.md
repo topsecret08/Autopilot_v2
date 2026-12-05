@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **HMI: сенсор и шрифты (P17).** Убрана `scl_speed_hz` из конфига GT911
+  (legacy I2C driver отвергал поле, тач не поднимался); в sdkconfig.defaults
+  добавлены `LV_FONT_DEFAULT_MONTSERRAT_14` и `LV_FONT_FMT_TXT_LARGE` —
+  дефолтный шрифт и большие таблицы cmap для 4-bpp `cyr_XX`
+  (`LV_FONT_ANTIALIAS` в LVGL 8.3 отсутствует). Версия HMI → `2.2.0-hmi7`.
+
 - **HMI: исправления по аудиту инициализации (P1–P10).** Стек HTTP-задачи
   поднят до 8 КБ, а 4-КБ построчный буфер экспорта БД вынесен в `static`;
   I2C/CH422G и GT911 больше не роняют загрузку через `ESP_ERROR_CHECK`

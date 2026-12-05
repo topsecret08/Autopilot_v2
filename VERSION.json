@@ -11,8 +11,8 @@
   },
   "hmi": {
     "name": "automatika_hmi",
-    "version": "2.2.0-hmi1",
-    "tag": "v2.2.0-hmi1",
+    "version": "2.2.0-hmi7",
+    "tag": "v2.2.0-hmi7",
     "target": "esp32s3",
     "path": "firmware_hmi_project",
     "display": "Waveshare ESP32-S3-Touch-LCD-7, RGB 800x480, GT911"
@@ -24,7 +24,7 @@
   },
   "compatibility": {
     "controller_min": "V2.2.0",
-    "hmi_min": "2.2.0-hmi1",
+    "hmi_min": "2.2.0-hmi7",
     "protocol": "2.2.0"
   }
 }
