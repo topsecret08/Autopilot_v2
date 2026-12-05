@@ -72,13 +72,19 @@ CONFIG_LV_FONT_MONTSERRAT_20=y
 CONFIG_LV_FONT_MONTSERRAT_24=y
 CONFIG_LV_FONT_MONTSERRAT_28=y
 CONFIG_LV_FONT_MONTSERRAT_32=y
-# CONFIG_LV_FONT_COMPRESSED is not set
+# The generated cyr_XX fonts (main/ui/fonts) store glyphs in LVGL's compressed
+# bitmap format (.bitmap_format = 1). Without this option
+# lv_font_get_bitmap_fmt_txt() logs a warning and returns NULL, so labels render
+# no text at all while images/icons keep working. The old
+# CONFIG_LV_FONT_COMPRESSED name never matched a Kconfig symbol in LVGL 8.x.
+CONFIG_LV_USE_FONT_COMPRESSED=y
 
 # Default font for LVGL objects that do not set one explicitly.
 CONFIG_LV_FONT_DEFAULT_MONTSERRAT_14=y
-# Large font cmap tables (>255 glyphs per range) for the generated cyr_XX fonts.
-# (CONFIG_LV_FONT_ANTIALIAS from the source package does not exist in LVGL 8.3
-# and would only produce an "undefined symbol" warning.)
+# Larger glyph-descriptor fields; not strictly required by the current cyr_XX
+# ranges (256 glyphs max) but keeps headroom if they grow.
+# Note: CONFIG_LV_FONT_ANTIALIAS does not exist in LVGL 8.x - antialiasing is
+# implied by the font's bpp (4 for cyr_XX).
 CONFIG_LV_FONT_FMT_TXT_LARGE=y
 
 # Demos are not needed

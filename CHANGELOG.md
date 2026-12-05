@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **HMI: текст на экране (P19).** Все `cyr_XX` собраны в сжатом формате LVGL
+  (`.bitmap_format = 1`), а в `sdkconfig.defaults` стоял несуществующий
+  `CONFIG_LV_FONT_COMPRESSED` вместо реального `CONFIG_LV_USE_FONT_COMPRESSED`.
+  Без него `lv_font_get_bitmap_fmt_txt()` возвращал `NULL` на каждую литеру:
+  иконки/плитки (изображения) рисовались, текст — нет. Добавлено
+  `CONFIG_LV_USE_FONT_COMPRESSED=y`; `LV_FONT_FMT_TXT_LARGE` оставлен как
+  запас, `LV_FONT_ANTIALIAS` в LVGL 8.x не существует.
+
 - **HMI: сенсор GT911 (P18).** Поле `tp_io_config.scl_speed_hz` установлено в
   `0` (а не удалено): legacy I2C panel IO драйвер отвергал ненулевое/
   неинициализированное значение с `ESP_ERR_INVALID_ARG`; явный `0` совпадает
