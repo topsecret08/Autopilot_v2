@@ -1,6 +1,105 @@
 # v2.2.0 — завершающая итерация
 
-## Последняя правка: `no mem for bounce buffer` (RGB-панель)
+## Последняя правка: сверка с официальным репозиторием Waveshare
+
+Сравнил наш board bring-up с `github.com/waveshareteam/ESP32-S3-Touch-LCD-7`
+(`examples/ESP-IDF/08_lvgl_v8_demo`, `03_SD_Test`, `06/07_TWAI*` и карта платы
+`BOARD_WAVESHARE_ESP32_S3_TOUCH_LCD_7.h` из Arduino-библиотеки). Пины RGB, тайминги,
+16 МГц PCLK, RGB565, `pclk_active_neg`, выравнивания, I2C 8/9, последовательности
+сброса GT911 `0x2C`/`0x2E` и подсветки `0x1E`, пины SD 11/12/13 и SPI2 — совпадали.
+Исправлены реальные расхождения.
+
+### 1. Стек задачи LVGL — в PSRAM (было: 16 КБ во внутренней RAM)
+
+Официальный пример держит стек задачи LVGL в PSRAM:
+`adapter_config.stack_in_psram = true`, `task_stack_size = 12 * 1024`. Именно
+внутренней RAM не хватало и на задачу, и на DMA-bounce-буфер панели — отсюда оба
+падения (`LVGL task create failed`, затем `no mem for bounce buffer`).
+
+`firmware_hmi_project/main/main.c`:
+- первым делом пробуется
+  `xTaskCreatePinnedToCoreWithCaps(lvgl_task, "lvgl", 12*1024, NULL, 4, NULL, 1, MALLOC_CAP_SPIRAM)`;
+- если PSRAM-стек не создался — прежний фолбэк 16/12/8 КБ во внутренней RAM,
+  и в этом случае bounce-буфер автоматически уменьшается до 6 строк;
+- лог: `lvgl task: 12288 B stack in PSRAM` / `... in internal RAM`.
+
+`firmware_hmi_project/sdkconfig.defaults`:
+- `CONFIG_SPIRAM_ALLOW_STACK_EXTERNAL_MEMORY=y` (на ESP32-S3 значение по умолчанию
+  `y`, теперь задано явно: без него `xPortcheckValidStackMem()` отвергает стек в PSRAM).
+
+### 2. TF CS — EXIO0, а не EXIO4
+
+Официальный `03_SD_Test` пишет в CH422G (0x38) значение `0x0A` — «pull down the CS
+pin of the SD». Карта платы: EXIO1 = TP_RST, EXIO2 = подсветка, EXIO3 = LCD_RST,
+значит CS = EXIO0.
+
+`firmware_hmi_project/components/waveshare_rgb_lcd_port.h`:
+- `WAVESHARE_EXIO_TF_CS` 0x10 → **0x01**, добавлены `WAVESHARE_EXIO_TP_RST 0x02`,
+  `WAVESHARE_EXIO_LCD_BL 0x04`, `WAVESHARE_EXIO_LCD_RST 0x08`;
+- `firmware_hmi_project/components/waveshare_rgb_lcd_port.c`: тень EXIO инициализируется
+  `0x0A` (значение официальных примеров), сброс тача и подсветка сохраняют бит CS,
+  а не «бит 4»;
+- `hmi_storage.c/.h`: комментарии и лог про EXIO0.
+
+Прежняя логика «снять CS при ошибке» не делала ничего: гасился EXIO4, а карта держалась
+выбранной только потому, что предыдущие записи (`0x2C/0x2E/0x1E`) оставляли EXIO0 = 0.
+
+### 3. Direct mode дисплея (официальный tear-avoid «Mode 3»)
+
+`firmware_hmi_project/main/main.c`:
+- вместо двух собственных буферов 800×480×2 в PSRAM берутся фреймбуферы самой панели:
+  `esp_lcd_rgb_panel_get_frame_buffer(s_panel, 2, &fb0, &fb1)`;
+- `disp_drv.direct_mode = 1`, `full_refresh = 1`;
+- `esp_lcd_panel_draw_bitmap()` получает свой же фреймбуфер, драйвер его узнаёт и только
+  переключает отображаемый буфер — полнокадрового `memcpy` больше нет;
+- экономия ~1,5 МБ PSRAM (было ~3,0 МБ на дисплей, стало ~1,5 МБ) и десятков
+  миллисекунд на кадр;
+- `flush_ready` по-прежнему отдаётся сразу после `draw_bitmap` — так же делает
+  `esp_lvgl_port` для RGB-панелей (переключение буфера происходит на VSYNC).
+
+### 4. Bounce-буфер — снова 10 строк, как у Waveshare
+
+`EXAMPLE_RGB_BOUNCE_LINES` возвращён к 10 (16 000 Б) — теперь внутренней RAM хватает,
+потому что стек LVGL ушёл в PSRAM. Ограничение из официального заголовка
+`size * N = width * height`, N чётное, соблюдено: 8000 × 48 = 384 000. Размер
+передаётся в `waveshare_esp32_s3_rgb_lcd_init(num_fbs, bounce_lines, ...)`.
+
+### 5. Убраны мёртвые символы конфига
+
+`CONFIG_EXAMPLE_LVGL_PORT_TASK_CORE` и `CONFIG_EXAMPLE_LVGL_PORT_AVOID_TEAR_ENABLE`
+удалены из `firmware_hmi_project/sdkconfig.defaults`: Kconfig с этими символами живёт
+в официальном примере (`main/Kconfig.projbuild`), у нас его нет, и IDF их просто
+игнорировал с предупреждением. Ядро 1 задаётся в коде.
+
+### Ожидаемый лог после прошивки
+
+```
+I hmi_main: boot: before lvgl task: internal free=... largest=...
+I hmi_main: lvgl task: 12288 B stack in PSRAM
+I hmi_main: boot: before rgb lcd init: internal free=... largest=...
+I lcd_port: RGB 800x480 fbs=2 bounce=10 lines (16000 B), internal free=... largest=...
+I lcd_port: Initialize RGB LCD panel
+...
+I hmi_main: ui: LVGL draws into panel frame buffers 0x... / 0x...
+I hmi_main: HMI ready: 800x480, ...
+I hmi_main: ui: main screen created
+I hmi_main: alive: heap=... psram=...
+```
+
+Если PSRAM-стек не создастся, в логе будет `PSRAM stack failed` и `bounce=6 lines` —
+это штатный откат.
+
+### Важно при сборке
+
+`sdkconfig.defaults` применяется только при создании `sdkconfig`:
+
+```
+cd firmware_hmi_project
+rm -f sdkconfig sdkconfig.old
+idf.py build
+```
+
+## Предыдущая правка: `no mem for bounce buffer` (RGB-панель)
 
 Новый лог платы: задача LVGL создаётся (`lvgl task: 16384 B stack`), но сразу после
 этого падает инициализация панели:

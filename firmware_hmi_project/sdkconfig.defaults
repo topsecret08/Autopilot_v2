@@ -24,7 +24,7 @@ CONFIG_FREERTOS_HZ=1000
 CONFIG_FATFS_LFN_HEAP=y
 CONFIG_FATFS_MAX_LFN=255
 
-# app_main only starts services; the UI is created by the LVGL task (16 KB stack).
+# app_main only starts services; the UI is created by the LVGL task.
 CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
 
 # HMI uses SQLite only for read-only DB export / backup snapshots.
@@ -33,9 +33,10 @@ CONFIG_ESP32S3_INSTRUCTION_CACHE_32KB=y
 CONFIG_ESP32S3_DATA_CACHE_64KB=y
 CONFIG_ESP32S3_DATA_CACHE_LINE_64B=y
 
-# LVGL port: core 1, RGB tear avoidance
-CONFIG_EXAMPLE_LVGL_PORT_TASK_CORE=1
-CONFIG_EXAMPLE_LVGL_PORT_AVOID_TEAR_ENABLE=y
+# The LVGL task stack lives in PSRAM (as in the official Waveshare example:
+# esp_lvgl_adapter stack_in_psram = true). Internal RAM stays free for the RGB
+# panel's DMA bounce buffer. Default is y on ESP32-S3; set explicitly.
+CONFIG_SPIRAM_ALLOW_STACK_EXTERNAL_MEMORY=y
 
 # LVGL 8.3 base
 CONFIG_LV_COLOR_DEPTH_16=y

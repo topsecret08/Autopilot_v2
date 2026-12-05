@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **HMI: сверка с официальным Waveshare ESP32-S3-Touch-LCD-7.** Стек задачи LVGL
+  перенесён в PSRAM (12 КБ, как в официальном примере), поэтому bounce-буфер панели
+  снова 10 строк; при откате на internal RAM — 6 строк. Direct mode рисует прямо
+  в фреймбуферы панели, без полнокадрового `memcpy` (−1,5 МБ PSRAM). TF CS исправлен
+  с EXIO4 на EXIO0 (`0x0A`), как в официальном `03_SD_Test`. Убраны неиспользуемые
+  `CONFIG_EXAMPLE_LVGL_PORT_*`.
+
 - **HMI: исправлен `no mem for bounce buffer` RGB-панели.** Bounce-буфер уменьшен
   с 10 до 6 строк (9 600 вместо 16 000 Б) — после создания задачи LVGL ему не хватало
   ~600 Б внутренней DMA-памяти. Добавлена `CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y`,

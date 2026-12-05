@@ -14,7 +14,9 @@
 
 static const char *TAG = "lcd_port";
 static bool s_i2c_ready = false;
-static uint8_t s_exio_out = 0xFF; /* CH422G EXIO output shadow, active-low bits depend on pin */
+/* CH422G EXIO output shadow (see the pin map in the header). 0x0A is the value
+ * the official examples start from: TF CS selected, TP/LCD resets released. */
+static uint8_t s_exio_out = 0x0A;
 
 #if CONFIG_EXAMPLE_LCD_TOUCH_CONTROLLER_GT911
 static esp_err_t i2c_master_init_if_needed(void)
@@ -86,7 +88,7 @@ esp_err_t waveshare_rgb_lcd_exio_set_bits(uint8_t mask, bool set)
 
 static esp_err_t waveshare_esp32_s3_touch_reset(void)
 {
-    uint8_t write_buf = (uint8_t)(0x2Cu | (s_exio_out & 0x10u));
+    uint8_t write_buf = (uint8_t)(0x2Cu | (s_exio_out & WAVESHARE_EXIO_TF_CS));
 
     ESP_ERROR_CHECK(ch422g_init_for_output());
     ESP_ERROR_CHECK(touch_reset_gpio_init());
@@ -94,7 +96,7 @@ static esp_err_t waveshare_esp32_s3_touch_reset(void)
     esp_rom_delay_us(100 * 1000);
     gpio_set_level(EXAMPLE_TOUCH_RESET_GPIO, 0);
     esp_rom_delay_us(100 * 1000);
-    write_buf = (uint8_t)(0x2Eu | (s_exio_out & 0x10u));
+    write_buf = (uint8_t)(0x2Eu | (s_exio_out & WAVESHARE_EXIO_TF_CS));
     ESP_ERROR_CHECK(ch422g_write_exio(write_buf));
     esp_rom_delay_us(200 * 1000);
     return ESP_OK;
@@ -104,8 +106,9 @@ static esp_err_t waveshare_esp32_s3_touch_reset(void)
 esp_err_t waveshare_rgb_lcd_backlight_on(void)
 {
     uint8_t write_buf = 0x1E;
-    /* Preserve SD_CS (EXIO4) if it was driven by storage. */
-    write_buf = (uint8_t)((write_buf & ~0x10u) | (s_exio_out & 0x10u));
+    /* Preserve the TF CS bit (EXIO0) if storage already drove it. */
+    write_buf = (uint8_t)((write_buf & ~WAVESHARE_EXIO_TF_CS) |
+                          (s_exio_out & WAVESHARE_EXIO_TF_CS));
 
     ESP_ERROR_CHECK(i2c_master_init_if_needed());
     ESP_ERROR_CHECK(ch422g_init_for_output());
@@ -113,6 +116,7 @@ esp_err_t waveshare_rgb_lcd_backlight_on(void)
 }
 
 esp_err_t waveshare_esp32_s3_rgb_lcd_init(uint8_t num_fbs,
+                                          uint8_t bounce_lines,
                                           esp_lcd_panel_handle_t *panel_handle,
                                           esp_lcd_touch_handle_t *touch_handle)
 {
@@ -124,11 +128,14 @@ esp_err_t waveshare_esp32_s3_rgb_lcd_init(uint8_t num_fbs,
     *touch_handle = NULL;
 
     if (num_fbs < 1) num_fbs = 2;
+    if (bounce_lines < 1) bounce_lines = EXAMPLE_RGB_BOUNCE_LINES;
+
+    const size_t bounce_px = (size_t)bounce_lines * EXAMPLE_LCD_H_RES;
 
     ESP_LOGI(TAG, "Install RGB LCD panel driver");
     ESP_LOGI(TAG, "RGB %dx%d fbs=%d bounce=%d lines (%u B), internal free=%u largest=%u",
-             EXAMPLE_LCD_H_RES, EXAMPLE_LCD_V_RES, num_fbs, EXAMPLE_RGB_BOUNCE_LINES,
-             (unsigned)(EXAMPLE_RGB_BOUNCE_BUFFER_SIZE * EXAMPLE_RGB_BIT_PER_PIXEL / 8),
+             EXAMPLE_LCD_H_RES, EXAMPLE_LCD_V_RES, num_fbs, bounce_lines,
+             (unsigned)(bounce_px * EXAMPLE_RGB_BIT_PER_PIXEL / 8),
              (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
              (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
     esp_lcd_rgb_panel_config_t panel_config = {
@@ -150,7 +157,7 @@ esp_err_t waveshare_esp32_s3_rgb_lcd_init(uint8_t num_fbs,
         .data_width = EXAMPLE_RGB_DATA_WIDTH,
         .bits_per_pixel = EXAMPLE_RGB_BIT_PER_PIXEL,
         .num_fbs = num_fbs,
-        .bounce_buffer_size_px = EXAMPLE_RGB_BOUNCE_BUFFER_SIZE,
+        .bounce_buffer_size_px = bounce_px,
         .sram_trans_align = 4,
         .psram_trans_align = 64,
         .hsync_gpio_num = EXAMPLE_LCD_IO_RGB_HSYNC,
