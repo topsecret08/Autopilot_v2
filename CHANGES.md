@@ -1,6 +1,26 @@
 # v2.2.0 — завершающая итерация
 
-## Последняя правка: сенсор GT911 (P18)
+## Последняя правка: текст на экране (P19)
+
+- **Причина отсутствия текста**: все шрифты `main/ui/fonts/cyr_XX.c` собраны
+  в сжатом формате LVGL (`.bitmap_format = 1`). В `sdkconfig.defaults` был
+  указан несуществующий символ `CONFIG_LV_FONT_COMPRESSED`, а реальная опция
+  LVGL 8.4 называется `CONFIG_LV_USE_FONT_COMPRESSED`. Пока она выключена,
+  `lv_font_get_bitmap_fmt_txt()` пишет warning и возвращает `NULL` для каждой
+  литеры — поэтому иконки/плитки (это изображения) видны, а текста нет.
+- **Исправление**: в `sdkconfig.defaults` добавлено
+  `CONFIG_LV_USE_FONT_COMPRESSED=y`, устаревший символ убран.
+  `CONFIG_LV_FONT_FMT_TXT_LARGE=y` оставлен (запас по размеру cmap), но
+  причиной была именно сжатость шрифтов: диапазон `0x400–0x4FF` (256 глифов)
+  помещается в `uint16_t range_length` и без этой опции.
+  `CONFIG_LV_FONT_ANTIALIAS` не добавлялся — такого символа в LVGL 8.x нет,
+  антиалиасинг задаётся bpp самого шрифта.
+
+Проверено: HMI и контроллер собираются `idf.py build` (ESP-IDF v5.3.2),
+в сгенерированном `sdkconfig` есть `CONFIG_LV_USE_FONT_COMPRESSED=y`;
+host-тесты и `tools/tests` проходят. На железе не прошивалось.
+
+## Предыдущая правка: сенсор GT911 (P18)
 
 - **Сенсор GT911**: в `waveshare_rgb_lcd_port.c` поле `tp_io_config.scl_speed_hz`
   установлено в `0` (вместо удаления). Legacy I2C panel IO драйвер отвергает
