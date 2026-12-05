@@ -28,7 +28,11 @@
 #define EXAMPLE_LCD_PIXEL_CLOCK_HZ      (16 * 1000 * 1000)
 #define EXAMPLE_RGB_BIT_PER_PIXEL       (16)
 #define EXAMPLE_RGB_DATA_WIDTH          (16)
-#define EXAMPLE_RGB_BOUNCE_LINES        (10)
+/* Bounce buffer lives in internal DMA RAM (bounce_lines * 800 * 2 bytes).
+ * 10 lines = 16000 B did not fit next to the 16 KB LVGL task stack, so the
+ * panel driver aborted with "no mem for bounce buffer". 6 lines = 9600 B
+ * still streams a frame in 80 DMA chunks (one IRQ per ~300 us). */
+#define EXAMPLE_RGB_BOUNCE_LINES        (6)
 #define EXAMPLE_RGB_BOUNCE_BUFFER_SIZE  (EXAMPLE_LCD_H_RES * EXAMPLE_RGB_BOUNCE_LINES)
 #define EXAMPLE_LCD_IO_RGB_DISP         (-1)
 #define EXAMPLE_LCD_IO_RGB_VSYNC        (GPIO_NUM_3)

@@ -6,6 +6,7 @@
 
 #include "waveshare_rgb_lcd_port.h"
 
+#include "esp_heap_caps.h"
 #include "esp_lcd_panel_io.h"
 #include "esp_lcd_touch_gt911.h"
 #include "esp_log.h"
@@ -125,6 +126,11 @@ esp_err_t waveshare_esp32_s3_rgb_lcd_init(uint8_t num_fbs,
     if (num_fbs < 1) num_fbs = 2;
 
     ESP_LOGI(TAG, "Install RGB LCD panel driver");
+    ESP_LOGI(TAG, "RGB %dx%d fbs=%d bounce=%d lines (%u B), internal free=%u largest=%u",
+             EXAMPLE_LCD_H_RES, EXAMPLE_LCD_V_RES, num_fbs, EXAMPLE_RGB_BOUNCE_LINES,
+             (unsigned)(EXAMPLE_RGB_BOUNCE_BUFFER_SIZE * EXAMPLE_RGB_BIT_PER_PIXEL / 8),
+             (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
     esp_lcd_rgb_panel_config_t panel_config = {
         .clk_src = LCD_CLK_SRC_DEFAULT,
         .timings =  {
