@@ -17,6 +17,7 @@
 | `FAULT_ISOLATION.md` | Контракт изоляции отказов и границы валидации |
 | `HMI_DATA_SERVICE_CONTRACT.md` | Контракт сервиса данных HMI TF |
 | `HMI_SD_VALIDATION.md` | Валидация миграции SD контроллера → HMI TF |
+| `HMI_SCREEN_TREE.md` | Дерево экранов HMI: фактическая навигация и проектное дерево `menu_tree.json` |
 | `HMI_UI_800x480.md` | Адаптация UI под Waveshare ESP32-S3-Touch-LCD-7 (800×480) |
 | `LVGL9_MIGRATION.md` | Миграция на LVGL 9 (план) |
 | `MONOREPO.md` | ТЗ. Работа в GitHub с двумя прошивками (дисплей и контроллер) в одном проекте |
