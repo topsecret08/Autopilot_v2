@@ -92,6 +92,7 @@ struct screen_ctx {
     lv_obj_t *eq_test_btn;
     lv_obj_t *eq_test_lbl;
     lv_obj_t *eq_cb[22];
+    lv_obj_t *sw_auto;
     lv_obj_t *content;
     uint8_t tab;
     int nfiles;
@@ -241,6 +242,17 @@ ui_gen_screen_t ui_state_alarms_screen(void)
 {
     int id = ui_gen_find("alarms");
     return id >= 0 ? (ui_gen_screen_t)id : UI_GEN_MAIN;
+}
+
+static void settings_show(screen_ctx_t *c, int tab);
+
+bool ui_state_settings_swipe(int delta)
+{
+    if (!s_ctx || s_ctx->id != UI_GEN_SETTINGS || !s_ctx->content)
+        return false;
+    int tab = ((int)s_ctx->tab + delta + 4) % 4;
+    settings_show(s_ctx, tab);
+    return true;
 }
 
 static bool finite_or(float v, float fallback)
@@ -640,13 +652,26 @@ static void main_mode_card(lv_obj_t *parent)
 }
 
 /* B5: доска 8 режимов со статусом и «Продолжить». */
+static char s_mode_cell[9][48];
+static const char *s_mode_map[12];
+static int s_mode_target[9];
+
+static void on_modes_matrix(lv_event_t *e)
+{
+    lv_obj_t *m = lv_event_get_target(e);
+    uint16_t sel = lv_btnmatrix_get_selected_btn(m);
+    if (sel < 9 && s_mode_target[sel] >= 0)
+        ui_nav_show((ui_target_t){ UI_TARGET_GEN,
+                                   (uint16_t)s_mode_target[sel] });
+}
+
 static lv_obj_t *create_modes_board(ui_gen_screen_t id)
 {
     lv_obj_t *body = NULL;
     screen_ctx_t *c = ctx_create(id, "ДОСКА РЕЖИМОВ", &body);
     if (!c) return NULL;
 
-    static const struct { int mode; const char *sfx; } modes[] = {
+    static const struct { int mode; const char *sfx; } modes[8] = {
         { 0, "distillation" }, { 1, "rectification" }, { 2, "beer" },
         { 3, "pvk" }, { 4, "nbk" }, { 5, "vacuum" },
         { 6, "double" }, { 8, "fermentation" },
@@ -654,51 +679,62 @@ static lv_obj_t *create_modes_board(ui_gen_screen_t id)
     const hmi_telemetry_t *tm = hmi_telemetry_get();
     int active = ui_mode_load();
 
-    lv_obj_t *grid = scroll_panel(body);
-    lv_obj_set_flex_flow(grid, LV_FLEX_FLOW_ROW_WRAP);
-    lv_obj_set_flex_align(grid, LV_FLEX_ALIGN_SPACE_BETWEEN,
-                          LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-    lv_obj_set_style_pad_all(grid, 4, 0);
-    lv_obj_set_style_pad_gap(grid, 8, 0);
-
-    for (size_t i = 0; i < sizeof(modes) / sizeof(modes[0]); i++) {
-        bool is_active = (modes[i].mode == active);
-        lv_obj_t *card = is_active ? ui_fut_panel_active(grid)
-                                   : ui_fut_panel(grid);
-        lv_obj_set_width(card, LV_PCT(48));
-        lv_obj_set_height(card, 74);
-        lv_obj_set_style_pad_all(card, 8, 0);
-        lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
-        lv_obj_set_flex_align(card, LV_FLEX_ALIGN_CENTER,
-                              LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-        lv_obj_add_flag(card, LV_OBJ_FLAG_CLICKABLE);
-
+    for (int i = 0; i < 8; i++) {
+        const char *st = "готов";
+        if (!tm || !tm->link) st = "нет связи";
+        else if (modes[i].mode == active && tm->run)
+            st = tm->pause ? "пауза" : "работает";
+        else if (modes[i].mode == active)
+            st = "выбран · продолжить";
+        snprintf(s_mode_cell[i], sizeof(s_mode_cell[i]), "%s\n%s",
+                 mode_name(modes[i].mode), st);
         char sid[40];
         snprintf(sid, sizeof(sid), "mode_%s", modes[i].sfx);
-        int target = ui_gen_find(sid);
-        if (target < 0) target = UI_GEN_MODES;
-        lv_obj_add_event_cb(card, nav_cb, LV_EVENT_CLICKED,
-                            (void *)(intptr_t)target);
-
-        lv_obj_t *nm = ui_fut_label(card, mode_name(modes[i].mode),
-                                    &cyr_18, C_WHITE);
-        lv_obj_set_width(nm, LV_PCT(100));
-        lv_label_set_long_mode(nm, LV_LABEL_LONG_DOT);
-
-        const char *st = "готов";
-        lv_color_t col = C_MUTED;
-        if (!tm || !tm->link) {
-            st = "нет связи";
-            col = C_ORANGE;
-        } else if (is_active && tm->run) {
-            st = tm->pause ? "пауза" : "работает";
-            col = tm->pause ? C_YELLOW : C_GREEN;
-        } else if (is_active) {
-            st = "выбран · продолжить";
-            col = C_CYAN;
-        }
-        ui_fut_label(card, st, &cyr_12, col);
+        s_mode_target[i] = ui_gen_find(sid);
+        if (s_mode_target[i] < 0) s_mode_target[i] = UI_GEN_MODES;
     }
+    s_mode_cell[8][0] = '\0';
+    s_mode_target[8] = -1;
+    s_mode_map[0] = s_mode_cell[0];
+    s_mode_map[1] = s_mode_cell[1];
+    s_mode_map[2] = s_mode_cell[2];
+    s_mode_map[3] = "\n";
+    s_mode_map[4] = s_mode_cell[3];
+    s_mode_map[5] = s_mode_cell[4];
+    s_mode_map[6] = s_mode_cell[5];
+    s_mode_map[7] = "\n";
+    s_mode_map[8] = s_mode_cell[6];
+    s_mode_map[9] = s_mode_cell[7];
+    s_mode_map[10] = s_mode_cell[8];
+    s_mode_map[11] = NULL;
+
+    lv_obj_t *m = lv_btnmatrix_create(body);
+    lv_obj_set_width(m, LV_PCT(100));
+    lv_obj_set_flex_grow(m, 1);
+    lv_btnmatrix_set_map(m, s_mode_map);
+    lv_obj_set_style_radius(m, UI_CARD_R, 0);
+    lv_obj_set_style_bg_color(m, lv_color_hex(UI_HMI_PANEL_BG), 0);
+    lv_obj_set_style_border_color(m, lv_color_hex(UI_HMI_BORDER), 0);
+    lv_obj_set_style_border_width(m, 1, 0);
+    lv_obj_set_style_pad_all(m, 6, 0);
+    lv_obj_set_style_pad_gap(m, 6, 0);
+    lv_obj_set_style_bg_color(m, lv_color_hex(UI_HMI_TILE_BG), LV_PART_ITEMS);
+    lv_obj_set_style_border_color(m, lv_color_hex(UI_HMI_BORDER), LV_PART_ITEMS);
+    lv_obj_set_style_border_width(m, 1, LV_PART_ITEMS);
+    lv_obj_set_style_radius(m, UI_CARD_R, LV_PART_ITEMS);
+    lv_obj_set_style_text_color(m, C_WHITE, LV_PART_ITEMS);
+    lv_obj_set_style_text_font(m, &cyr_16, LV_PART_ITEMS);
+    lv_obj_set_style_bg_color(m, C_CYAN, LV_PART_ITEMS | LV_STATE_CHECKED);
+    lv_obj_set_style_shadow_color(m, C_CYAN, LV_PART_ITEMS | LV_STATE_CHECKED);
+    lv_obj_set_style_shadow_width(m, 10, LV_PART_ITEMS | LV_STATE_CHECKED);
+    lv_obj_set_style_shadow_opa(m, LV_OPA_70, LV_PART_ITEMS | LV_STATE_CHECKED);
+    lv_btnmatrix_set_btn_ctrl_all(m, LV_BTNMATRIX_CTRL_CHECKABLE);
+    lv_btnmatrix_set_one_checked(m, true);
+    lv_btnmatrix_set_btn_ctrl(m, 8, LV_BTNMATRIX_CTRL_DISABLED);
+    for (int i = 0; i < 8; i++)
+        if (modes[i].mode == active)
+            lv_btnmatrix_set_btn_ctrl(m, i, LV_BTNMATRIX_CTRL_CHECKED);
+    lv_obj_add_event_cb(m, on_modes_matrix, LV_EVENT_VALUE_CHANGED, NULL);
 
     return c->scr;
 }
@@ -1548,6 +1584,10 @@ static void params_tick(lv_timer_t *t)
     if (hmi_can_read_mode_field(c->mode, i, &v) == ESP_OK) {
         c->pf_val[i] = v;
         param_show(c, i);
+        if (i == 10 && c->sw_auto) {
+            if (v >= 0.5f) lv_obj_add_state(c->sw_auto, LV_STATE_CHECKED);
+            else lv_obj_clear_state(c->sw_auto, LV_STATE_CHECKED);
+        }
         if (i == 10) set_status("Значения прочитаны с контроллера");
     } else if (i == 0) {
         set_status("Нет ответа CAN: показаны последние известные значения");
@@ -1571,6 +1611,21 @@ static void on_params_reset(lv_event_t *e)
              "{\"cmd\":\"mode_settings_reset\",\"mode\":%d}", s_ctx->mode);
     esp_err_t err = hmi_can_enqueue_cmd(json);
     set_status(err == ESP_OK ? "Сброс настроек режима отправлен"
+                             : "Очередь CAN занята (%s)",
+               esp_err_to_name(err));
+}
+
+static void on_auto_switch(lv_event_t *e)
+{
+    if (!s_ctx) return;
+    bool on = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED);
+    char json[96];
+    snprintf(json, sizeof(json),
+             "{\"cmd\":\"mode_settings_set\",\"mode\":%d,\"field\":10,"
+             "\"value\":%d}", s_ctx->mode, on ? 1 : 0);
+    esp_err_t err = hmi_can_enqueue_cmd(json);
+    set_status(err == ESP_OK ? (on ? "Автопереходы включены"
+                                   : "Автопереходы выключены")
                              : "Очередь CAN занята (%s)",
                esp_err_to_name(err));
 }
@@ -1619,6 +1674,23 @@ static void params_fill(screen_ctx_t *c, lv_obj_t *body, bool embedded)
         c->lbl[i] = val;
         c->pf_val[i] = PF_MIN[i];
     }
+
+    lv_obj_t *swrow = lv_obj_create(body);
+    lv_obj_set_width(swrow, LV_PCT(100));
+    lv_obj_set_height(swrow, 36);
+    lv_obj_set_style_bg_opa(swrow, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(swrow, 0, 0);
+    lv_obj_set_style_pad_all(swrow, 0, 0);
+    lv_obj_set_style_pad_gap(swrow, 8, 0);
+    lv_obj_set_flex_flow(swrow, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(swrow, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_CENTER);
+    lv_obj_t *swl = ui_fut_label(swrow, "АВТОПЕРЕХОДЫ", &cyr_14, C_WHITE);
+    lv_obj_set_flex_grow(swl, 1);
+    c->sw_auto = lv_switch_create(swrow);
+    lv_obj_set_size(c->sw_auto, 64, 32);
+    lv_obj_add_event_cb(c->sw_auto, on_auto_switch, LV_EVENT_VALUE_CHANGED,
+                        NULL);
 
     lv_obj_t *acts = action_row(body, 44);
     action_btn(acts, "ЧИТАТЬ", on_params_read, NULL, 0x2A6E3B);
