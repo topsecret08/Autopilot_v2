@@ -15,6 +15,7 @@
 #include "ui_futuristic.h"
 #include "ui_generated.h"
 #include "ui_metrics.h"
+#include "ui_nav.h"
 
 static const char *TAG = "hmi_modes";
 
@@ -114,27 +115,22 @@ static void on_mode_click(lv_event_t *e)
     const mode_entry_t *m = (const mode_entry_t *)lv_event_get_user_data(e);
     if (!m) return;
 
-    lv_obj_t *old = lv_scr_act();
-    ui_gen_screen_create(m->screen, s_on_select);
-    /* The modes screen is not the active screen any more: delete it instead of
-     * leaking a full tree on every navigation. */
-    if (old && old != lv_scr_act()) lv_obj_del_async(old);
+    /* Навигатор сам удалит экран «Режимы», когда загрузит следующий. */
+    ui_nav_show((ui_target_t){ UI_TARGET_GEN, (uint16_t)m->screen });
 }
 
 static void on_nav_click(lv_event_t *e)
 {
     ui_gen_screen_t screen = (ui_gen_screen_t)(intptr_t)lv_event_get_user_data(e);
-    lv_obj_t *old = lv_scr_act();
-    ui_gen_screen_create(screen, s_on_select);
-    if (old && old != lv_scr_act()) lv_obj_del_async(old);
+    ui_nav_show((ui_target_t){ UI_TARGET_GEN, (uint16_t)screen });
 }
 
 static void on_back_click(lv_event_t *e)
 {
     (void)e;
-    lv_obj_t *old = lv_scr_act();
-    ui_gen_screen_create(UI_GEN_MAIN, s_on_select);
-    if (old && old != lv_scr_act()) lv_obj_del_async(old);
+    if (!ui_nav_back()) {
+        ui_nav_show((ui_target_t){ UI_TARGET_GEN, UI_GEN_MAIN });
+    }
 }
 
 lv_obj_t *ui_screen_modes_create(lv_event_cb_t on_select)

@@ -43,6 +43,9 @@
 #include "ui_screen_mode_settings.h"
 #include "ui_screen_params.h"
 #include "ui_screen_recipes.h"
+#include "ui_docs.h"
+#include "ui_gestures.h"
+#include "ui_nav.h"
 
 static const char *TAG = "hmi_main";
 
@@ -108,15 +111,56 @@ static void lvgl_tick_cb(void *arg)
 }
 
 static void on_menu_select(lv_event_t *e);
+static void on_screen_back(lv_event_t *e);
+
+/* Показать экран по цели навигации. Вызывается из ui_nav_show/back/forward,
+ * поэтому стек истории и фактическая загрузка экрана всегда согласованы. */
+static void nav_show(ui_target_t t)
+{
+    if (!lvgl_lock(-1)) return;
+
+    lv_obj_t *old = lv_scr_act();
+    switch (t.kind) {
+    case UI_TARGET_MODES:
+        ui_screen_modes_create(on_menu_select);
+        break;
+    case UI_TARGET_PROFILES:
+        ui_screen_profiles_create(on_screen_back);
+        break;
+    case UI_TARGET_PID:
+        ui_screen_pid_create(on_screen_back);
+        break;
+    case UI_TARGET_OTA:
+        ui_screen_ota_create(on_screen_back);
+        break;
+    case UI_TARGET_NET:
+        ui_screen_net_create(on_screen_back);
+        break;
+    case UI_TARGET_RECIPES:
+        ui_screen_recipes_create(on_screen_back);
+        break;
+    case UI_TARGET_PARAMS:
+        ui_screen_params_create(on_screen_back);
+        break;
+    case UI_TARGET_CALC:
+        ui_docs_calc_file_create((int)t.id);
+        break;
+    case UI_TARGET_GEN:
+    default:
+        ui_gen_screen_create((ui_gen_screen_t)t.id, on_menu_select);
+        break;
+    }
+
+    if (old && old != lv_scr_act()) lv_obj_del_async(old);
+    ui_gestures_attach(lv_scr_act());
+    lvgl_unlock();
+}
 
 static void on_screen_back(lv_event_t *e)
 {
     (void)e;
-    if (lvgl_lock(-1)) {
-        lv_obj_t *old = lv_scr_act();
-        ui_gen_screen_create(UI_GEN_MAIN, on_menu_select);
-        if (old && old != lv_scr_act()) lv_obj_del_async(old);
-        lvgl_unlock();
+    if (!ui_nav_back()) {
+        ui_nav_show((ui_target_t){ UI_TARGET_GEN, UI_GEN_MAIN });
     }
 }
 
@@ -125,40 +169,21 @@ static void on_menu_select(lv_event_t *e)
     ui_menu_item_t *item = (ui_menu_item_t *)lv_event_get_user_data(e);
     if (!item) return;
 
-    if (lvgl_lock(-1)) {
-        lv_obj_t *old = lv_scr_act();
-        switch (*item) {
-        case UI_MENU_MODES:
-            ui_screen_modes_create(on_menu_select);
-            break;
-        case UI_MENU_PROFILES:
-            ui_screen_profiles_create(on_screen_back);
-            break;
-        case UI_MENU_PID:
-            ui_screen_pid_create(on_screen_back);
-            break;
-        case UI_MENU_OTA:
-            ui_screen_ota_create(on_screen_back);
-            break;
-        case UI_MENU_NET:
-            ui_screen_net_create(on_screen_back);
-            break;
-        case UI_MENU_RECIPES:
-            ui_screen_recipes_create(on_screen_back);
-            break;
-        case UI_MENU_PARAMS:
-            ui_screen_params_create(on_screen_back);
-            break;
-        default: {
-            ui_gen_screen_t target = UI_GEN_MAIN;
-            if (*item == UI_MENU_WORK) target = UI_GEN_WORK_RECTIFICATION;
-            ui_gen_screen_create(target, on_menu_select);
-            break;
-        }
-        }
-        if (old && old != lv_scr_act()) lv_obj_del_async(old);
-        lvgl_unlock();
+    ui_target_t t;
+    switch (*item) {
+    case UI_MENU_MODES:    t = (ui_target_t){ UI_TARGET_MODES, 0 }; break;
+    case UI_MENU_PROFILES: t = (ui_target_t){ UI_TARGET_PROFILES, 0 }; break;
+    case UI_MENU_PID:      t = (ui_target_t){ UI_TARGET_PID, 0 }; break;
+    case UI_MENU_OTA:      t = (ui_target_t){ UI_TARGET_OTA, 0 }; break;
+    case UI_MENU_NET:      t = (ui_target_t){ UI_TARGET_NET, 0 }; break;
+    case UI_MENU_RECIPES:  t = (ui_target_t){ UI_TARGET_RECIPES, 0 }; break;
+    case UI_MENU_PARAMS:   t = (ui_target_t){ UI_TARGET_PARAMS, 0 }; break;
+    default:
+        t = (ui_target_t){ UI_TARGET_GEN,
+            *item == UI_MENU_WORK ? UI_GEN_WORK_RECTIFICATION : UI_GEN_MAIN };
+        break;
     }
+    ui_nav_show(t);
 }
 
 static void hmi_ui_tick_cb(lv_timer_t *timer)
@@ -186,8 +211,10 @@ static void lvgl_task(void *arg)
     if (lvgl_lock(-1)) {
         ui_gen_init_overlays();
         ESP_LOGI(TAG, "ui: create main screen");
-        ui_gen_screen_create(UI_GEN_MAIN, on_menu_select);
+        ui_nav_bind(nav_show);
+        ui_nav_reset((ui_target_t){ UI_TARGET_GEN, UI_GEN_MAIN });
         ui_screen_menu_set_active(UI_MENU_WORK);
+        ui_gestures_init();
         lv_timer_create(hmi_ui_tick_cb, HMI_POLL_MS, NULL);
         lvgl_unlock();
         ESP_LOGI(TAG, "ui: main screen created");
