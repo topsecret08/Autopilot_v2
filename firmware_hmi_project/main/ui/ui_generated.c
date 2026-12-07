@@ -25,126 +25,40 @@ static const char * const s_titles[] = {
     "Конвертация единиц", /* calc_units */
     "ГЛАВНОЕ МЕНЮ", /* main */
     "РЕЖИМЫ", /* modes */
+    "Настройка режима", /* settings */
+    "Параметры процесса", /* params */
+    "Оборудование и каналы", /* equipment */
+    "Пределы и безопасность", /* limits */
+    "Загрузить рецепт", /* recipe_load */
+    "Сохранить рецепт", /* recipe_save */
+    "Импорт / Экспорт", /* recipe_io */
+    "Аварии / E-STOP", /* alarms */
+    "Журнал", /* journal */
+    "Отчёт / Экспорт", /* report */
     "ДИСТИЛЯЦИЯ", /* mode_distillation */
-    "Настройка режима", /* settings_distillation */
-    "Параметры процесса", /* params_distillation */
-    "Оборудование и каналы", /* equipment_distillation */
-    "Пределы и безопасность", /* limits_distillation */
-    "Рецепты и профили", /* recipes_distillation */
-    "Загрузить рецепт", /* recipe_load_distillation */
-    "Сохранить рецепт", /* recipe_save_distillation */
-    "Импорт / Экспорт", /* recipe_io_distillation */
-    "Рабочий экран", /* work_distillation */
     "Дашборд", /* dash_distillation */
     "Графики", /* charts_distillation */
-    "Журнал режима", /* journal_distillation */
-    "Аварии / E-STOP", /* alarms_distillation */
-    "Отчёт / Экспорт", /* report_distillation */
     "РЕКТИФИКАЦИЯ", /* mode_rectification */
-    "Настройка режима", /* settings_rectification */
-    "Параметры процесса", /* params_rectification */
-    "Оборудование и каналы", /* equipment_rectification */
-    "Пределы и безопасность", /* limits_rectification */
-    "Рецепты и профили", /* recipes_rectification */
-    "Загрузить рецепт", /* recipe_load_rectification */
-    "Сохранить рецепт", /* recipe_save_rectification */
-    "Импорт / Экспорт", /* recipe_io_rectification */
-    "Рабочий экран", /* work_rectification */
     "Дашборд", /* dash_rectification */
     "Графики", /* charts_rectification */
-    "Журнал режима", /* journal_rectification */
-    "Аварии / E-STOP", /* alarms_rectification */
-    "Отчёт / Экспорт", /* report_rectification */
     "ПИВОВАРНЯ", /* mode_beer */
-    "Настройка режима", /* settings_beer */
-    "Параметры процесса", /* params_beer */
-    "Оборудование и каналы", /* equipment_beer */
-    "Пределы и безопасность", /* limits_beer */
-    "Рецепты и профили", /* recipes_beer */
-    "Загрузить рецепт", /* recipe_load_beer */
-    "Сохранить рецепт", /* recipe_save_beer */
-    "Импорт / Экспорт", /* recipe_io_beer */
-    "Рабочий экран", /* work_beer */
     "Дашборд", /* dash_beer */
     "Графики", /* charts_beer */
-    "Журнал режима", /* journal_beer */
-    "Аварии / E-STOP", /* alarms_beer */
-    "Отчёт / Экспорт", /* report_beer */
     "ПВК", /* mode_pvk */
-    "Настройка режима", /* settings_pvk */
-    "Параметры процесса", /* params_pvk */
-    "Оборудование и каналы", /* equipment_pvk */
-    "Пределы и безопасность", /* limits_pvk */
-    "Рецепты и профили", /* recipes_pvk */
-    "Загрузить рецепт", /* recipe_load_pvk */
-    "Сохранить рецепт", /* recipe_save_pvk */
-    "Импорт / Экспорт", /* recipe_io_pvk */
-    "Рабочий экран", /* work_pvk */
     "Дашборд", /* dash_pvk */
     "Графики", /* charts_pvk */
-    "Журнал режима", /* journal_pvk */
-    "Аварии / E-STOP", /* alarms_pvk */
-    "Отчёт / Экспорт", /* report_pvk */
     "НБК", /* mode_nbk */
-    "Настройка режима", /* settings_nbk */
-    "Параметры процесса", /* params_nbk */
-    "Оборудование и каналы", /* equipment_nbk */
-    "Пределы и безопасность", /* limits_nbk */
-    "Рецепты и профили", /* recipes_nbk */
-    "Загрузить рецепт", /* recipe_load_nbk */
-    "Сохранить рецепт", /* recipe_save_nbk */
-    "Импорт / Экспорт", /* recipe_io_nbk */
-    "Рабочий экран", /* work_nbk */
     "Дашборд", /* dash_nbk */
     "Графики", /* charts_nbk */
-    "Журнал режима", /* journal_nbk */
-    "Аварии / E-STOP", /* alarms_nbk */
-    "Отчёт / Экспорт", /* report_nbk */
     "ВАКУУМ", /* mode_vacuum */
-    "Настройка режима", /* settings_vacuum */
-    "Параметры процесса", /* params_vacuum */
-    "Оборудование и каналы", /* equipment_vacuum */
-    "Пределы и безопасность", /* limits_vacuum */
-    "Рецепты и профили", /* recipes_vacuum */
-    "Загрузить рецепт", /* recipe_load_vacuum */
-    "Сохранить рецепт", /* recipe_save_vacuum */
-    "Импорт / Экспорт", /* recipe_io_vacuum */
-    "Рабочий экран", /* work_vacuum */
     "Дашборд", /* dash_vacuum */
     "Графики", /* charts_vacuum */
-    "Журнал режима", /* journal_vacuum */
-    "Аварии / E-STOP", /* alarms_vacuum */
-    "Отчёт / Экспорт", /* report_vacuum */
     "ДВОЙНАЯ ПЕРЕГОНКА", /* mode_double */
-    "Настройка режима", /* settings_double */
-    "Параметры процесса", /* params_double */
-    "Оборудование и каналы", /* equipment_double */
-    "Пределы и безопасность", /* limits_double */
-    "Рецепты и профили", /* recipes_double */
-    "Загрузить рецепт", /* recipe_load_double */
-    "Сохранить рецепт", /* recipe_save_double */
-    "Импорт / Экспорт", /* recipe_io_double */
-    "Рабочий экран", /* work_double */
     "Дашборд", /* dash_double */
     "Графики", /* charts_double */
-    "Журнал режима", /* journal_double */
-    "Аварии / E-STOP", /* alarms_double */
-    "Отчёт / Экспорт", /* report_double */
     "БРОЖЕНИЕ", /* mode_fermentation */
-    "Настройка режима", /* settings_fermentation */
-    "Параметры процесса", /* params_fermentation */
-    "Оборудование и каналы", /* equipment_fermentation */
-    "Пределы и безопасность", /* limits_fermentation */
-    "Рецепты и профили", /* recipes_fermentation */
-    "Загрузить рецепт", /* recipe_load_fermentation */
-    "Сохранить рецепт", /* recipe_save_fermentation */
-    "Импорт / Экспорт", /* recipe_io_fermentation */
-    "Рабочий экран", /* work_fermentation */
     "Дашборд", /* dash_fermentation */
     "Графики", /* charts_fermentation */
-    "Журнал режима", /* journal_fermentation */
-    "Аварии / E-STOP", /* alarms_fermentation */
-    "Отчёт / Экспорт", /* report_fermentation */
     "ПОДГОТОВКА", /* preparation */
     "Импорт настроек режима", /* prep_import */
     "Из файла", /* prep_import_file */
@@ -244,126 +158,40 @@ static const char * const s_ids[] = {
     "calc_units",
     "main",
     "modes",
+    "settings",
+    "params",
+    "equipment",
+    "limits",
+    "recipe_load",
+    "recipe_save",
+    "recipe_io",
+    "alarms",
+    "journal",
+    "report",
     "mode_distillation",
-    "settings_distillation",
-    "params_distillation",
-    "equipment_distillation",
-    "limits_distillation",
-    "recipes_distillation",
-    "recipe_load_distillation",
-    "recipe_save_distillation",
-    "recipe_io_distillation",
-    "work_distillation",
     "dash_distillation",
     "charts_distillation",
-    "journal_distillation",
-    "alarms_distillation",
-    "report_distillation",
     "mode_rectification",
-    "settings_rectification",
-    "params_rectification",
-    "equipment_rectification",
-    "limits_rectification",
-    "recipes_rectification",
-    "recipe_load_rectification",
-    "recipe_save_rectification",
-    "recipe_io_rectification",
-    "work_rectification",
     "dash_rectification",
     "charts_rectification",
-    "journal_rectification",
-    "alarms_rectification",
-    "report_rectification",
     "mode_beer",
-    "settings_beer",
-    "params_beer",
-    "equipment_beer",
-    "limits_beer",
-    "recipes_beer",
-    "recipe_load_beer",
-    "recipe_save_beer",
-    "recipe_io_beer",
-    "work_beer",
     "dash_beer",
     "charts_beer",
-    "journal_beer",
-    "alarms_beer",
-    "report_beer",
     "mode_pvk",
-    "settings_pvk",
-    "params_pvk",
-    "equipment_pvk",
-    "limits_pvk",
-    "recipes_pvk",
-    "recipe_load_pvk",
-    "recipe_save_pvk",
-    "recipe_io_pvk",
-    "work_pvk",
     "dash_pvk",
     "charts_pvk",
-    "journal_pvk",
-    "alarms_pvk",
-    "report_pvk",
     "mode_nbk",
-    "settings_nbk",
-    "params_nbk",
-    "equipment_nbk",
-    "limits_nbk",
-    "recipes_nbk",
-    "recipe_load_nbk",
-    "recipe_save_nbk",
-    "recipe_io_nbk",
-    "work_nbk",
     "dash_nbk",
     "charts_nbk",
-    "journal_nbk",
-    "alarms_nbk",
-    "report_nbk",
     "mode_vacuum",
-    "settings_vacuum",
-    "params_vacuum",
-    "equipment_vacuum",
-    "limits_vacuum",
-    "recipes_vacuum",
-    "recipe_load_vacuum",
-    "recipe_save_vacuum",
-    "recipe_io_vacuum",
-    "work_vacuum",
     "dash_vacuum",
     "charts_vacuum",
-    "journal_vacuum",
-    "alarms_vacuum",
-    "report_vacuum",
     "mode_double",
-    "settings_double",
-    "params_double",
-    "equipment_double",
-    "limits_double",
-    "recipes_double",
-    "recipe_load_double",
-    "recipe_save_double",
-    "recipe_io_double",
-    "work_double",
     "dash_double",
     "charts_double",
-    "journal_double",
-    "alarms_double",
-    "report_double",
     "mode_fermentation",
-    "settings_fermentation",
-    "params_fermentation",
-    "equipment_fermentation",
-    "limits_fermentation",
-    "recipes_fermentation",
-    "recipe_load_fermentation",
-    "recipe_save_fermentation",
-    "recipe_io_fermentation",
-    "work_fermentation",
     "dash_fermentation",
     "charts_fermentation",
-    "journal_fermentation",
-    "alarms_fermentation",
-    "report_fermentation",
     "preparation",
     "prep_import",
     "prep_import_file",
@@ -463,210 +291,124 @@ static const int16_t s_parent[] = {
     5, /* calc_units */
     -1, /* main */
     10, /* modes */
+    11, /* settings */
+    12, /* params */
+    12, /* equipment */
+    12, /* limits */
+    12, /* recipe_load */
+    12, /* recipe_save */
+    12, /* recipe_io */
+    11, /* alarms */
+    11, /* journal */
+    11, /* report */
     11, /* mode_distillation */
-    12, /* settings_distillation */
-    13, /* params_distillation */
-    13, /* equipment_distillation */
-    13, /* limits_distillation */
-    13, /* recipes_distillation */
-    17, /* recipe_load_distillation */
-    17, /* recipe_save_distillation */
-    17, /* recipe_io_distillation */
-    12, /* work_distillation */
-    21, /* dash_distillation */
-    21, /* charts_distillation */
-    21, /* journal_distillation */
-    21, /* alarms_distillation */
-    21, /* report_distillation */
+    22, /* dash_distillation */
+    22, /* charts_distillation */
     11, /* mode_rectification */
-    27, /* settings_rectification */
-    28, /* params_rectification */
-    28, /* equipment_rectification */
-    28, /* limits_rectification */
-    28, /* recipes_rectification */
-    32, /* recipe_load_rectification */
-    32, /* recipe_save_rectification */
-    32, /* recipe_io_rectification */
-    27, /* work_rectification */
-    36, /* dash_rectification */
-    36, /* charts_rectification */
-    36, /* journal_rectification */
-    36, /* alarms_rectification */
-    36, /* report_rectification */
+    25, /* dash_rectification */
+    25, /* charts_rectification */
     11, /* mode_beer */
-    42, /* settings_beer */
-    43, /* params_beer */
-    43, /* equipment_beer */
-    43, /* limits_beer */
-    43, /* recipes_beer */
-    47, /* recipe_load_beer */
-    47, /* recipe_save_beer */
-    47, /* recipe_io_beer */
-    42, /* work_beer */
-    51, /* dash_beer */
-    51, /* charts_beer */
-    51, /* journal_beer */
-    51, /* alarms_beer */
-    51, /* report_beer */
+    28, /* dash_beer */
+    28, /* charts_beer */
     11, /* mode_pvk */
-    57, /* settings_pvk */
-    58, /* params_pvk */
-    58, /* equipment_pvk */
-    58, /* limits_pvk */
-    58, /* recipes_pvk */
-    62, /* recipe_load_pvk */
-    62, /* recipe_save_pvk */
-    62, /* recipe_io_pvk */
-    57, /* work_pvk */
-    66, /* dash_pvk */
-    66, /* charts_pvk */
-    66, /* journal_pvk */
-    66, /* alarms_pvk */
-    66, /* report_pvk */
+    31, /* dash_pvk */
+    31, /* charts_pvk */
     11, /* mode_nbk */
-    72, /* settings_nbk */
-    73, /* params_nbk */
-    73, /* equipment_nbk */
-    73, /* limits_nbk */
-    73, /* recipes_nbk */
-    77, /* recipe_load_nbk */
-    77, /* recipe_save_nbk */
-    77, /* recipe_io_nbk */
-    72, /* work_nbk */
-    81, /* dash_nbk */
-    81, /* charts_nbk */
-    81, /* journal_nbk */
-    81, /* alarms_nbk */
-    81, /* report_nbk */
+    34, /* dash_nbk */
+    34, /* charts_nbk */
     11, /* mode_vacuum */
-    87, /* settings_vacuum */
-    88, /* params_vacuum */
-    88, /* equipment_vacuum */
-    88, /* limits_vacuum */
-    88, /* recipes_vacuum */
-    92, /* recipe_load_vacuum */
-    92, /* recipe_save_vacuum */
-    92, /* recipe_io_vacuum */
-    87, /* work_vacuum */
-    96, /* dash_vacuum */
-    96, /* charts_vacuum */
-    96, /* journal_vacuum */
-    96, /* alarms_vacuum */
-    96, /* report_vacuum */
+    37, /* dash_vacuum */
+    37, /* charts_vacuum */
     11, /* mode_double */
-    102, /* settings_double */
-    103, /* params_double */
-    103, /* equipment_double */
-    103, /* limits_double */
-    103, /* recipes_double */
-    107, /* recipe_load_double */
-    107, /* recipe_save_double */
-    107, /* recipe_io_double */
-    102, /* work_double */
-    111, /* dash_double */
-    111, /* charts_double */
-    111, /* journal_double */
-    111, /* alarms_double */
-    111, /* report_double */
+    40, /* dash_double */
+    40, /* charts_double */
     11, /* mode_fermentation */
-    117, /* settings_fermentation */
-    118, /* params_fermentation */
-    118, /* equipment_fermentation */
-    118, /* limits_fermentation */
-    118, /* recipes_fermentation */
-    122, /* recipe_load_fermentation */
-    122, /* recipe_save_fermentation */
-    122, /* recipe_io_fermentation */
-    117, /* work_fermentation */
-    126, /* dash_fermentation */
-    126, /* charts_fermentation */
-    126, /* journal_fermentation */
-    126, /* alarms_fermentation */
-    126, /* report_fermentation */
+    43, /* dash_fermentation */
+    43, /* charts_fermentation */
     10, /* preparation */
-    132, /* prep_import */
-    133, /* prep_import_file */
-    133, /* prep_import_can */
-    133, /* prep_import_verify */
-    132, /* prep_equipment */
-    137, /* prep_eq_scan */
-    137, /* prep_eq_map */
-    137, /* prep_eq_versions */
-    132, /* prep_profiles */
-    141, /* prep_prof_list */
-    141, /* prep_prof_new */
-    141, /* prep_prof_copy */
-    141, /* prep_prof_delete */
-    132, /* prep_calibration */
-    146, /* prep_cal_temp */
-    146, /* prep_cal_level */
-    146, /* prep_cal_actuators */
-    132, /* prep_check */
-    150, /* prep_check_list */
-    150, /* prep_check_valves */
-    150, /* prep_check_seal */
-    150, /* prep_check_heat */
-    132, /* prep_export */
+    46, /* prep_import */
+    47, /* prep_import_file */
+    47, /* prep_import_can */
+    47, /* prep_import_verify */
+    46, /* prep_equipment */
+    51, /* prep_eq_scan */
+    51, /* prep_eq_map */
+    51, /* prep_eq_versions */
+    46, /* prep_profiles */
+    55, /* prep_prof_list */
+    55, /* prep_prof_new */
+    55, /* prep_prof_copy */
+    55, /* prep_prof_delete */
+    46, /* prep_calibration */
+    60, /* prep_cal_temp */
+    60, /* prep_cal_level */
+    60, /* prep_cal_actuators */
+    46, /* prep_check */
+    64, /* prep_check_list */
+    64, /* prep_check_valves */
+    64, /* prep_check_seal */
+    64, /* prep_check_heat */
+    46, /* prep_export */
     10, /* diagnostics */
-    156, /* diag_equipment */
-    156, /* diag_test */
-    158, /* diag_test_sensors */
-    158, /* diag_test_actuators */
-    158, /* diag_test_result */
-    156, /* diag_journal */
-    162, /* diag_journal_events */
-    162, /* diag_journal_alarms */
-    162, /* diag_journal_can */
-    156, /* diag_actuators */
-    166, /* diag_act_state */
-    166, /* diag_act_manual */
-    166, /* diag_act_locks */
-    156, /* diag_ai */
-    170, /* diag_ai_status */
-    170, /* diag_ai_predict */
-    170, /* diag_ai_log */
-    170, /* diag_ai_update */
-    156, /* diag_network */
-    175, /* diag_net_can */
-    175, /* diag_net_wifi */
-    175, /* diag_net_api */
-    175, /* diag_net_ping */
-    156, /* diag_export */
+    70, /* diag_equipment */
+    70, /* diag_test */
+    72, /* diag_test_sensors */
+    72, /* diag_test_actuators */
+    72, /* diag_test_result */
+    70, /* diag_journal */
+    76, /* diag_journal_events */
+    76, /* diag_journal_alarms */
+    76, /* diag_journal_can */
+    70, /* diag_actuators */
+    80, /* diag_act_state */
+    80, /* diag_act_manual */
+    80, /* diag_act_locks */
+    70, /* diag_ai */
+    84, /* diag_ai_status */
+    84, /* diag_ai_predict */
+    84, /* diag_ai_log */
+    84, /* diag_ai_update */
+    70, /* diag_network */
+    89, /* diag_net_can */
+    89, /* diag_net_wifi */
+    89, /* diag_net_api */
+    89, /* diag_net_ping */
+    70, /* diag_export */
     10, /* system */
-    181, /* sys_interface */
-    182, /* sys_ui_theme */
-    182, /* sys_ui_brightness */
-    182, /* sys_ui_font */
-    182, /* sys_ui_input */
-    181, /* sys_roles */
-    187, /* sys_roles_list */
-    187, /* sys_roles_rights */
-    187, /* sys_roles_pin */
-    187, /* sys_roles_permanent */
-    181, /* sys_io */
-    192, /* sys_io_backup */
-    192, /* sys_io_restore */
-    192, /* sys_io_factory */
-    181, /* sys_update */
-    196, /* sys_update_check */
-    196, /* sys_update_hmi */
-    196, /* sys_update_ctrl */
-    196, /* sys_update_rollback */
-    181, /* sys_api */
-    201, /* sys_api_endpoints */
-    201, /* sys_api_token */
-    201, /* sys_api_rate */
-    201, /* sys_api_clients */
-    181, /* sys_language */
-    206, /* sys_lang_ru */
-    206, /* sys_lang_en */
-    206, /* sys_lang_date */
-    206, /* sys_lang_units */
-    181, /* sys_service */
-    211, /* sys_srv_status */
-    211, /* sys_srv_temp */
-    211, /* sys_srv_logs */
-    211, /* sys_srv_reboot */
+    95, /* sys_interface */
+    96, /* sys_ui_theme */
+    96, /* sys_ui_brightness */
+    96, /* sys_ui_font */
+    96, /* sys_ui_input */
+    95, /* sys_roles */
+    101, /* sys_roles_list */
+    101, /* sys_roles_rights */
+    101, /* sys_roles_pin */
+    101, /* sys_roles_permanent */
+    95, /* sys_io */
+    106, /* sys_io_backup */
+    106, /* sys_io_restore */
+    106, /* sys_io_factory */
+    95, /* sys_update */
+    110, /* sys_update_check */
+    110, /* sys_update_hmi */
+    110, /* sys_update_ctrl */
+    110, /* sys_update_rollback */
+    95, /* sys_api */
+    115, /* sys_api_endpoints */
+    115, /* sys_api_token */
+    115, /* sys_api_rate */
+    115, /* sys_api_clients */
+    95, /* sys_language */
+    120, /* sys_lang_ru */
+    120, /* sys_lang_en */
+    120, /* sys_lang_date */
+    120, /* sys_lang_units */
+    95, /* sys_service */
+    125, /* sys_srv_status */
+    125, /* sys_srv_temp */
+    125, /* sys_srv_logs */
+    125, /* sys_srv_reboot */
 };
 
 static const uint16_t s_child_start[] = {
@@ -682,210 +424,124 @@ static const uint16_t s_child_start[] = {
     8, /* calc_units */
     8, /* main */
     12, /* modes */
-    20, /* mode_distillation */
-    22, /* settings_distillation */
-    26, /* params_distillation */
-    26, /* equipment_distillation */
-    26, /* limits_distillation */
-    26, /* recipes_distillation */
-    29, /* recipe_load_distillation */
-    29, /* recipe_save_distillation */
-    29, /* recipe_io_distillation */
-    29, /* work_distillation */
-    34, /* dash_distillation */
-    34, /* charts_distillation */
-    34, /* journal_distillation */
-    34, /* alarms_distillation */
-    34, /* report_distillation */
-    34, /* mode_rectification */
-    36, /* settings_rectification */
-    40, /* params_rectification */
-    40, /* equipment_rectification */
-    40, /* limits_rectification */
-    40, /* recipes_rectification */
-    43, /* recipe_load_rectification */
-    43, /* recipe_save_rectification */
-    43, /* recipe_io_rectification */
-    43, /* work_rectification */
-    48, /* dash_rectification */
-    48, /* charts_rectification */
-    48, /* journal_rectification */
-    48, /* alarms_rectification */
-    48, /* report_rectification */
-    48, /* mode_beer */
-    50, /* settings_beer */
-    54, /* params_beer */
-    54, /* equipment_beer */
-    54, /* limits_beer */
-    54, /* recipes_beer */
-    57, /* recipe_load_beer */
-    57, /* recipe_save_beer */
-    57, /* recipe_io_beer */
-    57, /* work_beer */
-    62, /* dash_beer */
-    62, /* charts_beer */
-    62, /* journal_beer */
-    62, /* alarms_beer */
-    62, /* report_beer */
-    62, /* mode_pvk */
-    64, /* settings_pvk */
-    68, /* params_pvk */
-    68, /* equipment_pvk */
-    68, /* limits_pvk */
-    68, /* recipes_pvk */
-    71, /* recipe_load_pvk */
-    71, /* recipe_save_pvk */
-    71, /* recipe_io_pvk */
-    71, /* work_pvk */
-    76, /* dash_pvk */
-    76, /* charts_pvk */
-    76, /* journal_pvk */
-    76, /* alarms_pvk */
-    76, /* report_pvk */
-    76, /* mode_nbk */
-    78, /* settings_nbk */
-    82, /* params_nbk */
-    82, /* equipment_nbk */
-    82, /* limits_nbk */
-    82, /* recipes_nbk */
-    85, /* recipe_load_nbk */
-    85, /* recipe_save_nbk */
-    85, /* recipe_io_nbk */
-    85, /* work_nbk */
-    90, /* dash_nbk */
-    90, /* charts_nbk */
-    90, /* journal_nbk */
-    90, /* alarms_nbk */
-    90, /* report_nbk */
-    90, /* mode_vacuum */
-    92, /* settings_vacuum */
-    96, /* params_vacuum */
-    96, /* equipment_vacuum */
-    96, /* limits_vacuum */
-    96, /* recipes_vacuum */
-    99, /* recipe_load_vacuum */
-    99, /* recipe_save_vacuum */
-    99, /* recipe_io_vacuum */
-    99, /* work_vacuum */
-    104, /* dash_vacuum */
-    104, /* charts_vacuum */
-    104, /* journal_vacuum */
-    104, /* alarms_vacuum */
-    104, /* report_vacuum */
-    104, /* mode_double */
-    106, /* settings_double */
-    110, /* params_double */
-    110, /* equipment_double */
-    110, /* limits_double */
-    110, /* recipes_double */
-    113, /* recipe_load_double */
-    113, /* recipe_save_double */
-    113, /* recipe_io_double */
-    113, /* work_double */
-    118, /* dash_double */
-    118, /* charts_double */
-    118, /* journal_double */
-    118, /* alarms_double */
-    118, /* report_double */
-    118, /* mode_fermentation */
-    120, /* settings_fermentation */
-    124, /* params_fermentation */
-    124, /* equipment_fermentation */
-    124, /* limits_fermentation */
-    124, /* recipes_fermentation */
-    127, /* recipe_load_fermentation */
-    127, /* recipe_save_fermentation */
-    127, /* recipe_io_fermentation */
-    127, /* work_fermentation */
-    132, /* dash_fermentation */
-    132, /* charts_fermentation */
-    132, /* journal_fermentation */
-    132, /* alarms_fermentation */
-    132, /* report_fermentation */
-    132, /* preparation */
-    138, /* prep_import */
-    141, /* prep_import_file */
-    141, /* prep_import_can */
-    141, /* prep_import_verify */
-    141, /* prep_equipment */
-    144, /* prep_eq_scan */
-    144, /* prep_eq_map */
-    144, /* prep_eq_versions */
-    144, /* prep_profiles */
-    148, /* prep_prof_list */
-    148, /* prep_prof_new */
-    148, /* prep_prof_copy */
-    148, /* prep_prof_delete */
-    148, /* prep_calibration */
-    151, /* prep_cal_temp */
-    151, /* prep_cal_level */
-    151, /* prep_cal_actuators */
-    151, /* prep_check */
-    155, /* prep_check_list */
-    155, /* prep_check_valves */
-    155, /* prep_check_seal */
-    155, /* prep_check_heat */
-    155, /* prep_export */
-    155, /* diagnostics */
-    162, /* diag_equipment */
-    162, /* diag_test */
-    165, /* diag_test_sensors */
-    165, /* diag_test_actuators */
-    165, /* diag_test_result */
-    165, /* diag_journal */
-    168, /* diag_journal_events */
-    168, /* diag_journal_alarms */
-    168, /* diag_journal_can */
-    168, /* diag_actuators */
-    171, /* diag_act_state */
-    171, /* diag_act_manual */
-    171, /* diag_act_locks */
-    171, /* diag_ai */
-    175, /* diag_ai_status */
-    175, /* diag_ai_predict */
-    175, /* diag_ai_log */
-    175, /* diag_ai_update */
-    175, /* diag_network */
-    179, /* diag_net_can */
-    179, /* diag_net_wifi */
-    179, /* diag_net_api */
-    179, /* diag_net_ping */
-    179, /* diag_export */
-    179, /* system */
-    186, /* sys_interface */
-    190, /* sys_ui_theme */
-    190, /* sys_ui_brightness */
-    190, /* sys_ui_font */
-    190, /* sys_ui_input */
-    190, /* sys_roles */
-    194, /* sys_roles_list */
-    194, /* sys_roles_rights */
-    194, /* sys_roles_pin */
-    194, /* sys_roles_permanent */
-    194, /* sys_io */
-    197, /* sys_io_backup */
-    197, /* sys_io_restore */
-    197, /* sys_io_factory */
-    197, /* sys_update */
-    201, /* sys_update_check */
-    201, /* sys_update_hmi */
-    201, /* sys_update_ctrl */
-    201, /* sys_update_rollback */
-    201, /* sys_api */
-    205, /* sys_api_endpoints */
-    205, /* sys_api_token */
-    205, /* sys_api_rate */
-    205, /* sys_api_clients */
-    205, /* sys_language */
-    209, /* sys_lang_ru */
-    209, /* sys_lang_en */
-    209, /* sys_lang_date */
-    209, /* sys_lang_units */
-    209, /* sys_service */
-    213, /* sys_srv_status */
-    213, /* sys_srv_temp */
-    213, /* sys_srv_logs */
-    213, /* sys_srv_reboot */
+    24, /* settings */
+    30, /* params */
+    30, /* equipment */
+    30, /* limits */
+    30, /* recipe_load */
+    30, /* recipe_save */
+    30, /* recipe_io */
+    30, /* alarms */
+    30, /* journal */
+    30, /* report */
+    30, /* mode_distillation */
+    32, /* dash_distillation */
+    32, /* charts_distillation */
+    32, /* mode_rectification */
+    34, /* dash_rectification */
+    34, /* charts_rectification */
+    34, /* mode_beer */
+    36, /* dash_beer */
+    36, /* charts_beer */
+    36, /* mode_pvk */
+    38, /* dash_pvk */
+    38, /* charts_pvk */
+    38, /* mode_nbk */
+    40, /* dash_nbk */
+    40, /* charts_nbk */
+    40, /* mode_vacuum */
+    42, /* dash_vacuum */
+    42, /* charts_vacuum */
+    42, /* mode_double */
+    44, /* dash_double */
+    44, /* charts_double */
+    44, /* mode_fermentation */
+    46, /* dash_fermentation */
+    46, /* charts_fermentation */
+    46, /* preparation */
+    52, /* prep_import */
+    55, /* prep_import_file */
+    55, /* prep_import_can */
+    55, /* prep_import_verify */
+    55, /* prep_equipment */
+    58, /* prep_eq_scan */
+    58, /* prep_eq_map */
+    58, /* prep_eq_versions */
+    58, /* prep_profiles */
+    62, /* prep_prof_list */
+    62, /* prep_prof_new */
+    62, /* prep_prof_copy */
+    62, /* prep_prof_delete */
+    62, /* prep_calibration */
+    65, /* prep_cal_temp */
+    65, /* prep_cal_level */
+    65, /* prep_cal_actuators */
+    65, /* prep_check */
+    69, /* prep_check_list */
+    69, /* prep_check_valves */
+    69, /* prep_check_seal */
+    69, /* prep_check_heat */
+    69, /* prep_export */
+    69, /* diagnostics */
+    76, /* diag_equipment */
+    76, /* diag_test */
+    79, /* diag_test_sensors */
+    79, /* diag_test_actuators */
+    79, /* diag_test_result */
+    79, /* diag_journal */
+    82, /* diag_journal_events */
+    82, /* diag_journal_alarms */
+    82, /* diag_journal_can */
+    82, /* diag_actuators */
+    85, /* diag_act_state */
+    85, /* diag_act_manual */
+    85, /* diag_act_locks */
+    85, /* diag_ai */
+    89, /* diag_ai_status */
+    89, /* diag_ai_predict */
+    89, /* diag_ai_log */
+    89, /* diag_ai_update */
+    89, /* diag_network */
+    93, /* diag_net_can */
+    93, /* diag_net_wifi */
+    93, /* diag_net_api */
+    93, /* diag_net_ping */
+    93, /* diag_export */
+    93, /* system */
+    100, /* sys_interface */
+    104, /* sys_ui_theme */
+    104, /* sys_ui_brightness */
+    104, /* sys_ui_font */
+    104, /* sys_ui_input */
+    104, /* sys_roles */
+    108, /* sys_roles_list */
+    108, /* sys_roles_rights */
+    108, /* sys_roles_pin */
+    108, /* sys_roles_permanent */
+    108, /* sys_io */
+    111, /* sys_io_backup */
+    111, /* sys_io_restore */
+    111, /* sys_io_factory */
+    111, /* sys_update */
+    115, /* sys_update_check */
+    115, /* sys_update_hmi */
+    115, /* sys_update_ctrl */
+    115, /* sys_update_rollback */
+    115, /* sys_api */
+    119, /* sys_api_endpoints */
+    119, /* sys_api_token */
+    119, /* sys_api_rate */
+    119, /* sys_api_clients */
+    119, /* sys_language */
+    123, /* sys_lang_ru */
+    123, /* sys_lang_en */
+    123, /* sys_lang_date */
+    123, /* sys_lang_units */
+    123, /* sys_service */
+    127, /* sys_srv_status */
+    127, /* sys_srv_temp */
+    127, /* sys_srv_logs */
+    127, /* sys_srv_reboot */
 };
 
 static const uint8_t s_child_count[] = {
@@ -900,127 +556,41 @@ static const uint8_t s_child_count[] = {
     0, /* calc_flow */
     0, /* calc_units */
     4, /* main */
-    8, /* modes */
+    12, /* modes */
+    6, /* settings */
+    0, /* params */
+    0, /* equipment */
+    0, /* limits */
+    0, /* recipe_load */
+    0, /* recipe_save */
+    0, /* recipe_io */
+    0, /* alarms */
+    0, /* journal */
+    0, /* report */
     2, /* mode_distillation */
-    4, /* settings_distillation */
-    0, /* params_distillation */
-    0, /* equipment_distillation */
-    0, /* limits_distillation */
-    3, /* recipes_distillation */
-    0, /* recipe_load_distillation */
-    0, /* recipe_save_distillation */
-    0, /* recipe_io_distillation */
-    5, /* work_distillation */
     0, /* dash_distillation */
     0, /* charts_distillation */
-    0, /* journal_distillation */
-    0, /* alarms_distillation */
-    0, /* report_distillation */
     2, /* mode_rectification */
-    4, /* settings_rectification */
-    0, /* params_rectification */
-    0, /* equipment_rectification */
-    0, /* limits_rectification */
-    3, /* recipes_rectification */
-    0, /* recipe_load_rectification */
-    0, /* recipe_save_rectification */
-    0, /* recipe_io_rectification */
-    5, /* work_rectification */
     0, /* dash_rectification */
     0, /* charts_rectification */
-    0, /* journal_rectification */
-    0, /* alarms_rectification */
-    0, /* report_rectification */
     2, /* mode_beer */
-    4, /* settings_beer */
-    0, /* params_beer */
-    0, /* equipment_beer */
-    0, /* limits_beer */
-    3, /* recipes_beer */
-    0, /* recipe_load_beer */
-    0, /* recipe_save_beer */
-    0, /* recipe_io_beer */
-    5, /* work_beer */
     0, /* dash_beer */
     0, /* charts_beer */
-    0, /* journal_beer */
-    0, /* alarms_beer */
-    0, /* report_beer */
     2, /* mode_pvk */
-    4, /* settings_pvk */
-    0, /* params_pvk */
-    0, /* equipment_pvk */
-    0, /* limits_pvk */
-    3, /* recipes_pvk */
-    0, /* recipe_load_pvk */
-    0, /* recipe_save_pvk */
-    0, /* recipe_io_pvk */
-    5, /* work_pvk */
     0, /* dash_pvk */
     0, /* charts_pvk */
-    0, /* journal_pvk */
-    0, /* alarms_pvk */
-    0, /* report_pvk */
     2, /* mode_nbk */
-    4, /* settings_nbk */
-    0, /* params_nbk */
-    0, /* equipment_nbk */
-    0, /* limits_nbk */
-    3, /* recipes_nbk */
-    0, /* recipe_load_nbk */
-    0, /* recipe_save_nbk */
-    0, /* recipe_io_nbk */
-    5, /* work_nbk */
     0, /* dash_nbk */
     0, /* charts_nbk */
-    0, /* journal_nbk */
-    0, /* alarms_nbk */
-    0, /* report_nbk */
     2, /* mode_vacuum */
-    4, /* settings_vacuum */
-    0, /* params_vacuum */
-    0, /* equipment_vacuum */
-    0, /* limits_vacuum */
-    3, /* recipes_vacuum */
-    0, /* recipe_load_vacuum */
-    0, /* recipe_save_vacuum */
-    0, /* recipe_io_vacuum */
-    5, /* work_vacuum */
     0, /* dash_vacuum */
     0, /* charts_vacuum */
-    0, /* journal_vacuum */
-    0, /* alarms_vacuum */
-    0, /* report_vacuum */
     2, /* mode_double */
-    4, /* settings_double */
-    0, /* params_double */
-    0, /* equipment_double */
-    0, /* limits_double */
-    3, /* recipes_double */
-    0, /* recipe_load_double */
-    0, /* recipe_save_double */
-    0, /* recipe_io_double */
-    5, /* work_double */
     0, /* dash_double */
     0, /* charts_double */
-    0, /* journal_double */
-    0, /* alarms_double */
-    0, /* report_double */
     2, /* mode_fermentation */
-    4, /* settings_fermentation */
-    0, /* params_fermentation */
-    0, /* equipment_fermentation */
-    0, /* limits_fermentation */
-    3, /* recipes_fermentation */
-    0, /* recipe_load_fermentation */
-    0, /* recipe_save_fermentation */
-    0, /* recipe_io_fermentation */
-    5, /* work_fermentation */
     0, /* dash_fermentation */
     0, /* charts_fermentation */
-    0, /* journal_fermentation */
-    0, /* alarms_fermentation */
-    0, /* report_fermentation */
     6, /* preparation */
     3, /* prep_import */
     0, /* prep_import_file */
@@ -1117,210 +687,124 @@ static const uint16_t s_children[] = {
     8,
     9,
     11,
-    132,
-    156,
-    181,
+    46,
+    70,
+    95,
+    22,
+    25,
+    28,
+    31,
+    34,
+    37,
+    40,
+    43,
     12,
-    27,
-    42,
-    57,
-    72,
-    87,
-    102,
-    117,
-    13,
-    21,
-    14,
-    17,
-    15,
-    16,
-    18,
     19,
     20,
-    22,
+    21,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
     23,
     24,
-    25,
     26,
-    28,
-    36,
+    27,
     29,
-    32,
     30,
-    31,
+    32,
     33,
-    34,
     35,
-    37,
+    36,
     38,
     39,
-    40,
     41,
-    43,
-    51,
+    42,
     44,
-    47,
     45,
-    46,
+    47,
+    51,
+    55,
+    60,
+    64,
+    69,
     48,
     49,
     50,
     52,
     53,
     54,
-    55,
     56,
+    57,
     58,
-    66,
     59,
-    62,
-    60,
     61,
+    62,
     63,
-    64,
     65,
+    66,
     67,
     68,
-    69,
-    70,
     71,
-    73,
-    81,
-    74,
-    77,
-    75,
+    72,
     76,
+    80,
+    84,
+    89,
+    94,
+    73,
+    74,
+    75,
+    77,
     78,
     79,
-    80,
+    81,
     82,
     83,
-    84,
     85,
     86,
+    87,
     88,
-    96,
-    89,
-    92,
     90,
     91,
+    92,
     93,
-    94,
-    95,
+    96,
+    101,
+    106,
+    110,
+    115,
+    120,
+    125,
     97,
     98,
     99,
     100,
-    101,
+    102,
     103,
-    111,
     104,
-    107,
     105,
-    106,
+    107,
     108,
     109,
-    110,
+    111,
     112,
     113,
     114,
-    115,
     116,
+    117,
     118,
-    126,
     119,
-    122,
-    120,
     121,
+    122,
     123,
     124,
-    125,
+    126,
     127,
     128,
     129,
-    130,
-    131,
-    133,
-    137,
-    141,
-    146,
-    150,
-    155,
-    134,
-    135,
-    136,
-    138,
-    139,
-    140,
-    142,
-    143,
-    144,
-    145,
-    147,
-    148,
-    149,
-    151,
-    152,
-    153,
-    154,
-    157,
-    158,
-    162,
-    166,
-    170,
-    175,
-    180,
-    159,
-    160,
-    161,
-    163,
-    164,
-    165,
-    167,
-    168,
-    169,
-    171,
-    172,
-    173,
-    174,
-    176,
-    177,
-    178,
-    179,
-    182,
-    187,
-    192,
-    196,
-    201,
-    206,
-    211,
-    183,
-    184,
-    185,
-    186,
-    188,
-    189,
-    190,
-    191,
-    193,
-    194,
-    195,
-    197,
-    198,
-    199,
-    200,
-    202,
-    203,
-    204,
-    205,
-    207,
-    208,
-    209,
-    210,
-    212,
-    213,
-    214,
-    215,
 };
 
 const char *ui_gen_title(ui_gen_screen_t id)
@@ -1382,126 +866,40 @@ lv_obj_t *ui_gen_screen_create(ui_gen_screen_t id,
         case UI_GEN_CALC_UNITS: scr = ui_docs_calc_create(id); break;
         case UI_GEN_MAIN: scr = ui_gen_content_create(id); break;
         case UI_GEN_MODES: scr = ui_gen_content_create(id); break;
+        case UI_GEN_SETTINGS: scr = ui_gen_content_create(id); break;
+        case UI_GEN_PARAMS: scr = ui_gen_content_create(id); break;
+        case UI_GEN_EQUIPMENT: scr = ui_gen_content_create(id); break;
+        case UI_GEN_LIMITS: scr = ui_gen_content_create(id); break;
+        case UI_GEN_RECIPE_LOAD: scr = ui_gen_content_create(id); break;
+        case UI_GEN_RECIPE_SAVE: scr = ui_gen_content_create(id); break;
+        case UI_GEN_RECIPE_IO: scr = ui_gen_content_create(id); break;
+        case UI_GEN_ALARMS: scr = ui_gen_content_create(id); break;
+        case UI_GEN_JOURNAL: scr = ui_gen_content_create(id); break;
+        case UI_GEN_REPORT: scr = ui_gen_content_create(id); break;
         case UI_GEN_MODE_DISTILLATION: scr = ui_gen_content_create(id); break;
-        case UI_GEN_SETTINGS_DISTILLATION: scr = ui_gen_content_create(id); break;
-        case UI_GEN_PARAMS_DISTILLATION: scr = ui_gen_content_create(id); break;
-        case UI_GEN_EQUIPMENT_DISTILLATION: scr = ui_gen_content_create(id); break;
-        case UI_GEN_LIMITS_DISTILLATION: scr = ui_gen_content_create(id); break;
-        case UI_GEN_RECIPES_DISTILLATION: scr = ui_gen_content_create(id); break;
-        case UI_GEN_RECIPE_LOAD_DISTILLATION: scr = ui_gen_content_create(id); break;
-        case UI_GEN_RECIPE_SAVE_DISTILLATION: scr = ui_gen_content_create(id); break;
-        case UI_GEN_RECIPE_IO_DISTILLATION: scr = ui_gen_content_create(id); break;
-        case UI_GEN_WORK_DISTILLATION: scr = ui_gen_content_create(id); break;
         case UI_GEN_DASH_DISTILLATION: scr = ui_gen_content_create(id); break;
         case UI_GEN_CHARTS_DISTILLATION: scr = ui_gen_content_create(id); break;
-        case UI_GEN_JOURNAL_DISTILLATION: scr = ui_gen_content_create(id); break;
-        case UI_GEN_ALARMS_DISTILLATION: scr = ui_gen_content_create(id); break;
-        case UI_GEN_REPORT_DISTILLATION: scr = ui_gen_content_create(id); break;
         case UI_GEN_MODE_RECTIFICATION: scr = ui_gen_content_create(id); break;
-        case UI_GEN_SETTINGS_RECTIFICATION: scr = ui_gen_content_create(id); break;
-        case UI_GEN_PARAMS_RECTIFICATION: scr = ui_gen_content_create(id); break;
-        case UI_GEN_EQUIPMENT_RECTIFICATION: scr = ui_gen_content_create(id); break;
-        case UI_GEN_LIMITS_RECTIFICATION: scr = ui_gen_content_create(id); break;
-        case UI_GEN_RECIPES_RECTIFICATION: scr = ui_gen_content_create(id); break;
-        case UI_GEN_RECIPE_LOAD_RECTIFICATION: scr = ui_gen_content_create(id); break;
-        case UI_GEN_RECIPE_SAVE_RECTIFICATION: scr = ui_gen_content_create(id); break;
-        case UI_GEN_RECIPE_IO_RECTIFICATION: scr = ui_gen_content_create(id); break;
-        case UI_GEN_WORK_RECTIFICATION: scr = ui_gen_content_create(id); break;
         case UI_GEN_DASH_RECTIFICATION: scr = ui_gen_content_create(id); break;
         case UI_GEN_CHARTS_RECTIFICATION: scr = ui_gen_content_create(id); break;
-        case UI_GEN_JOURNAL_RECTIFICATION: scr = ui_gen_content_create(id); break;
-        case UI_GEN_ALARMS_RECTIFICATION: scr = ui_gen_content_create(id); break;
-        case UI_GEN_REPORT_RECTIFICATION: scr = ui_gen_content_create(id); break;
         case UI_GEN_MODE_BEER: scr = ui_gen_content_create(id); break;
-        case UI_GEN_SETTINGS_BEER: scr = ui_gen_content_create(id); break;
-        case UI_GEN_PARAMS_BEER: scr = ui_gen_content_create(id); break;
-        case UI_GEN_EQUIPMENT_BEER: scr = ui_gen_content_create(id); break;
-        case UI_GEN_LIMITS_BEER: scr = ui_gen_content_create(id); break;
-        case UI_GEN_RECIPES_BEER: scr = ui_gen_content_create(id); break;
-        case UI_GEN_RECIPE_LOAD_BEER: scr = ui_gen_content_create(id); break;
-        case UI_GEN_RECIPE_SAVE_BEER: scr = ui_gen_content_create(id); break;
-        case UI_GEN_RECIPE_IO_BEER: scr = ui_gen_content_create(id); break;
-        case UI_GEN_WORK_BEER: scr = ui_gen_content_create(id); break;
         case UI_GEN_DASH_BEER: scr = ui_gen_content_create(id); break;
         case UI_GEN_CHARTS_BEER: scr = ui_gen_content_create(id); break;
-        case UI_GEN_JOURNAL_BEER: scr = ui_gen_content_create(id); break;
-        case UI_GEN_ALARMS_BEER: scr = ui_gen_content_create(id); break;
-        case UI_GEN_REPORT_BEER: scr = ui_gen_content_create(id); break;
         case UI_GEN_MODE_PVK: scr = ui_gen_content_create(id); break;
-        case UI_GEN_SETTINGS_PVK: scr = ui_gen_content_create(id); break;
-        case UI_GEN_PARAMS_PVK: scr = ui_gen_content_create(id); break;
-        case UI_GEN_EQUIPMENT_PVK: scr = ui_gen_content_create(id); break;
-        case UI_GEN_LIMITS_PVK: scr = ui_gen_content_create(id); break;
-        case UI_GEN_RECIPES_PVK: scr = ui_gen_content_create(id); break;
-        case UI_GEN_RECIPE_LOAD_PVK: scr = ui_gen_content_create(id); break;
-        case UI_GEN_RECIPE_SAVE_PVK: scr = ui_gen_content_create(id); break;
-        case UI_GEN_RECIPE_IO_PVK: scr = ui_gen_content_create(id); break;
-        case UI_GEN_WORK_PVK: scr = ui_gen_content_create(id); break;
         case UI_GEN_DASH_PVK: scr = ui_gen_content_create(id); break;
         case UI_GEN_CHARTS_PVK: scr = ui_gen_content_create(id); break;
-        case UI_GEN_JOURNAL_PVK: scr = ui_gen_content_create(id); break;
-        case UI_GEN_ALARMS_PVK: scr = ui_gen_content_create(id); break;
-        case UI_GEN_REPORT_PVK: scr = ui_gen_content_create(id); break;
         case UI_GEN_MODE_NBK: scr = ui_gen_content_create(id); break;
-        case UI_GEN_SETTINGS_NBK: scr = ui_gen_content_create(id); break;
-        case UI_GEN_PARAMS_NBK: scr = ui_gen_content_create(id); break;
-        case UI_GEN_EQUIPMENT_NBK: scr = ui_gen_content_create(id); break;
-        case UI_GEN_LIMITS_NBK: scr = ui_gen_content_create(id); break;
-        case UI_GEN_RECIPES_NBK: scr = ui_gen_content_create(id); break;
-        case UI_GEN_RECIPE_LOAD_NBK: scr = ui_gen_content_create(id); break;
-        case UI_GEN_RECIPE_SAVE_NBK: scr = ui_gen_content_create(id); break;
-        case UI_GEN_RECIPE_IO_NBK: scr = ui_gen_content_create(id); break;
-        case UI_GEN_WORK_NBK: scr = ui_gen_content_create(id); break;
         case UI_GEN_DASH_NBK: scr = ui_gen_content_create(id); break;
         case UI_GEN_CHARTS_NBK: scr = ui_gen_content_create(id); break;
-        case UI_GEN_JOURNAL_NBK: scr = ui_gen_content_create(id); break;
-        case UI_GEN_ALARMS_NBK: scr = ui_gen_content_create(id); break;
-        case UI_GEN_REPORT_NBK: scr = ui_gen_content_create(id); break;
         case UI_GEN_MODE_VACUUM: scr = ui_gen_content_create(id); break;
-        case UI_GEN_SETTINGS_VACUUM: scr = ui_gen_content_create(id); break;
-        case UI_GEN_PARAMS_VACUUM: scr = ui_gen_content_create(id); break;
-        case UI_GEN_EQUIPMENT_VACUUM: scr = ui_gen_content_create(id); break;
-        case UI_GEN_LIMITS_VACUUM: scr = ui_gen_content_create(id); break;
-        case UI_GEN_RECIPES_VACUUM: scr = ui_gen_content_create(id); break;
-        case UI_GEN_RECIPE_LOAD_VACUUM: scr = ui_gen_content_create(id); break;
-        case UI_GEN_RECIPE_SAVE_VACUUM: scr = ui_gen_content_create(id); break;
-        case UI_GEN_RECIPE_IO_VACUUM: scr = ui_gen_content_create(id); break;
-        case UI_GEN_WORK_VACUUM: scr = ui_gen_content_create(id); break;
         case UI_GEN_DASH_VACUUM: scr = ui_gen_content_create(id); break;
         case UI_GEN_CHARTS_VACUUM: scr = ui_gen_content_create(id); break;
-        case UI_GEN_JOURNAL_VACUUM: scr = ui_gen_content_create(id); break;
-        case UI_GEN_ALARMS_VACUUM: scr = ui_gen_content_create(id); break;
-        case UI_GEN_REPORT_VACUUM: scr = ui_gen_content_create(id); break;
         case UI_GEN_MODE_DOUBLE: scr = ui_gen_content_create(id); break;
-        case UI_GEN_SETTINGS_DOUBLE: scr = ui_gen_content_create(id); break;
-        case UI_GEN_PARAMS_DOUBLE: scr = ui_gen_content_create(id); break;
-        case UI_GEN_EQUIPMENT_DOUBLE: scr = ui_gen_content_create(id); break;
-        case UI_GEN_LIMITS_DOUBLE: scr = ui_gen_content_create(id); break;
-        case UI_GEN_RECIPES_DOUBLE: scr = ui_gen_content_create(id); break;
-        case UI_GEN_RECIPE_LOAD_DOUBLE: scr = ui_gen_content_create(id); break;
-        case UI_GEN_RECIPE_SAVE_DOUBLE: scr = ui_gen_content_create(id); break;
-        case UI_GEN_RECIPE_IO_DOUBLE: scr = ui_gen_content_create(id); break;
-        case UI_GEN_WORK_DOUBLE: scr = ui_gen_content_create(id); break;
         case UI_GEN_DASH_DOUBLE: scr = ui_gen_content_create(id); break;
         case UI_GEN_CHARTS_DOUBLE: scr = ui_gen_content_create(id); break;
-        case UI_GEN_JOURNAL_DOUBLE: scr = ui_gen_content_create(id); break;
-        case UI_GEN_ALARMS_DOUBLE: scr = ui_gen_content_create(id); break;
-        case UI_GEN_REPORT_DOUBLE: scr = ui_gen_content_create(id); break;
         case UI_GEN_MODE_FERMENTATION: scr = ui_gen_content_create(id); break;
-        case UI_GEN_SETTINGS_FERMENTATION: scr = ui_gen_content_create(id); break;
-        case UI_GEN_PARAMS_FERMENTATION: scr = ui_gen_content_create(id); break;
-        case UI_GEN_EQUIPMENT_FERMENTATION: scr = ui_gen_content_create(id); break;
-        case UI_GEN_LIMITS_FERMENTATION: scr = ui_gen_content_create(id); break;
-        case UI_GEN_RECIPES_FERMENTATION: scr = ui_gen_content_create(id); break;
-        case UI_GEN_RECIPE_LOAD_FERMENTATION: scr = ui_gen_content_create(id); break;
-        case UI_GEN_RECIPE_SAVE_FERMENTATION: scr = ui_gen_content_create(id); break;
-        case UI_GEN_RECIPE_IO_FERMENTATION: scr = ui_gen_content_create(id); break;
-        case UI_GEN_WORK_FERMENTATION: scr = ui_gen_content_create(id); break;
         case UI_GEN_DASH_FERMENTATION: scr = ui_gen_content_create(id); break;
         case UI_GEN_CHARTS_FERMENTATION: scr = ui_gen_content_create(id); break;
-        case UI_GEN_JOURNAL_FERMENTATION: scr = ui_gen_content_create(id); break;
-        case UI_GEN_ALARMS_FERMENTATION: scr = ui_gen_content_create(id); break;
-        case UI_GEN_REPORT_FERMENTATION: scr = ui_gen_content_create(id); break;
         case UI_GEN_PREPARATION: scr = ui_gen_content_create(id); break;
         case UI_GEN_PREP_IMPORT: scr = ui_gen_content_create(id); break;
         case UI_GEN_PREP_IMPORT_FILE: scr = ui_gen_content_create(id); break;

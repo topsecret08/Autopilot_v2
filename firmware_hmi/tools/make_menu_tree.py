@@ -60,37 +60,31 @@ modes = [
     ("fermentation", "БРОЖЕНИЕ"),
 ]
 
+# Глобальные экраны режима (режим берётся из состояния, B1/B2).
+add("settings", "Настройка режима", "modes", [
+    "params", "equipment", "limits",
+    "recipe_load", "recipe_save", "recipe_io"
+])
+add("params", "Параметры процесса", "settings")
+add("equipment", "Оборудование и каналы", "settings")
+add("limits", "Пределы и безопасность", "settings")
+add("recipe_load", "Загрузить рецепт", "settings")
+add("recipe_save", "Сохранить рецепт", "settings")
+add("recipe_io", "Импорт / Экспорт", "settings")
+add("alarms", "Аварии / E-STOP", "modes")
+add("journal", "Журнал", "modes")
+add("report", "Отчёт / Экспорт", "modes")
+
 for mid, title in modes:
-    add(f"mode_{mid}", title, "modes", [f"settings_{mid}", f"work_{mid}"])
-
-    add(f"settings_{mid}", "Настройка режима", f"mode_{mid}", [
-        f"params_{mid}", f"recipes_{mid}", f"equipment_{mid}", f"limits_{mid}"
+    add(f"mode_{mid}", title, "modes", [
+        f"dash_{mid}", f"charts_{mid}"
     ])
-    add(f"params_{mid}", "Параметры процесса", f"settings_{mid}")
-    add(f"equipment_{mid}", "Оборудование и каналы", f"settings_{mid}")
-    add(f"limits_{mid}", "Пределы и безопасность", f"settings_{mid}")
+    add(f"dash_{mid}", "Дашборд", f"mode_{mid}")
+    add(f"charts_{mid}", "Графики", f"mode_{mid}")
 
-    add(f"recipes_{mid}", "Рецепты и профили", f"settings_{mid}", [
-        f"recipe_load_{mid}", f"recipe_save_{mid}", f"recipe_io_{mid}"
-    ])
-    add(f"recipe_load_{mid}", "Загрузить рецепт", f"recipes_{mid}")
-    add(f"recipe_save_{mid}", "Сохранить рецепт", f"recipes_{mid}")
-    add(f"recipe_io_{mid}", "Импорт / Экспорт", f"recipes_{mid}")
+# Глобальные экраны доступны из доски режимов/карточки режима (B5/A4).
+screens["modes"]["children"] += ["settings", "alarms", "journal", "report"]
 
-    manual_work = "ui_screen_rectification_create" if mid == "rectification" else None
-    add(f"work_{mid}", "Рабочий экран", f"mode_{mid}", [
-        f"dash_{mid}", f"charts_{mid}", f"journal_{mid}",
-        f"alarms_{mid}", f"report_{mid}"
-    ], manual=manual_work)
-
-    for sid, t in [
-        (f"dash_{mid}", "Дашборд"),
-        (f"charts_{mid}", "Графики"),
-        (f"journal_{mid}", "Журнал режима"),
-        (f"alarms_{mid}", "Аварии / E-STOP"),
-        (f"report_{mid}", "Отчёт / Экспорт"),
-    ]:
-        add(sid, t, f"work_{mid}")
 
 # ---------- Подготовка ----------
 add("preparation", "ПОДГОТОВКА", "main", [

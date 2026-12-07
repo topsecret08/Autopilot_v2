@@ -190,11 +190,19 @@ static int mode_from_id(const char *name)
     return -1;
 }
 
+/* Режим экрана: из суффикса id, иначе — последний выбранный (B1). */
+static int screen_mode(ui_gen_screen_t id)
+{
+    int m = mode_from_id(ui_gen_id_name(id));
+    return m >= 0 ? m : ui_mode_load();
+}
+
 void ui_state_note_screen(ui_gen_screen_t id)
 {
     if ((int)id < 0 || id >= UI_GEN_COUNT) return;
     nvs_handle_t h;
     if (nvs_open("ui", NVS_READWRITE, &h) == ESP_OK) {
+        nvs_set_u8(h, "ver", 2);   /* схема id после свёртки дерева (B1) */
         nvs_set_u16(h, "screen", (uint16_t)id);
         nvs_commit(h);
         nvs_close(h);
@@ -207,7 +215,9 @@ ui_gen_screen_t ui_state_start_screen(void)
 {    uint16_t id = UI_GEN_MAIN;
     nvs_handle_t h;
     if (nvs_open("ui", NVS_READONLY, &h) == ESP_OK) {
-        nvs_get_u16(h, "screen", &id);
+        uint8_t ver = 0;
+        if (nvs_get_u8(h, "ver", &ver) == ESP_OK && ver == 2)
+            nvs_get_u16(h, "screen", &id);
         nvs_close(h);
     }
     if (id < UI_GEN_COUNT && id != UI_GEN_MAIN &&
@@ -226,10 +236,7 @@ ui_gen_screen_t ui_state_start_screen(void)
 
 ui_gen_screen_t ui_state_alarms_screen(void)
 {
-    char sid[48];
-    int mode = ui_mode_load();
-    snprintf(sid, sizeof(sid), "alarms_%s", mode_suffix(mode));
-    int id = ui_gen_find(sid);
+    int id = ui_gen_find("alarms");
     return id >= 0 ? (ui_gen_screen_t)id : UI_GEN_MAIN;
 }
 
@@ -354,7 +361,7 @@ static screen_ctx_t *ctx_create(ui_gen_screen_t id, const char *stage,
     screen_ctx_t *c = (screen_ctx_t *)calloc(1, sizeof(*c));
     if (!c) return NULL;
     c->id = id;
-    c->mode = mode_from_suffix(ui_gen_id_name(id));
+    c->mode = screen_mode(id);
 
     lv_obj_t *scr = lv_obj_create(NULL);
     lv_obj_set_size(scr, UI_L_SCR_W, UI_L_SCR_H);
@@ -601,17 +608,20 @@ static void main_mode_card(lv_obj_t *parent)
 
     static const struct {
         const char *cap;
-        const char *prefix;
+        const char *fmt;
         uint32_t color;
     } btns[] = {
-        { "ДАШБОРД", "dash_", UI_NEON_BLUE },
-        { "НАСТРОЙКА", "settings_", UI_HMI_PANEL_BG },
-        { "ОБОРУД.", "equipment_", UI_HMI_PANEL_BG },
-        { "АВАРИИ", "alarms_", UI_DANGER_SOFT },
+        { "ДАШБОРД", "dash_%s", UI_NEON_BLUE },
+        { "НАСТРОЙКА", "settings", UI_HMI_PANEL_BG },
+        { "ОБОРУД.", "equipment", UI_HMI_PANEL_BG },
+        { "АВАРИИ", "alarms", UI_DANGER_SOFT },
     };
     for (size_t i = 0; i < sizeof(btns) / sizeof(btns[0]); i++) {
         char sid[48];
-        snprintf(sid, sizeof(sid), "%s%s", btns[i].prefix, sfx);
+        if (strchr(btns[i].fmt, '%'))
+            snprintf(sid, sizeof(sid), btns[i].fmt, sfx);
+        else
+            snprintf(sid, sizeof(sid), "%s", btns[i].fmt);
         int target = ui_gen_find(sid);
         if (target < 0) target = UI_GEN_MAIN;
         lv_obj_t *b = lv_btn_create(acts);
@@ -1438,7 +1448,7 @@ static void on_params_reset(lv_event_t *e)
 static lv_obj_t *create_params(ui_gen_screen_t id)
 {
     lv_obj_t *body = NULL;
-    screen_ctx_t *c = ctx_create(id, mode_name(mode_from_suffix(ui_gen_id_name(id))),
+    screen_ctx_t *c = ctx_create(id, mode_name(screen_mode(id)),
                                  &body);
     if (!c) return NULL;
 
@@ -1843,7 +1853,7 @@ static lv_obj_t *eq_header_row(lv_obj_t *parent)
 static lv_obj_t *create_equipment(ui_gen_screen_t id)
 {
     lv_obj_t *body = NULL;
-    int mode = mode_from_suffix(ui_gen_id_name(id));
+    int mode = screen_mode(id);
     screen_ctx_t *c = ctx_create(id, mode_name(mode), &body);
     if (!c) return NULL;
     c->mode = mode;
@@ -1965,7 +1975,7 @@ static void limits_tick(lv_timer_t *t)
 static lv_obj_t *create_limits(ui_gen_screen_t id)
 {
     lv_obj_t *body = NULL;
-    screen_ctx_t *c = ctx_create(id, mode_name(mode_from_suffix(ui_gen_id_name(id))),
+    screen_ctx_t *c = ctx_create(id, mode_name(screen_mode(id)),
                                  &body);
     if (!c) return NULL;
 
@@ -2163,10 +2173,10 @@ static void on_recipe_save_btn(lv_event_t *e)
 static lv_obj_t *create_recipe_save(ui_gen_screen_t id)
 {
     lv_obj_t *body = NULL;
-    screen_ctx_t *c = ctx_create(id, mode_name(mode_from_suffix(ui_gen_id_name(id))),
+    screen_ctx_t *c = ctx_create(id, mode_name(screen_mode(id)),
                                  &body);
     if (!c) return NULL;
-    c->mode = mode_from_suffix(ui_gen_id_name(id));
+    c->mode = screen_mode(id);
 
     lv_obj_t *cardp = card(body, "ТЕКУЩИЕ ПАРАМЕТРЫ", 1);
     lv_obj_set_width(cardp, LV_PCT(100));
@@ -4522,6 +4532,17 @@ lv_obj_t *ui_gen_content_create(ui_gen_screen_t id)
 
     /* Все узлы дерева с детьми — сетка плиток детей. */
     if (ui_gen_child_count(id) > 0) return create_menu(id);
+
+    /* B1: глобальные экраны (режим берётся из состояния). */
+    if (strcmp(n, "params") == 0)       return create_params(id);
+    if (strcmp(n, "equipment") == 0)    return create_equipment(id);
+    if (strcmp(n, "limits") == 0)       return create_limits(id);
+    if (strcmp(n, "alarms") == 0)       return create_alarms(id);
+    if (strcmp(n, "journal") == 0)      return create_journal(id);
+    if (strcmp(n, "report") == 0)       return create_report(id);
+    if (strcmp(n, "recipe_load") == 0)  return create_recipe_load(id);
+    if (strcmp(n, "recipe_save") == 0)  return create_recipe_save(id);
+    if (strcmp(n, "recipe_io") == 0)    return create_recipe_io(id);
 
     if (strncmp(n, "dash_", 5) == 0)      return create_dashboard(id);
     if (strncmp(n, "charts_", 7) == 0)    return create_charts(id);
