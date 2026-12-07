@@ -12,6 +12,25 @@
   кнопки АВТО/СТАРТ, большая красная СТОП, жёлтый ползунок мощности и
   линейный график температур на прозрачном фоне.
 
+- **SD-карта: служебные файлы и готовый архив.** `generate_sdcard.py` теперь
+  кладёт в `config/` роли/язык/единицы/сессию, в `logs/` — шаблоны журналов
+  (events, alarms, can, audit, report, prep_export, verify, tests, ai) и тему,
+  а в `backup/`, `history/*`, `verify/`, `firmware/`, `tests/`, `screenshots/`,
+  `ai/`, `profiles/`, `images/` — README с назначением каталога. Собран
+  `files/sdcard-automatika-2.2.0.zip` (корень архива = корень TF-карты);
+  `pin.txt`/`api_token.txt` намеренно не поставляются.
+
+- **Документация: схема сборки из готовых модулей + версии приведены к
+  `VERSION.json`.** Добавлена страница `docs/hardware/MODULES_WIRING.md`
+  (Arduino-стиль: две PNG-схемы и таблицы подключений) и рендерер
+  `docs/hardware/diagrams/render_modules.py`; ссылки добавлены в `docs/README.md`,
+  `CONNECTIONS_ALL.md`, `hardware/README.mini.md` и `diagrams/README.md`.
+  Упоминания текущих версий в README и документации выровнены по источнику
+  истины: контроллер `V2.2.0`, HMI `2.2.0-hmi7`, протокол CAN HMI `2.2.0`;
+  устаревшие номера убраны (история релизов осталась в `docs/RELEASES.md`).
+  Исправлено число режимов в README (8 в меню HMI, метод Габриэля — алиас
+  двойной перегонки) и тип аварийного реле в новой схеме (NO, fail-safe).
+
 - **HMI: всё меню — по проектному дереву, без заглушек.** Новый
   `ui/ui_gen_content.c` рисует все 216 экранов `ui_tree/menu_tree.json`:
   узлы показывают сетку детей, листья — реальные данные CAN/SD/NVS/ESP-IDF

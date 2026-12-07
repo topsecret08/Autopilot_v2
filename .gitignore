@@ -49,3 +49,6 @@ firmware_hmi_project/sdkconfig.old
 firmware_hmi_project/managed_components/
 firmware_hmi_project/dependencies.lock
 node_modules/
+
+# Сгенерированное содержимое SD-карты (generate_sdcard.py)
+/sdcard/
