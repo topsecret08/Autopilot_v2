@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 '''
-generate_sdcard.py — создаёт полную SD-карту Automatika V1.0.1
+generate_sdcard.py — создаёт полную SD-карту Automatika V2.2.0
 Запуск: python generate_sdcard.py
 '''
 
@@ -361,7 +361,7 @@ CALCS = {
 # ============================================================
 LANG = {
     "ru.json": {
-        "app_title": "Automatika V1.0.1",
+        "app_title": "Automatika V2.2.0",
         "menu": {
             "modes": "Режимы работы", "monitoring": "Мониторинг",
             "recipes": "Рецепты", "calcs": "Калькуляторы",
@@ -376,7 +376,7 @@ LANG = {
         }
     },
     "en.json": {
-        "app_title": "Automatika V1.0.1",
+        "app_title": "Automatika V2.2.0",
         "menu": {
             "modes": "Modes", "monitoring": "Monitoring",
             "recipes": "Recipes", "calcs": "Calculators",
@@ -391,7 +391,7 @@ LANG = {
         }
     },
     "de.json": {
-        "app_title": "Automatika V1.0.1",
+        "app_title": "Automatika V2.2.0",
         "menu": {
             "modes": "Betriebsarten", "monitoring": "Überwachung",
             "recipes": "Rezepte", "calcs": "Rechner",
@@ -411,7 +411,7 @@ LANG = {
 # ГЛАВНЫЙ БЛОК
 # ============================================================
 def main():
-    print("SD-карта Automatika V1.0.1")
+    print("SD-карта Automatika V2.2.0")
     print()
 
     print("Справка:")
@@ -453,11 +453,14 @@ def main():
     print(f"  Всего: {len(LANG)}")
     print()
 
-    for d in ["logs", "backups", "firmware", "screenshots", "ai", "profiles", "images"]:
+    for d in ["logs", "logs/events", "logs/process", "verify", "backup",
+              "config", "firmware", "screenshots", "ai", "profiles", "images",
+              "tests", "history/backups", "history/imports"]:
         os.makedirs(os.path.join(BASE, d), exist_ok=True)
         write(f"{d}/.gitkeep", "")
 
-    print(f"Созданы пустые папки: logs, backups, firmware, screenshots, ai, profiles, images")
+    print("Созданы пустые папки: logs, verify, backup, config, firmware, "
+          "screenshots, ai, profiles, images, tests, history")
     print()
     print(f"SD-карта создана в папке ./{BASE}/")
     print()
