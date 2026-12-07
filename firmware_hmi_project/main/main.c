@@ -245,7 +245,9 @@ void app_main(void)
      * block. */
     uint8_t bounce_lines = lvgl_stack_psram ? 10 : 6;
     log_internal_heap("boot: before rgb lcd init");
-    ESP_ERROR_CHECK(waveshare_esp32_s3_rgb_lcd_init(2, bounce_lines, &s_panel, &s_touch));
+    /* Один кадровый буфер: рисуем частично в полосу, второй FB (768 КБ PSRAM)
+     * не используется. */
+    ESP_ERROR_CHECK(waveshare_esp32_s3_rgb_lcd_init(1, bounce_lines, &s_panel, &s_touch));
     ESP_ERROR_CHECK(waveshare_rgb_lcd_backlight_on());
 
     esp_err_t sd_err = hmi_storage_init();
@@ -268,12 +270,12 @@ void app_main(void)
     size_t buf_pixels = EXAMPLE_LCD_H_RES * EXAMPLE_LCD_V_RES;
     void *fb0 = NULL;
     void *fb1 = NULL;
-    esp_err_t fb_err = esp_lcd_rgb_panel_get_frame_buffer(s_panel, 2, &fb0, &fb1);
+    esp_err_t fb_err = esp_lcd_rgb_panel_get_frame_buffer(s_panel, 1, &fb0);
     if (fb_err != ESP_OK) {
-        ESP_LOGE(TAG, "RGB frame buffers unavailable: %s", esp_err_to_name(fb_err));
+        ESP_LOGE(TAG, "RGB frame buffer unavailable: %s", esp_err_to_name(fb_err));
     }
     ESP_ERROR_CHECK(fb_err);
-    ESP_LOGI(TAG, "ui: RGB frame buffers %p / %p", fb0, fb1);
+    ESP_LOGI(TAG, "ui: RGB frame buffer %p", fb0);
 
     /* Полный кадр 800x480 в direct-режиме перерисовывает 768 КБ PSRAM на
      * каждое изменение (дашборд обновляется дважды в секунду) — это и видно
