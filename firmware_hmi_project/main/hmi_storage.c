@@ -68,6 +68,29 @@ esp_err_t hmi_storage_ensure_dirs(void)
     return ESP_OK;
 }
 
+static esp_err_t sd_mount_attempt(sdmmc_host_t *host,
+                                  sdspi_device_config_t *slot,
+                                  esp_vfs_fat_mount_config_t *mc,
+                                  bool cs_low, int freq_khz,
+                                  const char *what)
+{
+    host->max_freq_khz = freq_khz;
+    waveshare_rgb_lcd_exio_set_bits(WAVESHARE_EXIO_TF_CS, !cs_low);
+    vTaskDelay(pdMS_TO_TICKS(5));
+    waveshare_rgb_lcd_exio_set_bits(WAVESHARE_EXIO_TF_CS, cs_low);
+    vTaskDelay(pdMS_TO_TICKS(5));
+
+    esp_err_t ret = esp_vfs_fat_sdspi_mount(HMI_SD_MOUNT_POINT, host, slot, mc,
+                                            &s_card);
+    if (ret != ESP_OK) {
+        ESP_LOGW(TAG, "SD %s failed: %s", what, esp_err_to_name(ret));
+        s_card = NULL;
+        return ret;
+    }
+    ESP_LOGI(TAG, "SD mounted (%s)", what);
+    return ESP_OK;
+}
+
 esp_err_t hmi_storage_init(void)
 {
     if (s_sd_ready) return ESP_OK;
@@ -125,19 +148,22 @@ esp_err_t hmi_storage_init(void)
      * as sdmmc_card_init 0x107). Retry a few times before giving up; each
      * attempt gets a fresh CS high→low edge. */
     esp_err_t ret = ESP_FAIL;
-    for (int attempt = 1; attempt <= 3; ++attempt) {
-        waveshare_rgb_lcd_exio_set_bits(WAVESHARE_EXIO_TF_CS, true);
-        vTaskDelay(pdMS_TO_TICKS(5));
-        waveshare_rgb_lcd_exio_set_bits(WAVESHARE_EXIO_TF_CS, false);
-        vTaskDelay(pdMS_TO_TICKS(5));
-
-        ret = esp_vfs_fat_sdspi_mount(HMI_SD_MOUNT_POINT, &host, &slot_config,
-                                      &mount_config, &s_card);
-        if (ret == ESP_OK) break;
-        ESP_LOGW(TAG, "SD mount attempt %d/3 failed: %s", attempt, esp_err_to_name(ret));
-        s_card = NULL;
-        vTaskDelay(pdMS_TO_TICKS(250));
+    for (int attempt = 1; attempt <= 3 && ret != ESP_OK; ++attempt) {
+        ret = sd_mount_attempt(&host, &slot_config, &mount_config, true,
+                               SDMMC_FREQ_DEFAULT, "CS low 20MHz");
+        if (ret != ESP_OK) vTaskDelay(pdMS_TO_TICKS(250));
     }
+    /* Диагностические варианты для ревизий платы/карт: инверсный CS и 1 МГц. */
+    if (ret != ESP_OK)
+        ret = sd_mount_attempt(&host, &slot_config, &mount_config, false,
+                               SDMMC_FREQ_DEFAULT, "CS high 20MHz");
+    if (ret != ESP_OK)
+        ret = sd_mount_attempt(&host, &slot_config, &mount_config, true,
+                               1000, "CS low 1MHz");
+    if (ret != ESP_OK)
+        ret = sd_mount_attempt(&host, &slot_config, &mount_config, false,
+                               1000, "CS high 1MHz");
+
     if (ret != ESP_OK) {
         ESP_LOGW(TAG, "SD mount failed: %s (continuing without SD)", esp_err_to_name(ret));
         s_card = NULL;
