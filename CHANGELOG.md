@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Документация: схема сборки из готовых модулей + версии приведены к
+  `VERSION.json`.** Добавлена страница `docs/hardware/MODULES_WIRING.md`
+  (Arduino-стиль: две PNG-схемы и таблицы подключений) и рендерер
+  `docs/hardware/diagrams/render_modules.py`; ссылки добавлены в `docs/README.md`,
+  `CONNECTIONS_ALL.md`, `hardware/README.mini.md` и `diagrams/README.md`.
+  Упоминания текущих версий в README и документации выровнены по источнику
+  истины: контроллер `V2.2.0`, HMI `2.2.0-hmi7`, протокол CAN HMI `2.2.0`;
+  устаревшие номера убраны (история релизов осталась в `docs/RELEASES.md`).
+  Исправлено число режимов в README (8 в меню HMI, метод Габриэля — алиас
+  двойной перегонки) и тип аварийного реле в новой схеме (NO, fail-safe).
+
 - **HMI: текст на экране (P19).** Все `cyr_XX` собраны в сжатом формате LVGL
   (`.bitmap_format = 1`), а в `sdkconfig.defaults` стоял несуществующий
   `CONFIG_LV_FONT_COMPRESSED` вместо реального `CONFIG_LV_USE_FONT_COMPRESSED`.

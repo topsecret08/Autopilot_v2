@@ -15,7 +15,7 @@ From unpacking to the first run. Details are in
 
 ## 1. What you need
 
-- An assembled Automatika device with firmware V1.0.1.
+- An assembled Automatika device with firmware V2.2.0.
 - A phone or laptop with 2.4 GHz Wi-Fi.
 - A grounded 220 V socket with an RCD (residual current device).
 - Cooling water and liquid for distillation (at least 15 % of the still volume).

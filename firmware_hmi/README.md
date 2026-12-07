@@ -8,7 +8,7 @@
 |---|---|
 | Интерфейс | CAN 2.0A / TWAI, onboard TJA1051 |
 | Скорость | 500 kbps, 11-bit standard ID, DLC=8, LE |
-| Протокол | `CAN_HMI` v2.0.0 (`protocol/can_hmi/can_hmi_proto.h`) |
+| Протокол | `CAN_HMI` v2.2.0 (`protocol/can_hmi/can_hmi_proto.h`) |
 | Роль | HMI = master, контроллер = slave/IO-CAN node |
 | Poll | `HMI_POLL_MS=200` (5 Гц) |
 | Потеря связи | по таймауту/статистике link в `hmi_can` → `link=false` на UI |

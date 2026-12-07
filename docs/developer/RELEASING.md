@@ -13,15 +13,15 @@
 5. Создать два тега:
 
 ```bash
-git tag -a v1.0.1-ctrl1 -m "Controller: CAN HMI slave"
-git tag -a v0.9.6-hmi1  -m "HMI panel: first 800x480 build"
-git push origin v1.0.1-ctrl1 v0.9.6-hmi1
+git tag -a v2.2.0-ctrl1 -m "Controller: CAN HMI slave"
+git tag -a v2.2.0-hmi7  -m "HMI panel: first 800x480 build"
+git push origin v2.2.0-ctrl1 v2.2.0-hmi7
 ```
 
 ## Артефакты
 
-- Контроллер: `automatika-v1.0.1-ctrl1.zip` (существующий workflow `release.yml`).
-- HMI: `hmi_0.9.6-hmi1.zip` — добавляется отдельным job в `release.yml`
+- Контроллер: `automatika-v2.2.0-ctrl1.zip` (существующий workflow `release.yml`).
+- HMI: `hmi_2.2.0-hmi7.zip` — добавляется отдельным job в `release.yml`
   на следующем этапе; пока архив собирается вручную из
   `firmware_hmi_project/build/` + `firmware_hmi/preview/ten/`.
 
