@@ -15,6 +15,12 @@ lv_obj_t *ui_fut_header(lv_obj_t *parent, const char *title,
 lv_obj_t *ui_fut_menu_button(lv_obj_t *parent, const char *icon,
                              const char *title, const char *subtitle,
                              bool active, lv_event_cb_t cb, void *user_data);
+/* Плитка сетки: иконка сверху, заголовок и подпись под ней.
+ * В отличие от ui_fut_menu_button (горизонтальная карточка 140 px),
+ * плитка рассчитана на сетку 4x2 и высоту родителя. */
+lv_obj_t *ui_fut_tile(lv_obj_t *parent, const char *icon, const char *title,
+                      const char *subtitle, bool active,
+                      lv_event_cb_t cb, void *user_data);
 lv_obj_t *ui_fut_stage_pill(lv_obj_t *parent, const char *text);
 
 /* Глобальные иконки в шапке: ? — справка, fx — калькуляторы. */

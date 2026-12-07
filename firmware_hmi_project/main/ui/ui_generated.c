@@ -5,16 +5,12 @@
 #include "ui_metrics.h"
 #include "ui_fonts.h"
 #include <string.h>
+#include "ui_docs.h"
+#include "ui_gen_content.h"
+#include "ui_nav.h"
 
 #include <stdint.h>
 #include "ai/page_predictor.h"
-
-/* Ручные (детально прорисованные) экраны */
-lv_obj_t *ui_screen_menu_create(lv_event_cb_t on_select);
-lv_obj_t *ui_screen_rectification_create(void);
-lv_obj_t *ui_screen_preparation_create(void);
-lv_obj_t *ui_screen_diagnostics_create(void);
-lv_obj_t *ui_screen_system_create(void);
 
 static const char * const s_titles[] = {
     "СПРАВКА", /* help */
@@ -182,7 +178,7 @@ static const char * const s_titles[] = {
     "Журнал", /* diag_journal */
     "События", /* diag_journal_events */
     "Аварии", /* diag_journal_alarms */
-    "Ошибки CAN / связь", /* diag_journal_can */
+    "Ошибки CAN / CRC", /* diag_journal_can */
     "Приводы", /* diag_actuators */
     "Состояния", /* diag_act_state */
     "Ручное управление", /* diag_act_manual */
@@ -1368,313 +1364,229 @@ int ui_gen_find(const char *name)
     return -1;
 }
 
-static void gen_nav_cb(lv_event_t *e)
-{
-    ui_gen_screen_t target =
-        (ui_gen_screen_t)(intptr_t)lv_event_get_user_data(e);
-    ui_gen_screen_create(target, NULL);
-}
-
-static lv_obj_t *gen_make_screen(ui_gen_screen_t id)
-{
-    lv_obj_t *scr = lv_obj_create(NULL);
-    lv_obj_set_size(scr, 800, 480);
-    lv_obj_set_flex_flow(scr, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(scr, LV_FLEX_ALIGN_START,
-                          LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-    lv_obj_set_style_pad_all(scr, 12, 0);
-    lv_obj_set_style_pad_gap(scr, 10, 0);
-    lv_obj_set_style_bg_color(scr, lv_color_hex(UI_HMI_BG_DEEP), 0);
-    lv_obj_clear_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
-
-    ui_fut_header(scr, ui_gen_title(id), "ЭТАП: ТЕЛО");
-
-    lv_obj_t *body = lv_obj_create(scr);
-    lv_obj_set_width(body, LV_PCT(100));
-    lv_obj_set_flex_grow(body, 1);
-    lv_obj_set_flex_flow(body, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(body, LV_FLEX_ALIGN_START,
-                          LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-    lv_obj_set_style_pad_all(body, 0, 0);
-    lv_obj_set_style_pad_gap(body, 8, 0);
-    lv_obj_set_style_bg_opa(body, LV_OPA_TRANSP, 0);
-    lv_obj_set_style_border_width(body, 0, 0);
-    lv_obj_clear_flag(body, LV_OBJ_FLAG_SCROLLABLE);
-
-    int n = s_child_count[id];
-    if (n > 0) {
-        for (int i = 0; i < n; i++) {
-            ui_gen_screen_t ch =
-                (ui_gen_screen_t)s_children[s_child_start[id] + i];
-            lv_obj_t *b = ui_fut_panel(body);
-            lv_obj_set_width(b, LV_PCT(100));
-            lv_obj_set_height(b, 40);
-            lv_obj_set_flex_flow(b, LV_FLEX_FLOW_ROW);
-            lv_obj_set_flex_align(b, LV_FLEX_ALIGN_START,
-                                  LV_FLEX_ALIGN_CENTER,
-                                  LV_FLEX_ALIGN_CENTER);
-            lv_obj_set_style_pad_all(b, 10, 0);
-            lv_obj_set_style_pad_gap(b, 8, 0);
-            lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
-            lv_obj_add_event_cb(b, gen_nav_cb, LV_EVENT_CLICKED,
-                                (void *)(intptr_t)ch);
-            lv_obj_t *lbl = ui_fut_label(b, ui_gen_title(ch),
-                &cyr_18, lv_color_hex(UI_WHITE));
-            lv_obj_set_flex_grow(lbl, 1);
-            ui_fut_label(b, LV_SYMBOL_RIGHT, &lv_font_montserrat_18,
-                         lv_color_hex(UI_NEON_CYAN));
-        }
-    } else {
-        lv_obj_t *card = ui_fut_panel(body);
-        lv_obj_set_width(card, LV_PCT(100));
-        lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
-        lv_obj_set_style_pad_all(card, 16, 0);
-        lv_obj_set_style_pad_gap(card, 10, 0);
-        ui_fut_label(card, "ЗНАЧЕНИЕ", &cyr_16,
-                     lv_color_hex(UI_MUTED_BLUE));
-        ui_fut_label(card, "—", &cyr_32,
-                     lv_color_hex(UI_NEON_CYAN));
-        ui_fut_label(card,
-            "Данные появятся после подключения телеметрии",
-            &cyr_16,
-            lv_color_hex(UI_MUTED_BLUE));
-    }
-
-    lv_obj_t *footer = lv_obj_create(scr);
-    lv_obj_set_width(footer, LV_PCT(100));
-    lv_obj_set_height(footer, 24);
-    lv_obj_set_style_bg_opa(footer, LV_OPA_TRANSP, 0);
-    lv_obj_set_style_border_width(footer, 0, 0);
-    lv_obj_set_style_pad_all(footer, 0, 0);
-    ui_fut_label(footer,
-        "УДЕРЖАНИЕ 2 С — НАЗАД  ·  ЭНКОДЕР — ВЫБОР  ·  ENTER — ВХОД",
-        &cyr_16, lv_color_hex(UI_MUTED_BLUE));
-
-    return scr;
-}
-
 lv_obj_t *ui_gen_screen_create(ui_gen_screen_t id,
                                lv_event_cb_t on_select)
 {
+    (void)on_select;
     lv_obj_t *scr = NULL;
     switch (id) {
-        case UI_GEN_HELP: scr = gen_make_screen(id); break;
-        case UI_GEN_HELP_CURRENT: scr = gen_make_screen(id); break;
-        case UI_GEN_HELP_GLOSSARY: scr = gen_make_screen(id); break;
-        case UI_GEN_HELP_SAFETY: scr = gen_make_screen(id); break;
-        case UI_GEN_HELP_ABOUT: scr = gen_make_screen(id); break;
-        case UI_GEN_CALCULATORS: scr = gen_make_screen(id); break;
-        case UI_GEN_CALC_STRENGTH: scr = gen_make_screen(id); break;
-        case UI_GEN_CALC_TEMP: scr = gen_make_screen(id); break;
-        case UI_GEN_CALC_FLOW: scr = gen_make_screen(id); break;
-        case UI_GEN_CALC_UNITS: scr = gen_make_screen(id); break;
-        case UI_GEN_MAIN: scr = ui_screen_menu_create(on_select); break;
-        case UI_GEN_MODES: scr = gen_make_screen(id); break;
-        case UI_GEN_MODE_DISTILLATION: scr = gen_make_screen(id); break;
-        case UI_GEN_SETTINGS_DISTILLATION: scr = gen_make_screen(id); break;
-        case UI_GEN_PARAMS_DISTILLATION: scr = gen_make_screen(id); break;
-        case UI_GEN_EQUIPMENT_DISTILLATION: scr = gen_make_screen(id); break;
-        case UI_GEN_LIMITS_DISTILLATION: scr = gen_make_screen(id); break;
-        case UI_GEN_RECIPES_DISTILLATION: scr = gen_make_screen(id); break;
-        case UI_GEN_RECIPE_LOAD_DISTILLATION: scr = gen_make_screen(id); break;
-        case UI_GEN_RECIPE_SAVE_DISTILLATION: scr = gen_make_screen(id); break;
-        case UI_GEN_RECIPE_IO_DISTILLATION: scr = gen_make_screen(id); break;
-        case UI_GEN_WORK_DISTILLATION: scr = gen_make_screen(id); break;
-        case UI_GEN_DASH_DISTILLATION: scr = gen_make_screen(id); break;
-        case UI_GEN_CHARTS_DISTILLATION: scr = gen_make_screen(id); break;
-        case UI_GEN_JOURNAL_DISTILLATION: scr = gen_make_screen(id); break;
-        case UI_GEN_ALARMS_DISTILLATION: scr = gen_make_screen(id); break;
-        case UI_GEN_REPORT_DISTILLATION: scr = gen_make_screen(id); break;
-        case UI_GEN_MODE_RECTIFICATION: scr = gen_make_screen(id); break;
-        case UI_GEN_SETTINGS_RECTIFICATION: scr = gen_make_screen(id); break;
-        case UI_GEN_PARAMS_RECTIFICATION: scr = gen_make_screen(id); break;
-        case UI_GEN_EQUIPMENT_RECTIFICATION: scr = gen_make_screen(id); break;
-        case UI_GEN_LIMITS_RECTIFICATION: scr = gen_make_screen(id); break;
-        case UI_GEN_RECIPES_RECTIFICATION: scr = gen_make_screen(id); break;
-        case UI_GEN_RECIPE_LOAD_RECTIFICATION: scr = gen_make_screen(id); break;
-        case UI_GEN_RECIPE_SAVE_RECTIFICATION: scr = gen_make_screen(id); break;
-        case UI_GEN_RECIPE_IO_RECTIFICATION: scr = gen_make_screen(id); break;
-        case UI_GEN_WORK_RECTIFICATION: scr = ui_screen_rectification_create(); break;
-        case UI_GEN_DASH_RECTIFICATION: scr = gen_make_screen(id); break;
-        case UI_GEN_CHARTS_RECTIFICATION: scr = gen_make_screen(id); break;
-        case UI_GEN_JOURNAL_RECTIFICATION: scr = gen_make_screen(id); break;
-        case UI_GEN_ALARMS_RECTIFICATION: scr = gen_make_screen(id); break;
-        case UI_GEN_REPORT_RECTIFICATION: scr = gen_make_screen(id); break;
-        case UI_GEN_MODE_BEER: scr = gen_make_screen(id); break;
-        case UI_GEN_SETTINGS_BEER: scr = gen_make_screen(id); break;
-        case UI_GEN_PARAMS_BEER: scr = gen_make_screen(id); break;
-        case UI_GEN_EQUIPMENT_BEER: scr = gen_make_screen(id); break;
-        case UI_GEN_LIMITS_BEER: scr = gen_make_screen(id); break;
-        case UI_GEN_RECIPES_BEER: scr = gen_make_screen(id); break;
-        case UI_GEN_RECIPE_LOAD_BEER: scr = gen_make_screen(id); break;
-        case UI_GEN_RECIPE_SAVE_BEER: scr = gen_make_screen(id); break;
-        case UI_GEN_RECIPE_IO_BEER: scr = gen_make_screen(id); break;
-        case UI_GEN_WORK_BEER: scr = gen_make_screen(id); break;
-        case UI_GEN_DASH_BEER: scr = gen_make_screen(id); break;
-        case UI_GEN_CHARTS_BEER: scr = gen_make_screen(id); break;
-        case UI_GEN_JOURNAL_BEER: scr = gen_make_screen(id); break;
-        case UI_GEN_ALARMS_BEER: scr = gen_make_screen(id); break;
-        case UI_GEN_REPORT_BEER: scr = gen_make_screen(id); break;
-        case UI_GEN_MODE_PVK: scr = gen_make_screen(id); break;
-        case UI_GEN_SETTINGS_PVK: scr = gen_make_screen(id); break;
-        case UI_GEN_PARAMS_PVK: scr = gen_make_screen(id); break;
-        case UI_GEN_EQUIPMENT_PVK: scr = gen_make_screen(id); break;
-        case UI_GEN_LIMITS_PVK: scr = gen_make_screen(id); break;
-        case UI_GEN_RECIPES_PVK: scr = gen_make_screen(id); break;
-        case UI_GEN_RECIPE_LOAD_PVK: scr = gen_make_screen(id); break;
-        case UI_GEN_RECIPE_SAVE_PVK: scr = gen_make_screen(id); break;
-        case UI_GEN_RECIPE_IO_PVK: scr = gen_make_screen(id); break;
-        case UI_GEN_WORK_PVK: scr = gen_make_screen(id); break;
-        case UI_GEN_DASH_PVK: scr = gen_make_screen(id); break;
-        case UI_GEN_CHARTS_PVK: scr = gen_make_screen(id); break;
-        case UI_GEN_JOURNAL_PVK: scr = gen_make_screen(id); break;
-        case UI_GEN_ALARMS_PVK: scr = gen_make_screen(id); break;
-        case UI_GEN_REPORT_PVK: scr = gen_make_screen(id); break;
-        case UI_GEN_MODE_NBK: scr = gen_make_screen(id); break;
-        case UI_GEN_SETTINGS_NBK: scr = gen_make_screen(id); break;
-        case UI_GEN_PARAMS_NBK: scr = gen_make_screen(id); break;
-        case UI_GEN_EQUIPMENT_NBK: scr = gen_make_screen(id); break;
-        case UI_GEN_LIMITS_NBK: scr = gen_make_screen(id); break;
-        case UI_GEN_RECIPES_NBK: scr = gen_make_screen(id); break;
-        case UI_GEN_RECIPE_LOAD_NBK: scr = gen_make_screen(id); break;
-        case UI_GEN_RECIPE_SAVE_NBK: scr = gen_make_screen(id); break;
-        case UI_GEN_RECIPE_IO_NBK: scr = gen_make_screen(id); break;
-        case UI_GEN_WORK_NBK: scr = gen_make_screen(id); break;
-        case UI_GEN_DASH_NBK: scr = gen_make_screen(id); break;
-        case UI_GEN_CHARTS_NBK: scr = gen_make_screen(id); break;
-        case UI_GEN_JOURNAL_NBK: scr = gen_make_screen(id); break;
-        case UI_GEN_ALARMS_NBK: scr = gen_make_screen(id); break;
-        case UI_GEN_REPORT_NBK: scr = gen_make_screen(id); break;
-        case UI_GEN_MODE_VACUUM: scr = gen_make_screen(id); break;
-        case UI_GEN_SETTINGS_VACUUM: scr = gen_make_screen(id); break;
-        case UI_GEN_PARAMS_VACUUM: scr = gen_make_screen(id); break;
-        case UI_GEN_EQUIPMENT_VACUUM: scr = gen_make_screen(id); break;
-        case UI_GEN_LIMITS_VACUUM: scr = gen_make_screen(id); break;
-        case UI_GEN_RECIPES_VACUUM: scr = gen_make_screen(id); break;
-        case UI_GEN_RECIPE_LOAD_VACUUM: scr = gen_make_screen(id); break;
-        case UI_GEN_RECIPE_SAVE_VACUUM: scr = gen_make_screen(id); break;
-        case UI_GEN_RECIPE_IO_VACUUM: scr = gen_make_screen(id); break;
-        case UI_GEN_WORK_VACUUM: scr = gen_make_screen(id); break;
-        case UI_GEN_DASH_VACUUM: scr = gen_make_screen(id); break;
-        case UI_GEN_CHARTS_VACUUM: scr = gen_make_screen(id); break;
-        case UI_GEN_JOURNAL_VACUUM: scr = gen_make_screen(id); break;
-        case UI_GEN_ALARMS_VACUUM: scr = gen_make_screen(id); break;
-        case UI_GEN_REPORT_VACUUM: scr = gen_make_screen(id); break;
-        case UI_GEN_MODE_DOUBLE: scr = gen_make_screen(id); break;
-        case UI_GEN_SETTINGS_DOUBLE: scr = gen_make_screen(id); break;
-        case UI_GEN_PARAMS_DOUBLE: scr = gen_make_screen(id); break;
-        case UI_GEN_EQUIPMENT_DOUBLE: scr = gen_make_screen(id); break;
-        case UI_GEN_LIMITS_DOUBLE: scr = gen_make_screen(id); break;
-        case UI_GEN_RECIPES_DOUBLE: scr = gen_make_screen(id); break;
-        case UI_GEN_RECIPE_LOAD_DOUBLE: scr = gen_make_screen(id); break;
-        case UI_GEN_RECIPE_SAVE_DOUBLE: scr = gen_make_screen(id); break;
-        case UI_GEN_RECIPE_IO_DOUBLE: scr = gen_make_screen(id); break;
-        case UI_GEN_WORK_DOUBLE: scr = gen_make_screen(id); break;
-        case UI_GEN_DASH_DOUBLE: scr = gen_make_screen(id); break;
-        case UI_GEN_CHARTS_DOUBLE: scr = gen_make_screen(id); break;
-        case UI_GEN_JOURNAL_DOUBLE: scr = gen_make_screen(id); break;
-        case UI_GEN_ALARMS_DOUBLE: scr = gen_make_screen(id); break;
-        case UI_GEN_REPORT_DOUBLE: scr = gen_make_screen(id); break;
-        case UI_GEN_MODE_FERMENTATION: scr = gen_make_screen(id); break;
-        case UI_GEN_SETTINGS_FERMENTATION: scr = gen_make_screen(id); break;
-        case UI_GEN_PARAMS_FERMENTATION: scr = gen_make_screen(id); break;
-        case UI_GEN_EQUIPMENT_FERMENTATION: scr = gen_make_screen(id); break;
-        case UI_GEN_LIMITS_FERMENTATION: scr = gen_make_screen(id); break;
-        case UI_GEN_RECIPES_FERMENTATION: scr = gen_make_screen(id); break;
-        case UI_GEN_RECIPE_LOAD_FERMENTATION: scr = gen_make_screen(id); break;
-        case UI_GEN_RECIPE_SAVE_FERMENTATION: scr = gen_make_screen(id); break;
-        case UI_GEN_RECIPE_IO_FERMENTATION: scr = gen_make_screen(id); break;
-        case UI_GEN_WORK_FERMENTATION: scr = gen_make_screen(id); break;
-        case UI_GEN_DASH_FERMENTATION: scr = gen_make_screen(id); break;
-        case UI_GEN_CHARTS_FERMENTATION: scr = gen_make_screen(id); break;
-        case UI_GEN_JOURNAL_FERMENTATION: scr = gen_make_screen(id); break;
-        case UI_GEN_ALARMS_FERMENTATION: scr = gen_make_screen(id); break;
-        case UI_GEN_REPORT_FERMENTATION: scr = gen_make_screen(id); break;
-        case UI_GEN_PREPARATION: scr = ui_screen_preparation_create(); break;
-        case UI_GEN_PREP_IMPORT: scr = gen_make_screen(id); break;
-        case UI_GEN_PREP_IMPORT_FILE: scr = gen_make_screen(id); break;
-        case UI_GEN_PREP_IMPORT_CAN: scr = gen_make_screen(id); break;
-        case UI_GEN_PREP_IMPORT_VERIFY: scr = gen_make_screen(id); break;
-        case UI_GEN_PREP_EQUIPMENT: scr = gen_make_screen(id); break;
-        case UI_GEN_PREP_EQ_SCAN: scr = gen_make_screen(id); break;
-        case UI_GEN_PREP_EQ_MAP: scr = gen_make_screen(id); break;
-        case UI_GEN_PREP_EQ_VERSIONS: scr = gen_make_screen(id); break;
-        case UI_GEN_PREP_PROFILES: scr = gen_make_screen(id); break;
-        case UI_GEN_PREP_PROF_LIST: scr = gen_make_screen(id); break;
-        case UI_GEN_PREP_PROF_NEW: scr = gen_make_screen(id); break;
-        case UI_GEN_PREP_PROF_COPY: scr = gen_make_screen(id); break;
-        case UI_GEN_PREP_PROF_DELETE: scr = gen_make_screen(id); break;
-        case UI_GEN_PREP_CALIBRATION: scr = gen_make_screen(id); break;
-        case UI_GEN_PREP_CAL_TEMP: scr = gen_make_screen(id); break;
-        case UI_GEN_PREP_CAL_LEVEL: scr = gen_make_screen(id); break;
-        case UI_GEN_PREP_CAL_ACTUATORS: scr = gen_make_screen(id); break;
-        case UI_GEN_PREP_CHECK: scr = gen_make_screen(id); break;
-        case UI_GEN_PREP_CHECK_LIST: scr = gen_make_screen(id); break;
-        case UI_GEN_PREP_CHECK_VALVES: scr = gen_make_screen(id); break;
-        case UI_GEN_PREP_CHECK_SEAL: scr = gen_make_screen(id); break;
-        case UI_GEN_PREP_CHECK_HEAT: scr = gen_make_screen(id); break;
-        case UI_GEN_PREP_EXPORT: scr = gen_make_screen(id); break;
-        case UI_GEN_DIAGNOSTICS: scr = ui_screen_diagnostics_create(); break;
-        case UI_GEN_DIAG_EQUIPMENT: scr = gen_make_screen(id); break;
-        case UI_GEN_DIAG_TEST: scr = gen_make_screen(id); break;
-        case UI_GEN_DIAG_TEST_SENSORS: scr = gen_make_screen(id); break;
-        case UI_GEN_DIAG_TEST_ACTUATORS: scr = gen_make_screen(id); break;
-        case UI_GEN_DIAG_TEST_RESULT: scr = gen_make_screen(id); break;
-        case UI_GEN_DIAG_JOURNAL: scr = gen_make_screen(id); break;
-        case UI_GEN_DIAG_JOURNAL_EVENTS: scr = gen_make_screen(id); break;
-        case UI_GEN_DIAG_JOURNAL_ALARMS: scr = gen_make_screen(id); break;
-        case UI_GEN_DIAG_JOURNAL_CAN: scr = gen_make_screen(id); break;
-        case UI_GEN_DIAG_ACTUATORS: scr = gen_make_screen(id); break;
-        case UI_GEN_DIAG_ACT_STATE: scr = gen_make_screen(id); break;
-        case UI_GEN_DIAG_ACT_MANUAL: scr = gen_make_screen(id); break;
-        case UI_GEN_DIAG_ACT_LOCKS: scr = gen_make_screen(id); break;
-        case UI_GEN_DIAG_AI: scr = gen_make_screen(id); break;
-        case UI_GEN_DIAG_AI_STATUS: scr = gen_make_screen(id); break;
-        case UI_GEN_DIAG_AI_PREDICT: scr = gen_make_screen(id); break;
-        case UI_GEN_DIAG_AI_LOG: scr = gen_make_screen(id); break;
-        case UI_GEN_DIAG_AI_UPDATE: scr = gen_make_screen(id); break;
-        case UI_GEN_DIAG_NETWORK: scr = gen_make_screen(id); break;
-        case UI_GEN_DIAG_NET_CAN: scr = gen_make_screen(id); break;
-        case UI_GEN_DIAG_NET_WIFI: scr = gen_make_screen(id); break;
-        case UI_GEN_DIAG_NET_API: scr = gen_make_screen(id); break;
-        case UI_GEN_DIAG_NET_PING: scr = gen_make_screen(id); break;
-        case UI_GEN_DIAG_EXPORT: scr = gen_make_screen(id); break;
-        case UI_GEN_SYSTEM: scr = ui_screen_system_create(); break;
-        case UI_GEN_SYS_INTERFACE: scr = gen_make_screen(id); break;
-        case UI_GEN_SYS_UI_THEME: scr = gen_make_screen(id); break;
-        case UI_GEN_SYS_UI_BRIGHTNESS: scr = gen_make_screen(id); break;
-        case UI_GEN_SYS_UI_FONT: scr = gen_make_screen(id); break;
-        case UI_GEN_SYS_UI_INPUT: scr = gen_make_screen(id); break;
-        case UI_GEN_SYS_ROLES: scr = gen_make_screen(id); break;
-        case UI_GEN_SYS_ROLES_LIST: scr = gen_make_screen(id); break;
-        case UI_GEN_SYS_ROLES_RIGHTS: scr = gen_make_screen(id); break;
-        case UI_GEN_SYS_ROLES_PIN: scr = gen_make_screen(id); break;
-        case UI_GEN_SYS_ROLES_PERMANENT: scr = gen_make_screen(id); break;
-        case UI_GEN_SYS_IO: scr = gen_make_screen(id); break;
-        case UI_GEN_SYS_IO_BACKUP: scr = gen_make_screen(id); break;
-        case UI_GEN_SYS_IO_RESTORE: scr = gen_make_screen(id); break;
-        case UI_GEN_SYS_IO_FACTORY: scr = gen_make_screen(id); break;
-        case UI_GEN_SYS_UPDATE: scr = gen_make_screen(id); break;
-        case UI_GEN_SYS_UPDATE_CHECK: scr = gen_make_screen(id); break;
-        case UI_GEN_SYS_UPDATE_HMI: scr = gen_make_screen(id); break;
-        case UI_GEN_SYS_UPDATE_CTRL: scr = gen_make_screen(id); break;
-        case UI_GEN_SYS_UPDATE_ROLLBACK: scr = gen_make_screen(id); break;
-        case UI_GEN_SYS_API: scr = gen_make_screen(id); break;
-        case UI_GEN_SYS_API_ENDPOINTS: scr = gen_make_screen(id); break;
-        case UI_GEN_SYS_API_TOKEN: scr = gen_make_screen(id); break;
-        case UI_GEN_SYS_API_RATE: scr = gen_make_screen(id); break;
-        case UI_GEN_SYS_API_CLIENTS: scr = gen_make_screen(id); break;
-        case UI_GEN_SYS_LANGUAGE: scr = gen_make_screen(id); break;
-        case UI_GEN_SYS_LANG_RU: scr = gen_make_screen(id); break;
-        case UI_GEN_SYS_LANG_EN: scr = gen_make_screen(id); break;
-        case UI_GEN_SYS_LANG_DATE: scr = gen_make_screen(id); break;
-        case UI_GEN_SYS_LANG_UNITS: scr = gen_make_screen(id); break;
-        case UI_GEN_SYS_SERVICE: scr = gen_make_screen(id); break;
-        case UI_GEN_SYS_SRV_STATUS: scr = gen_make_screen(id); break;
-        case UI_GEN_SYS_SRV_TEMP: scr = gen_make_screen(id); break;
-        case UI_GEN_SYS_SRV_LOGS: scr = gen_make_screen(id); break;
-        case UI_GEN_SYS_SRV_REBOOT: scr = gen_make_screen(id); break;
-        default: scr = gen_make_screen(UI_GEN_MAIN); break;
+        case UI_GEN_HELP: scr = ui_docs_help_create(id); break;
+        case UI_GEN_HELP_CURRENT: scr = ui_docs_help_create(id); break;
+        case UI_GEN_HELP_GLOSSARY: scr = ui_docs_help_create(id); break;
+        case UI_GEN_HELP_SAFETY: scr = ui_docs_help_create(id); break;
+        case UI_GEN_HELP_ABOUT: scr = ui_docs_help_create(id); break;
+        case UI_GEN_CALCULATORS: scr = ui_docs_calc_create(id); break;
+        case UI_GEN_CALC_STRENGTH: scr = ui_docs_calc_create(id); break;
+        case UI_GEN_CALC_TEMP: scr = ui_docs_calc_create(id); break;
+        case UI_GEN_CALC_FLOW: scr = ui_docs_calc_create(id); break;
+        case UI_GEN_CALC_UNITS: scr = ui_docs_calc_create(id); break;
+        case UI_GEN_MAIN: scr = ui_gen_content_create(id); break;
+        case UI_GEN_MODES: scr = ui_gen_content_create(id); break;
+        case UI_GEN_MODE_DISTILLATION: scr = ui_gen_content_create(id); break;
+        case UI_GEN_SETTINGS_DISTILLATION: scr = ui_gen_content_create(id); break;
+        case UI_GEN_PARAMS_DISTILLATION: scr = ui_gen_content_create(id); break;
+        case UI_GEN_EQUIPMENT_DISTILLATION: scr = ui_gen_content_create(id); break;
+        case UI_GEN_LIMITS_DISTILLATION: scr = ui_gen_content_create(id); break;
+        case UI_GEN_RECIPES_DISTILLATION: scr = ui_gen_content_create(id); break;
+        case UI_GEN_RECIPE_LOAD_DISTILLATION: scr = ui_gen_content_create(id); break;
+        case UI_GEN_RECIPE_SAVE_DISTILLATION: scr = ui_gen_content_create(id); break;
+        case UI_GEN_RECIPE_IO_DISTILLATION: scr = ui_gen_content_create(id); break;
+        case UI_GEN_WORK_DISTILLATION: scr = ui_gen_content_create(id); break;
+        case UI_GEN_DASH_DISTILLATION: scr = ui_gen_content_create(id); break;
+        case UI_GEN_CHARTS_DISTILLATION: scr = ui_gen_content_create(id); break;
+        case UI_GEN_JOURNAL_DISTILLATION: scr = ui_gen_content_create(id); break;
+        case UI_GEN_ALARMS_DISTILLATION: scr = ui_gen_content_create(id); break;
+        case UI_GEN_REPORT_DISTILLATION: scr = ui_gen_content_create(id); break;
+        case UI_GEN_MODE_RECTIFICATION: scr = ui_gen_content_create(id); break;
+        case UI_GEN_SETTINGS_RECTIFICATION: scr = ui_gen_content_create(id); break;
+        case UI_GEN_PARAMS_RECTIFICATION: scr = ui_gen_content_create(id); break;
+        case UI_GEN_EQUIPMENT_RECTIFICATION: scr = ui_gen_content_create(id); break;
+        case UI_GEN_LIMITS_RECTIFICATION: scr = ui_gen_content_create(id); break;
+        case UI_GEN_RECIPES_RECTIFICATION: scr = ui_gen_content_create(id); break;
+        case UI_GEN_RECIPE_LOAD_RECTIFICATION: scr = ui_gen_content_create(id); break;
+        case UI_GEN_RECIPE_SAVE_RECTIFICATION: scr = ui_gen_content_create(id); break;
+        case UI_GEN_RECIPE_IO_RECTIFICATION: scr = ui_gen_content_create(id); break;
+        case UI_GEN_WORK_RECTIFICATION: scr = ui_gen_content_create(id); break;
+        case UI_GEN_DASH_RECTIFICATION: scr = ui_gen_content_create(id); break;
+        case UI_GEN_CHARTS_RECTIFICATION: scr = ui_gen_content_create(id); break;
+        case UI_GEN_JOURNAL_RECTIFICATION: scr = ui_gen_content_create(id); break;
+        case UI_GEN_ALARMS_RECTIFICATION: scr = ui_gen_content_create(id); break;
+        case UI_GEN_REPORT_RECTIFICATION: scr = ui_gen_content_create(id); break;
+        case UI_GEN_MODE_BEER: scr = ui_gen_content_create(id); break;
+        case UI_GEN_SETTINGS_BEER: scr = ui_gen_content_create(id); break;
+        case UI_GEN_PARAMS_BEER: scr = ui_gen_content_create(id); break;
+        case UI_GEN_EQUIPMENT_BEER: scr = ui_gen_content_create(id); break;
+        case UI_GEN_LIMITS_BEER: scr = ui_gen_content_create(id); break;
+        case UI_GEN_RECIPES_BEER: scr = ui_gen_content_create(id); break;
+        case UI_GEN_RECIPE_LOAD_BEER: scr = ui_gen_content_create(id); break;
+        case UI_GEN_RECIPE_SAVE_BEER: scr = ui_gen_content_create(id); break;
+        case UI_GEN_RECIPE_IO_BEER: scr = ui_gen_content_create(id); break;
+        case UI_GEN_WORK_BEER: scr = ui_gen_content_create(id); break;
+        case UI_GEN_DASH_BEER: scr = ui_gen_content_create(id); break;
+        case UI_GEN_CHARTS_BEER: scr = ui_gen_content_create(id); break;
+        case UI_GEN_JOURNAL_BEER: scr = ui_gen_content_create(id); break;
+        case UI_GEN_ALARMS_BEER: scr = ui_gen_content_create(id); break;
+        case UI_GEN_REPORT_BEER: scr = ui_gen_content_create(id); break;
+        case UI_GEN_MODE_PVK: scr = ui_gen_content_create(id); break;
+        case UI_GEN_SETTINGS_PVK: scr = ui_gen_content_create(id); break;
+        case UI_GEN_PARAMS_PVK: scr = ui_gen_content_create(id); break;
+        case UI_GEN_EQUIPMENT_PVK: scr = ui_gen_content_create(id); break;
+        case UI_GEN_LIMITS_PVK: scr = ui_gen_content_create(id); break;
+        case UI_GEN_RECIPES_PVK: scr = ui_gen_content_create(id); break;
+        case UI_GEN_RECIPE_LOAD_PVK: scr = ui_gen_content_create(id); break;
+        case UI_GEN_RECIPE_SAVE_PVK: scr = ui_gen_content_create(id); break;
+        case UI_GEN_RECIPE_IO_PVK: scr = ui_gen_content_create(id); break;
+        case UI_GEN_WORK_PVK: scr = ui_gen_content_create(id); break;
+        case UI_GEN_DASH_PVK: scr = ui_gen_content_create(id); break;
+        case UI_GEN_CHARTS_PVK: scr = ui_gen_content_create(id); break;
+        case UI_GEN_JOURNAL_PVK: scr = ui_gen_content_create(id); break;
+        case UI_GEN_ALARMS_PVK: scr = ui_gen_content_create(id); break;
+        case UI_GEN_REPORT_PVK: scr = ui_gen_content_create(id); break;
+        case UI_GEN_MODE_NBK: scr = ui_gen_content_create(id); break;
+        case UI_GEN_SETTINGS_NBK: scr = ui_gen_content_create(id); break;
+        case UI_GEN_PARAMS_NBK: scr = ui_gen_content_create(id); break;
+        case UI_GEN_EQUIPMENT_NBK: scr = ui_gen_content_create(id); break;
+        case UI_GEN_LIMITS_NBK: scr = ui_gen_content_create(id); break;
+        case UI_GEN_RECIPES_NBK: scr = ui_gen_content_create(id); break;
+        case UI_GEN_RECIPE_LOAD_NBK: scr = ui_gen_content_create(id); break;
+        case UI_GEN_RECIPE_SAVE_NBK: scr = ui_gen_content_create(id); break;
+        case UI_GEN_RECIPE_IO_NBK: scr = ui_gen_content_create(id); break;
+        case UI_GEN_WORK_NBK: scr = ui_gen_content_create(id); break;
+        case UI_GEN_DASH_NBK: scr = ui_gen_content_create(id); break;
+        case UI_GEN_CHARTS_NBK: scr = ui_gen_content_create(id); break;
+        case UI_GEN_JOURNAL_NBK: scr = ui_gen_content_create(id); break;
+        case UI_GEN_ALARMS_NBK: scr = ui_gen_content_create(id); break;
+        case UI_GEN_REPORT_NBK: scr = ui_gen_content_create(id); break;
+        case UI_GEN_MODE_VACUUM: scr = ui_gen_content_create(id); break;
+        case UI_GEN_SETTINGS_VACUUM: scr = ui_gen_content_create(id); break;
+        case UI_GEN_PARAMS_VACUUM: scr = ui_gen_content_create(id); break;
+        case UI_GEN_EQUIPMENT_VACUUM: scr = ui_gen_content_create(id); break;
+        case UI_GEN_LIMITS_VACUUM: scr = ui_gen_content_create(id); break;
+        case UI_GEN_RECIPES_VACUUM: scr = ui_gen_content_create(id); break;
+        case UI_GEN_RECIPE_LOAD_VACUUM: scr = ui_gen_content_create(id); break;
+        case UI_GEN_RECIPE_SAVE_VACUUM: scr = ui_gen_content_create(id); break;
+        case UI_GEN_RECIPE_IO_VACUUM: scr = ui_gen_content_create(id); break;
+        case UI_GEN_WORK_VACUUM: scr = ui_gen_content_create(id); break;
+        case UI_GEN_DASH_VACUUM: scr = ui_gen_content_create(id); break;
+        case UI_GEN_CHARTS_VACUUM: scr = ui_gen_content_create(id); break;
+        case UI_GEN_JOURNAL_VACUUM: scr = ui_gen_content_create(id); break;
+        case UI_GEN_ALARMS_VACUUM: scr = ui_gen_content_create(id); break;
+        case UI_GEN_REPORT_VACUUM: scr = ui_gen_content_create(id); break;
+        case UI_GEN_MODE_DOUBLE: scr = ui_gen_content_create(id); break;
+        case UI_GEN_SETTINGS_DOUBLE: scr = ui_gen_content_create(id); break;
+        case UI_GEN_PARAMS_DOUBLE: scr = ui_gen_content_create(id); break;
+        case UI_GEN_EQUIPMENT_DOUBLE: scr = ui_gen_content_create(id); break;
+        case UI_GEN_LIMITS_DOUBLE: scr = ui_gen_content_create(id); break;
+        case UI_GEN_RECIPES_DOUBLE: scr = ui_gen_content_create(id); break;
+        case UI_GEN_RECIPE_LOAD_DOUBLE: scr = ui_gen_content_create(id); break;
+        case UI_GEN_RECIPE_SAVE_DOUBLE: scr = ui_gen_content_create(id); break;
+        case UI_GEN_RECIPE_IO_DOUBLE: scr = ui_gen_content_create(id); break;
+        case UI_GEN_WORK_DOUBLE: scr = ui_gen_content_create(id); break;
+        case UI_GEN_DASH_DOUBLE: scr = ui_gen_content_create(id); break;
+        case UI_GEN_CHARTS_DOUBLE: scr = ui_gen_content_create(id); break;
+        case UI_GEN_JOURNAL_DOUBLE: scr = ui_gen_content_create(id); break;
+        case UI_GEN_ALARMS_DOUBLE: scr = ui_gen_content_create(id); break;
+        case UI_GEN_REPORT_DOUBLE: scr = ui_gen_content_create(id); break;
+        case UI_GEN_MODE_FERMENTATION: scr = ui_gen_content_create(id); break;
+        case UI_GEN_SETTINGS_FERMENTATION: scr = ui_gen_content_create(id); break;
+        case UI_GEN_PARAMS_FERMENTATION: scr = ui_gen_content_create(id); break;
+        case UI_GEN_EQUIPMENT_FERMENTATION: scr = ui_gen_content_create(id); break;
+        case UI_GEN_LIMITS_FERMENTATION: scr = ui_gen_content_create(id); break;
+        case UI_GEN_RECIPES_FERMENTATION: scr = ui_gen_content_create(id); break;
+        case UI_GEN_RECIPE_LOAD_FERMENTATION: scr = ui_gen_content_create(id); break;
+        case UI_GEN_RECIPE_SAVE_FERMENTATION: scr = ui_gen_content_create(id); break;
+        case UI_GEN_RECIPE_IO_FERMENTATION: scr = ui_gen_content_create(id); break;
+        case UI_GEN_WORK_FERMENTATION: scr = ui_gen_content_create(id); break;
+        case UI_GEN_DASH_FERMENTATION: scr = ui_gen_content_create(id); break;
+        case UI_GEN_CHARTS_FERMENTATION: scr = ui_gen_content_create(id); break;
+        case UI_GEN_JOURNAL_FERMENTATION: scr = ui_gen_content_create(id); break;
+        case UI_GEN_ALARMS_FERMENTATION: scr = ui_gen_content_create(id); break;
+        case UI_GEN_REPORT_FERMENTATION: scr = ui_gen_content_create(id); break;
+        case UI_GEN_PREPARATION: scr = ui_gen_content_create(id); break;
+        case UI_GEN_PREP_IMPORT: scr = ui_gen_content_create(id); break;
+        case UI_GEN_PREP_IMPORT_FILE: scr = ui_gen_content_create(id); break;
+        case UI_GEN_PREP_IMPORT_CAN: scr = ui_gen_content_create(id); break;
+        case UI_GEN_PREP_IMPORT_VERIFY: scr = ui_gen_content_create(id); break;
+        case UI_GEN_PREP_EQUIPMENT: scr = ui_gen_content_create(id); break;
+        case UI_GEN_PREP_EQ_SCAN: scr = ui_gen_content_create(id); break;
+        case UI_GEN_PREP_EQ_MAP: scr = ui_gen_content_create(id); break;
+        case UI_GEN_PREP_EQ_VERSIONS: scr = ui_gen_content_create(id); break;
+        case UI_GEN_PREP_PROFILES: scr = ui_gen_content_create(id); break;
+        case UI_GEN_PREP_PROF_LIST: scr = ui_gen_content_create(id); break;
+        case UI_GEN_PREP_PROF_NEW: scr = ui_gen_content_create(id); break;
+        case UI_GEN_PREP_PROF_COPY: scr = ui_gen_content_create(id); break;
+        case UI_GEN_PREP_PROF_DELETE: scr = ui_gen_content_create(id); break;
+        case UI_GEN_PREP_CALIBRATION: scr = ui_gen_content_create(id); break;
+        case UI_GEN_PREP_CAL_TEMP: scr = ui_gen_content_create(id); break;
+        case UI_GEN_PREP_CAL_LEVEL: scr = ui_gen_content_create(id); break;
+        case UI_GEN_PREP_CAL_ACTUATORS: scr = ui_gen_content_create(id); break;
+        case UI_GEN_PREP_CHECK: scr = ui_gen_content_create(id); break;
+        case UI_GEN_PREP_CHECK_LIST: scr = ui_gen_content_create(id); break;
+        case UI_GEN_PREP_CHECK_VALVES: scr = ui_gen_content_create(id); break;
+        case UI_GEN_PREP_CHECK_SEAL: scr = ui_gen_content_create(id); break;
+        case UI_GEN_PREP_CHECK_HEAT: scr = ui_gen_content_create(id); break;
+        case UI_GEN_PREP_EXPORT: scr = ui_gen_content_create(id); break;
+        case UI_GEN_DIAGNOSTICS: scr = ui_gen_content_create(id); break;
+        case UI_GEN_DIAG_EQUIPMENT: scr = ui_gen_content_create(id); break;
+        case UI_GEN_DIAG_TEST: scr = ui_gen_content_create(id); break;
+        case UI_GEN_DIAG_TEST_SENSORS: scr = ui_gen_content_create(id); break;
+        case UI_GEN_DIAG_TEST_ACTUATORS: scr = ui_gen_content_create(id); break;
+        case UI_GEN_DIAG_TEST_RESULT: scr = ui_gen_content_create(id); break;
+        case UI_GEN_DIAG_JOURNAL: scr = ui_gen_content_create(id); break;
+        case UI_GEN_DIAG_JOURNAL_EVENTS: scr = ui_gen_content_create(id); break;
+        case UI_GEN_DIAG_JOURNAL_ALARMS: scr = ui_gen_content_create(id); break;
+        case UI_GEN_DIAG_JOURNAL_CAN: scr = ui_gen_content_create(id); break;
+        case UI_GEN_DIAG_ACTUATORS: scr = ui_gen_content_create(id); break;
+        case UI_GEN_DIAG_ACT_STATE: scr = ui_gen_content_create(id); break;
+        case UI_GEN_DIAG_ACT_MANUAL: scr = ui_gen_content_create(id); break;
+        case UI_GEN_DIAG_ACT_LOCKS: scr = ui_gen_content_create(id); break;
+        case UI_GEN_DIAG_AI: scr = ui_gen_content_create(id); break;
+        case UI_GEN_DIAG_AI_STATUS: scr = ui_gen_content_create(id); break;
+        case UI_GEN_DIAG_AI_PREDICT: scr = ui_gen_content_create(id); break;
+        case UI_GEN_DIAG_AI_LOG: scr = ui_gen_content_create(id); break;
+        case UI_GEN_DIAG_AI_UPDATE: scr = ui_gen_content_create(id); break;
+        case UI_GEN_DIAG_NETWORK: scr = ui_gen_content_create(id); break;
+        case UI_GEN_DIAG_NET_CAN: scr = ui_gen_content_create(id); break;
+        case UI_GEN_DIAG_NET_WIFI: scr = ui_gen_content_create(id); break;
+        case UI_GEN_DIAG_NET_API: scr = ui_gen_content_create(id); break;
+        case UI_GEN_DIAG_NET_PING: scr = ui_gen_content_create(id); break;
+        case UI_GEN_DIAG_EXPORT: scr = ui_gen_content_create(id); break;
+        case UI_GEN_SYSTEM: scr = ui_gen_content_create(id); break;
+        case UI_GEN_SYS_INTERFACE: scr = ui_gen_content_create(id); break;
+        case UI_GEN_SYS_UI_THEME: scr = ui_gen_content_create(id); break;
+        case UI_GEN_SYS_UI_BRIGHTNESS: scr = ui_gen_content_create(id); break;
+        case UI_GEN_SYS_UI_FONT: scr = ui_gen_content_create(id); break;
+        case UI_GEN_SYS_UI_INPUT: scr = ui_gen_content_create(id); break;
+        case UI_GEN_SYS_ROLES: scr = ui_gen_content_create(id); break;
+        case UI_GEN_SYS_ROLES_LIST: scr = ui_gen_content_create(id); break;
+        case UI_GEN_SYS_ROLES_RIGHTS: scr = ui_gen_content_create(id); break;
+        case UI_GEN_SYS_ROLES_PIN: scr = ui_gen_content_create(id); break;
+        case UI_GEN_SYS_ROLES_PERMANENT: scr = ui_gen_content_create(id); break;
+        case UI_GEN_SYS_IO: scr = ui_gen_content_create(id); break;
+        case UI_GEN_SYS_IO_BACKUP: scr = ui_gen_content_create(id); break;
+        case UI_GEN_SYS_IO_RESTORE: scr = ui_gen_content_create(id); break;
+        case UI_GEN_SYS_IO_FACTORY: scr = ui_gen_content_create(id); break;
+        case UI_GEN_SYS_UPDATE: scr = ui_gen_content_create(id); break;
+        case UI_GEN_SYS_UPDATE_CHECK: scr = ui_gen_content_create(id); break;
+        case UI_GEN_SYS_UPDATE_HMI: scr = ui_gen_content_create(id); break;
+        case UI_GEN_SYS_UPDATE_CTRL: scr = ui_gen_content_create(id); break;
+        case UI_GEN_SYS_UPDATE_ROLLBACK: scr = ui_gen_content_create(id); break;
+        case UI_GEN_SYS_API: scr = ui_gen_content_create(id); break;
+        case UI_GEN_SYS_API_ENDPOINTS: scr = ui_gen_content_create(id); break;
+        case UI_GEN_SYS_API_TOKEN: scr = ui_gen_content_create(id); break;
+        case UI_GEN_SYS_API_RATE: scr = ui_gen_content_create(id); break;
+        case UI_GEN_SYS_API_CLIENTS: scr = ui_gen_content_create(id); break;
+        case UI_GEN_SYS_LANGUAGE: scr = ui_gen_content_create(id); break;
+        case UI_GEN_SYS_LANG_RU: scr = ui_gen_content_create(id); break;
+        case UI_GEN_SYS_LANG_EN: scr = ui_gen_content_create(id); break;
+        case UI_GEN_SYS_LANG_DATE: scr = ui_gen_content_create(id); break;
+        case UI_GEN_SYS_LANG_UNITS: scr = ui_gen_content_create(id); break;
+        case UI_GEN_SYS_SERVICE: scr = ui_gen_content_create(id); break;
+        case UI_GEN_SYS_SRV_STATUS: scr = ui_gen_content_create(id); break;
+        case UI_GEN_SYS_SRV_TEMP: scr = ui_gen_content_create(id); break;
+        case UI_GEN_SYS_SRV_LOGS: scr = ui_gen_content_create(id); break;
+        case UI_GEN_SYS_SRV_REBOOT: scr = ui_gen_content_create(id); break;
+        default: scr = ui_gen_content_create(UI_GEN_MAIN); break;
     }
     if (scr) {
         static hmi_screen_id_t s_prev2 = HMI_SCR_NONE;
@@ -1705,12 +1617,8 @@ void ui_gen_clock_set_epoch(uint32_t epoch)
 static void gen_overlay_cb(void *ud)
 {
     int which = (int)(intptr_t)ud;
-    lv_obj_t *old = lv_scr_act();
-    ui_gen_screen_create(
-        which == 0 ? UI_GEN_HELP : UI_GEN_CALCULATORS, NULL);
-    /* Help/calculators replace the current screen; without this the previous
-     * screen stayed allocated forever (one full tree leaked per overlay). */
-    if (old && old != lv_scr_act()) lv_obj_del_async(old);
+    ui_nav_show((ui_target_t){ UI_TARGET_GEN,
+        (uint16_t)(which == 0 ? UI_GEN_HELP : UI_GEN_CALCULATORS) });
 }
 
 void ui_gen_init_overlays(void)
