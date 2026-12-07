@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **HMI, этап C: чистка недостижимых экранов и документации.** Из сборки
+  убраны легаси-экраны (`ui_screen_menu/modes/home/profiles/pid/ota/net/diag/
+  mode_settings/params/recipes/rectification/screens_modes`) и их вызовы из
+  `main.c`/`hmi_telemetry.c`; навигация — только `ui_nav` + `ui_gen_content`,
+  `hmi_telemetry_apply_ui()` оставляет только синхронизацию часов.
+  `tools/gen_screen_tree.py` переписан под актуальное дерево: без «ручных
+  экранов», «заглушек» и устаревшей фактической навигации; `HMI_SCREEN_TREE.md`
+  перегенерирован (130 экранов, глубина 3, режим глобальных экранов из
+  `ui/mode`), `--check` проходит.
+
 - **HMI, этап B1: дерево экранов 216 → 130, глубина ≤ 3.** Убраны копии по
   режимам: `settings_*`/`params_*`/`equipment_*`/`limits_*`/`recipes_*` и
   24 `recipe_*` заменены глобальными `settings` (вкладки `params`,
