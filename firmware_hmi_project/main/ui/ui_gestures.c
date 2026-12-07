@@ -14,6 +14,7 @@
 #include "ui_fonts.h"
 #include "ui_futuristic.h"
 #include "ui_generated.h"
+#include "ui_gen_content.h"
 #include "ui_layout.h"
 #include "ui_metrics.h"
 #include "ui_nav.h"
@@ -271,23 +272,27 @@ static void shade_open(void)
     s_shade = make_sheet(G_SHADE_H, -G_SHADE_H);
     make_sheet_header(s_shade, "БЫСТРЫЙ ДОСТУП");
 
-    static const struct {
+    int dash = (int)ui_state_start_screen();
+    int alarms = ui_gen_find("alarms");
+    int journal = ui_gen_find("journal");
+    int equipment = ui_gen_find("equipment");
+    struct {
         const char *sym;
         const char *cap;
         uint8_t kind;
         uint16_t id;
-    } items[] = {
-        {LV_SYMBOL_HOME,     "Меню",         UI_TARGET_GEN, UI_GEN_MAIN},
-        {LV_SYMBOL_LIST,     "Режимы",       UI_TARGET_GEN, UI_GEN_MODES},
-        {LV_SYMBOL_SETTINGS, "Подготовка",   UI_TARGET_GEN, UI_GEN_PREPARATION},
-        {LV_SYMBOL_EYE_OPEN, "Диагностика",  UI_TARGET_GEN, UI_GEN_DIAGNOSTICS},
-        {LV_SYMBOL_DRIVE,    "Система",      UI_TARGET_GEN, UI_GEN_SYSTEM},
-        {LV_SYMBOL_FILE,     "Журнал",       UI_TARGET_GEN, UI_GEN_DIAG_JOURNAL_EVENTS},
-        {LV_SYMBOL_SAVE,     "Справка",      UI_TARGET_GEN, UI_GEN_HELP},
-        {"fx",               "Калькуляторы", UI_TARGET_GEN, UI_GEN_CALCULATORS},
+    } items[5] = {
+        {LV_SYMBOL_PLAY,     "Дашборд",     UI_TARGET_GEN, (uint16_t)dash},
+        {LV_SYMBOL_WARNING,  "Аварии",      UI_TARGET_GEN,
+            (uint16_t)(alarms >= 0 ? alarms : UI_GEN_MAIN)},
+        {LV_SYMBOL_FILE,     "Журнал",      UI_TARGET_GEN,
+            (uint16_t)(journal >= 0 ? journal : UI_GEN_MAIN)},
+        {LV_SYMBOL_SETTINGS, "Оборудование", UI_TARGET_GEN,
+            (uint16_t)(equipment >= 0 ? equipment : UI_GEN_MAIN)},
+        {LV_SYMBOL_DRIVE,    "Система",     UI_TARGET_GEN, UI_GEN_SYSTEM},
     };
     const int n = (int)(sizeof(items) / sizeof(items[0]));
-    const int per_row = 4;
+    const int per_row = 5;
 
     for (int r = 0; r * per_row < n; r++) {
         lv_obj_t *row = make_button_row(s_shade, 100);
