@@ -127,7 +127,14 @@ lv_obj_t *ui_fut_header(lv_obj_t *parent, const char *title,
     ui_fut_dot(left, c_green, 12);
     ui_fut_label(left, "ГОТОВ", &cyr_18, c_white);
 
-    ui_fut_label(h, title, &cyr_28, c_white);
+    /* Заголовок ограничен по ширине: длинные названия («Безопасность /
+     * E-STOP») больше не выдавливают правый блок за границу экрана. */
+    lv_obj_t *title_lbl = ui_fut_label(h, title, &cyr_28, c_white);
+    lv_obj_set_flex_grow(title_lbl, 1);
+    lv_label_set_long_mode(title_lbl, LV_LABEL_LONG_DOT);
+    lv_obj_set_style_text_align(title_lbl, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_pad_left(title_lbl, 12, 0);
+    lv_obj_set_style_pad_right(title_lbl, 12, 0);
 
     lv_obj_t *right = lv_obj_create(h);
     lv_obj_set_style_bg_opa(right, LV_OPA_TRANSP, 0);
@@ -196,6 +203,38 @@ lv_obj_t *ui_fut_menu_button(lv_obj_t *parent, const char *icon,
     ui_fut_label(txt, subtitle, &cyr_16, c_muted);
 
     ui_fut_label(b, LV_SYMBOL_RIGHT, &lv_font_montserrat_28, c_white);
+    return b;
+}
+
+lv_obj_t *ui_fut_tile(lv_obj_t *parent, const char *icon, const char *title,
+                      const char *subtitle, bool active,
+                      lv_event_cb_t cb, void *user_data)
+{
+    ensure_colors();
+    lv_obj_t *b = active ? ui_fut_panel_active(parent) : ui_fut_panel(parent);
+    lv_obj_set_flex_flow(b, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(b, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_all(b, 8, 0);
+    lv_obj_set_style_pad_gap(b, 4, 0);
+    if (cb) {
+        lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, user_data);
+        lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
+    }
+
+    lv_obj_t *ic = ui_fut_label(b, icon, &lv_font_montserrat_32, c_cyan);
+
+    lv_obj_t *t = ui_fut_label(b, title, &cyr_24, c_white);
+    lv_obj_set_width(t, LV_PCT(100));
+    lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
+
+    lv_obj_t *s = ui_fut_label(b, subtitle, &cyr_14, c_muted);
+    lv_obj_set_width(s, LV_PCT(100));
+    lv_obj_set_style_text_align(s, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_long_mode(s, LV_LABEL_LONG_DOT);
+
+    (void)ic;
     return b;
 }
 
