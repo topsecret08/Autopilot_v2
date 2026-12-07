@@ -72,12 +72,11 @@ esp_err_t hmi_storage_init(void)
 {
     if (s_sd_ready) return ESP_OK;
 
-    /* TF card CS is CH422G EXIO0 (active low, same as the official SD example's
-     * 0x0A write). Hold selected before SDSPI mount.
-     * SDSPI driver will not toggle EXIO0; using GPIO_NUM_NC means "no GPIO CS". */
+    /* TF card CS is CH422G EXIO4 (active low). Hold selected before mount.
+     * SDSPI driver will not toggle EXIO4; using GPIO_NUM_NC means "no GPIO CS". */
     esp_err_t exio_err = waveshare_rgb_lcd_exio_set_bits(WAVESHARE_EXIO_TF_CS, false);
     if (exio_err != ESP_OK) {
-        ESP_LOGW(TAG, "CH422G EXIO0 CS assert failed: %s", esp_err_to_name(exio_err));
+        ESP_LOGW(TAG, "CH422G EXIO4 CS assert failed: %s", esp_err_to_name(exio_err));
         /* Continue: card may still be accessible if CS is already low. */
     }
 

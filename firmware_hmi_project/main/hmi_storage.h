@@ -10,7 +10,7 @@ extern "C" {
 
 #define HMI_SD_MOUNT_POINT "/sdcard"
 
-/* Waveshare ESP32-S3-Touch-LCD-7 TF slot (SPI, chip select on CH422G EXIO0). */
+/* Waveshare ESP32-S3-Touch-LCD-7 TF slot (SPI, chip select on CH422G EXIO4). */
 #define HMI_SD_PIN_MOSI    11
 #define HMI_SD_PIN_CLK     12
 #define HMI_SD_PIN_MISO    13
