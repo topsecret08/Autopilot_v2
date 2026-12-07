@@ -6,7 +6,7 @@
 /* ---------------------------------------------------------------
  * СГЕНЕРИРОВАНО tools/gen_ui.py из ui_tree/menu_tree.json.
  * НЕ РЕДАКТИРУЙТЕ ВРУЧНУЮ — изменения будут перезаписаны.
- * Экранов: 130. Разрешение: 800x480. LVGL 8.3.
+ * Экранов: 127. Разрешение: 800x480. LVGL 8.3.
  * --------------------------------------------------------------- */
 
 typedef enum {
@@ -61,7 +61,6 @@ typedef enum {
     UI_GEN_PREP_IMPORT_FILE,
     UI_GEN_PREP_IMPORT_CAN,
     UI_GEN_PREP_IMPORT_VERIFY,
-    UI_GEN_PREP_EQUIPMENT,
     UI_GEN_PREP_EQ_SCAN,
     UI_GEN_PREP_EQ_MAP,
     UI_GEN_PREP_EQ_VERSIONS,
@@ -81,7 +80,6 @@ typedef enum {
     UI_GEN_PREP_CHECK_HEAT,
     UI_GEN_PREP_EXPORT,
     UI_GEN_DIAGNOSTICS,
-    UI_GEN_DIAG_EQUIPMENT,
     UI_GEN_DIAG_TEST,
     UI_GEN_DIAG_TEST_SENSORS,
     UI_GEN_DIAG_TEST_ACTUATORS,
@@ -99,7 +97,6 @@ typedef enum {
     UI_GEN_DIAG_AI_PREDICT,
     UI_GEN_DIAG_AI_LOG,
     UI_GEN_DIAG_AI_UPDATE,
-    UI_GEN_DIAG_NETWORK,
     UI_GEN_DIAG_NET_CAN,
     UI_GEN_DIAG_NET_WIFI,
     UI_GEN_DIAG_NET_API,
@@ -125,11 +122,11 @@ typedef enum {
     UI_GEN_SYS_UPDATE_HMI,
     UI_GEN_SYS_UPDATE_CTRL,
     UI_GEN_SYS_UPDATE_ROLLBACK,
-    UI_GEN_SYS_API,
     UI_GEN_SYS_API_ENDPOINTS,
     UI_GEN_SYS_API_TOKEN,
     UI_GEN_SYS_API_RATE,
     UI_GEN_SYS_API_CLIENTS,
+    UI_GEN_NETWORK,
     UI_GEN_SYS_LANGUAGE,
     UI_GEN_SYS_LANG_RU,
     UI_GEN_SYS_LANG_EN,
@@ -140,7 +137,7 @@ typedef enum {
     UI_GEN_SYS_SRV_TEMP,
     UI_GEN_SYS_SRV_LOGS,
     UI_GEN_SYS_SRV_REBOOT,
-    UI_GEN_COUNT = 130
+    UI_GEN_COUNT = 127
 } ui_gen_screen_t;
 
 /* Создать экран и сделать его активным. */

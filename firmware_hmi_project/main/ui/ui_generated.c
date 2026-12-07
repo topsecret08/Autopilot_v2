@@ -64,7 +64,6 @@ static const char * const s_titles[] = {
     "Из файла", /* prep_import_file */
     "С контроллера по CAN", /* prep_import_can */
     "Проверка и применение", /* prep_import_verify */
-    "Доступное оборудование", /* prep_equipment */
     "Сканирование", /* prep_eq_scan */
     "Карта каналов", /* prep_eq_map */
     "Версии / прошивки", /* prep_eq_versions */
@@ -84,7 +83,6 @@ static const char * const s_titles[] = {
     "Нагрев / промывка", /* prep_check_heat */
     "Экспорт настроек", /* prep_export */
     "ДИАГНОСТИКА", /* diagnostics */
-    "Доступное оборудование", /* diag_equipment */
     "Тест датчиков и исполнителей", /* diag_test */
     "Датчики", /* diag_test_sensors */
     "Клапаны / насосы / ТЭН", /* diag_test_actuators */
@@ -102,7 +100,6 @@ static const char * const s_titles[] = {
     "Прогнозы / рекомендации", /* diag_ai_predict */
     "Журнал прогнозов", /* diag_ai_log */
     "Обновление моделей", /* diag_ai_update */
-    "Сеть", /* diag_network */
     "CAN", /* diag_net_can */
     "Wi-Fi / Ethernet", /* diag_net_wifi */
     "API-клиенты", /* diag_net_api */
@@ -128,11 +125,11 @@ static const char * const s_titles[] = {
     "Обновить HMI", /* sys_update_hmi */
     "Обновить контроллер", /* sys_update_ctrl */
     "Откат / Rollback", /* sys_update_rollback */
-    "API", /* sys_api */
     "Endpoints", /* sys_api_endpoints */
     "Токен", /* sys_api_token */
     "Rate limit", /* sys_api_rate */
     "Активные клиенты", /* sys_api_clients */
+    "Сеть и API", /* network */
     "Язык", /* sys_language */
     "Русский", /* sys_lang_ru */
     "English", /* sys_lang_en */
@@ -197,7 +194,6 @@ static const char * const s_ids[] = {
     "prep_import_file",
     "prep_import_can",
     "prep_import_verify",
-    "prep_equipment",
     "prep_eq_scan",
     "prep_eq_map",
     "prep_eq_versions",
@@ -217,7 +213,6 @@ static const char * const s_ids[] = {
     "prep_check_heat",
     "prep_export",
     "diagnostics",
-    "diag_equipment",
     "diag_test",
     "diag_test_sensors",
     "diag_test_actuators",
@@ -235,7 +230,6 @@ static const char * const s_ids[] = {
     "diag_ai_predict",
     "diag_ai_log",
     "diag_ai_update",
-    "diag_network",
     "diag_net_can",
     "diag_net_wifi",
     "diag_net_api",
@@ -261,11 +255,11 @@ static const char * const s_ids[] = {
     "sys_update_hmi",
     "sys_update_ctrl",
     "sys_update_rollback",
-    "sys_api",
     "sys_api_endpoints",
     "sys_api_token",
     "sys_api_rate",
     "sys_api_clients",
+    "network",
     "sys_language",
     "sys_lang_ru",
     "sys_lang_en",
@@ -330,85 +324,82 @@ static const int16_t s_parent[] = {
     47, /* prep_import_file */
     47, /* prep_import_can */
     47, /* prep_import_verify */
-    46, /* prep_equipment */
-    51, /* prep_eq_scan */
-    51, /* prep_eq_map */
-    51, /* prep_eq_versions */
+    46, /* prep_eq_scan */
+    46, /* prep_eq_map */
+    46, /* prep_eq_versions */
     46, /* prep_profiles */
-    55, /* prep_prof_list */
-    55, /* prep_prof_new */
-    55, /* prep_prof_copy */
-    55, /* prep_prof_delete */
+    54, /* prep_prof_list */
+    54, /* prep_prof_new */
+    54, /* prep_prof_copy */
+    54, /* prep_prof_delete */
     46, /* prep_calibration */
-    60, /* prep_cal_temp */
-    60, /* prep_cal_level */
-    60, /* prep_cal_actuators */
+    59, /* prep_cal_temp */
+    59, /* prep_cal_level */
+    59, /* prep_cal_actuators */
     46, /* prep_check */
-    64, /* prep_check_list */
-    64, /* prep_check_valves */
-    64, /* prep_check_seal */
-    64, /* prep_check_heat */
+    63, /* prep_check_list */
+    63, /* prep_check_valves */
+    63, /* prep_check_seal */
+    63, /* prep_check_heat */
     46, /* prep_export */
     10, /* diagnostics */
-    70, /* diag_equipment */
-    70, /* diag_test */
-    72, /* diag_test_sensors */
-    72, /* diag_test_actuators */
-    72, /* diag_test_result */
-    70, /* diag_journal */
-    76, /* diag_journal_events */
-    76, /* diag_journal_alarms */
-    76, /* diag_journal_can */
-    70, /* diag_actuators */
-    80, /* diag_act_state */
-    80, /* diag_act_manual */
-    80, /* diag_act_locks */
-    70, /* diag_ai */
-    84, /* diag_ai_status */
-    84, /* diag_ai_predict */
-    84, /* diag_ai_log */
-    84, /* diag_ai_update */
-    70, /* diag_network */
-    89, /* diag_net_can */
-    89, /* diag_net_wifi */
-    89, /* diag_net_api */
-    89, /* diag_net_ping */
-    70, /* diag_export */
+    69, /* diag_test */
+    70, /* diag_test_sensors */
+    70, /* diag_test_actuators */
+    70, /* diag_test_result */
+    69, /* diag_journal */
+    74, /* diag_journal_events */
+    74, /* diag_journal_alarms */
+    74, /* diag_journal_can */
+    69, /* diag_actuators */
+    78, /* diag_act_state */
+    78, /* diag_act_manual */
+    78, /* diag_act_locks */
+    69, /* diag_ai */
+    82, /* diag_ai_status */
+    82, /* diag_ai_predict */
+    82, /* diag_ai_log */
+    82, /* diag_ai_update */
+    116, /* diag_net_can */
+    116, /* diag_net_wifi */
+    116, /* diag_net_api */
+    116, /* diag_net_ping */
+    69, /* diag_export */
     10, /* system */
-    95, /* sys_interface */
-    96, /* sys_ui_theme */
-    96, /* sys_ui_brightness */
-    96, /* sys_ui_font */
-    96, /* sys_ui_input */
-    95, /* sys_roles */
-    101, /* sys_roles_list */
-    101, /* sys_roles_rights */
-    101, /* sys_roles_pin */
-    101, /* sys_roles_permanent */
-    95, /* sys_io */
-    106, /* sys_io_backup */
-    106, /* sys_io_restore */
-    106, /* sys_io_factory */
-    95, /* sys_update */
-    110, /* sys_update_check */
-    110, /* sys_update_hmi */
-    110, /* sys_update_ctrl */
-    110, /* sys_update_rollback */
-    95, /* sys_api */
-    115, /* sys_api_endpoints */
-    115, /* sys_api_token */
-    115, /* sys_api_rate */
-    115, /* sys_api_clients */
-    95, /* sys_language */
-    120, /* sys_lang_ru */
-    120, /* sys_lang_en */
-    120, /* sys_lang_date */
-    120, /* sys_lang_units */
-    95, /* sys_service */
-    125, /* sys_srv_status */
-    125, /* sys_srv_temp */
-    125, /* sys_srv_logs */
-    125, /* sys_srv_reboot */
+    92, /* sys_interface */
+    93, /* sys_ui_theme */
+    93, /* sys_ui_brightness */
+    93, /* sys_ui_font */
+    93, /* sys_ui_input */
+    92, /* sys_roles */
+    98, /* sys_roles_list */
+    98, /* sys_roles_rights */
+    98, /* sys_roles_pin */
+    98, /* sys_roles_permanent */
+    92, /* sys_io */
+    103, /* sys_io_backup */
+    103, /* sys_io_restore */
+    103, /* sys_io_factory */
+    92, /* sys_update */
+    107, /* sys_update_check */
+    107, /* sys_update_hmi */
+    107, /* sys_update_ctrl */
+    107, /* sys_update_rollback */
+    116, /* sys_api_endpoints */
+    116, /* sys_api_token */
+    116, /* sys_api_rate */
+    116, /* sys_api_clients */
+    92, /* network */
+    92, /* sys_language */
+    117, /* sys_lang_ru */
+    117, /* sys_lang_en */
+    117, /* sys_lang_date */
+    117, /* sys_lang_units */
+    92, /* sys_service */
+    122, /* sys_srv_status */
+    122, /* sys_srv_temp */
+    122, /* sys_srv_logs */
+    122, /* sys_srv_reboot */
 };
 
 static const uint16_t s_child_start[] = {
@@ -459,89 +450,86 @@ static const uint16_t s_child_start[] = {
     46, /* dash_fermentation */
     46, /* charts_fermentation */
     46, /* preparation */
-    52, /* prep_import */
-    55, /* prep_import_file */
-    55, /* prep_import_can */
-    55, /* prep_import_verify */
-    55, /* prep_equipment */
-    58, /* prep_eq_scan */
-    58, /* prep_eq_map */
-    58, /* prep_eq_versions */
-    58, /* prep_profiles */
-    62, /* prep_prof_list */
-    62, /* prep_prof_new */
-    62, /* prep_prof_copy */
-    62, /* prep_prof_delete */
-    62, /* prep_calibration */
-    65, /* prep_cal_temp */
-    65, /* prep_cal_level */
-    65, /* prep_cal_actuators */
-    65, /* prep_check */
-    69, /* prep_check_list */
-    69, /* prep_check_valves */
-    69, /* prep_check_seal */
-    69, /* prep_check_heat */
-    69, /* prep_export */
-    69, /* diagnostics */
-    76, /* diag_equipment */
-    76, /* diag_test */
-    79, /* diag_test_sensors */
-    79, /* diag_test_actuators */
-    79, /* diag_test_result */
-    79, /* diag_journal */
-    82, /* diag_journal_events */
-    82, /* diag_journal_alarms */
-    82, /* diag_journal_can */
-    82, /* diag_actuators */
-    85, /* diag_act_state */
-    85, /* diag_act_manual */
-    85, /* diag_act_locks */
-    85, /* diag_ai */
-    89, /* diag_ai_status */
-    89, /* diag_ai_predict */
-    89, /* diag_ai_log */
-    89, /* diag_ai_update */
-    89, /* diag_network */
-    93, /* diag_net_can */
-    93, /* diag_net_wifi */
-    93, /* diag_net_api */
-    93, /* diag_net_ping */
-    93, /* diag_export */
-    93, /* system */
-    100, /* sys_interface */
-    104, /* sys_ui_theme */
-    104, /* sys_ui_brightness */
-    104, /* sys_ui_font */
-    104, /* sys_ui_input */
-    104, /* sys_roles */
-    108, /* sys_roles_list */
-    108, /* sys_roles_rights */
-    108, /* sys_roles_pin */
-    108, /* sys_roles_permanent */
-    108, /* sys_io */
-    111, /* sys_io_backup */
-    111, /* sys_io_restore */
-    111, /* sys_io_factory */
-    111, /* sys_update */
-    115, /* sys_update_check */
-    115, /* sys_update_hmi */
-    115, /* sys_update_ctrl */
-    115, /* sys_update_rollback */
-    115, /* sys_api */
-    119, /* sys_api_endpoints */
-    119, /* sys_api_token */
-    119, /* sys_api_rate */
-    119, /* sys_api_clients */
-    119, /* sys_language */
-    123, /* sys_lang_ru */
-    123, /* sys_lang_en */
-    123, /* sys_lang_date */
-    123, /* sys_lang_units */
-    123, /* sys_service */
-    127, /* sys_srv_status */
-    127, /* sys_srv_temp */
-    127, /* sys_srv_logs */
-    127, /* sys_srv_reboot */
+    54, /* prep_import */
+    57, /* prep_import_file */
+    57, /* prep_import_can */
+    57, /* prep_import_verify */
+    57, /* prep_eq_scan */
+    57, /* prep_eq_map */
+    57, /* prep_eq_versions */
+    57, /* prep_profiles */
+    61, /* prep_prof_list */
+    61, /* prep_prof_new */
+    61, /* prep_prof_copy */
+    61, /* prep_prof_delete */
+    61, /* prep_calibration */
+    64, /* prep_cal_temp */
+    64, /* prep_cal_level */
+    64, /* prep_cal_actuators */
+    64, /* prep_check */
+    68, /* prep_check_list */
+    68, /* prep_check_valves */
+    68, /* prep_check_seal */
+    68, /* prep_check_heat */
+    68, /* prep_export */
+    68, /* diagnostics */
+    75, /* diag_test */
+    78, /* diag_test_sensors */
+    78, /* diag_test_actuators */
+    78, /* diag_test_result */
+    78, /* diag_journal */
+    81, /* diag_journal_events */
+    81, /* diag_journal_alarms */
+    81, /* diag_journal_can */
+    81, /* diag_actuators */
+    84, /* diag_act_state */
+    84, /* diag_act_manual */
+    84, /* diag_act_locks */
+    84, /* diag_ai */
+    88, /* diag_ai_status */
+    88, /* diag_ai_predict */
+    88, /* diag_ai_log */
+    88, /* diag_ai_update */
+    88, /* diag_net_can */
+    88, /* diag_net_wifi */
+    88, /* diag_net_api */
+    88, /* diag_net_ping */
+    88, /* diag_export */
+    88, /* system */
+    95, /* sys_interface */
+    99, /* sys_ui_theme */
+    99, /* sys_ui_brightness */
+    99, /* sys_ui_font */
+    99, /* sys_ui_input */
+    99, /* sys_roles */
+    103, /* sys_roles_list */
+    103, /* sys_roles_rights */
+    103, /* sys_roles_pin */
+    103, /* sys_roles_permanent */
+    103, /* sys_io */
+    106, /* sys_io_backup */
+    106, /* sys_io_restore */
+    106, /* sys_io_factory */
+    106, /* sys_update */
+    110, /* sys_update_check */
+    110, /* sys_update_hmi */
+    110, /* sys_update_ctrl */
+    110, /* sys_update_rollback */
+    110, /* sys_api_endpoints */
+    110, /* sys_api_token */
+    110, /* sys_api_rate */
+    110, /* sys_api_clients */
+    110, /* network */
+    118, /* sys_language */
+    122, /* sys_lang_ru */
+    122, /* sys_lang_en */
+    122, /* sys_lang_date */
+    122, /* sys_lang_units */
+    122, /* sys_service */
+    126, /* sys_srv_status */
+    126, /* sys_srv_temp */
+    126, /* sys_srv_logs */
+    126, /* sys_srv_reboot */
 };
 
 static const uint8_t s_child_count[] = {
@@ -591,12 +579,11 @@ static const uint8_t s_child_count[] = {
     2, /* mode_fermentation */
     0, /* dash_fermentation */
     0, /* charts_fermentation */
-    6, /* preparation */
+    8, /* preparation */
     3, /* prep_import */
     0, /* prep_import_file */
     0, /* prep_import_can */
     0, /* prep_import_verify */
-    3, /* prep_equipment */
     0, /* prep_eq_scan */
     0, /* prep_eq_map */
     0, /* prep_eq_versions */
@@ -616,7 +603,6 @@ static const uint8_t s_child_count[] = {
     0, /* prep_check_heat */
     0, /* prep_export */
     7, /* diagnostics */
-    0, /* diag_equipment */
     3, /* diag_test */
     0, /* diag_test_sensors */
     0, /* diag_test_actuators */
@@ -634,7 +620,6 @@ static const uint8_t s_child_count[] = {
     0, /* diag_ai_predict */
     0, /* diag_ai_log */
     0, /* diag_ai_update */
-    4, /* diag_network */
     0, /* diag_net_can */
     0, /* diag_net_wifi */
     0, /* diag_net_api */
@@ -660,11 +645,11 @@ static const uint8_t s_child_count[] = {
     0, /* sys_update_hmi */
     0, /* sys_update_ctrl */
     0, /* sys_update_rollback */
-    4, /* sys_api */
     0, /* sys_api_endpoints */
     0, /* sys_api_token */
     0, /* sys_api_rate */
     0, /* sys_api_clients */
+    8, /* network */
     4, /* sys_language */
     0, /* sys_lang_ru */
     0, /* sys_lang_en */
@@ -688,8 +673,8 @@ static const uint16_t s_children[] = {
     9,
     11,
     46,
-    70,
-    95,
+    69,
+    92,
     22,
     25,
     28,
@@ -726,85 +711,84 @@ static const uint16_t s_children[] = {
     45,
     47,
     51,
-    55,
-    60,
-    64,
-    69,
-    48,
-    49,
-    50,
     52,
     53,
     54,
+    59,
+    63,
+    68,
+    48,
+    49,
+    50,
+    55,
     56,
     57,
     58,
-    59,
+    60,
     61,
     62,
-    63,
+    64,
     65,
     66,
     67,
-    68,
+    14,
+    70,
+    74,
+    78,
+    82,
+    116,
+    91,
     71,
     72,
-    76,
-    80,
-    84,
-    89,
-    94,
     73,
-    74,
     75,
+    76,
     77,
-    78,
     79,
+    80,
     81,
-    82,
     83,
+    84,
     85,
     86,
-    87,
-    88,
-    90,
-    91,
-    92,
     93,
-    96,
-    101,
-    106,
-    110,
-    115,
-    120,
-    125,
-    97,
     98,
+    103,
+    107,
+    116,
+    117,
+    122,
+    94,
+    95,
+    96,
+    97,
     99,
     100,
+    101,
     102,
-    103,
     104,
     105,
-    107,
+    106,
     108,
     109,
+    110,
     111,
+    87,
+    88,
+    89,
+    90,
     112,
     113,
     114,
-    116,
-    117,
+    115,
     118,
     119,
+    120,
     121,
-    122,
     123,
     124,
+    125,
     126,
-    127,
-    128,
-    129,
 };
 
 const char *ui_gen_title(ui_gen_screen_t id)
@@ -905,7 +889,6 @@ lv_obj_t *ui_gen_screen_create(ui_gen_screen_t id,
         case UI_GEN_PREP_IMPORT_FILE: scr = ui_gen_content_create(id); break;
         case UI_GEN_PREP_IMPORT_CAN: scr = ui_gen_content_create(id); break;
         case UI_GEN_PREP_IMPORT_VERIFY: scr = ui_gen_content_create(id); break;
-        case UI_GEN_PREP_EQUIPMENT: scr = ui_gen_content_create(id); break;
         case UI_GEN_PREP_EQ_SCAN: scr = ui_gen_content_create(id); break;
         case UI_GEN_PREP_EQ_MAP: scr = ui_gen_content_create(id); break;
         case UI_GEN_PREP_EQ_VERSIONS: scr = ui_gen_content_create(id); break;
@@ -925,7 +908,6 @@ lv_obj_t *ui_gen_screen_create(ui_gen_screen_t id,
         case UI_GEN_PREP_CHECK_HEAT: scr = ui_gen_content_create(id); break;
         case UI_GEN_PREP_EXPORT: scr = ui_gen_content_create(id); break;
         case UI_GEN_DIAGNOSTICS: scr = ui_gen_content_create(id); break;
-        case UI_GEN_DIAG_EQUIPMENT: scr = ui_gen_content_create(id); break;
         case UI_GEN_DIAG_TEST: scr = ui_gen_content_create(id); break;
         case UI_GEN_DIAG_TEST_SENSORS: scr = ui_gen_content_create(id); break;
         case UI_GEN_DIAG_TEST_ACTUATORS: scr = ui_gen_content_create(id); break;
@@ -943,7 +925,6 @@ lv_obj_t *ui_gen_screen_create(ui_gen_screen_t id,
         case UI_GEN_DIAG_AI_PREDICT: scr = ui_gen_content_create(id); break;
         case UI_GEN_DIAG_AI_LOG: scr = ui_gen_content_create(id); break;
         case UI_GEN_DIAG_AI_UPDATE: scr = ui_gen_content_create(id); break;
-        case UI_GEN_DIAG_NETWORK: scr = ui_gen_content_create(id); break;
         case UI_GEN_DIAG_NET_CAN: scr = ui_gen_content_create(id); break;
         case UI_GEN_DIAG_NET_WIFI: scr = ui_gen_content_create(id); break;
         case UI_GEN_DIAG_NET_API: scr = ui_gen_content_create(id); break;
@@ -969,11 +950,11 @@ lv_obj_t *ui_gen_screen_create(ui_gen_screen_t id,
         case UI_GEN_SYS_UPDATE_HMI: scr = ui_gen_content_create(id); break;
         case UI_GEN_SYS_UPDATE_CTRL: scr = ui_gen_content_create(id); break;
         case UI_GEN_SYS_UPDATE_ROLLBACK: scr = ui_gen_content_create(id); break;
-        case UI_GEN_SYS_API: scr = ui_gen_content_create(id); break;
         case UI_GEN_SYS_API_ENDPOINTS: scr = ui_gen_content_create(id); break;
         case UI_GEN_SYS_API_TOKEN: scr = ui_gen_content_create(id); break;
         case UI_GEN_SYS_API_RATE: scr = ui_gen_content_create(id); break;
         case UI_GEN_SYS_API_CLIENTS: scr = ui_gen_content_create(id); break;
+        case UI_GEN_NETWORK: scr = ui_gen_content_create(id); break;
         case UI_GEN_SYS_LANGUAGE: scr = ui_gen_content_create(id); break;
         case UI_GEN_SYS_LANG_RU: scr = ui_gen_content_create(id); break;
         case UI_GEN_SYS_LANG_EN: scr = ui_gen_content_create(id); break;

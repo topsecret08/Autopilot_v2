@@ -448,7 +448,9 @@
       "parent": "main",
       "children": [
         "prep_import",
-        "prep_equipment",
+        "prep_eq_scan",
+        "prep_eq_map",
+        "prep_eq_versions",
         "prep_profiles",
         "prep_calibration",
         "prep_check",
@@ -494,21 +496,9 @@
       "kind": "leaf"
     },
     {
-      "id": "prep_equipment",
-      "title": "Доступное оборудование",
-      "parent": "preparation",
-      "children": [
-        "prep_eq_scan",
-        "prep_eq_map",
-        "prep_eq_versions"
-      ],
-      "manual": null,
-      "kind": "menu"
-    },
-    {
       "id": "prep_eq_scan",
       "title": "Сканирование",
-      "parent": "prep_equipment",
+      "parent": "preparation",
       "children": [],
       "manual": null,
       "kind": "leaf"
@@ -516,7 +506,7 @@
     {
       "id": "prep_eq_map",
       "title": "Карта каналов",
-      "parent": "prep_equipment",
+      "parent": "preparation",
       "children": [],
       "manual": null,
       "kind": "leaf"
@@ -524,7 +514,7 @@
     {
       "id": "prep_eq_versions",
       "title": "Версии / прошивки",
-      "parent": "prep_equipment",
+      "parent": "preparation",
       "children": [],
       "manual": null,
       "kind": "leaf"
@@ -668,24 +658,16 @@
       "title": "ДИАГНОСТИКА",
       "parent": "main",
       "children": [
-        "diag_equipment",
+        "equipment",
         "diag_test",
         "diag_journal",
         "diag_actuators",
         "diag_ai",
-        "diag_network",
+        "network",
         "diag_export"
       ],
       "manual": "ui_screen_diagnostics_create",
       "kind": "menu"
-    },
-    {
-      "id": "diag_equipment",
-      "title": "Доступное оборудование",
-      "parent": "diagnostics",
-      "children": [],
-      "manual": null,
-      "kind": "leaf"
     },
     {
       "id": "diag_test",
@@ -841,22 +823,9 @@
       "kind": "leaf"
     },
     {
-      "id": "diag_network",
-      "title": "Сеть",
-      "parent": "diagnostics",
-      "children": [
-        "diag_net_can",
-        "diag_net_wifi",
-        "diag_net_api",
-        "diag_net_ping"
-      ],
-      "manual": null,
-      "kind": "menu"
-    },
-    {
       "id": "diag_net_can",
       "title": "CAN",
-      "parent": "diag_network",
+      "parent": "network",
       "children": [],
       "manual": null,
       "kind": "leaf"
@@ -864,7 +833,7 @@
     {
       "id": "diag_net_wifi",
       "title": "Wi-Fi / Ethernet",
-      "parent": "diag_network",
+      "parent": "network",
       "children": [],
       "manual": null,
       "kind": "leaf"
@@ -872,7 +841,7 @@
     {
       "id": "diag_net_api",
       "title": "API-клиенты",
-      "parent": "diag_network",
+      "parent": "network",
       "children": [],
       "manual": null,
       "kind": "leaf"
@@ -880,7 +849,7 @@
     {
       "id": "diag_net_ping",
       "title": "Ping / задержка",
-      "parent": "diag_network",
+      "parent": "network",
       "children": [],
       "manual": null,
       "kind": "leaf"
@@ -902,7 +871,7 @@
         "sys_roles",
         "sys_io",
         "sys_update",
-        "sys_api",
+        "network",
         "sys_language",
         "sys_service"
       ],
@@ -1081,22 +1050,9 @@
       "kind": "leaf"
     },
     {
-      "id": "sys_api",
-      "title": "API",
-      "parent": "system",
-      "children": [
-        "sys_api_endpoints",
-        "sys_api_token",
-        "sys_api_rate",
-        "sys_api_clients"
-      ],
-      "manual": null,
-      "kind": "menu"
-    },
-    {
       "id": "sys_api_endpoints",
       "title": "Endpoints",
-      "parent": "sys_api",
+      "parent": "network",
       "children": [],
       "manual": null,
       "kind": "leaf"
@@ -1104,7 +1060,7 @@
     {
       "id": "sys_api_token",
       "title": "Токен",
-      "parent": "sys_api",
+      "parent": "network",
       "children": [],
       "manual": null,
       "kind": "leaf"
@@ -1112,7 +1068,7 @@
     {
       "id": "sys_api_rate",
       "title": "Rate limit",
-      "parent": "sys_api",
+      "parent": "network",
       "children": [],
       "manual": null,
       "kind": "leaf"
@@ -1120,10 +1076,27 @@
     {
       "id": "sys_api_clients",
       "title": "Активные клиенты",
-      "parent": "sys_api",
+      "parent": "network",
       "children": [],
       "manual": null,
       "kind": "leaf"
+    },
+    {
+      "id": "network",
+      "title": "Сеть и API",
+      "parent": "system",
+      "children": [
+        "diag_net_can",
+        "diag_net_wifi",
+        "diag_net_api",
+        "diag_net_ping",
+        "sys_api_endpoints",
+        "sys_api_token",
+        "sys_api_rate",
+        "sys_api_clients"
+      ],
+      "manual": null,
+      "kind": "menu"
     },
     {
       "id": "sys_language",

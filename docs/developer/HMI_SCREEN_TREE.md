@@ -5,7 +5,7 @@
 > Не редактировать вручную.
 
 - Разрешение: **800x480**, LVGL: **8.3.x**
-- Всего экранов: **130** (меню: 33, листьев: 97)
+- Всего экранов: **127** (меню: 31, листьев: 96)
 - Максимальная глубина от `main`: **3**
 - Корневые разделы: `modes`, `preparation`, `diagnostics`, `system`
 - Глобальные оверлеи из шапки: `help`, `calculators`
@@ -63,10 +63,9 @@ main
 │   │   ├── Из файла (`prep_import_file`)
 │   │   ├── С контроллера по CAN (`prep_import_can`)
 │   │   └── Проверка и применение (`prep_import_verify`)
-│   ├── Доступное оборудование (`prep_equipment`)
-│   │   ├── Сканирование (`prep_eq_scan`)
-│   │   ├── Карта каналов (`prep_eq_map`)
-│   │   └── Версии / прошивки (`prep_eq_versions`)
+│   ├── Сканирование (`prep_eq_scan`)
+│   ├── Карта каналов (`prep_eq_map`)
+│   ├── Версии / прошивки (`prep_eq_versions`)
 │   ├── Профили (`prep_profiles`)
 │   │   ├── Список (`prep_prof_list`)
 │   │   ├── Создать (`prep_prof_new`)
@@ -83,7 +82,7 @@ main
 │   │   └── Нагрев / промывка (`prep_check_heat`)
 │   └── Экспорт настроек (`prep_export`)
 ├── ДИАГНОСТИКА (`diagnostics`)
-│   ├── Доступное оборудование (`diag_equipment`)
+│   ├── Оборудование и каналы (`equipment`)
 │   ├── Тест датчиков и исполнителей (`diag_test`)
 │   │   ├── Датчики (`diag_test_sensors`)
 │   │   ├── Клапаны / насосы / ТЭН (`diag_test_actuators`)
@@ -101,11 +100,15 @@ main
 │   │   ├── Прогнозы / рекомендации (`diag_ai_predict`)
 │   │   ├── Журнал прогнозов (`diag_ai_log`)
 │   │   └── Обновление моделей (`diag_ai_update`)
-│   ├── Сеть (`diag_network`)
+│   ├── Сеть и API (`network`)
 │   │   ├── CAN (`diag_net_can`)
 │   │   ├── Wi-Fi / Ethernet (`diag_net_wifi`)
 │   │   ├── API-клиенты (`diag_net_api`)
-│   │   └── Ping / задержка (`diag_net_ping`)
+│   │   ├── Ping / задержка (`diag_net_ping`)
+│   │   ├── Endpoints (`sys_api_endpoints`)
+│   │   ├── Токен (`sys_api_token`)
+│   │   ├── Rate limit (`sys_api_rate`)
+│   │   └── Активные клиенты (`sys_api_clients`)
 │   └── Экспорт отчёта (`diag_export`)
 └── СИСТЕМА (`system`)
     ├── Интерфейс (`sys_interface`)
@@ -127,7 +130,11 @@ main
     │   ├── Обновить HMI (`sys_update_hmi`)
     │   ├── Обновить контроллер (`sys_update_ctrl`)
     │   └── Откат / Rollback (`sys_update_rollback`)
-    ├── API (`sys_api`)
+    ├── Сеть и API (`network`)
+    │   ├── CAN (`diag_net_can`)
+    │   ├── Wi-Fi / Ethernet (`diag_net_wifi`)
+    │   ├── API-клиенты (`diag_net_api`)
+    │   ├── Ping / задержка (`diag_net_ping`)
     │   ├── Endpoints (`sys_api_endpoints`)
     │   ├── Токен (`sys_api_token`)
     │   ├── Rate limit (`sys_api_rate`)
@@ -149,9 +156,9 @@ main
 | Раздел | Экранов | Листьев | Глубина |
 |---|---:|---:|---:|
 | `modes` · РЕЖИМЫ | 35 | 25 | 3 |
-| `preparation` · ПОДГОТОВКА | 24 | 18 | 3 |
-| `diagnostics` · ДИАГНОСТИКА | 25 | 19 | 3 |
-| `system` · СИСТЕМА | 35 | 27 | 3 |
+| `preparation` · ПОДГОТОВКА | 23 | 18 | 3 |
+| `diagnostics` · ДИАГНОСТИКА | 29 | 23 | 3 |
+| `system` · СИСТЕМА | 39 | 31 | 3 |
 
 ## Все экраны
 
@@ -202,15 +209,14 @@ main
 | `mode_fermentation` | БРОЖЕНИЕ | `modes` | 2 |
 | `dash_fermentation` | Дашборд | `mode_fermentation` | 0 |
 | `charts_fermentation` | Графики | `mode_fermentation` | 0 |
-| `preparation` | ПОДГОТОВКА | `main` | 6 |
+| `preparation` | ПОДГОТОВКА | `main` | 8 |
 | `prep_import` | Импорт настроек режима | `preparation` | 3 |
 | `prep_import_file` | Из файла | `prep_import` | 0 |
 | `prep_import_can` | С контроллера по CAN | `prep_import` | 0 |
 | `prep_import_verify` | Проверка и применение | `prep_import` | 0 |
-| `prep_equipment` | Доступное оборудование | `preparation` | 3 |
-| `prep_eq_scan` | Сканирование | `prep_equipment` | 0 |
-| `prep_eq_map` | Карта каналов | `prep_equipment` | 0 |
-| `prep_eq_versions` | Версии / прошивки | `prep_equipment` | 0 |
+| `prep_eq_scan` | Сканирование | `preparation` | 0 |
+| `prep_eq_map` | Карта каналов | `preparation` | 0 |
+| `prep_eq_versions` | Версии / прошивки | `preparation` | 0 |
 | `prep_profiles` | Профили | `preparation` | 4 |
 | `prep_prof_list` | Список | `prep_profiles` | 0 |
 | `prep_prof_new` | Создать | `prep_profiles` | 0 |
@@ -227,7 +233,6 @@ main
 | `prep_check_heat` | Нагрев / промывка | `prep_check` | 0 |
 | `prep_export` | Экспорт настроек | `preparation` | 0 |
 | `diagnostics` | ДИАГНОСТИКА | `main` | 7 |
-| `diag_equipment` | Доступное оборудование | `diagnostics` | 0 |
 | `diag_test` | Тест датчиков и исполнителей | `diagnostics` | 3 |
 | `diag_test_sensors` | Датчики | `diag_test` | 0 |
 | `diag_test_actuators` | Клапаны / насосы / ТЭН | `diag_test` | 0 |
@@ -245,11 +250,10 @@ main
 | `diag_ai_predict` | Прогнозы / рекомендации | `diag_ai` | 0 |
 | `diag_ai_log` | Журнал прогнозов | `diag_ai` | 0 |
 | `diag_ai_update` | Обновление моделей | `diag_ai` | 0 |
-| `diag_network` | Сеть | `diagnostics` | 4 |
-| `diag_net_can` | CAN | `diag_network` | 0 |
-| `diag_net_wifi` | Wi-Fi / Ethernet | `diag_network` | 0 |
-| `diag_net_api` | API-клиенты | `diag_network` | 0 |
-| `diag_net_ping` | Ping / задержка | `diag_network` | 0 |
+| `diag_net_can` | CAN | `network` | 0 |
+| `diag_net_wifi` | Wi-Fi / Ethernet | `network` | 0 |
+| `diag_net_api` | API-клиенты | `network` | 0 |
+| `diag_net_ping` | Ping / задержка | `network` | 0 |
 | `diag_export` | Экспорт отчёта | `diagnostics` | 0 |
 | `system` | СИСТЕМА | `main` | 7 |
 | `sys_interface` | Интерфейс | `system` | 4 |
@@ -271,11 +275,11 @@ main
 | `sys_update_hmi` | Обновить HMI | `sys_update` | 0 |
 | `sys_update_ctrl` | Обновить контроллер | `sys_update` | 0 |
 | `sys_update_rollback` | Откат / Rollback | `sys_update` | 0 |
-| `sys_api` | API | `system` | 4 |
-| `sys_api_endpoints` | Endpoints | `sys_api` | 0 |
-| `sys_api_token` | Токен | `sys_api` | 0 |
-| `sys_api_rate` | Rate limit | `sys_api` | 0 |
-| `sys_api_clients` | Активные клиенты | `sys_api` | 0 |
+| `sys_api_endpoints` | Endpoints | `network` | 0 |
+| `sys_api_token` | Токен | `network` | 0 |
+| `sys_api_rate` | Rate limit | `network` | 0 |
+| `sys_api_clients` | Активные клиенты | `network` | 0 |
+| `network` | Сеть и API | `system` | 8 |
 | `sys_language` | Язык | `system` | 4 |
 | `sys_lang_ru` | Русский | `sys_language` | 0 |
 | `sys_lang_en` | English | `sys_language` | 0 |

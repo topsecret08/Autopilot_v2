@@ -88,8 +88,8 @@ screens["modes"]["children"] += ["settings", "alarms", "journal", "report"]
 
 # ---------- Подготовка ----------
 add("preparation", "ПОДГОТОВКА", "main", [
-    "prep_import", "prep_equipment", "prep_profiles",
-    "prep_calibration", "prep_check", "prep_export"
+    "prep_import", "prep_eq_scan", "prep_eq_map", "prep_eq_versions",
+    "prep_profiles", "prep_calibration", "prep_check", "prep_export"
 ], manual="ui_screen_preparation_create")
 
 add("prep_import", "Импорт настроек режима", "preparation",
@@ -98,11 +98,9 @@ add("prep_import_file", "Из файла", "prep_import")
 add("prep_import_can", "С контроллера по CAN", "prep_import")
 add("prep_import_verify", "Проверка и применение", "prep_import")
 
-add("prep_equipment", "Доступное оборудование", "preparation",
-    ["prep_eq_scan", "prep_eq_map", "prep_eq_versions"])
-add("prep_eq_scan", "Сканирование", "prep_equipment")
-add("prep_eq_map", "Карта каналов", "prep_equipment")
-add("prep_eq_versions", "Версии / прошивки", "prep_equipment")
+add("prep_eq_scan", "Сканирование", "preparation")
+add("prep_eq_map", "Карта каналов", "preparation")
+add("prep_eq_versions", "Версии / прошивки", "preparation")
 
 add("prep_profiles", "Профили", "preparation",
     ["prep_prof_list", "prep_prof_new", "prep_prof_copy", "prep_prof_delete"])
@@ -133,11 +131,9 @@ add("prep_export", "Экспорт настроек", "preparation")
 
 # ---------- Диагностика ----------
 add("diagnostics", "ДИАГНОСТИКА", "main", [
-    "diag_equipment", "diag_test", "diag_journal", "diag_actuators",
-    "diag_ai", "diag_network", "diag_export"
+    "equipment", "diag_test", "diag_journal", "diag_actuators",
+    "diag_ai", "network", "diag_export"
 ], manual="ui_screen_diagnostics_create")
-
-add("diag_equipment", "Доступное оборудование", "diagnostics")
 
 add("diag_test", "Тест датчиков и исполнителей", "diagnostics",
     ["diag_test_sensors", "diag_test_actuators", "diag_test_result"])
@@ -176,21 +172,19 @@ for sid, t in [
 ]:
     add(sid, t, "diag_ai")
 
-add("diag_network", "Сеть", "diagnostics",
-    ["diag_net_can", "diag_net_wifi", "diag_net_api", "diag_net_ping"])
 for sid, t in [
     ("diag_net_can", "CAN"),
     ("diag_net_wifi", "Wi-Fi / Ethernet"),
     ("diag_net_api", "API-клиенты"),
     ("diag_net_ping", "Ping / задержка"),
 ]:
-    add(sid, t, "diag_network")
+    add(sid, t, "network")
 add("diag_export", "Экспорт отчёта", "diagnostics")
 
 # ---------- Система ----------
 add("system", "СИСТЕМА", "main", [
     "sys_interface", "sys_roles", "sys_io", "sys_update",
-    "sys_api", "sys_language", "sys_service"
+    "network", "sys_language", "sys_service"
 ], manual="ui_screen_system_create")
 
 add("sys_interface", "Интерфейс", "system",
@@ -232,15 +226,18 @@ for sid, t in [
 ]:
     add(sid, t, "sys_update")
 
-add("sys_api", "API", "system",
-    ["sys_api_endpoints", "sys_api_token", "sys_api_rate", "sys_api_clients"])
 for sid, t in [
     ("sys_api_endpoints", "Endpoints"),
     ("sys_api_token", "Токен"),
     ("sys_api_rate", "Rate limit"),
     ("sys_api_clients", "Активные клиенты"),
 ]:
-    add(sid, t, "sys_api")
+    add(sid, t, "network")
+
+add("network", "Сеть и API", "system", [
+    "diag_net_can", "diag_net_wifi", "diag_net_api", "diag_net_ping",
+    "sys_api_endpoints", "sys_api_token", "sys_api_rate", "sys_api_clients"
+])
 
 add("sys_language", "Язык", "system",
     ["sys_lang_ru", "sys_lang_en", "sys_lang_date", "sys_lang_units"])

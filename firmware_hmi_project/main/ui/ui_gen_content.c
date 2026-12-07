@@ -91,6 +91,7 @@ struct screen_ctx {
     uint32_t eq_mask;
     lv_obj_t *eq_test_btn;
     lv_obj_t *eq_test_lbl;
+    lv_obj_t *eq_cb[22];
     lv_obj_t *content;
     uint8_t tab;
     int nfiles;
@@ -1893,6 +1894,54 @@ static void on_eq_check(lv_event_t *e)
     else set_status("Не удалось сохранить настройку в NVS");
 }
 
+static lv_obj_t *s_eq_src_dd;
+
+static void eq_sync_checks(screen_ctx_t *c)
+{
+    if (!c) return;
+    for (int i = 0; i < EQ_N; i++) {
+        if (!c->eq_cb[i]) continue;
+        if (c->eq_mask & (1u << i))
+            lv_obj_add_state(c->eq_cb[i], LV_STATE_CHECKED);
+        else
+            lv_obj_clear_state(c->eq_cb[i], LV_STATE_CHECKED);
+    }
+}
+
+static void eq_apply_mask(screen_ctx_t *c, uint32_t mask)
+{
+    if (!c) return;
+    c->eq_mask = mask;
+    bool ok = eq_mask_store(c->mode, mask);
+    eq_save_sd(c->mode, mask);
+    eq_sync_checks(c);
+    if (ok) eq_report_saved(c->mode);
+    else set_status("Не удалось сохранить настройку в NVS");
+}
+
+static void on_eq_default(lv_event_t *e)
+{
+    (void)e;
+    if (!s_ctx) return;
+    eq_apply_mask(s_ctx, eq_default_mask(s_ctx->mode));
+}
+
+static void on_eq_copy(lv_event_t *e)
+{
+    (void)e;
+    if (!s_ctx || !s_eq_src_dd) return;
+    static const int modes[8] = { 0, 1, 2, 3, 4, 5, 6, 8 };
+    uint16_t sel = lv_dropdown_get_selected(s_eq_src_dd);
+    if (sel > 7) sel = 0;
+    int src = modes[sel];
+    if (src == s_ctx->mode) {
+        set_status("Этот же режим — набор не изменён");
+        return;
+    }
+    eq_apply_mask(s_ctx, eq_mask_load(src));
+    set_status("Скопировано из режима %s (на HMI)", mode_name(src));
+}
+
 static void eq_update_data(screen_ctx_t *c)
 {
     const hmi_telemetry_t *tm = hmi_telemetry_get();
@@ -2015,6 +2064,7 @@ static void equipment_fill(screen_ctx_t *c, lv_obj_t *body, bool embedded)
         lv_checkbox_set_text(cb, "");
         lv_obj_set_size(cb, 40, 40);
         if (c->eq_mask & (1u << i)) lv_obj_add_state(cb, LV_STATE_CHECKED);
+        c->eq_cb[i] = cb;
         lv_obj_add_event_cb(cb, on_eq_check, LV_EVENT_VALUE_CHANGED,
                             (void *)(intptr_t)i);
 
@@ -2049,6 +2099,18 @@ static void equipment_fill(screen_ctx_t *c, lv_obj_t *body, bool embedded)
             lv_obj_set_style_border_width(sp, 0, 0);
             lv_obj_clear_flag(sp, LV_OBJ_FLAG_SCROLLABLE);
         }
+    }
+
+    if (!embedded) {
+        lv_obj_t *row = action_row(body, 44);
+        s_eq_src_dd = lv_dropdown_create(row);
+        lv_obj_set_width(s_eq_src_dd, 190);
+        lv_obj_set_height(s_eq_src_dd, 44);
+        lv_dropdown_set_options(s_eq_src_dd,
+            "Дистилляция\nРектификация\nПивоварня\nПВК\nНБК\nВакуум\n"
+            "Двойная\nБрожение");
+        action_btn(row, "КОПИРОВАТЬ", on_eq_copy, NULL, UI_HMI_PANEL_BG);
+        action_btn(row, "ПО УМОЛЧАНИЮ", on_eq_default, NULL, UI_NEON_BLUE);
     }
 
     c->status = ui_fut_label(body,
@@ -2363,11 +2425,24 @@ static lv_obj_t *files_screen(ui_gen_screen_t id, const char *dir,
 
 /* ======================= рецепты ======================= */
 
+static void recipe_note_selected(screen_ctx_t *c)
+{
+    if (!c) return;
+    char key[16];
+    snprintf(key, sizeof(key), "recipe_%d", c->mode);
+    nvs_handle_t h;
+    if (nvs_open("ui", NVS_READWRITE, &h) != ESP_OK) return;
+    nvs_set_str(h, key, c->sel);
+    nvs_commit(h);
+    nvs_close(h);
+}
+
 static void on_recipe_send(lv_event_t *e)
 {
     int i = (int)(intptr_t)lv_event_get_user_data(e);
     if (!s_ctx) return;
     set_sel_from_index(s_ctx, i);
+    recipe_note_selected(s_ctx);
     esp_err_t err = hmi_can_send_recipe(s_ctx->sel, 1, 8000);
     set_status(err == ESP_OK ? "Рецепт отправлен: %s"
                              : "Ошибка отправки %s (%s)",
@@ -2379,6 +2454,7 @@ static void on_recipe_send_json(lv_event_t *e)
     int i = (int)(intptr_t)lv_event_get_user_data(e);
     if (!s_ctx) return;
     set_sel_from_index(s_ctx, i);
+    recipe_note_selected(s_ctx);
     esp_err_t err = hmi_can_send_recipe(s_ctx->sel, 0, 8000);
     set_status(err == ESP_OK ? "JSON отправлен: %s"
                              : "Ошибка отправки %s (%s)",
