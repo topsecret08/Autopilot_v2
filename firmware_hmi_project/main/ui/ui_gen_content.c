@@ -91,6 +91,8 @@ struct screen_ctx {
     uint32_t eq_mask;
     lv_obj_t *eq_test_btn;
     lv_obj_t *eq_test_lbl;
+    lv_obj_t *content;
+    uint8_t tab;
     int nfiles;
     char files[UI_GEN_MAX_FILES][UI_GEN_PATH_LEN];
     char sel[UI_GEN_PATH_LEN];
@@ -1445,13 +1447,8 @@ static void on_params_reset(lv_event_t *e)
                esp_err_to_name(err));
 }
 
-static lv_obj_t *create_params(ui_gen_screen_t id)
+static void params_fill(screen_ctx_t *c, lv_obj_t *body, bool embedded)
 {
-    lv_obj_t *body = NULL;
-    screen_ctx_t *c = ctx_create(id, mode_name(screen_mode(id)),
-                                 &body);
-    if (!c) return NULL;
-
     lv_obj_t *grid = lv_obj_create(body);
     lv_obj_set_width(grid, LV_PCT(100));
     lv_obj_set_flex_grow(grid, 1);
@@ -1498,13 +1495,22 @@ static lv_obj_t *create_params(ui_gen_screen_t id)
     lv_obj_t *acts = action_row(body, 44);
     action_btn(acts, "ЧИТАТЬ", on_params_read, NULL, 0x2A6E3B);
     action_btn(acts, "СБРОС", on_params_reset, NULL, 0x8A6B16);
-    action_btn(acts, "НАЗАД", on_back_cb, NULL, 0x2A3B4C);
+    if (!embedded)
+        action_btn(acts, "НАЗАД", on_back_cb, NULL, 0x2A3B4C);
 
     c->status = ui_fut_label(body, "Чтение параметров с контроллера...",
                              &cyr_14, C_MUTED);
     lv_obj_set_width(c->status, LV_PCT(100));
 
     for (int i = 0; i < 11; i++) param_show(c, i);
+}
+
+static lv_obj_t *create_params(ui_gen_screen_t id)
+{
+    lv_obj_t *body = NULL;
+    screen_ctx_t *c = ctx_create(id, mode_name(screen_mode(id)), &body);
+    if (!c) return NULL;
+    params_fill(c, body, false);
     c->timer = lv_timer_create(params_tick, 250, c);
     return c->scr;
 }
@@ -1850,14 +1856,10 @@ static lv_obj_t *eq_header_row(lv_obj_t *parent)
     return r;
 }
 
-static lv_obj_t *create_equipment(ui_gen_screen_t id)
+static void equipment_fill(screen_ctx_t *c, lv_obj_t *body, bool embedded)
 {
-    lv_obj_t *body = NULL;
-    int mode = screen_mode(id);
-    screen_ctx_t *c = ctx_create(id, mode_name(mode), &body);
-    if (!c) return NULL;
-    c->mode = mode;
-    c->eq_mask = eq_mask_load(mode);
+    (void)embedded;
+    c->eq_mask = eq_mask_load(c->mode);
 
     eq_header_row(body);
 
@@ -1929,6 +1931,16 @@ static lv_obj_t *create_equipment(ui_gen_screen_t id)
     lv_label_set_long_mode(c->status, LV_LABEL_LONG_DOT);
 
     eq_update_data(c);
+}
+
+static lv_obj_t *create_equipment(ui_gen_screen_t id)
+{
+    lv_obj_t *body = NULL;
+    int mode = screen_mode(id);
+    screen_ctx_t *c = ctx_create(id, mode_name(mode), &body);
+    if (!c) return NULL;
+    c->mode = mode;
+    equipment_fill(c, body, false);
     c->timer = lv_timer_create(equipment_tick, 1000, c);
     return c->scr;
 }
@@ -1972,12 +1984,8 @@ static void limits_tick(lv_timer_t *t)
     limits_apply((screen_ctx_t *)t->user_data);
 }
 
-static lv_obj_t *create_limits(ui_gen_screen_t id)
+static void limits_fill(screen_ctx_t *c, lv_obj_t *body)
 {
-    lv_obj_t *body = NULL;
-    screen_ctx_t *c = ctx_create(id, mode_name(screen_mode(id)),
-                                 &body);
-    if (!c) return NULL;
 
     lv_obj_t *cols = tile_row(body, 0);
     lv_obj_set_flex_grow(cols, 1);
@@ -2005,7 +2013,134 @@ static lv_obj_t *create_limits(ui_gen_screen_t id)
     lv_obj_set_width(c->status, LV_PCT(100));
 
     limits_apply(c);
+}
+
+static lv_obj_t *create_limits(ui_gen_screen_t id)
+{
+    lv_obj_t *body = NULL;
+    screen_ctx_t *c = ctx_create(id, mode_name(screen_mode(id)), &body);
+    if (!c) return NULL;
+    limits_fill(c, body);
     c->timer = lv_timer_create(limits_tick, 500, c);
+    return c->scr;
+}
+
+/* ======================= настройка режима: вкладки (B2) ======================= */
+
+static lv_obj_t *s_tab_btn[4];
+
+static void settings_tab_style(int active)
+{
+    for (int i = 0; i < 4; i++) {
+        if (!s_tab_btn[i]) continue;
+        bool on = (i == active);
+        lv_obj_set_style_bg_color(s_tab_btn[i],
+            lv_color_hex(on ? UI_NEON_BLUE : UI_HMI_PANEL_BG), 0);
+        lv_obj_set_style_border_color(s_tab_btn[i],
+            lv_color_hex(on ? UI_NEON_BLUE : UI_HMI_BORDER), 0);
+        lv_obj_set_style_border_width(s_tab_btn[i], on ? 2 : 1, 0);
+        lv_obj_set_style_shadow_width(s_tab_btn[i], on ? 10 : 0, 0);
+        lv_obj_set_style_shadow_color(s_tab_btn[i],
+            lv_color_hex(UI_NEON_BLUE), 0);
+        lv_obj_set_style_shadow_opa(s_tab_btn[i], LV_OPA_70, 0);
+    }
+}
+
+static void recipes_fill(screen_ctx_t *c, lv_obj_t *body)
+{
+    int l = ui_gen_find("recipe_load");
+    int s = ui_gen_find("recipe_save");
+    int o = ui_gen_find("recipe_io");
+    lv_obj_t *a1 = action_row(body, 44);
+    action_btn(a1, "ЗАГРУЗИТЬ", nav_cb, (void *)(intptr_t)l, UI_NEON_BLUE);
+    action_btn(a1, "СОХРАНИТЬ", nav_cb, (void *)(intptr_t)s, UI_HMI_PANEL_BG);
+    action_btn(a1, "ИМПОРТ / ЭКСПОРТ", nav_cb, (void *)(intptr_t)o,
+               UI_HMI_PANEL_BG);
+    lv_obj_t *cardp = card(body, "РЕЦЕПТЫ", 1);
+    lv_obj_set_width(cardp, LV_PCT(100));
+    lv_obj_t *hint = ui_fut_label(cardp,
+        "Файлы: /sdcard/recipes/*.json\n"
+        "Загрузка отправляет JSON на контроллер по CAN, сохранение пишет "
+        "текущие параметры режима на SD.",
+        &cyr_14, C_MUTED);
+    lv_obj_set_width(hint, LV_PCT(100));
+    lv_label_set_long_mode(hint, LV_LABEL_LONG_WRAP);
+    c->status = ui_fut_label(body, "Рецепты режима", &cyr_12, C_MUTED);
+    lv_obj_set_width(c->status, LV_PCT(100));
+}
+
+static void settings_show(screen_ctx_t *c, int tab)
+{
+    if (!c || !c->content) return;
+    if (s_eq_test_timer) eq_test_finish(true);
+    if (c->timer) {
+        lv_timer_del(c->timer);
+        c->timer = NULL;
+    }
+    for (int i = 0; i < 24; i++) c->lbl[i] = NULL;
+    lv_obj_clean(c->content);
+    c->tab = (uint8_t)tab;
+
+    switch (tab) {
+    case 0:
+        params_fill(c, c->content, true);
+        c->timer = lv_timer_create(params_tick, 250, c);
+        break;
+    case 1:
+        recipes_fill(c, c->content);
+        break;
+    case 2:
+        equipment_fill(c, c->content, true);
+        c->timer = lv_timer_create(equipment_tick, 1000, c);
+        break;
+    case 3:
+    default:
+        limits_fill(c, c->content);
+        c->timer = lv_timer_create(limits_tick, 500, c);
+        break;
+    }
+    settings_tab_style(tab);
+}
+
+static void on_settings_tab(lv_event_t *e)
+{
+    int tab = (int)(intptr_t)lv_event_get_user_data(e);
+    if (s_ctx) settings_show(s_ctx, tab);
+}
+
+static lv_obj_t *create_settings(ui_gen_screen_t id)
+{
+    lv_obj_t *body = NULL;
+    screen_ctx_t *c = ctx_create(id, mode_name(screen_mode(id)), &body);
+    if (!c) return NULL;
+
+    lv_obj_t *bar = tile_row(body, 44);
+    static const char *names[4] = {
+        "ПАРАМЕТРЫ", "РЕЦЕПТЫ", "ОБОРУДОВАНИЕ", "ПРЕДЕЛЫ"
+    };
+    for (int i = 0; i < 4; i++) {
+        lv_obj_t *b = lv_btn_create(bar);
+        lv_obj_set_flex_grow(b, 1);
+        lv_obj_set_height(b, 44);
+        lv_obj_set_style_radius(b, UI_CARD_R, 0);
+        lv_obj_add_event_cb(b, on_settings_tab, LV_EVENT_CLICKED,
+                            (void *)(intptr_t)i);
+        lv_obj_t *l = ui_fut_label(b, names[i], &cyr_12, C_WHITE);
+        lv_obj_center(l);
+        s_tab_btn[i] = b;
+    }
+
+    c->content = lv_obj_create(body);
+    lv_obj_set_width(c->content, LV_PCT(100));
+    lv_obj_set_flex_grow(c->content, 1);
+    lv_obj_set_flex_flow(c->content, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_all(c->content, 0, 0);
+    lv_obj_set_style_pad_gap(c->content, 6, 0);
+    lv_obj_set_style_bg_opa(c->content, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(c->content, 0, 0);
+    lv_obj_clear_flag(c->content, LV_OBJ_FLAG_SCROLLABLE);
+
+    settings_show(c, 0);
     return c->scr;
 }
 
@@ -4529,6 +4664,8 @@ lv_obj_t *ui_gen_content_create(ui_gen_screen_t id)
 
     /* Доска режимов — не сетка детей, а карточки со статусом (B5). */
     if (id == UI_GEN_MODES) return create_modes_board(id);
+    /* Настройка режима — один экран с вкладками (B2). */
+    if (id == UI_GEN_SETTINGS) return create_settings(id);
 
     /* Все узлы дерева с детьми — сетка плиток детей. */
     if (ui_gen_child_count(id) > 0) return create_menu(id);
