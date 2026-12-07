@@ -92,6 +92,7 @@ struct screen_ctx {
     lv_obj_t *eq_test_btn;
     lv_obj_t *eq_test_lbl;
     lv_obj_t *eq_cb[22];
+    lv_obj_t *eq_tbtn[22];
     lv_obj_t *sw_auto;
     lv_obj_t *content;
     uint8_t tab;
@@ -111,6 +112,7 @@ static screen_ctx_t *s_ctx;
 static lv_timer_t *s_eq_test_timer;
 static lv_obj_t *s_eq_test_btn;
 static lv_obj_t *s_eq_test_lbl;
+static int s_eq_test_ch = -1;
 
 /* ======================= общие помощники ======================= */
 
@@ -324,7 +326,14 @@ static void ctx_delete_cb(lv_event_t *e)
         s_eq_test_timer = NULL;
         s_eq_test_btn = NULL;
         s_eq_test_lbl = NULL;
-        hmi_can_enqueue_cmd("{\"cmd\":\"power\",\"value\":0}");
+        if (s_eq_test_ch >= 0) {
+            char json[80];
+            snprintf(json, sizeof(json),
+                     "{\"cmd\":\"actuator_test\",\"channel\":%d,\"ms\":0}",
+                     s_eq_test_ch);
+            hmi_can_enqueue_cmd(json);
+            s_eq_test_ch = -1;
+        }
     }
     if (s_ctx == c) s_ctx = NULL;
     free(c);
@@ -1887,10 +1896,17 @@ static void eq_test_finish(bool send_off)
         lv_timer_del(s_eq_test_timer);
         s_eq_test_timer = NULL;
     }
-    if (send_off) hmi_can_enqueue_cmd("{\"cmd\":\"power\",\"value\":0}");
+    if (send_off && s_eq_test_ch >= 0) {
+        char json[80];
+        snprintf(json, sizeof(json),
+                 "{\"cmd\":\"actuator_test\",\"channel\":%d,\"ms\":0}",
+                 s_eq_test_ch);
+        hmi_can_enqueue_cmd(json);
+    }
     if (s_eq_test_lbl) lv_label_set_text(s_eq_test_lbl, "ТЕСТ");
     s_eq_test_btn = NULL;
     s_eq_test_lbl = NULL;
+    s_eq_test_ch = -1;
 }
 
 static void eq_test_tick(lv_timer_t *t)
@@ -1916,10 +1932,6 @@ static void on_eq_test(lv_event_t *e)
         set_status("Тест остановлен");
         return;
     }
-    if (ch != 0) {
-        set_status("Тест недоступен: в CAN HMI 2.2.0 нет команды ручного управления");
-        return;
-    }
     const hmi_telemetry_t *tm = hmi_telemetry_get();
     const char *why = NULL;
     if (!tm || !tm->link) why = "нет связи CAN";
@@ -1933,16 +1945,21 @@ static void on_eq_test(lv_event_t *e)
         set_status("Тест запрещён: %s", why);
         return;
     }
-    if (hmi_can_enqueue_cmd("{\"cmd\":\"power\",\"value\":10}") != ESP_OK) {
+    char json[96];
+    snprintf(json, sizeof(json),
+             "{\"cmd\":\"actuator_test\",\"channel\":%d,\"ms\":3000}", ch);
+    if (hmi_can_enqueue_cmd(json) != ESP_OK) {
         set_status("Очередь CAN занята");
         return;
     }
+    lv_obj_t *btn = lv_event_get_target(e);
     s_eq_test_left = 3;
-    s_eq_test_btn = c->eq_test_btn;
-    s_eq_test_lbl = c->eq_test_lbl;
+    s_eq_test_ch = ch;
+    s_eq_test_btn = btn;
+    s_eq_test_lbl = lv_obj_get_child(btn, 0);
     if (s_eq_test_lbl) lv_label_set_text(s_eq_test_lbl, "СТОП 3");
     s_eq_test_timer = lv_timer_create(eq_test_tick, 1000, NULL);
-    set_status("Тест ТЭН 10%%: 3 с, авто-стоп");
+    set_status("Тест канала: 3 с, авто-стоп");
 }
 
 static void on_eq_check(lv_event_t *e)
@@ -2076,12 +2093,13 @@ static void eq_update_data(screen_ctx_t *c)
         hmi_storage_sd_ready() ? C_GREEN : C_ORANGE);
 #undef EQV
 
-    if (c->eq_test_btn) {
-        bool allowed = link && tm->sa && !tm->estop_active &&
-                       !tm->actions_blocked && !tm->bench_mode &&
-                       !tm->run && !tm->pause;
-        if (allowed) lv_obj_clear_state(c->eq_test_btn, LV_STATE_DISABLED);
-        else lv_obj_add_state(c->eq_test_btn, LV_STATE_DISABLED);
+    bool allowed = link && tm->sa && !tm->estop_active &&
+                   !tm->actions_blocked && !tm->bench_mode &&
+                   !tm->run && !tm->pause;
+    for (int i = 0; i < EQ_N; i++) {
+        if (!c->eq_tbtn[i]) continue;
+        if (allowed) lv_obj_clear_state(c->eq_tbtn[i], LV_STATE_DISABLED);
+        else lv_obj_add_state(c->eq_tbtn[i], LV_STATE_DISABLED);
     }
 }
 
@@ -2159,11 +2177,7 @@ static void equipment_fill(screen_ctx_t *c, lv_obj_t *body, bool embedded)
                                 (void *)(intptr_t)i);
             lv_obj_t *bl = ui_fut_label(btn, "ТЕСТ", &cyr_14, C_WHITE);
             lv_obj_center(bl);
-            if (i != 0) lv_obj_add_state(btn, LV_STATE_DISABLED);
-            if (i == 0) {
-                c->eq_test_btn = btn;
-                c->eq_test_lbl = bl;
-            }
+            c->eq_tbtn[i] = btn;
         } else {
             lv_obj_t *sp = lv_obj_create(row);
             lv_obj_set_size(sp, 88, 40);

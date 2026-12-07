@@ -83,6 +83,11 @@
 #define CAN_HMI_CMD_PROFILE_INFO        0x25u
 #define CAN_HMI_CMD_MODE_SETTINGS_COPY  0x26u
 #define CAN_HMI_CMD_VERSION             0x27u
+/* Ручной тест исполнителя: p0 = канал 0..9, p1..p2 = длительность мс LE
+ * (0 — немедленно выключить). Каналы: 0 ТЭН LSA, 1 ТЭН разгона GPA6,
+ * 2/3/4 клапаны головы/тело/хвосты, 5 мешалка GPA3, 6 насос охлаждения GPA4,
+ * 7 насос флегмы GPA5, 8 дозатор, 9 резерв GPA7. */
+#define CAN_HMI_CMD_ACTUATOR_TEST       0x28u
 
 /* SET_PARAM p0: param id, p1-p2: int16 value_x100 LE */
 #define CAN_HMI_PARAM_T_FIX         0x01u
