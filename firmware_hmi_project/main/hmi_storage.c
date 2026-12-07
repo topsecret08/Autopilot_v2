@@ -8,9 +8,11 @@
 #include <unistd.h>
 
 #include "driver/gpio.h"
+#include "driver/sdmmc_host.h"
 #include "driver/sdspi_host.h"
 #include "driver/spi_common.h"
 #include "esp_log.h"
+#include "esp_rom_sys.h"
 #include "esp_vfs_fat.h"
 #include "sdmmc_cmd.h"
 
@@ -68,6 +70,67 @@ esp_err_t hmi_storage_ensure_dirs(void)
     return ESP_OK;
 }
 
+/* Bit-banged CMD0 probe: tells us whether the card answers at all, separately
+ * from the driver. Returns the first non-0xFF response byte (0xFF = no card). */
+static uint8_t sd_probe_xfer(uint8_t out)
+{
+    uint8_t in = 0;
+    for (int b = 0; b < 8; ++b) {
+        gpio_set_level(HMI_SD_PIN_MOSI, (out & 0x80) ? 1 : 0);
+        out = (uint8_t)(out << 1);
+        esp_rom_delay_us(1);
+        gpio_set_level(HMI_SD_PIN_CLK, 1);
+        esp_rom_delay_us(1);
+        in = (uint8_t)((in << 1) | (gpio_get_level(HMI_SD_PIN_MISO) ? 1 : 0));
+        gpio_set_level(HMI_SD_PIN_CLK, 0);
+        esp_rom_delay_us(1);
+    }
+    return in;
+}
+
+static uint8_t sd_probe_cmd0(bool cs_low)
+{
+    gpio_reset_pin(HMI_SD_PIN_CLK);
+    gpio_reset_pin(HMI_SD_PIN_MOSI);
+    gpio_reset_pin(HMI_SD_PIN_MISO);
+    gpio_set_direction(HMI_SD_PIN_CLK, GPIO_MODE_OUTPUT);
+    gpio_set_direction(HMI_SD_PIN_MOSI, GPIO_MODE_OUTPUT);
+    gpio_set_direction(HMI_SD_PIN_MISO, GPIO_MODE_INPUT);
+    gpio_set_pull_mode(HMI_SD_PIN_MISO, GPIO_PULLUP_ONLY);
+    gpio_set_level(HMI_SD_PIN_CLK, 0);
+    gpio_set_level(HMI_SD_PIN_MOSI, 1);
+
+    /* ≥74 clocks with CS deasserted so the card can enter its native state. */
+    waveshare_rgb_lcd_exio_set_bits(WAVESHARE_EXIO_TF_CS, true);
+    for (int i = 0; i < 10; ++i) (void)sd_probe_xfer(0xFF);
+
+    waveshare_rgb_lcd_exio_set_bits(WAVESHARE_EXIO_TF_CS, !cs_low);
+    esp_rom_delay_us(50);
+
+    (void)sd_probe_xfer(0x40);   /* CMD0 */
+    (void)sd_probe_xfer(0x00);
+    (void)sd_probe_xfer(0x00);
+    (void)sd_probe_xfer(0x00);
+    (void)sd_probe_xfer(0x00);
+    (void)sd_probe_xfer(0x95);   /* CRC for CMD0 */
+
+    uint8_t r = 0xFF;
+    for (int i = 0; i < 8; ++i) {
+        r = sd_probe_xfer(0xFF);
+        if (r != 0xFF) break;
+    }
+    waveshare_rgb_lcd_exio_set_bits(WAVESHARE_EXIO_TF_CS, true);
+    return r;
+}
+
+static void sd_probe_log(void)
+{
+    uint8_t r_low = sd_probe_cmd0(true);
+    uint8_t r_high = sd_probe_cmd0(false);
+    ESP_LOGI(TAG, "SD CMD0 probe: CS low=0x%02x CS high=0x%02x (0xFF = no card)",
+             r_low, r_high);
+}
+
 static esp_err_t sd_mount_attempt(sdmmc_host_t *host,
                                   sdspi_device_config_t *slot,
                                   esp_vfs_fat_mount_config_t *mc,
@@ -79,9 +142,40 @@ static esp_err_t sd_mount_attempt(sdmmc_host_t *host,
     vTaskDelay(pdMS_TO_TICKS(5));
     waveshare_rgb_lcd_exio_set_bits(WAVESHARE_EXIO_TF_CS, cs_low);
     vTaskDelay(pdMS_TO_TICKS(5));
-
+    uint8_t exio = waveshare_rgb_lcd_exio_read();
+    ESP_LOGI(TAG, "%s: EXIO readback=0x%02x (TF CS bit=%u)", what, exio,
+             (unsigned)((exio & WAVESHARE_EXIO_TF_CS) ? 1 : 0));
     esp_err_t ret = esp_vfs_fat_sdspi_mount(HMI_SD_MOUNT_POINT, host, slot, mc,
                                             &s_card);
+    if (ret != ESP_OK) {
+        ESP_LOGW(TAG, "SD %s failed: %s", what, esp_err_to_name(ret));
+        s_card = NULL;
+        return ret;
+    }
+    ESP_LOGI(TAG, "SD mounted (%s)", what);
+    return ESP_OK;
+}
+
+static esp_err_t sdmmc_mount_attempt(esp_vfs_fat_mount_config_t *mc,
+                                     int freq_khz, const char *what)
+{
+    /* SD-режим (1-bit) не использует CS: EXIO4/D3 держим высоким. */
+    waveshare_rgb_lcd_exio_set_bits(WAVESHARE_EXIO_TF_CS, true);
+    vTaskDelay(pdMS_TO_TICKS(5));
+
+    sdmmc_host_t host = SDMMC_HOST_DEFAULT();
+    host.slot = SDMMC_HOST_SLOT_1;
+    host.max_freq_khz = freq_khz;
+
+    sdmmc_slot_config_t slot = SDMMC_SLOT_CONFIG_DEFAULT();
+    slot.clk = HMI_SD_PIN_CLK;
+    slot.cmd = HMI_SD_PIN_MOSI;
+    slot.d0 = HMI_SD_PIN_MISO;
+    slot.width = 1;
+    slot.flags |= SDMMC_SLOT_FLAG_INTERNAL_PULLUP;
+
+    esp_err_t ret = esp_vfs_fat_sdmmc_mount(HMI_SD_MOUNT_POINT, &host, &slot,
+                                            mc, &s_card);
     if (ret != ESP_OK) {
         ESP_LOGW(TAG, "SD %s failed: %s", what, esp_err_to_name(ret));
         s_card = NULL;
@@ -109,6 +203,13 @@ esp_err_t hmi_storage_init(void)
     } else {
         ESP_LOGI(TAG, "CH422G EXIO4 CS asserted (TF selected)");
     }
+
+    /* Raw CMD0 probe first: it answers "does the card reply at all" without
+     * involving the sdspi driver. Pins are returned to GPIO defaults after. */
+    sd_probe_log();
+    gpio_reset_pin(HMI_SD_PIN_CLK);
+    gpio_reset_pin(HMI_SD_PIN_MOSI);
+    gpio_reset_pin(HMI_SD_PIN_MISO);
 
     sdmmc_host_t host = SDSPI_HOST_DEFAULT();
     host.slot = SPI2_HOST;
@@ -144,25 +245,30 @@ esp_err_t hmi_storage_init(void)
         .allocation_unit_size = 16 * 1024,
     };
 
-    /* A card that is still powering up fails the first init (seen on hardware
-     * as sdmmc_card_init 0x107). Retry a few times before giving up; each
-     * attempt gets a fresh CS high→low edge. */
+    /* 1) SPI mode (vendor wiring: EXIO4 = CS, held low by the expander). */
     esp_err_t ret = ESP_FAIL;
     for (int attempt = 1; attempt <= 3 && ret != ESP_OK; ++attempt) {
         ret = sd_mount_attempt(&host, &slot_config, &mount_config, true,
-                               SDMMC_FREQ_DEFAULT, "CS low 20MHz");
+                               SDMMC_FREQ_DEFAULT, "SPI CS low 20MHz");
         if (ret != ESP_OK) vTaskDelay(pdMS_TO_TICKS(250));
     }
-    /* Диагностические варианты для ревизий платы/карт: инверсный CS и 1 МГц. */
-    if (ret != ESP_OK)
-        ret = sd_mount_attempt(&host, &slot_config, &mount_config, false,
-                               SDMMC_FREQ_DEFAULT, "CS high 20MHz");
     if (ret != ESP_OK)
         ret = sd_mount_attempt(&host, &slot_config, &mount_config, true,
-                               1000, "CS low 1MHz");
+                               1000, "SPI CS low 1MHz");
     if (ret != ESP_OK)
         ret = sd_mount_attempt(&host, &slot_config, &mount_config, false,
-                               1000, "CS high 1MHz");
+                               SDMMC_FREQ_DEFAULT, "SPI CS high 20MHz");
+
+    /* 2) SD 1-bit mode fallback. It does not need CS at all (D3 is held high),
+     *    so it also works if the expander cannot drive EXIO4 low. */
+    if (ret != ESP_OK) {
+        spi_bus_free((spi_host_device_t)host.slot);
+        s_spi_bus_init = false;
+        ret = sdmmc_mount_attempt(&mount_config, SDMMC_FREQ_DEFAULT,
+                                  "SD 1-bit 20MHz");
+        if (ret != ESP_OK)
+            ret = sdmmc_mount_attempt(&mount_config, 1000, "SD 1-bit 1MHz");
+    }
 
     if (ret != ESP_OK) {
         ESP_LOGW(TAG, "SD mount failed: %s (continuing without SD)", esp_err_to_name(ret));
