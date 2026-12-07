@@ -181,8 +181,7 @@ static void on_menu_select(lv_event_t *e)
     case UI_MENU_RECIPES:  t = (ui_target_t){ UI_TARGET_RECIPES, 0 }; break;
     case UI_MENU_PARAMS:   t = (ui_target_t){ UI_TARGET_PARAMS, 0 }; break;
     default:
-        t = (ui_target_t){ UI_TARGET_GEN,
-            *item == UI_MENU_WORK ? UI_GEN_WORK_RECTIFICATION : UI_GEN_MAIN };
+        t = (ui_target_t){ UI_TARGET_GEN, UI_GEN_MAIN };
         break;
     }
     ui_nav_show(t);

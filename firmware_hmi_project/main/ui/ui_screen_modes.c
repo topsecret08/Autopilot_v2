@@ -28,15 +28,15 @@ typedef struct {
 
 /* Порядок и id совпадают с main/core/menu_tree.c и hmi_can.c. */
 static const mode_entry_t s_modes[] = {
-    { "distill", "Дистилляция", "Простой перегон",   UI_GEN_WORK_DISTILLATION },
-    { "rectify", "Ректификация", "Колонна · отбор",  UI_GEN_WORK_RECTIFICATION },
-    { "beer",    "Пивоварня",   "Затор · варка",     UI_GEN_WORK_BEER },
-    { "pvk",     "ПВК",         "Подварка",          UI_GEN_WORK_PVK },
-    { "nbk",     "НБК",         "Настаивание",       UI_GEN_WORK_NBK },
-    { "vacuum",  "Вакуум",      "Вакуумная перегонка", UI_GEN_WORK_VACUUM },
-    { "double",  "Двойная",     "Двойная перегонка", UI_GEN_WORK_DOUBLE },
-    { "gabriel", "Габриэль",    "Метод Габриэля",   UI_GEN_WORK_DOUBLE },
-    { "ferment", "Брожение",    "Термостат",         UI_GEN_WORK_FERMENTATION },
+    { "distill", "Дистилляция", "Простой перегон",   UI_GEN_DASH_DISTILLATION },
+    { "rectify", "Ректификация", "Колонна · отбор",  UI_GEN_DASH_RECTIFICATION },
+    { "beer",    "Пивоварня",   "Затор · варка",     UI_GEN_DASH_BEER },
+    { "pvk",     "ПВК",         "Подварка",          UI_GEN_DASH_PVK },
+    { "nbk",     "НБК",         "Настаивание",       UI_GEN_DASH_NBK },
+    { "vacuum",  "Вакуум",      "Вакуумная перегонка", UI_GEN_DASH_VACUUM },
+    { "double",  "Двойная",     "Двойная перегонка", UI_GEN_DASH_DOUBLE },
+    { "gabriel", "Габриэль",    "Метод Габриэля",   UI_GEN_DASH_DOUBLE },
+    { "ferment", "Брожение",    "Термостат",         UI_GEN_DASH_FERMENTATION },
 };
 
 static lv_event_cb_t s_on_select;
