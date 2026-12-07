@@ -72,6 +72,7 @@ esp_err_t hmi_storage_ensure_dirs(void)
 
 /* Bit-banged CMD0 probe: tells us whether the card answers at all, separately
  * from the driver. Returns the first non-0xFF response byte (0xFF = no card). */
+#if CONFIG_HMI_SD_DEBUG
 static int s_probe_delay_us = 1;
 
 static uint8_t sd_probe_xfer(uint8_t out)
@@ -230,6 +231,7 @@ static void sd_probe_line(void)
     uint8_t native = sd_probe_cmd0_native();
     ESP_LOGI(TAG, "SD native CMD0 response: 0x%02x (0xFF = card silent)", native);
 }
+#endif /* CONFIG_HMI_SD_DEBUG */
 
 static esp_err_t sd_mount_attempt(sdmmc_host_t *host,
                                   sdspi_device_config_t *slot,
@@ -243,9 +245,11 @@ static esp_err_t sd_mount_attempt(sdmmc_host_t *host,
     vTaskDelay(pdMS_TO_TICKS(5));
     waveshare_rgb_lcd_exio_set_bits(WAVESHARE_EXIO_TF_CS, !cs_low);
     vTaskDelay(pdMS_TO_TICKS(5));
+#if CONFIG_HMI_SD_DEBUG
     uint8_t exio = waveshare_rgb_lcd_exio_read();
     ESP_LOGI(TAG, "%s: EXIO readback=0x%02x (TF CS bit=%u)", what, exio,
              (unsigned)((exio & WAVESHARE_EXIO_TF_CS) ? 1 : 0));
+#endif
     esp_err_t ret = esp_vfs_fat_sdspi_mount(HMI_SD_MOUNT_POINT, host, slot, mc,
                                             &s_card);
     if (ret != ESP_OK) {
@@ -307,11 +311,13 @@ esp_err_t hmi_storage_init(void)
 
     /* Raw CMD0 probe first: it answers "does the card reply at all" without
      * involving the sdspi driver. Pins are returned to GPIO defaults after. */
+#if CONFIG_HMI_SD_DEBUG
     sd_probe_log();
     sd_probe_line();
     gpio_reset_pin(HMI_SD_PIN_CLK);
     gpio_reset_pin(HMI_SD_PIN_MOSI);
     gpio_reset_pin(HMI_SD_PIN_MISO);
+#endif
 
     sdmmc_host_t host = SDSPI_HOST_DEFAULT();
     host.slot = SPI2_HOST;
@@ -354,12 +360,14 @@ esp_err_t hmi_storage_init(void)
                                SDMMC_FREQ_DEFAULT, "SPI CS low 20MHz");
         if (ret != ESP_OK) vTaskDelay(pdMS_TO_TICKS(250));
     }
+#if CONFIG_HMI_SD_DEBUG
     if (ret != ESP_OK)
         ret = sd_mount_attempt(&host, &slot_config, &mount_config, true,
                                1000, "SPI CS low 1MHz");
     if (ret != ESP_OK)
         ret = sd_mount_attempt(&host, &slot_config, &mount_config, false,
                                SDMMC_FREQ_DEFAULT, "SPI CS high 20MHz");
+#endif
 
     /* 2) SD 1-bit mode fallback. It does not need CS at all (D3 is held high),
      *    so it also works if the expander cannot drive EXIO4 low. */
@@ -368,8 +376,10 @@ esp_err_t hmi_storage_init(void)
         s_spi_bus_init = false;
         ret = sdmmc_mount_attempt(&mount_config, SDMMC_FREQ_DEFAULT,
                                   "SD 1-bit 20MHz");
+#if CONFIG_HMI_SD_DEBUG
         if (ret != ESP_OK)
             ret = sdmmc_mount_attempt(&mount_config, 1000, "SD 1-bit 1MHz");
+#endif
     }
 
     if (ret != ESP_OK) {
