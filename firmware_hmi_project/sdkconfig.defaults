@@ -26,10 +26,10 @@ CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=16384
 CONFIG_SPIRAM_MALLOC_RESERVE_INTERNAL=32768
 CONFIG_FREERTOS_HZ=1000
 
-# Production build: -Os вместо -Og (debug). Меньше кода -> меньше промахов
-# I-cache при отрисовке, заметно меньше образ. Отладочную сборку можно
-# вернуть через CONFIG_COMPILER_OPTIMIZATION_DEBUG.
-CONFIG_COMPILER_OPTIMIZATION_SIZE=y
+# Production build: -O2 (-Og/-Os уже проходили). Приоритет — скорость
+# отрисовки: flash позволяет (образ ~2.3 МБ из 3 МБ).
+CONFIG_COMPILER_OPTIMIZATION_PERF=y
+# CONFIG_COMPILER_OPTIMIZATION_SIZE is not set
 
 # Wi-Fi AP обслуживает одного клиента (контроллер/телефон) с небольшим HTTP:
 # статические RX/TX и cache-TX буферы живут в internal RAM, поэтому 16/16/32

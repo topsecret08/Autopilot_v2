@@ -45,6 +45,8 @@ static SemaphoreHandle_t s_lvgl_mux;
 static SemaphoreHandle_t s_ui_ready;   /* given once panel, LVGL drivers and tick exist */
 static esp_lcd_panel_handle_t s_panel;
 static esp_lcd_touch_handle_t s_touch;
+static uint32_t s_flush_bands;         /* flush calls (bands) since last heartbeat */
+static uint32_t s_flush_us;            /* total time spent in flush_cb */
 
 static void log_internal_heap(const char *step)
 {
@@ -75,7 +77,10 @@ static void lvgl_flush_cb(lv_disp_drv_t *drv, const lv_area_t *area, lv_color_t 
 {
     esp_lcd_panel_handle_t panel = (esp_lcd_panel_handle_t)drv->user_data;
     int x1 = area->x1, y1 = area->y1, x2 = area->x2 + 1, y2 = area->y2 + 1;
+    int64_t t0 = esp_timer_get_time();
     esp_lcd_panel_draw_bitmap(panel, x1, y1, x2, y2, color_map);
+    s_flush_us += (uint32_t)(esp_timer_get_time() - t0);
+    s_flush_bands++;
     lv_disp_flush_ready(drv);
 }
 
@@ -162,11 +167,20 @@ static void lvgl_task(void *arg)
     }
 
     uint32_t hb_ms = 0;
+    uint32_t hb_max_us = 0;
+    uint32_t hb_sum_us = 0;
+    uint32_t hb_loops = 0;
+    uint32_t hb_bands0 = s_flush_bands;
     while (1) {
         uint32_t wait = 20;
         if (lvgl_lock(-1)) {
+            int64_t t0 = esp_timer_get_time();
             uint32_t ms = lv_timer_handler();
+            uint32_t dt = (uint32_t)(esp_timer_get_time() - t0);
             lvgl_unlock();
+            if (dt > hb_max_us) hb_max_us = dt;
+            hb_sum_us += dt;
+            hb_loops++;
             if (ms < 1) ms = 1;
             if (ms > 20) ms = 20;
             wait = ms;
@@ -175,10 +189,23 @@ static void lvgl_task(void *arg)
 
         hb_ms += wait;
         if (hb_ms >= 5000) {
-            hb_ms = 0;
-            ESP_LOGI(TAG, "alive: heap=%u psram=%u",
+            /* Метрика плавности: худший и средний вызов lv_timer_handler и
+             * сколько полос реально отправлено на панель за окно. */
+            ESP_LOGI(TAG, "alive: heap=%u psram=%u ui: max=%u ms avg=%u ms bands=%u flush=%u us",
                      (unsigned)esp_get_free_heap_size(),
-                     (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+                     (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM),
+                     (unsigned)(hb_max_us / 1000),
+                     (unsigned)(hb_loops ? (hb_sum_us / hb_loops) / 1000 : 0),
+                     (unsigned)(s_flush_bands - hb_bands0),
+                     (unsigned)(s_flush_bands > hb_bands0
+                                    ? s_flush_us / (s_flush_bands - hb_bands0)
+                                    : 0));
+            hb_ms = 0;
+            hb_max_us = 0;
+            hb_sum_us = 0;
+            hb_loops = 0;
+            hb_bands0 = s_flush_bands;
+            s_flush_us = 0;
         }
     }
 }
@@ -219,7 +246,7 @@ void app_main(void)
     log_internal_heap("boot: before lvgl task");
     bool lvgl_task_ok = false;
     bool lvgl_stack_psram = false;
-    if (xTaskCreatePinnedToCoreWithCaps(lvgl_task, "lvgl", 12 * 1024, NULL, 4, NULL, 1,
+    if (xTaskCreatePinnedToCoreWithCaps(lvgl_task, "lvgl", 12 * 1024, NULL, 6, NULL, 1,
                                        MALLOC_CAP_SPIRAM) == pdPASS) {
         ESP_LOGI(TAG, "lvgl task: %u B stack in PSRAM", 12u * 1024u);
         lvgl_task_ok = true;
@@ -229,7 +256,7 @@ void app_main(void)
         log_internal_heap("boot: lvgl psram stack failed");
         const size_t stacks[] = {16 * 1024, 12 * 1024, 8 * 1024};
         for (size_t i = 0; i < sizeof(stacks) / sizeof(stacks[0]); ++i) {
-            if (xTaskCreatePinnedToCore(lvgl_task, "lvgl", stacks[i], NULL, 4, NULL, 1) == pdPASS) {
+            if (xTaskCreatePinnedToCore(lvgl_task, "lvgl", stacks[i], NULL, 6, NULL, 1) == pdPASS) {
                 ESP_LOGI(TAG, "lvgl task: %u B stack in internal RAM", (unsigned)stacks[i]);
                 lvgl_task_ok = true;
                 break;
@@ -283,14 +310,15 @@ void app_main(void)
      * только изменившиеся области; на крайний случай остаётся direct-режим. */
     enum { LVGL_BAND_LINES = 16 };
     size_t band_pixels = (size_t)EXAMPLE_LCD_H_RES * LVGL_BAND_LINES;
-    /* Полоса живёт в PSRAM: internal RAM нужен Wi-Fi/HTTP и LVGL-виджетам
-     * (SPIRAM_MALLOC_ALWAYSINTERNAL), а 25 КБ там на счету. */
+    /* Полоса в internal RAM: LVGL блендит текст/графики без промахов кэша в
+     * PSRAM (после -Os и ужатых Wi-Fi буферов там ~76 КБ). Если RAM нет —
+     * падаем в PSRAM, затем в direct-режим. */
     void *band = heap_caps_malloc(band_pixels * sizeof(lv_color_t),
-                                  MALLOC_CAP_SPIRAM);
+                                  MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
     bool partial = band != NULL;
     if (!partial)
         band = heap_caps_malloc(band_pixels * sizeof(lv_color_t),
-                                MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+                                MALLOC_CAP_SPIRAM);
     if (band) partial = true;
 
     static lv_disp_draw_buf_t draw_buf;

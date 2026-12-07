@@ -93,6 +93,10 @@ struct screen_ctx {
     int confirm_ms;      /* двухшаговое подтверждение */
     lv_obj_t *lbl[24];   /* обновляемые значения */
     float pf_val[11];
+    /* Дашборд: последние значения, отправленные в график (чтобы не
+     * перерисовывать его, когда данные не изменились). */
+    float last_tc, last_second, last_p;
+    bool chart_ok;
     lv_chart_series_t *ser[3];
     lv_obj_t *chart;
     lv_obj_t *slider;
@@ -386,6 +390,47 @@ static void set_lbl(lv_obj_t *lbl, const char *text, lv_color_t color)
     lv_obj_set_style_text_color(lbl, color, 0);
 }
 
+/* Периодические экраны обновляются раз в секунду, а lv_label_set_text_fmt()
+ * инвалидирует метку даже при том же тексте. Не трогаем метку, если строка
+ * не изменилась — иначе весь дашборд перерисовывается впустую. Длинные
+ * строки (>127) собираются в куче, чтобы ничего не обрезать. */
+static void set_text_if_changed(lv_obj_t *lbl, const char *fmt, ...)
+{
+    if (!lbl || !fmt) return;
+
+    va_list ap, ap2;
+    va_start(ap, fmt);
+    va_copy(ap2, ap);
+    int need = vsnprintf(NULL, 0, fmt, ap);
+    va_end(ap);
+    if (need < 0) { va_end(ap2); return; }
+
+    char stackbuf[128];
+    char *buf = stackbuf;
+    if ((size_t)need >= sizeof(stackbuf)) {
+        buf = (char *)malloc((size_t)need + 1);
+        if (!buf) { va_end(ap2); return; }
+    }
+    vsnprintf(buf, (size_t)need + 1, fmt, ap2);
+    va_end(ap2);
+
+    const char *cur = lv_label_get_text(lbl);
+    if (cur && strcmp(cur, buf) == 0) {
+        if (buf != stackbuf) free(buf);
+        return;
+    }
+    lv_label_set_text(lbl, buf);
+    if (buf != stackbuf) free(buf);
+}
+
+static void set_str_if_changed(lv_obj_t *lbl, const char *text)
+{
+    if (!lbl || !text) return;
+    const char *cur = lv_label_get_text(lbl);
+    if (cur && strcmp(cur, text) == 0) return;
+    lv_label_set_text(lbl, text);
+}
+
 static void fmt_uptime(uint32_t sec, char *out, size_t len)
 {
     unsigned d = sec / 86400u;
@@ -612,7 +657,7 @@ static int scan_files(const char *dir, const char *ext,
             if (len < el) continue;
             if (strcmp(raw[i] + len - el, ext) != 0) continue;
         }
-        snprintf(names[k], UI_GEN_PATH_LEN, "%s", raw[i]);
+        snprintf(names[k], UI_GEN_PATH_LEN, "%.*s", UI_GEN_PATH_LEN - 1, raw[i]);
         k++;
     }
     return k;
@@ -969,123 +1014,137 @@ static void dash_apply(screen_ctx_t *c)
 
     switch (c->mode) {
     case 0: /* дистилляция */
-        lv_label_set_text_fmt(c->lbl[0], link ? "%.1f / %.1f °C" : "нет данных",
+        set_text_if_changed(c->lbl[0], link ? "%.1f / %.1f °C" : "нет данных",
                               (double)tc, (double)m);
-        lv_label_set_text_fmt(c->lbl[1], "%.0f%% · %lu мл",
+        set_text_if_changed(c->lbl[1], "%.0f%% · %lu мл",
                               (double)tm->p, (unsigned long)tm->body);
         if (c->lbl[4])
-            lv_label_set_text_fmt(c->lbl[4], "стадия %u · %s",
+            set_text_if_changed(c->lbl[4], "стадия %u · %s",
                                   (unsigned)tm->stg, up);
         break;
     case 1: { /* ректификация: ΔT — главный показатель качества */
         float dt = finite_or(c->pf_val[4], 0.0f);
-        lv_label_set_text_fmt(c->lbl[0], link ? "%.1f / %.1f °C" : "нет данных",
+        set_text_if_changed(c->lbl[0], link ? "%.1f / %.1f °C" : "нет данных",
                               (double)tc, (double)m);
-        lv_label_set_text_fmt(c->lbl[1], "ΔT %.2f", (double)dt);
+        set_text_if_changed(c->lbl[1], "ΔT %.2f", (double)dt);
         lv_color_t want = (dt >= 1.0f) ? C_RED :
                           (dt > 0.0f && dt <= 0.3f) ? C_GREEN : C_YELLOW;
         if (lv_color_to32(lv_obj_get_style_text_color(c->lbl[1], 0)) !=
             lv_color_to32(want))
             lv_obj_set_style_text_color(c->lbl[1], want, 0);
         if (c->lbl[4])
-            lv_label_set_text_fmt(c->lbl[4], "%lu мл · стадия %u",
+            set_text_if_changed(c->lbl[4], "%lu мл · стадия %u",
                                   (unsigned long)tm->body, (unsigned)tm->stg);
         break;
     }
     case 2: /* пивоварня */
-        lv_label_set_text_fmt(c->lbl[0], link ? "%.1f / %.1f °C" : "нет данных",
+        set_text_if_changed(c->lbl[0], link ? "%.1f / %.1f °C" : "нет данных",
                               (double)c->pf_val[2], (double)c->pf_val[3]);
-        lv_label_set_text_fmt(c->lbl[1], "ур. %u%% · %.0f%%",
+        set_text_if_changed(c->lbl[1], "ур. %u%% · %.0f%%",
                               (unsigned)tm->lv, (double)tm->p);
         if (c->lbl[4])
-            lv_label_set_text_fmt(c->lbl[4], "%s · стадия %u", up,
+            set_text_if_changed(c->lbl[4], "%s · стадия %u", up,
                                   (unsigned)tm->stg);
         break;
     case 3: /* ПВК */
         if (link && tm->pt506_bar >= 0 && tm->pt506_bar <= 10)
-            lv_label_set_text_fmt(c->lbl[0], "%.1f °C · %.2f бар",
+            set_text_if_changed(c->lbl[0], "%.1f °C · %.2f бар",
                                   (double)c->pf_val[3], (double)tm->pt506_bar);
         else
-            lv_label_set_text(c->lbl[0], "нет данных PT-506");
-        lv_label_set_text_fmt(c->lbl[1], "ур. %u%% · %.0f%%",
+            set_str_if_changed(c->lbl[0], "нет данных PT-506");
+        set_text_if_changed(c->lbl[1], "ур. %u%% · %.0f%%",
                               (unsigned)tm->lv, (double)tm->p);
         if (c->lbl[4])
-            lv_label_set_text_fmt(c->lbl[4], "стадия %u · %s",
+            set_text_if_changed(c->lbl[4], "стадия %u · %s",
                                   (unsigned)tm->stg, up);
         break;
     case 4: /* НБК */
-        lv_label_set_text_fmt(c->lbl[0], link ? "%.1f °C" : "нет данных",
+        set_text_if_changed(c->lbl[0], link ? "%.1f °C" : "нет данных",
                               (double)c->pf_val[3]);
-        lv_label_set_text_fmt(c->lbl[1], "%.1f л/мин", (double)tm->flow);
+        set_text_if_changed(c->lbl[1], "%.1f л/мин", (double)tm->flow);
         if (c->lbl[4])
-            lv_label_set_text_fmt(c->lbl[4], "%lu мл · ур. %u%%",
+            set_text_if_changed(c->lbl[4], "%lu мл · ур. %u%%",
                                   (unsigned long)tm->body, (unsigned)tm->lv);
         break;
     case 5: /* вакуум */
         if (link && tm->baro > 0.01f)
-            lv_label_set_text_fmt(c->lbl[0], "%.0f мбар", (double)baro_mbar);
+            set_text_if_changed(c->lbl[0], "%.0f мбар", (double)baro_mbar);
         else
-            lv_label_set_text(c->lbl[0], "нет данных");
-        lv_label_set_text_fmt(c->lbl[1], "%.1f °C · %.0f мбар",
+            set_str_if_changed(c->lbl[0], "нет данных");
+        set_text_if_changed(c->lbl[1], "%.1f °C · %.0f мбар",
                               (double)tc, (double)baro_mbar);
         if (c->lbl[4])
-            lv_label_set_text_fmt(c->lbl[4], "%.1f л/мин", (double)tm->flow);
+            set_text_if_changed(c->lbl[4], "%.1f л/мин", (double)tm->flow);
         break;
     case 6:
     case 7: /* двойная / Габриэль */
-        lv_label_set_text_fmt(c->lbl[0], link ? "%.1f °C" : "нет данных",
+        set_text_if_changed(c->lbl[0], link ? "%.1f °C" : "нет данных",
                               (double)tc);
-        lv_label_set_text_fmt(c->lbl[1], link ? "%.1f °C" : "нет данных",
+        set_text_if_changed(c->lbl[1], link ? "%.1f °C" : "нет данных",
                               (double)m);
         if (c->lbl[4])
-            lv_label_set_text_fmt(c->lbl[4], "%lu / %lu / %lu мл",
+            set_text_if_changed(c->lbl[4], "%lu / %lu / %lu мл",
                                   (unsigned long)tm->heads,
                                   (unsigned long)tm->body,
                                   (unsigned long)tm->tails);
         break;
     case 8: /* брожение */
-        lv_label_set_text_fmt(c->lbl[0], link ? "%.1f / %.1f °C" : "нет данных",
+        set_text_if_changed(c->lbl[0], link ? "%.1f / %.1f °C" : "нет данных",
                               (double)c->pf_val[2], (double)c->pf_val[3]);
-        lv_label_set_text_fmt(c->lbl[1], "ур. %u%% · %.0f%%",
+        set_text_if_changed(c->lbl[1], "ур. %u%% · %.0f%%",
                               (unsigned)tm->lv, (double)tm->p);
         if (c->lbl[4])
-            lv_label_set_text_fmt(c->lbl[4], "%s · стадия %u", up,
+            set_text_if_changed(c->lbl[4], "%s · стадия %u", up,
                                   (unsigned)tm->stg);
         break;
     default:
-        lv_label_set_text_fmt(c->lbl[0], "%.1f / %.1f °C", (double)tc,
+        set_text_if_changed(c->lbl[0], "%.1f / %.1f °C", (double)tc,
                               (double)ts);
-        lv_label_set_text_fmt(c->lbl[1], "%.0f%% · %s", (double)tm->p, up);
+        set_text_if_changed(c->lbl[1], "%.0f%% · %s", (double)tm->p, up);
         break;
     }
 
 
-    lv_label_set_text_fmt(c->lbl[2], "МОЩНОСТЬ %u%%", (unsigned)tm->p);
+    set_text_if_changed(c->lbl[2], "МОЩНОСТЬ %u%%", (unsigned)tm->p);
 
     if (c->lbl[3]) {
-        lv_label_set_text_fmt(c->lbl[3], "CAN: %s · стадия %u",
-                              link ? "ЕСТЬ" : "НЕТ", (unsigned)tm->stg);
-        lv_obj_set_style_text_color(c->lbl[3], link ? C_GREEN : C_ORANGE, 0);
+        set_text_if_changed(c->lbl[3], "CAN: %s · стадия %u",
+                            link ? "ЕСТЬ" : "НЕТ", (unsigned)tm->stg);
+        lv_color_t want = link ? C_GREEN : C_ORANGE;
+        if (lv_color_to32(lv_obj_get_style_text_color(c->lbl[3], 0)) !=
+            lv_color_to32(want))
+            lv_obj_set_style_text_color(c->lbl[3], want, 0);
     }
 
     if (c->slider && !lv_obj_has_state(c->slider, LV_STATE_PRESSED))
         lv_slider_set_value(c->slider, (int32_t)tm->p, LV_ANIM_OFF);
 
     if (c->chart) {
-        lv_chart_set_next_value(c->chart, c->ser[0], (lv_coord_t)(tc * 10));
         lv_coord_t second;
         if (c->mode == 5)
             second = (lv_coord_t)(baro_mbar);
         else if (c->mode == 2 || c->mode == 3 || c->mode == 8)
             second = (lv_coord_t)(c->pf_val[3] * 10);
-        else if (c->mode == 1)
-            second = (lv_coord_t)(m * 10);
         else
             second = (lv_coord_t)(m * 10);
-        lv_chart_set_next_value(c->chart, c->ser[1], second);
-        if (c->ser[2])
-            lv_chart_set_next_value(c->chart, c->ser[2],
-                                    (lv_coord_t)(tm->p * 10));
+        lv_coord_t first = (lv_coord_t)(tc * 10);
+        lv_coord_t power = (lv_coord_t)(tm->p * 10);
+
+        /* Не двигаем график, если данные не изменились: иначе карта
+         * (≈90 тыс. px) перерисовывается каждую секунду впустую. */
+        if (!c->chart_ok ||
+            abs((int)first - (int)c->last_tc) >= 1 ||
+            abs((int)second - (int)c->last_second) >= 1 ||
+            abs((int)power - (int)c->last_p) >= 1) {
+            lv_chart_set_next_value(c->chart, c->ser[0], first);
+            lv_chart_set_next_value(c->chart, c->ser[1], second);
+            if (c->ser[2])
+                lv_chart_set_next_value(c->chart, c->ser[2], power);
+            c->last_tc = (float)first;
+            c->last_second = (float)second;
+            c->last_p = (float)power;
+            c->chart_ok = true;
+        }
     }
 }
 
@@ -1273,7 +1332,7 @@ static lv_obj_t *create_dashboard(ui_gen_screen_t id)
 
     dash_read_mode(c);
     dash_apply(c);
-    c->timer = lv_timer_create(dash_tick, 500, c);
+    c->timer = lv_timer_create(dash_tick, 1000, c);
     return c->scr;
 }
 
@@ -1379,7 +1438,7 @@ static void journal_load(screen_ctx_t *c)
     } else if (n == 0) {
         snprintf(info, sizeof(info), "0 байт · %s", c->sel);
         set_lbl(c->lbl[0], info, C_YELLOW);
-        lv_label_set_text_fmt(c->lbl[1],
+        set_text_if_changed(c->lbl[1],
             "Файл пуст или ещё не создан: %s\nЗаписи появятся после первых "
             "операций, аварий или обмена по CAN.", c->sel);
     } else {
@@ -1467,7 +1526,7 @@ static void alarms_apply(screen_ctx_t *c)
     set_lbl(c->lbl[2], tm->flood_active ? "АКТИВЕН" : "OK",
             tm->flood_active ? C_ORANGE : C_GREEN);
     if (tm->eq_lock_active) {
-        lv_label_set_text_fmt(c->lbl[3], "ФАЗА %u", (unsigned)tm->eq_lock_phase);
+        set_text_if_changed(c->lbl[3], "ФАЗА %u", (unsigned)tm->eq_lock_phase);
         lv_obj_set_style_text_color(c->lbl[3], C_YELLOW, 0);
     } else {
         set_lbl(c->lbl[3], "IDLE", C_WHITE);
@@ -2360,7 +2419,7 @@ static void limits_apply(screen_ctx_t *c)
                     v >= 0.5f ? C_GREEN : C_MUTED);
         } else {
             int dec = (fields[i] == 0) ? 0 : 1;
-            lv_label_set_text_fmt(c->lbl[i], "%.*f", dec, (double)v);
+            set_text_if_changed(c->lbl[i], "%.*f", dec, (double)v);
             lv_obj_set_style_text_color(c->lbl[i], C_WHITE, 0);
         }
     }
@@ -2729,7 +2788,7 @@ static lv_obj_t *create_recipe_save(ui_gen_screen_t id)
     lv_obj_set_width(cardp, LV_PCT(100));
     for (int i = 0; i < 11; i++) {
         row_item(cardp, param_name(c->mode, i), "—", C_WHITE, &c->lbl[i]);
-        lv_label_set_text_fmt(c->lbl[i], "—");
+        set_text_if_changed(c->lbl[i], "—");
     }
 
     c->status = ui_fut_label(body,
@@ -3185,13 +3244,13 @@ static void meas_tick(lv_timer_t *t)
     if (!c || !tm) return;
     switch (c->aux) {
     case 0: /* температура */
-        lv_label_set_text_fmt(c->lbl[0], "%.2f °C", (double)tm->tc);
-        lv_label_set_text_fmt(c->lbl[1], "%.2f °C", (double)tm->ts);
-        lv_label_set_text_fmt(c->lbl[2], "%.2f °C", (double)(tm->ts - tm->tc));
-        lv_label_set_text_fmt(c->lbl[3], "%.0f %%", (double)tm->p);
+        set_text_if_changed(c->lbl[0], "%.2f °C", (double)tm->tc);
+        set_text_if_changed(c->lbl[1], "%.2f °C", (double)tm->ts);
+        set_text_if_changed(c->lbl[2], "%.2f °C", (double)(tm->ts - tm->tc));
+        set_text_if_changed(c->lbl[3], "%.0f %%", (double)tm->p);
         break;
     case 1: /* уровень */
-        lv_label_set_text_fmt(c->lbl[0], "%u %%", (unsigned)tm->lv);
+        set_text_if_changed(c->lbl[0], "%u %%", (unsigned)tm->lv);
         set_lbl(c->lbl[1], tm->volume_overflow ? "ПЕРЕПОЛНЕНИЕ" : "OK",
                 tm->volume_overflow ? C_RED : C_GREEN);
         set_lbl(c->lbl[2], tm->volume_no_flow ? "НЕТ ПОТОКА" : "OK",
@@ -3200,7 +3259,7 @@ static void meas_tick(lv_timer_t *t)
                 tm->volume_guard_active ? C_YELLOW : C_GREEN);
         break;
     case 2: /* приводы */
-        lv_label_set_text_fmt(c->lbl[0], "%.0f %%", (double)tm->p);
+        set_text_if_changed(c->lbl[0], "%.0f %%", (double)tm->p);
         set_lbl(c->lbl[1], tm->r ? "ВКЛ" : "ВЫКЛ", tm->r ? C_GREEN : C_MUTED);
         set_lbl(c->lbl[2], tm->flood_active ? "БЛОК" : "OK",
                 tm->flood_active ? C_ORANGE : C_GREEN);
@@ -3231,27 +3290,27 @@ static void meas_tick(lv_timer_t *t)
                 tm->volume_guard_active ? C_YELLOW : C_GREEN);
         break;
     case 5: /* герметичность */
-        lv_label_set_text_fmt(c->lbl[0], "%.2f бар", (double)tm->baro);
-        lv_label_set_text_fmt(c->lbl[1], "%.2f бар", (double)tm->pt506_bar);
-        lv_label_set_text_fmt(c->lbl[2], "%.1f кПа", (double)tm->xgzp_kpa);
+        set_text_if_changed(c->lbl[0], "%.2f бар", (double)tm->baro);
+        set_text_if_changed(c->lbl[1], "%.2f бар", (double)tm->pt506_bar);
+        set_text_if_changed(c->lbl[2], "%.1f кПа", (double)tm->xgzp_kpa);
         set_lbl(c->lbl[3], tm->zmpt_fault ? "ОШИБКА" : "OK",
                 tm->zmpt_fault ? C_ORANGE : C_GREEN);
         break;
     case 6: /* нагрев */
-        lv_label_set_text_fmt(c->lbl[0], "%.2f °C", (double)tm->tc);
-        lv_label_set_text_fmt(c->lbl[1], "%.2f °C", (double)tm->ts);
-        lv_label_set_text_fmt(c->lbl[2], "%.0f %%", (double)tm->p);
+        set_text_if_changed(c->lbl[0], "%.2f °C", (double)tm->tc);
+        set_text_if_changed(c->lbl[1], "%.2f °C", (double)tm->ts);
+        set_text_if_changed(c->lbl[2], "%.0f %%", (double)tm->p);
         set_lbl(c->lbl[3], tm->r ? "ВКЛ" : "ВЫКЛ", tm->r ? C_GREEN : C_MUTED);
         break;
     case 7: /* ручное управление, диагностика */
-        lv_label_set_text_fmt(c->lbl[0], "%.0f %%", (double)tm->p);
+        set_text_if_changed(c->lbl[0], "%.0f %%", (double)tm->p);
         set_lbl(c->lbl[1], tm->r ? "ВКЛ" : "ВЫКЛ", tm->r ? C_GREEN : C_MUTED);
         set_lbl(c->lbl[2], tm->flood_active ? "БЛОК" : "OK",
                 tm->flood_active ? C_ORANGE : C_GREEN);
         set_lbl(c->lbl[3], tm->eq_lock_active ? "БЛОК" : "OK",
                 tm->eq_lock_active ? C_YELLOW : C_GREEN);
-        lv_label_set_text_fmt(c->lbl[4], "%u %%", (unsigned)tm->lv);
-        lv_label_set_text_fmt(c->lbl[5], "%.1f °C", (double)tm->tc);
+        set_text_if_changed(c->lbl[4], "%u %%", (unsigned)tm->lv);
+        set_text_if_changed(c->lbl[5], "%.1f °C", (double)tm->tc);
         break;
     default:
         break;
@@ -3387,7 +3446,7 @@ static void sensors_tick(lv_timer_t *t)
     for (int i = 0; i < 8; i++) {
         bool ok = isfinite(items[i].v) && items[i].v >= items[i].lo &&
                   items[i].v <= items[i].hi;
-        lv_label_set_text_fmt(c->lbl[i], "%.2f %s · %s",
+        set_text_if_changed(c->lbl[i], "%.2f %s · %s",
                               (double)items[i].v, items[i].unit,
                               ok ? "OK" : "ВНЕ ДИАПАЗОНА");
         lv_obj_set_style_text_color(c->lbl[i], ok ? C_GREEN : C_ORANGE, 0);
@@ -3662,7 +3721,7 @@ static void ai_predict_apply(screen_ctx_t *c)
         if (p.next[i] == HMI_SCR_NONE) {
             lv_label_set_text(c->lbl[i], "—");
         } else {
-            lv_label_set_text_fmt(c->lbl[i], "%s · %.0f %%",
+            set_text_if_changed(c->lbl[i], "%s · %.0f %%",
                                   hmi_screen_name(p.next[i]),
                                   (double)(p.confidence[i] * 100.0f));
         }
@@ -4387,7 +4446,7 @@ static void ota_show_state(screen_ctx_t *c)
     hmi_can_get_ota(&state, &progress);
     uint8_t err = hmi_can_get_ota_error();
     if (c && c->lbl[0])
-        lv_label_set_text_fmt(c->lbl[0], "state %u · %u %% · err %u",
+        set_text_if_changed(c->lbl[0], "state %u · %u %% · err %u",
                               (unsigned)state, (unsigned)progress,
                               (unsigned)err);
 }
