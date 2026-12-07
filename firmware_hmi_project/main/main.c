@@ -265,11 +265,6 @@ void app_main(void)
 
     lv_init();
 
-    /* RGB direct mode, as in the official example (tear-avoid "Mode 3"): LVGL
-     * draws straight into the two PSRAM frame buffers of the panel. This saves
-     * the 1.5 MB of extra LVGL buffers and the full-frame memcpy that
-     * esp_lcd_panel_draw_bitmap() did on every refresh (it detects its own
-     * frame buffers and only switches the displayed one). */
     size_t buf_pixels = EXAMPLE_LCD_H_RES * EXAMPLE_LCD_V_RES;
     void *fb0 = NULL;
     void *fb1 = NULL;
@@ -278,20 +273,44 @@ void app_main(void)
         ESP_LOGE(TAG, "RGB frame buffers unavailable: %s", esp_err_to_name(fb_err));
     }
     ESP_ERROR_CHECK(fb_err);
-    ESP_LOGI(TAG, "ui: LVGL draws into panel frame buffers %p / %p", fb0, fb1);
+    ESP_LOGI(TAG, "ui: RGB frame buffers %p / %p", fb0, fb1);
+
+    /* Полный кадр 800x480 в direct-режиме перерисовывает 768 КБ PSRAM на
+     * каждое изменение (дашборд обновляется дважды в секунду) — это и видно
+     * как «дёргание». Рисуем в небольшую полосу в internal RAM и копируем
+     * только изменившиеся области; на крайний случай остаётся direct-режим. */
+    enum { LVGL_BAND_LINES = 16 };
+    size_t band_pixels = (size_t)EXAMPLE_LCD_H_RES * LVGL_BAND_LINES;
+    /* Полоса живёт в PSRAM: internal RAM нужен Wi-Fi/HTTP и LVGL-виджетам
+     * (SPIRAM_MALLOC_ALWAYSINTERNAL), а 25 КБ там на счету. */
+    void *band = heap_caps_malloc(band_pixels * sizeof(lv_color_t),
+                                  MALLOC_CAP_SPIRAM);
+    bool partial = band != NULL;
+    if (!partial)
+        band = heap_caps_malloc(band_pixels * sizeof(lv_color_t),
+                                MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    if (band) partial = true;
 
     static lv_disp_draw_buf_t draw_buf;
-    lv_disp_draw_buf_init(&draw_buf, (lv_color_t *)fb0, (lv_color_t *)fb1, buf_pixels);
-
     static lv_disp_drv_t disp_drv;
+
+    if (partial) {
+        lv_disp_draw_buf_init(&draw_buf, (lv_color_t *)band, NULL, band_pixels);
+        ESP_LOGI(TAG, "ui: partial render, %d-line band", LVGL_BAND_LINES);
+    } else {
+        lv_disp_draw_buf_init(&draw_buf, (lv_color_t *)fb0, (lv_color_t *)fb1,
+                              buf_pixels);
+        ESP_LOGW(TAG, "ui: no band buffer, direct render into panel FBs");
+    }
+
     lv_disp_drv_init(&disp_drv);
     disp_drv.hor_res = EXAMPLE_LCD_H_RES;
     disp_drv.ver_res = EXAMPLE_LCD_V_RES;
     disp_drv.flush_cb = lvgl_flush_cb;
     disp_drv.draw_buf = &draw_buf;
     disp_drv.user_data = s_panel;
-    disp_drv.full_refresh = 1;
-    disp_drv.direct_mode = 1;   /* draw_buf holds the panel's own frame buffers */
+    disp_drv.full_refresh = partial ? 0 : 1;
+    disp_drv.direct_mode = partial ? 0 : 1;
     lv_disp_t *disp = lv_disp_drv_register(&disp_drv);
     assert(disp != NULL);
     (void)disp;
@@ -302,6 +321,11 @@ void app_main(void)
         indev_drv.type = LV_INDEV_TYPE_POINTER;
         indev_drv.read_cb = lvgl_touch_cb;
         indev_drv.user_data = s_touch;
+        /* Свайпы должны срабатывать и на медленном движении: по умолчанию
+         * LVGL требует 3 px за кадр (медленный свайп сбрасывается и
+         * превращается в клик) и 50 px пути. */
+        indev_drv.gesture_limit = 30;
+        indev_drv.gesture_min_velocity = 1;
         lv_indev_t *indev = lv_indev_drv_register(&indev_drv);
         assert(indev != NULL);
         (void)indev;

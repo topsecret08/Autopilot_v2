@@ -348,41 +348,20 @@ static void quick_open(void)
 
 /* ---------------------------------------------------------------- gestures */
 
-static void tap_anim_opa(void *obj, int32_t v)
+static bool is_interactive(lv_obj_t *o)
 {
-    lv_obj_set_style_bg_opa((lv_obj_t *)obj, (lv_opa_t)v, 0);
-}
-
-static void tap_anim_del(lv_anim_t *a)
-{
-    lv_obj_del((lv_obj_t *)a->var);
-}
-
-/* Вспышка в точке нажатия (28 px, 180 мс), не перехватывает ввод. */
-static void show_tap_feedback(lv_point_t p)
-{
-    static uint32_t s_last_ms;
-    uint32_t now = lv_tick_get();
-    if (s_last_ms && now - s_last_ms < 150) return;
-    s_last_ms = now;
-
-    lv_obj_t *dot = lv_obj_create(lv_scr_act());
-    lv_obj_remove_style_all(dot);
-    lv_obj_set_size(dot, 28, 28);
-    lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_bg_color(dot, lv_color_hex(UI_NEON_CYAN), 0);
-    lv_obj_set_style_bg_opa(dot, LV_OPA_60, 0);
-    lv_obj_set_pos(dot, p.x - 14, p.y - 14);
-    lv_obj_clear_flag(dot, LV_OBJ_FLAG_CLICKABLE);
-
-    lv_anim_t a;
-    lv_anim_init(&a);
-    lv_anim_set_var(&a, dot);
-    lv_anim_set_values(&a, LV_OPA_60, LV_OPA_TRANSP);
-    lv_anim_set_time(&a, 180);
-    lv_anim_set_exec_cb(&a, tap_anim_opa);
-    lv_anim_set_ready_cb(&a, tap_anim_del);
-    lv_anim_start(&a);
+    while (o) {
+        if (lv_obj_check_type(o, &lv_slider_class) ||
+            lv_obj_check_type(o, &lv_btn_class) ||
+            lv_obj_check_type(o, &lv_btnmatrix_class) ||
+            lv_obj_check_type(o, &lv_chart_class) ||
+            lv_obj_check_type(o, &lv_textarea_class) ||
+            lv_obj_check_type(o, &lv_switch_class) ||
+            lv_obj_check_type(o, &lv_roller_class))
+            return true;
+        o = lv_obj_get_parent(o);
+    }
+    return false;
 }
 
 static void on_screen_pressed(lv_event_t *e)
@@ -392,8 +371,6 @@ static void on_screen_pressed(lv_event_t *e)
     if (!indev) return;
     lv_indev_get_point(indev, &s_start);
     s_start_ok = true;
-    if (lv_indev_get_type(indev) == LV_INDEV_TYPE_POINTER)
-        show_tap_feedback(s_start);
 }
 
 static void on_screen_gesture(lv_event_t *e)
@@ -407,20 +384,25 @@ static void on_screen_gesture(lv_event_t *e)
     /* Свайп не должен превращаться в CLICKED на отпускании. */
     lv_indev_wait_release(indev);
 
+    /* Свайп, начатый на слайдере/кнопке/графике, — это управление виджетом,
+     * а не навигация. */
+    lv_obj_t *obj_act = lv_indev_get_obj_act();
+    bool on_widget = is_interactive(obj_act);
+
     switch (dir) {
     case LV_DIR_RIGHT:
-        /* Как в Android: «назад» — свайп от левой кромки вправо. */
+        /* «Назад»: от левой кромки или с любого места вне виджетов. */
         if (s_start_ok && s_start.x <= G_EDGE_X)
             ui_nav_back();
-        else if (s_start_ok && s_start.x < G_W - G_EDGE_X)
-            (void)ui_state_settings_swipe(-1);
+        else if (!on_widget && !ui_state_settings_swipe(-1))
+            ui_nav_back();
         break;
     case LV_DIR_LEFT:
-        /* «Вперёд» — свайп от правой кромки влево. */
+        /* «Вперёд»: от правой кромки или с любого места вне виджетов. */
         if (s_start_ok && s_start.x >= G_W - G_EDGE_X)
             ui_nav_forward();
-        else if (s_start_ok && s_start.x > G_EDGE_X)
-            (void)ui_state_settings_swipe(1);
+        else if (!on_widget && !ui_state_settings_swipe(1))
+            ui_nav_forward();
         break;
     case LV_DIR_BOTTOM:
         if (s_start_ok && s_start.y <= G_EDGE_TOP) shade_open();

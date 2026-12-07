@@ -363,7 +363,9 @@ static uint32_t theme_bg(void)
 
 static void theme_apply(lv_obj_t *scr)
 {
-    if (scr) lv_obj_set_style_bg_color(scr, lv_color_hex(theme_bg()), 0);
+    if (!scr) return;
+    lv_obj_set_style_bg_color(scr, lv_color_hex(theme_bg()), 0);
+    lv_obj_set_scrollbar_mode(scr, LV_SCROLLBAR_MODE_OFF);
 }
 
 static void set_status(const char *fmt, ...)
@@ -452,7 +454,7 @@ static void add_footer(lv_obj_t *scr, bool show_back)
     lv_obj_set_flex_align(f, LV_FLEX_ALIGN_SPACE_BETWEEN,
                           LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_clear_flag(f, LV_OBJ_FLAG_SCROLLABLE);
-    ui_fut_label(f, UI_L_HINT_GESTURES, &cyr_14, C_MUTED);
+    ui_fut_label(f, UI_L_HINT_GESTURES, &cyr_12, C_MUTED);
     if (show_back) {
         lv_obj_t *b = ui_fut_label(f, "НАЗАД", &cyr_18, C_CYAN);
         lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
@@ -674,12 +676,13 @@ static void main_mode_card(lv_obj_t *parent)
 
     lv_obj_t *card = ui_fut_panel(parent);
     lv_obj_set_width(card, LV_PCT(100));
-    lv_obj_set_height(card, 88);
-    lv_obj_set_style_pad_all(card, 10, 0);
-    lv_obj_set_style_pad_gap(card, 10, 0);
+    lv_obj_set_height(card, 64);
+    lv_obj_set_style_pad_all(card, 8, 0);
+    lv_obj_set_style_pad_gap(card, 8, 0);
     lv_obj_set_flex_flow(card, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(card, LV_FLEX_ALIGN_SPACE_BETWEEN,
                           LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_scrollbar_mode(card, LV_SCROLLBAR_MODE_OFF);
 
     lv_obj_t *info = lv_obj_create(card);
     lv_obj_set_flex_grow(info, 1);
@@ -687,18 +690,23 @@ static void main_mode_card(lv_obj_t *parent)
     lv_obj_set_style_bg_opa(info, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(info, 0, 0);
     lv_obj_set_style_pad_all(info, 0, 0);
-    lv_obj_set_flex_flow(info, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(info, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START,
-                          LV_FLEX_ALIGN_START);
-    ui_fut_label(info, "АКТИВНЫЙ РЕЖИМ", &cyr_12, C_MUTED);
+    lv_obj_set_style_pad_gap(info, 10, 0);
+    lv_obj_set_flex_flow(info, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(info, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_CENTER);
+    lv_obj_clear_flag(info, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scrollbar_mode(info, LV_SCROLLBAR_MODE_OFF);
+
+    uint32_t dot = UI_MUTED_BLUE;
+    if (tm && tm->link) {
+        if (tm->estop_active) dot = UI_RED;
+        else if (tm->pause) dot = UI_AMBER;
+        else if (tm->run) dot = UI_GREEN;
+    }
+    ui_fut_dot(info, lv_color_hex(dot), 10);
     lv_obj_t *nm = ui_fut_label(info, mode_name(mode), &cyr_24, C_WHITE);
-    lv_obj_set_width(nm, LV_PCT(100));
+    lv_obj_set_flex_grow(nm, 1);
     lv_label_set_long_mode(nm, LV_LABEL_LONG_DOT);
-    char st[64];
-    bool link = tm && tm->link;
-    snprintf(st, sizeof(st), "CAN: %s · %s", link ? "есть" : "нет",
-             tm && tm->run ? ( tm->pause ? "пауза" : "работа") : "останов");
-    ui_fut_label(info, st, &cyr_12, link ? C_GREEN : C_ORANGE);
 
     lv_obj_t *acts = lv_obj_create(card);
     lv_obj_set_width(acts, 430);
@@ -710,6 +718,8 @@ static void main_mode_card(lv_obj_t *parent)
     lv_obj_set_flex_flow(acts, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(acts, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
                           LV_FLEX_ALIGN_CENTER);
+    lv_obj_clear_flag(acts, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scrollbar_mode(acts, LV_SCROLLBAR_MODE_OFF);
 
     static const struct {
         const char *cap;
@@ -916,20 +926,27 @@ static lv_obj_t *create_menu(ui_gen_screen_t id)
 static const struct {
     const char *cap1;
     const char *cap2;
+    const char *cap3;
     const char *line1;
     const char *line2;
 } DASH_CFG[9] = {
-    [0] = { "T КУБА / ПАРА", "МОЩНОСТЬ · ОТБОР", "куб", "пар" },
-    [1] = { "T КУБА / КОЛОННЫ", "МОЩНОСТЬ · ΔT", "куб", "колонна" },
-    [2] = { "T ЗАТОРА / РУБАШКИ", "МОЩНОСТЬ · УРОВЕНЬ", "затор", "рубашка" },
-    [3] = { "T РУБАШКИ / PT-506", "МОЩНОСТЬ · УРОВЕНЬ", "рубашка", "PT-506" },
-    [4] = { "T КОЛОННЫ / ПОТОК", "ОТБОР · УРОВЕНЬ", "колонна", "поток" },
-    [5] = { "T КУБА / ДАВЛЕНИЕ", "ПОТОК · ДАВЛЕНИЕ", "куб", "давление" },
-    [6] = { "СТУПЕНЬ 1 / СТУПЕНЬ 2", "ГОЛОВЫ / ТЕЛО / ХВОСТЫ", "ступень 1",
-            "ступень 2" },
-    [7] = { "СТУПЕНЬ 1 / СТУПЕНЬ 2", "ГОЛОВЫ / ТЕЛО / ХВОСТЫ", "ступень 1",
-            "ступень 2" },
-    [8] = { "T СУСЛА / СРЕДЫ", "УРОВЕНЬ · НАРАБОТКА", "сусло", "среда" },
+    [0] = { "T КУБА / ПАРА", "МОЩНОСТЬ · ОТБОР", "СТАДИЯ · НАРАБОТКА",
+            "куб", "пар" },
+    [1] = { "T КУБА / ВЕРХ КОЛОННЫ", "ΔT (КАЧЕСТВО)", "ОТБОР · СТАДИЯ",
+            "куб", "колонна" },
+    [2] = { "T ЗАТОРА / РУБАШКИ", "УРОВЕНЬ · МОЩНОСТЬ", "ТАЙМЕР · СТАДИЯ",
+            "затор", "рубашка" },
+    [3] = { "T РУБАШКИ", "ДАВЛЕНИЕ PT-506", "УРОВЕНЬ · МОЩНОСТЬ",
+            "рубашка", "PT-506" },
+    [4] = { "T КОЛОННЫ", "ПОДАЧА / ПОТОК", "ОТБОР · УРОВЕНЬ",
+            "колонна", "поток" },
+    [5] = { "ВАКУУМ", "T КУБА · ДАВЛЕНИЕ", "ПОТОК", "вакуум", "T куба" },
+    [6] = { "СТУПЕНЬ 1", "СТУПЕНЬ 2", "ГОЛОВЫ/ТЕЛО/ХВОСТЫ",
+            "ступень 1", "ступень 2" },
+    [7] = { "СТУПЕНЬ 1", "СТУПЕНЬ 2", "ГОЛОВЫ/ТЕЛО/ХВОСТЫ",
+            "ступень 1", "ступень 2" },
+    [8] = { "T СУСЛА / СРЕДЫ", "УРОВЕНЬ · МОЩНОСТЬ", "ТАЙМЕР · СТАДИЯ",
+            "сусло", "среда" },
 };
 
 static void dash_apply(screen_ctx_t *c)
@@ -956,18 +973,33 @@ static void dash_apply(screen_ctx_t *c)
                               (double)tc, (double)m);
         lv_label_set_text_fmt(c->lbl[1], "%.0f%% · %lu мл",
                               (double)tm->p, (unsigned long)tm->body);
+        if (c->lbl[4])
+            lv_label_set_text_fmt(c->lbl[4], "стадия %u · %s",
+                                  (unsigned)tm->stg, up);
         break;
-    case 1: /* ректификация */
+    case 1: { /* ректификация: ΔT — главный показатель качества */
+        float dt = finite_or(c->pf_val[4], 0.0f);
         lv_label_set_text_fmt(c->lbl[0], link ? "%.1f / %.1f °C" : "нет данных",
                               (double)tc, (double)m);
-        lv_label_set_text_fmt(c->lbl[1], "%.0f%% · ΔT %.1f",
-                              (double)tm->p, (double)c->pf_val[4]);
+        lv_label_set_text_fmt(c->lbl[1], "ΔT %.2f", (double)dt);
+        lv_color_t want = (dt >= 1.0f) ? C_RED :
+                          (dt > 0.0f && dt <= 0.3f) ? C_GREEN : C_YELLOW;
+        if (lv_color_to32(lv_obj_get_style_text_color(c->lbl[1], 0)) !=
+            lv_color_to32(want))
+            lv_obj_set_style_text_color(c->lbl[1], want, 0);
+        if (c->lbl[4])
+            lv_label_set_text_fmt(c->lbl[4], "%lu мл · стадия %u",
+                                  (unsigned long)tm->body, (unsigned)tm->stg);
         break;
+    }
     case 2: /* пивоварня */
         lv_label_set_text_fmt(c->lbl[0], link ? "%.1f / %.1f °C" : "нет данных",
                               (double)c->pf_val[2], (double)c->pf_val[3]);
-        lv_label_set_text_fmt(c->lbl[1], "%.0f%% · %u%%",
-                              (double)tm->p, (unsigned)tm->lv);
+        lv_label_set_text_fmt(c->lbl[1], "ур. %u%% · %.0f%%",
+                              (unsigned)tm->lv, (double)tm->p);
+        if (c->lbl[4])
+            lv_label_set_text_fmt(c->lbl[4], "%s · стадия %u", up,
+                                  (unsigned)tm->stg);
         break;
     case 3: /* ПВК */
         if (link && tm->pt506_bar >= 0 && tm->pt506_bar <= 10)
@@ -975,38 +1007,50 @@ static void dash_apply(screen_ctx_t *c)
                                   (double)c->pf_val[3], (double)tm->pt506_bar);
         else
             lv_label_set_text(c->lbl[0], "нет данных PT-506");
-        lv_label_set_text_fmt(c->lbl[1], "%.0f%% · %u%%",
-                              (double)tm->p, (unsigned)tm->lv);
+        lv_label_set_text_fmt(c->lbl[1], "ур. %u%% · %.0f%%",
+                              (unsigned)tm->lv, (double)tm->p);
+        if (c->lbl[4])
+            lv_label_set_text_fmt(c->lbl[4], "стадия %u · %s",
+                                  (unsigned)tm->stg, up);
         break;
     case 4: /* НБК */
-        lv_label_set_text_fmt(c->lbl[0], link ? "%.1f °C · %.1f л/мин" :
-                              "нет данных", (double)c->pf_val[3],
-                              (double)tm->flow);
-        lv_label_set_text_fmt(c->lbl[1], "%lu мл · %u%%",
-                              (unsigned long)tm->body, (unsigned)tm->lv);
+        lv_label_set_text_fmt(c->lbl[0], link ? "%.1f °C" : "нет данных",
+                              (double)c->pf_val[3]);
+        lv_label_set_text_fmt(c->lbl[1], "%.1f л/мин", (double)tm->flow);
+        if (c->lbl[4])
+            lv_label_set_text_fmt(c->lbl[4], "%lu мл · ур. %u%%",
+                                  (unsigned long)tm->body, (unsigned)tm->lv);
         break;
     case 5: /* вакуум */
         if (link && tm->baro > 0.01f)
-            lv_label_set_text_fmt(c->lbl[0], "%.1f °C · %.0f мбар",
-                                  (double)tc, (double)baro_mbar);
+            lv_label_set_text_fmt(c->lbl[0], "%.0f мбар", (double)baro_mbar);
         else
             lv_label_set_text(c->lbl[0], "нет данных");
-        lv_label_set_text_fmt(c->lbl[1], "%.1f л/мин · %.0f мбар",
-                              (double)tm->flow, (double)baro_mbar);
+        lv_label_set_text_fmt(c->lbl[1], "%.1f °C · %.0f мбар",
+                              (double)tc, (double)baro_mbar);
+        if (c->lbl[4])
+            lv_label_set_text_fmt(c->lbl[4], "%.1f л/мин", (double)tm->flow);
         break;
     case 6:
     case 7: /* двойная / Габриэль */
-        lv_label_set_text_fmt(c->lbl[0], link ? "%.1f / %.1f °C" : "нет данных",
-                              (double)tc, (double)m);
-        lv_label_set_text_fmt(c->lbl[1], "%lu / %lu / %lu мл",
-                              (unsigned long)tm->heads,
-                              (unsigned long)tm->body,
-                              (unsigned long)tm->tails);
+        lv_label_set_text_fmt(c->lbl[0], link ? "%.1f °C" : "нет данных",
+                              (double)tc);
+        lv_label_set_text_fmt(c->lbl[1], link ? "%.1f °C" : "нет данных",
+                              (double)m);
+        if (c->lbl[4])
+            lv_label_set_text_fmt(c->lbl[4], "%lu / %lu / %lu мл",
+                                  (unsigned long)tm->heads,
+                                  (unsigned long)tm->body,
+                                  (unsigned long)tm->tails);
         break;
     case 8: /* брожение */
         lv_label_set_text_fmt(c->lbl[0], link ? "%.1f / %.1f °C" : "нет данных",
                               (double)c->pf_val[2], (double)c->pf_val[3]);
-        lv_label_set_text_fmt(c->lbl[1], "%u%% · %s", (unsigned)tm->lv, up);
+        lv_label_set_text_fmt(c->lbl[1], "ур. %u%% · %.0f%%",
+                              (unsigned)tm->lv, (double)tm->p);
+        if (c->lbl[4])
+            lv_label_set_text_fmt(c->lbl[4], "%s · стадия %u", up,
+                                  (unsigned)tm->stg);
         break;
     default:
         lv_label_set_text_fmt(c->lbl[0], "%.1f / %.1f °C", (double)tc,
@@ -1014,6 +1058,7 @@ static void dash_apply(screen_ctx_t *c)
         lv_label_set_text_fmt(c->lbl[1], "%.0f%% · %s", (double)tm->p, up);
         break;
     }
+
 
     lv_label_set_text_fmt(c->lbl[2], "МОЩНОСТЬ %u%%", (unsigned)tm->p);
 
@@ -1038,6 +1083,9 @@ static void dash_apply(screen_ctx_t *c)
         else
             second = (lv_coord_t)(m * 10);
         lv_chart_set_next_value(c->chart, c->ser[1], second);
+        if (c->ser[2])
+            lv_chart_set_next_value(c->chart, c->ser[2],
+                                    (lv_coord_t)(tm->p * 10));
     }
 }
 
@@ -1127,14 +1175,18 @@ static lv_obj_t *create_dashboard(ui_gen_screen_t id)
     const int m = (mode == 7) ? 6 : mode;
     const __typeof__(DASH_CFG[0]) *cfg = &DASH_CFG[m];
 
-    /* Верхний ряд: две карточки (KPI режима и мощность). */
+    /* Верхний ряд: три карточки — два KPI режима и его собственный третий
+     * показатель (стадия/таймер/головы-тело-хвосты/поток и т.п.). */
     lv_obj_t *top = tile_row(body, 88);
     lv_obj_t *t1 = kpi_tile(top, cfg->cap1, &c->lbl[0], C_WHITE);
     lv_obj_t *t2 = kpi_tile(top, cfg->cap2, &c->lbl[1], C_YELLOW);
+    lv_obj_t *t3 = kpi_tile(top, cfg->cap3, &c->lbl[4], C_CYAN);
     lv_obj_set_height(t1, LV_PCT(100));
     lv_obj_set_height(t2, LV_PCT(100));
+    lv_obj_set_height(t3, LV_PCT(100));
     lv_obj_set_style_text_font(c->lbl[0], &cyr_24, 0);
     lv_obj_set_style_text_font(c->lbl[1], &cyr_24, 0);
+    lv_obj_set_style_text_font(c->lbl[4], &cyr_20, 0);
 
     /* Нижний ряд: график слева, управление справа (2 колонки). */
     lv_obj_t *cols = tile_row(body, 0);
@@ -1149,6 +1201,8 @@ static lv_obj_t *create_dashboard(ui_gen_screen_t id)
     lv_obj_set_flex_grow(lt, 1);
     lv_obj_t *ls = ui_fut_label(legend, cfg->line2, &cyr_12, C_CHART_STEAM);
     lv_obj_set_flex_grow(ls, 1);
+    lv_obj_t *lp = ui_fut_label(legend, "мощн.", &cyr_12, C_YELLOW);
+    lv_obj_set_flex_grow(lp, 1);
 
     c->chart = lv_chart_create(chart_card);
     lv_obj_set_width(c->chart, LV_PCT(100));
@@ -1168,6 +1222,8 @@ static lv_obj_t *create_dashboard(ui_gen_screen_t id)
     c->ser[0] = lv_chart_add_series(c->chart, C_CHART_TEMP,
                                     LV_CHART_AXIS_PRIMARY_Y);
     c->ser[1] = lv_chart_add_series(c->chart, C_CHART_STEAM,
+                                    LV_CHART_AXIS_PRIMARY_Y);
+    c->ser[2] = lv_chart_add_series(c->chart, C_YELLOW,
                                     LV_CHART_AXIS_PRIMARY_Y);
 
     c->lbl[3] = ui_fut_label(chart_card, "CAN: —", &cyr_12, C_MUTED);

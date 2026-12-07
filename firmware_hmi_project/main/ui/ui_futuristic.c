@@ -2,11 +2,13 @@
 #include "ui_fonts.h"
 #include "ui_metrics.h"
 #include "ui_gen_content.h"
+#include "ui_generated.h"
 #include "ui_nav.h"
 #include "hmi_telemetry.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <time.h>
 
 static lv_obj_t *s_clock;
@@ -62,8 +64,12 @@ static void update_status(void)
         txt = "РАБОТА";
         color = UI_GREEN;
     }
-    lv_label_set_text(s_status_lbl, txt);
-    lv_obj_set_style_bg_color(s_status_dot, lv_color_hex(color), 0);
+    if (strcmp(lv_label_get_text(s_status_lbl), txt) != 0)
+        lv_label_set_text(s_status_lbl, txt);
+    lv_color_t dot = lv_color_hex(color);
+    if (lv_color_to32(lv_obj_get_style_bg_color(s_status_dot, 0)) !=
+        lv_color_to32(dot))
+        lv_obj_set_style_bg_color(s_status_dot, dot, 0);
 
     if (s_alarm_lbl) {
         int n = 0;
@@ -76,13 +82,17 @@ static void update_status(void)
             if (tm->volume_guard_active) n++;
             if (tm->volume_no_flow) n++;
         }
-        if (n > 0) {
-            lv_label_set_text_fmt(s_alarm_lbl, LV_SYMBOL_WARNING " %d", n);
-            lv_obj_set_style_text_color(s_alarm_lbl, lv_color_hex(UI_RED), 0);
-        } else {
-            lv_label_set_text(s_alarm_lbl, LV_SYMBOL_WARNING);
-            lv_obj_set_style_text_color(s_alarm_lbl, lv_color_hex(UI_MUTED_BLUE), 0);
-        }
+        char buf[24];
+        if (n > 0)
+            snprintf(buf, sizeof(buf), LV_SYMBOL_WARNING " %d", n);
+        else
+            snprintf(buf, sizeof(buf), LV_SYMBOL_WARNING);
+        if (strcmp(lv_label_get_text(s_alarm_lbl), buf) != 0)
+            lv_label_set_text(s_alarm_lbl, buf);
+        if (lv_color_to32(lv_obj_get_style_text_color(s_alarm_lbl, 0)) !=
+            lv_color_to32(lv_color_hex(n > 0 ? UI_RED : UI_MUTED_BLUE)))
+            lv_obj_set_style_text_color(s_alarm_lbl,
+                                        lv_color_hex(n > 0 ? UI_RED : UI_MUTED_BLUE), 0);
     }
 }
 
@@ -91,6 +101,12 @@ static void alarm_click_cb(lv_event_t *e)
     (void)e;
     ui_nav_show((ui_target_t){ UI_TARGET_GEN,
                                (uint16_t)ui_state_alarms_screen() });
+}
+
+static void wifi_click_cb(lv_event_t *e)
+{
+    (void)e;
+    ui_nav_show((ui_target_t){ UI_TARGET_GEN, UI_GEN_NETWORK });
 }
 
 lv_obj_t *ui_fut_label(lv_obj_t *parent, const char *txt,
@@ -181,6 +197,8 @@ lv_obj_t *ui_fut_header(lv_obj_t *parent, const char *title,
     lv_obj_set_style_bg_opa(left, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(left, 0, 0);
     lv_obj_set_style_pad_all(left, 0, 0);
+    lv_obj_clear_flag(left, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scrollbar_mode(left, LV_SCROLLBAR_MODE_OFF);
     lv_obj_set_flex_flow(left, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(left, LV_FLEX_ALIGN_START,
                           LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -199,6 +217,8 @@ lv_obj_t *ui_fut_header(lv_obj_t *parent, const char *title,
     lv_obj_set_style_bg_opa(right, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(right, 0, 0);
     lv_obj_set_style_pad_all(right, 0, 0);
+    lv_obj_clear_flag(right, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scrollbar_mode(right, LV_SCROLLBAR_MODE_OFF);
     lv_obj_set_flex_flow(right, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(right, LV_FLEX_ALIGN_END,
                           LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -225,6 +245,9 @@ lv_obj_t *ui_fut_header(lv_obj_t *parent, const char *title,
                         UI_FUT_OVERLAY_CALC);
 
     ui_fut_label(right, LV_SYMBOL_WIFI, &lv_font_montserrat_18, c_cyan);
+    lv_obj_t *wifi = lv_obj_get_child(right, lv_obj_get_child_cnt(right) - 1);
+    lv_obj_add_flag(wifi, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(wifi, wifi_click_cb, LV_EVENT_CLICKED, NULL);
     ui_fut_label(right, "°C", &cyr_18, c_cyan);
 
     return h;
@@ -316,11 +339,17 @@ void ui_fut_clock_tick(void)
     time_t now = s_clock_epoch ? (time_t)s_clock_epoch : time(NULL);
     struct tm tmv;
     if (localtime_r(&now, &tmv) == NULL) {
-        lv_label_set_text(s_clock, "--:--:--");
+        if (strcmp(lv_label_get_text(s_clock), "--:--:--") != 0)
+            lv_label_set_text(s_clock, "--:--:--");
         return;
     }
-    lv_label_set_text_fmt(s_clock, "%02d:%02d:%02d",
-                          tmv.tm_hour, tmv.tm_min, tmv.tm_sec);
+    char buf[16];
+    snprintf(buf, sizeof(buf), "%02d:%02d:%02d",
+             tmv.tm_hour, tmv.tm_min, tmv.tm_sec);
+    /* Тик 5 раз в секунду, а меняется раз в секунду: без этой проверки
+     * метка инвалидируется впустую и шапка «помаргивает». */
+    if (strcmp(lv_label_get_text(s_clock), buf) != 0)
+        lv_label_set_text(s_clock, buf);
 }
 
 /* ===== Numeric edit popup (last-digit step) ===== */
