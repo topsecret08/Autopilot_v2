@@ -1,11 +1,14 @@
 #include "ui_futuristic.h"
 #include "ui_fonts.h"
 #include "ui_metrics.h"
+#include "hmi_telemetry.h"
 #include <math.h>
 #include <stdio.h>
 #include <time.h>
 
 static lv_obj_t *s_clock;
+static lv_obj_t *s_status_dot;
+static lv_obj_t *s_status_lbl;
 static uint32_t s_clock_epoch;
 static ui_fut_overlay_cb_t s_overlay_cb;
 
@@ -35,6 +38,30 @@ static void ensure_colors(void)
     c_muted  = lv_color_hex(UI_MUTED_BLUE);
 }
 
+/* Статус в верхней панели: связь, E-STOP, работа/пауза/останов. */
+static void update_status(void)
+{
+    if (!s_status_dot || !s_status_lbl) return;
+    const hmi_telemetry_t *tm = hmi_telemetry_get();
+    const char *txt = "ОСТАНОВ";
+    uint32_t color = UI_MUTED_BLUE;
+    if (!tm || !tm->link) {
+        txt = "НЕТ СВЯЗИ";
+        color = UI_WARN_ORANGE;
+    } else if (tm->estop_active) {
+        txt = "E-STOP";
+        color = UI_RED;
+    } else if (tm->pause) {
+        txt = "ПАУЗА";
+        color = UI_AMBER;
+    } else if (tm->run) {
+        txt = "РАБОТА";
+        color = UI_GREEN;
+    }
+    lv_label_set_text(s_status_lbl, txt);
+    lv_obj_set_style_bg_color(s_status_dot, lv_color_hex(color), 0);
+}
+
 lv_obj_t *ui_fut_label(lv_obj_t *parent, const char *txt,
                        const lv_font_t *font, lv_color_t color)
 {
@@ -62,7 +89,7 @@ lv_obj_t *ui_fut_panel(lv_obj_t *parent)
 {
     ensure_colors();
     lv_obj_t *p = lv_obj_create(parent);
-    lv_obj_set_style_radius(p, 14, 0);
+    lv_obj_set_style_radius(p, UI_CARD_R, 0);
     lv_obj_set_style_bg_color(p, c_glass, 0);
     lv_obj_set_style_bg_opa(p, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(p, 1, 0);
@@ -78,9 +105,11 @@ lv_obj_t *ui_fut_panel_active(lv_obj_t *parent)
     lv_obj_set_style_bg_color(p, c_glass2, 0);
     lv_obj_set_style_border_color(p, c_cyan, 0);
     lv_obj_set_style_border_width(p, 2, 0);
+    /* Активное состояние: синяя рамка + лёгкое свечение 0 0 10px #1E90FF */
     lv_obj_set_style_shadow_color(p, c_cyan, 0);
-    lv_obj_set_style_shadow_width(p, 26, 0);
-    lv_obj_set_style_shadow_opa(p, LV_OPA_60, 0);
+    lv_obj_set_style_shadow_width(p, 10, 0);
+    lv_obj_set_style_shadow_spread(p, 1, 0);
+    lv_obj_set_style_shadow_opa(p, LV_OPA_80, 0);
     return p;
 }
 
@@ -124,9 +153,8 @@ lv_obj_t *ui_fut_header(lv_obj_t *parent, const char *title,
     lv_obj_set_flex_flow(left, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(left, LV_FLEX_ALIGN_START,
                           LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    ui_fut_dot(left, c_green, 12);
-    ui_fut_label(left, "ГОТОВ", &cyr_18, c_white);
-
+    s_status_dot = ui_fut_dot(left, c_green, 12);
+    s_status_lbl = ui_fut_label(left, "ОСТАНОВ", &cyr_18, c_white);
     /* Заголовок ограничен по ширине: длинные названия («Безопасность /
      * E-STOP») больше не выдавливают правый блок за границу экрана. */
     lv_obj_t *title_lbl = ui_fut_label(h, title, &cyr_28, c_white);
@@ -246,6 +274,7 @@ void ui_fut_clock_set_epoch(uint32_t epoch)
 
 void ui_fut_clock_tick(void)
 {
+    update_status();
     if (!s_clock) return;
 
     time_t now = s_clock_epoch ? (time_t)s_clock_epoch : time(NULL);

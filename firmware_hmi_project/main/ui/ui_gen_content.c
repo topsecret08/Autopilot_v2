@@ -67,6 +67,8 @@
 #define C_YELLOW lv_color_hex(UI_WARN_YELLOW)
 #define C_ORANGE lv_color_hex(UI_WARN_ORANGE)
 #define C_RED    lv_color_hex(UI_HMI_DANGER_BRIGHT)
+#define C_CHART_TEMP  lv_color_hex(UI_HMI_CHART_TEMP)
+#define C_CHART_STEAM lv_color_hex(UI_HMI_CHART_STEAM)
 
 typedef struct screen_ctx screen_ctx_t;
 
@@ -82,6 +84,7 @@ struct screen_ctx {
     float pf_val[11];
     lv_chart_series_t *ser[3];
     lv_obj_t *chart;
+    lv_obj_t *slider;
     int nfiles;
     char files[UI_GEN_MAX_FILES][UI_GEN_PATH_LEN];
     char sel[UI_GEN_PATH_LEN];
@@ -525,41 +528,34 @@ static void dash_apply(screen_ctx_t *c)
     const hmi_telemetry_t *tm = hmi_telemetry_get();
     if (!c || !tm) return;
 
-    lv_label_set_text_fmt(c->lbl[0], "%.1f°C", (double)tm->tc);
-    lv_label_set_text_fmt(c->lbl[1], "%.1f°C", (double)tm->ts);
-    lv_label_set_text_fmt(c->lbl[2], "%.0f%%", (double)tm->p);
-    lv_label_set_text_fmt(c->lbl[3], "%u%%", (unsigned)tm->lv);
+    float tc = finite_or(tm->tc, 0.0f);
+    float ts = finite_or(tm->ts, 0.0f);
+    if (tc < -20) tc = -20;
+    if (tc > 130) tc = 130;
+    if (ts < -20) ts = -20;
+    if (ts > 130) ts = 130;
 
-    set_lbl(c->lbl[4], tm->link ? "ЕСТЬ" : "НЕТ", tm->link ? C_GREEN : C_ORANGE);
-    lv_label_set_text_fmt(c->lbl[5], "стадия %u · %s",
-                          (unsigned)tm->stg,
-                          tm->run ? (tm->pause ? "ПАУЗА" : "РАБОТА")
-                                  : "ОСТАНОВ");
-    char up[24];
+    lv_label_set_text_fmt(c->lbl[0], "%.1f / %.1f °C", (double)tc, (double)ts);
+    char up[16];
     fmt_uptime(tm->elapsed, up, sizeof(up));
-    lv_label_set_text(c->lbl[6], up);
-    lv_label_set_text_fmt(c->lbl[7], "%lu / %lu / %lu мл",
-                          (unsigned long)tm->heads,
-                          (unsigned long)tm->body,
-                          (unsigned long)tm->tails);
-    lv_label_set_text_fmt(c->lbl[8], "%.2f л/мин", (double)tm->flow);
-    lv_label_set_text_fmt(c->lbl[9], "%.2f бар", (double)tm->baro);
-    lv_label_set_text_fmt(c->lbl[10], "%.1f г · %.0f мл",
-                          (double)tm->scale_g, (double)tm->scale_ml);
-    set_lbl(c->lbl[11], tm->scale_ready ? "ГОТОВ" : "НЕТ",
-            tm->scale_ready ? C_GREEN : C_ORANGE);
-    set_lbl(c->lbl[12], tm->overflow_latched ? "ПЕРЕПОЛНЕНИЕ"
-                          : tm->volume_overflow ? "OVERFLOW"
-                          : tm->volume_no_flow ? "НЕТ ПОТОКА"
-                          : tm->volume_guard_active ? "АКТИВЕН" : "OK",
-            (tm->overflow_latched || tm->volume_overflow || tm->volume_no_flow)
-                ? C_ORANGE : (tm->volume_guard_active ? C_YELLOW : C_GREEN));
-    set_lbl(c->lbl[13], tm->estop_active ? "НАЖАТ" : "OK",
-            tm->estop_active ? C_RED : C_GREEN);
-    set_lbl(c->lbl[14], tm->zmpt_fault ? "ЕСТЬ" : "НЕТ",
-            tm->zmpt_fault ? C_ORANGE : C_GREEN);
-    lv_label_set_text_fmt(c->lbl[15], "%lu",
-                          (unsigned long)tm->rx_err);
+    lv_label_set_text_fmt(c->lbl[1], "%.0f%% · %s", (double)tm->p, up);
+    lv_label_set_text_fmt(c->lbl[2], "МОЩНОСТЬ %u%%", (unsigned)tm->p);
+
+    if (c->lbl[3]) {
+        lv_label_set_text_fmt(c->lbl[3], "CAN: %s · стадия %u · отбор %lu мл",
+                              tm->link ? "ЕСТЬ" : "НЕТ",
+                              (unsigned)tm->stg, (unsigned long)tm->body);
+        lv_obj_set_style_text_color(c->lbl[3],
+                                    tm->link ? C_GREEN : C_ORANGE, 0);
+    }
+
+    if (c->slider && !lv_obj_has_state(c->slider, LV_STATE_PRESSED))
+        lv_slider_set_value(c->slider, (int32_t)tm->p, LV_ANIM_OFF);
+
+    if (c->chart) {
+        lv_chart_set_next_value(c->chart, c->ser[0], (lv_coord_t)(tc * 10));
+        lv_chart_set_next_value(c->chart, c->ser[1], (lv_coord_t)(ts * 10));
+    }
 }
 
 static void dash_tick(lv_timer_t *t)
@@ -579,19 +575,6 @@ static void on_start(lv_event_t *e)
                              : "Очередь CAN занята (%s)", esp_err_to_name(err));
 }
 
-static void on_pause(lv_event_t *e)
-{
-    (void)e;
-    const hmi_telemetry_t *tm = hmi_telemetry_get();
-    bool paused = tm && tm->pause;
-    esp_err_t err = hmi_can_enqueue_cmd(paused ? "{\"cmd\":\"resume\"}"
-                                               : "{\"cmd\":\"pause\"}");
-    set_status(err == ESP_OK ? (paused ? "Продолжение отправлено"
-                                       : "Пауза отправлена")
-                             : "Очередь CAN занята (%s)",
-               esp_err_to_name(err));
-}
-
 static void on_stop(lv_event_t *e)
 {
     (void)e;
@@ -601,48 +584,131 @@ static void on_stop(lv_event_t *e)
                esp_err_to_name(err));
 }
 
+static void on_auto(lv_event_t *e)
+{
+    (void)e;
+    if (!s_ctx) return;
+    /* field 10 = auto_switch: автопереходы между стадиями */
+    float v = 0;
+    if (hmi_can_read_mode_field(s_ctx->mode, 10, &v) != ESP_OK) {
+        set_status("Нет связи CAN: АВТО недоступно");
+        return;
+    }
+    int next = v >= 0.5f ? 0 : 1;
+    char json[96];
+    snprintf(json, sizeof(json),
+             "{\"cmd\":\"mode_settings_set\",\"mode\":%d,\"field\":10,"
+             "\"value\":%d}", s_ctx->mode, next);
+    esp_err_t err = hmi_can_enqueue_cmd(json);
+    set_status(err == ESP_OK ? (next ? "АВТО включён" : "АВТО выключен")
+                             : "CAN занят (%s)", esp_err_to_name(err));
+}
+
+static void on_power_slider(lv_event_t *e)
+{
+    lv_obj_t *s = lv_event_get_target(e);
+    int v = (int)lv_slider_get_value(s);
+    char json[64];
+    snprintf(json, sizeof(json), "{\"cmd\":\"power\",\"value\":%d}", v);
+    esp_err_t err = hmi_can_enqueue_cmd(json);
+    if (err == ESP_OK)
+        set_status("Мощность %d%% отправлена", v);
+    else
+        set_status("CAN занят (%s)", esp_err_to_name(err));
+}
+
 static lv_obj_t *create_dashboard(ui_gen_screen_t id)
 {
     lv_obj_t *body = NULL;
     screen_ctx_t *c = ctx_create(id, "РАБОТА", &body);
     if (!c) return NULL;
 
-    lv_obj_t *kpis = tile_row(body, 74);
-    kpi_tile(kpis, "Т КУБА", &c->lbl[0], C_CYAN);
-    kpi_tile(kpis, "УСТАВКА", &c->lbl[1], C_YELLOW);
-    kpi_tile(kpis, "МОЩНОСТЬ", &c->lbl[2], C_GREEN);
-    kpi_tile(kpis, "УРОВЕНЬ", &c->lbl[3], C_WHITE);
+    /* Верхний ряд: две карточки (температуры и мощность/наработка). */
+    lv_obj_t *top = tile_row(body, 88);
+    lv_obj_t *t1 = kpi_tile(top, "ТЕМПЕРАТУРА · КУБ / ПАР", &c->lbl[0], C_WHITE);
+    lv_obj_t *t2 = kpi_tile(top, "МОЩНОСТЬ · НАРАБОТКА", &c->lbl[1], C_YELLOW);
+    lv_obj_set_height(t1, LV_PCT(100));
+    lv_obj_set_height(t2, LV_PCT(100));
+    lv_obj_set_style_text_font(c->lbl[0], &cyr_24, 0);
+    lv_obj_set_style_text_font(c->lbl[1], &cyr_24, 0);
 
-    lv_obj_t *mid = tile_row(body, 190);
-    lv_obj_set_flex_grow(mid, 1);
-    lv_obj_t *left = card(mid, "СОСТОЯНИЕ", 1);
-    lv_obj_set_height(left, LV_PCT(100));
-    row_item(left, "Связь CAN", "—", C_WHITE, &c->lbl[4]);
-    row_item(left, "Процесс", "—", C_WHITE, &c->lbl[5]);
-    row_item(left, "Наработка", "—", C_WHITE, &c->lbl[6]);
-    row_item(left, "Головы / тело / хвосты", "—", C_WHITE, &c->lbl[7]);
-    row_item(left, "Расход", "—", C_WHITE, &c->lbl[8]);
-    row_item(left, "Давление", "—", C_WHITE, &c->lbl[9]);
+    /* Нижний ряд: график слева, управление справа (2 колонки). */
+    lv_obj_t *cols = tile_row(body, 0);
+    lv_obj_set_flex_grow(cols, 1);
 
-    lv_obj_t *right = card(mid, "ДАТЧИКИ", 1);
-    lv_obj_set_height(right, LV_PCT(100));
-    row_item(right, "Шкала", "—", C_WHITE, &c->lbl[10]);
-    row_item(right, "Статус шкалы", "—", C_WHITE, &c->lbl[11]);
-    lv_obj_t *nu = row_item(right, "Объёмный гард",
-                            "—", C_GREEN, &c->lbl[12]);
-    (void)nu;
-    row_item(right, "E-STOP", "—", C_GREEN, &c->lbl[13]);
-    row_item(right, "Помехи ZMPT", "—", C_GREEN, &c->lbl[14]);
-    row_item(right, "RX ошибки", "—", C_WHITE, &c->lbl[15]);
+    lv_obj_t *chart_card = card(cols, "ТЕМПЕРАТУРЫ", 1);
+    lv_obj_set_height(chart_card, LV_PCT(100));
+    lv_obj_set_flex_grow(chart_card, 3);
 
-    lv_obj_t *acts = action_row(body, 44);
-    action_btn(acts, "СТАРТ", on_start, NULL, 0x1D6B3A);
-    action_btn(acts, "ПАУЗА", on_pause, NULL, 0x8A6B16);
-    action_btn(acts, "СТОП", on_stop, NULL, 0x8C2A2A);
+    lv_obj_t *legend = tile_row(chart_card, 18);
+    lv_obj_t *lt = ui_fut_label(legend, "куб", &cyr_12, C_CHART_TEMP);
+    lv_obj_set_flex_grow(lt, 1);
+    lv_obj_t *ls = ui_fut_label(legend, "пар/колонна", &cyr_12, C_CHART_STEAM);
+    lv_obj_set_flex_grow(ls, 1);
 
-    c->status = ui_fut_label(body, "Команды идут через CAN-очередь",
-                             &cyr_14, C_MUTED);
+    c->chart = lv_chart_create(chart_card);
+    lv_obj_set_width(c->chart, LV_PCT(100));
+    lv_obj_set_flex_grow(c->chart, 1);
+    lv_chart_set_type(c->chart, LV_CHART_TYPE_LINE);
+    lv_chart_set_point_count(c->chart, 40);
+    lv_chart_set_range(c->chart, LV_CHART_AXIS_PRIMARY_Y, 0, 1300);
+    lv_chart_set_div_line_count(c->chart, 4, 6);
+    lv_obj_set_style_bg_opa(c->chart, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(c->chart, 0, 0);
+    lv_obj_set_style_pad_all(c->chart, 0, 0);
+    lv_obj_set_style_line_width(c->chart, 2, LV_PART_ITEMS);
+    lv_obj_set_style_size(c->chart, 0, LV_PART_INDICATOR);
+    lv_obj_set_style_line_color(c->chart, lv_color_hex(UI_HMI_BORDER),
+                                LV_PART_MAIN);
+    c->ser[0] = lv_chart_add_series(c->chart, C_CHART_TEMP,
+                                    LV_CHART_AXIS_PRIMARY_Y);
+    c->ser[1] = lv_chart_add_series(c->chart, C_CHART_STEAM,
+                                    LV_CHART_AXIS_PRIMARY_Y);
+
+    c->lbl[3] = ui_fut_label(chart_card, "CAN: —", &cyr_12, C_MUTED);
+    lv_obj_set_width(c->lbl[3], LV_PCT(100));
+    lv_label_set_long_mode(c->lbl[3], LV_LABEL_LONG_DOT);
+
+    lv_obj_t *ctrl = card(cols, "УПРАВЛЕНИЕ", 1);
+    lv_obj_set_height(ctrl, LV_PCT(100));
+    lv_obj_set_flex_grow(ctrl, 2);
+
+    lv_obj_t *acts = action_row(ctrl, 44);
+    action_btn(acts, "АВТО", on_auto, NULL, UI_NEON_CYAN);
+    action_btn(acts, "СТАРТ", on_start, NULL, UI_NEON_BLUE);
+
+    lv_obj_t *stop = lv_btn_create(ctrl);
+    lv_obj_set_width(stop, LV_PCT(100));
+    lv_obj_set_height(stop, 58);
+    lv_obj_set_style_radius(stop, UI_CARD_R, 0);
+    lv_obj_set_style_bg_color(stop, C_RED, 0);
+    lv_obj_set_style_shadow_color(stop, C_RED, 0);
+    lv_obj_set_style_shadow_width(stop, 10, 0);
+    lv_obj_set_style_shadow_opa(stop, LV_OPA_50, 0);
+    lv_obj_add_event_cb(stop, on_stop, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *stop_lbl = ui_fut_label(stop, "СТОП", &cyr_28, C_WHITE);
+    lv_obj_center(stop_lbl);
+
+    c->lbl[2] = ui_fut_label(ctrl, "МОЩНОСТЬ 0%", &cyr_14, C_YELLOW);
+    lv_obj_set_width(c->lbl[2], LV_PCT(100));
+
+    c->slider = lv_slider_create(ctrl);
+    lv_obj_set_width(c->slider, LV_PCT(100));
+    lv_obj_set_height(c->slider, 14);
+    lv_slider_set_range(c->slider, 0, 100);
+    lv_obj_set_style_bg_color(c->slider, lv_color_hex(UI_HMI_BORDER),
+                              LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(c->slider, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(c->slider, C_YELLOW, LV_PART_INDICATOR);
+    lv_obj_set_style_bg_color(c->slider, C_YELLOW, LV_PART_KNOB);
+    lv_obj_set_style_border_color(c->slider, C_WHITE, LV_PART_KNOB);
+    lv_obj_set_style_border_width(c->slider, 2, LV_PART_KNOB);
+    lv_obj_set_style_pad_all(c->slider, 0, LV_PART_KNOB);
+    lv_obj_add_event_cb(c->slider, on_power_slider, LV_EVENT_RELEASED, NULL);
+
+    c->status = ui_fut_label(ctrl, "КОМАНДЫ ЧЕРЕЗ CAN", &cyr_12, C_MUTED);
     lv_obj_set_width(c->status, LV_PCT(100));
+    lv_label_set_long_mode(c->status, LV_LABEL_LONG_DOT);
 
     dash_apply(c);
     c->timer = lv_timer_create(dash_tick, 500, c);
