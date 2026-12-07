@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **SD-карта: служебные файлы и готовый архив.** `generate_sdcard.py` теперь
+  кладёт в `config/` роли/язык/единицы/сессию, в `logs/` — шаблоны журналов
+  (events, alarms, can, audit, report, prep_export, verify, tests, ai) и тему,
+  а в `backup/`, `history/*`, `verify/`, `firmware/`, `tests/`, `screenshots/`,
+  `ai/`, `profiles/`, `images/` — README с назначением каталога. Собран
+  `files/sdcard-automatika-2.2.0.zip` (корень архива = корень TF-карты);
+  `pin.txt`/`api_token.txt` намеренно не поставляются.
+
 - **Документация: схема сборки из готовых модулей + версии приведены к
   `VERSION.json`.** Добавлена страница `docs/hardware/MODULES_WIRING.md`
   (Arduino-стиль: две PNG-схемы и таблицы подключений) и рендерер
