@@ -56,6 +56,12 @@ def main():
         "diagnostics": ("ui_screen_diagnostics_create", False),
         "system": ("ui_screen_system_create", False),
     }
+    # Справка и калькуляторы читают контент с SD-карты (ui_docs.c),
+    # а не рисуются заглушкой «данные появятся после подключения телеметрии».
+    docs_help = {"help", "help_current", "help_glossary",
+                 "help_safety", "help_about"}
+    docs_calc = {"calculators", "calc_strength", "calc_temp",
+                 "calc_flow", "calc_units"}
     # Подстраховка: если в JSON отмечен manual, но мы забыли добавить в таблицу —
     # считаем его обычным скелетом.
     for s in screens:
@@ -107,8 +113,11 @@ def main():
     c.append('#include "ui_futuristic.h"')
     c.append('#include "ui_metrics.h"')
     c.append('#include "ui_fonts.h"')
+    c.append('#include "ui_docs.h"')
+    c.append('#include "ui_nav.h"')
     c.append('')
     c.append('#include <stdint.h>')
+    c.append('#include "ai/page_predictor.h"')
     c.append('')
     c.append("/* Ручные (детально прорисованные) экраны */")
     c.append("lv_obj_t *ui_screen_menu_create(lv_event_cb_t on_select);")
@@ -195,7 +204,9 @@ def main():
     c.append("{")
     c.append("    ui_gen_screen_t target =")
     c.append("        (ui_gen_screen_t)(intptr_t)lv_event_get_user_data(e);")
-    c.append("    ui_gen_screen_create(target, NULL);")
+    c.append("    /* Через навигатор: экран попадёт в историю, а старый удалит")
+    c.append("     * show-колбэк из main.c. */")
+    c.append("    ui_nav_show((ui_target_t){ UI_TARGET_GEN, (uint16_t)target });")
     c.append("}")
     c.append('')
     c.append("static lv_obj_t *gen_make_screen(ui_gen_screen_t id)")
@@ -284,7 +295,11 @@ def main():
     c.append("    switch (id) {")
     for sid in ids:
         en = enum_name(sid)
-        if sid in manual:
+        if sid in docs_help:
+            c.append(f"        case {en}: scr = ui_docs_help_create(id); break;")
+        elif sid in docs_calc:
+            c.append(f"        case {en}: scr = ui_docs_calc_create(id); break;")
+        elif sid in manual:
             fn, pass_cb = manual[sid]
             if pass_cb:
                 c.append(f"        case {en}: scr = {fn}(on_select); break;")
@@ -294,7 +309,19 @@ def main():
             c.append(f"        case {en}: scr = gen_make_screen(id); break;")
     c.append("        default: scr = gen_make_screen(UI_GEN_MAIN); break;")
     c.append("    }")
-    c.append("    if (scr) lv_scr_load(scr);")
+    c.append("    if (scr) {")
+    c.append("        static hmi_screen_id_t s_prev2 = HMI_SCR_NONE;")
+    c.append("        static hmi_screen_id_t s_prev1 = HMI_SCR_NONE;")
+    c.append("        static uint32_t s_obs = 0;")
+    c.append("        hmi_screen_id_t cur = (hmi_screen_id_t)id;")
+    c.append("        hmi_predictor_observe(s_prev2, s_prev1, cur);")
+    c.append("        s_prev2 = s_prev1;")
+    c.append("        s_prev1 = cur;")
+    c.append("        if ((++s_obs % 10U) == 0U) {")
+    c.append("            hmi_predictor_train_tick();")
+    c.append("        }")
+    c.append("        lv_scr_load(scr);")
+    c.append("    }")
     c.append("    return scr;")
     c.append("}")
     c.append('')
@@ -311,8 +338,8 @@ def main():
     c.append("static void gen_overlay_cb(void *ud)")
     c.append("{")
     c.append("    int which = (int)(intptr_t)ud;")
-    c.append("    ui_gen_screen_create(")
-    c.append("        which == 0 ? UI_GEN_HELP : UI_GEN_CALCULATORS, NULL);")
+    c.append("    ui_nav_show((ui_target_t){ UI_TARGET_GEN,")
+    c.append("        (uint16_t)(which == 0 ? UI_GEN_HELP : UI_GEN_CALCULATORS) });")
     c.append("}")
     c.append('')
     c.append("void ui_gen_init_overlays(void)")

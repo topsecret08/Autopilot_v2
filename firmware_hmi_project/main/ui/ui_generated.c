@@ -4,6 +4,8 @@
 #include "ui_futuristic.h"
 #include "ui_metrics.h"
 #include "ui_fonts.h"
+#include "ui_docs.h"
+#include "ui_nav.h"
 #include <string.h>
 
 #include <stdint.h>
@@ -1372,7 +1374,9 @@ static void gen_nav_cb(lv_event_t *e)
 {
     ui_gen_screen_t target =
         (ui_gen_screen_t)(intptr_t)lv_event_get_user_data(e);
-    ui_gen_screen_create(target, NULL);
+    /* Через навигатор: экран попадёт в историю, свайп вправо вернёт назад,
+     * а старый экран удалит show-колбэк из main.c. */
+    ui_nav_show((ui_target_t){ UI_TARGET_GEN, (uint16_t)target });
 }
 
 static lv_obj_t *gen_make_screen(ui_gen_screen_t id)
@@ -1458,16 +1462,16 @@ lv_obj_t *ui_gen_screen_create(ui_gen_screen_t id,
 {
     lv_obj_t *scr = NULL;
     switch (id) {
-        case UI_GEN_HELP: scr = gen_make_screen(id); break;
-        case UI_GEN_HELP_CURRENT: scr = gen_make_screen(id); break;
-        case UI_GEN_HELP_GLOSSARY: scr = gen_make_screen(id); break;
-        case UI_GEN_HELP_SAFETY: scr = gen_make_screen(id); break;
-        case UI_GEN_HELP_ABOUT: scr = gen_make_screen(id); break;
-        case UI_GEN_CALCULATORS: scr = gen_make_screen(id); break;
-        case UI_GEN_CALC_STRENGTH: scr = gen_make_screen(id); break;
-        case UI_GEN_CALC_TEMP: scr = gen_make_screen(id); break;
-        case UI_GEN_CALC_FLOW: scr = gen_make_screen(id); break;
-        case UI_GEN_CALC_UNITS: scr = gen_make_screen(id); break;
+        case UI_GEN_HELP: scr = ui_docs_help_create(id); break;
+        case UI_GEN_HELP_CURRENT: scr = ui_docs_help_create(id); break;
+        case UI_GEN_HELP_GLOSSARY: scr = ui_docs_help_create(id); break;
+        case UI_GEN_HELP_SAFETY: scr = ui_docs_help_create(id); break;
+        case UI_GEN_HELP_ABOUT: scr = ui_docs_help_create(id); break;
+        case UI_GEN_CALCULATORS: scr = ui_docs_calc_create(id); break;
+        case UI_GEN_CALC_STRENGTH: scr = ui_docs_calc_create(id); break;
+        case UI_GEN_CALC_TEMP: scr = ui_docs_calc_create(id); break;
+        case UI_GEN_CALC_FLOW: scr = ui_docs_calc_create(id); break;
+        case UI_GEN_CALC_UNITS: scr = ui_docs_calc_create(id); break;
         case UI_GEN_MAIN: scr = ui_screen_menu_create(on_select); break;
         case UI_GEN_MODES: scr = gen_make_screen(id); break;
         case UI_GEN_MODE_DISTILLATION: scr = gen_make_screen(id); break;
@@ -1705,12 +1709,8 @@ void ui_gen_clock_set_epoch(uint32_t epoch)
 static void gen_overlay_cb(void *ud)
 {
     int which = (int)(intptr_t)ud;
-    lv_obj_t *old = lv_scr_act();
-    ui_gen_screen_create(
-        which == 0 ? UI_GEN_HELP : UI_GEN_CALCULATORS, NULL);
-    /* Help/calculators replace the current screen; without this the previous
-     * screen stayed allocated forever (one full tree leaked per overlay). */
-    if (old && old != lv_scr_act()) lv_obj_del_async(old);
+    ui_nav_show((ui_target_t){ UI_TARGET_GEN,
+        (uint16_t)(which == 0 ? UI_GEN_HELP : UI_GEN_CALCULATORS) });
 }
 
 void ui_gen_init_overlays(void)
