@@ -51,6 +51,7 @@
 #include "waveshare_rgb_lcd_port.h"
 
 #include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
 #include "freertos/task.h"
 
 #if defined(__has_include)
@@ -62,6 +63,13 @@
 
 #define UI_GEN_MAX_FILES 16
 #define UI_GEN_PATH_LEN  96
+
+#define EQ_CFG_MAGIC 0x45513031u  /* "EQ01" */
+typedef struct {
+    uint32_t magic;
+    uint32_t mask;
+    uint32_t crc;
+} eq_cfg_t;
 
 #define C_WHITE  lv_color_hex(UI_WHITE)
 #define C_MUTED  lv_color_hex(UI_MUTED_BLUE)
@@ -113,6 +121,85 @@ static lv_timer_t *s_eq_test_timer;
 static lv_obj_t *s_eq_test_btn;
 static lv_obj_t *s_eq_test_lbl;
 static int s_eq_test_ch = -1;
+
+/* NVS-запись нельзя делать из LVGL-задачи: её стек лежит в PSRAM, а
+ * spi_flash на время записи отключает кэш → assert
+ * esp_task_stack_is_sane_cache_disabled(). Все сохранения уходят в очередь,
+ * пишет отдельная задача с внутренним стеком. */
+enum { UI_ST_SCREEN = 1, UI_ST_MODE, UI_ST_EQ, UI_ST_RECIPE };
+
+typedef struct {
+    uint8_t kind;
+    int8_t mode;                 /* -1 — режим не менять/неизвестен */
+    uint16_t screen;
+    uint32_t mask;
+    char recipe[UI_GEN_PATH_LEN];
+} ui_state_job_t;
+
+static QueueHandle_t s_state_q;
+
+static void ui_state_worker(void *arg)
+{
+    (void)arg;
+    ui_state_job_t j;
+    for (;;) {
+        if (xQueueReceive(s_state_q, &j, portMAX_DELAY) != pdTRUE) continue;
+        nvs_handle_t h;
+        if (j.kind == UI_ST_SCREEN) {
+            if (nvs_open("ui", NVS_READWRITE, &h) == ESP_OK) {
+                nvs_set_u8(h, "ver", 2);
+                nvs_set_u16(h, "screen", j.screen);
+                if (j.mode >= 0) nvs_set_u8(h, "mode", (uint8_t)j.mode);
+                nvs_commit(h);
+                nvs_close(h);
+            }
+        } else if (j.kind == UI_ST_MODE) {
+            if (j.mode >= 0 && nvs_open("ui", NVS_READWRITE, &h) == ESP_OK) {
+                nvs_set_u8(h, "mode", (uint8_t)j.mode);
+                nvs_commit(h);
+                nvs_close(h);
+            }
+        } else if (j.kind == UI_ST_EQ) {
+            eq_cfg_t cfg = { .magic = EQ_CFG_MAGIC, .mask = j.mask };
+            cfg.crc = esp_rom_crc32_le(0, (const uint8_t *)&cfg,
+                                       offsetof(eq_cfg_t, crc));
+            char key[8];
+            snprintf(key, sizeof(key), "eq_%d", j.mode);
+            if (nvs_open("hmicfg", NVS_READWRITE, &h) == ESP_OK) {
+                nvs_set_blob(h, key, &cfg, sizeof(cfg));
+                nvs_commit(h);
+                nvs_close(h);
+            }
+        } else if (j.kind == UI_ST_RECIPE) {
+            if (j.mode >= 0 && nvs_open("ui", NVS_READWRITE, &h) == ESP_OK) {
+                char key[16];
+                snprintf(key, sizeof(key), "recipe_%d", j.mode);
+                nvs_set_str(h, key, j.recipe);
+                nvs_commit(h);
+                nvs_close(h);
+            }
+        }
+    }
+}
+
+static bool ui_state_queue_init(void)
+{
+    if (s_state_q) return true;
+    s_state_q = xQueueCreate(16, sizeof(ui_state_job_t));
+    if (!s_state_q) return false;
+    if (xTaskCreate(ui_state_worker, "ui_state", 4096, NULL, 2, NULL) != pdPASS) {
+        vQueueDelete(s_state_q);
+        s_state_q = NULL;
+        return false;
+    }
+    return true;
+}
+
+static void ui_state_post(const ui_state_job_t *j)
+{
+    if (!ui_state_queue_init()) return;
+    (void)xQueueSend(s_state_q, j, 0);
+}
 
 /* ======================= общие помощники ======================= */
 
@@ -175,11 +262,8 @@ static void ui_mode_store(int mode)
 {
     if (mode < 0 || mode > 8) return;
     if (mode == 7) mode = 6;
-    nvs_handle_t h;
-    if (nvs_open("ui", NVS_READWRITE, &h) != ESP_OK) return;
-    nvs_set_u8(h, "mode", (uint8_t)mode);
-    nvs_commit(h);
-    nvs_close(h);
+    ui_state_job_t j = { .kind = UI_ST_MODE, .mode = (int8_t)mode };
+    ui_state_post(&j);
 }
 
 /* Режим по суффиксу id экрана; -1 — экран вне режима (меню, система). */
@@ -206,15 +290,12 @@ static int screen_mode(ui_gen_screen_t id)
 void ui_state_note_screen(ui_gen_screen_t id)
 {
     if ((int)id < 0 || id >= UI_GEN_COUNT) return;
-    nvs_handle_t h;
-    if (nvs_open("ui", NVS_READWRITE, &h) == ESP_OK) {
-        nvs_set_u8(h, "ver", 2);   /* схема id после свёртки дерева (B1) */
-        nvs_set_u16(h, "screen", (uint16_t)id);
-        nvs_commit(h);
-        nvs_close(h);
-    }
-    int mode = mode_from_id(ui_gen_id_name(id));
-    if (mode >= 0) ui_mode_store(mode);
+    ui_state_job_t j = {
+        .kind = UI_ST_SCREEN,
+        .mode = (int8_t)mode_from_id(ui_gen_id_name(id)),
+        .screen = (uint16_t)id,
+    };
+    ui_state_post(&j);
 }
 
 ui_gen_screen_t ui_state_start_screen(void)
@@ -1730,7 +1811,6 @@ static lv_obj_t *create_params(ui_gen_screen_t id)
 
 #define EQ_N 22
 #define EQ_ROW_H 48
-#define EQ_CFG_MAGIC 0x45513031u  /* "EQ01" */
 
 typedef struct {
     const char *name;
@@ -1761,12 +1841,6 @@ static const eq_ch_t EQ_CH[EQ_N] = {
     { "Связь CAN", false },
     { "SD-карта", false },
 };
-
-typedef struct {
-    uint32_t magic;
-    uint32_t mask;
-    uint32_t crc;
-} eq_cfg_t;
 
 static int s_eq_test_left;
 
@@ -1835,20 +1909,14 @@ static uint32_t eq_mask_load(int mode)
 
 static bool eq_mask_store(int mode, uint32_t mask)
 {
-    eq_cfg_t cfg = {
-        .magic = EQ_CFG_MAGIC,
+    if (mode < 0 || mode > 8) return false;
+    ui_state_job_t j = {
+        .kind = UI_ST_EQ,
+        .mode = (int8_t)mode,
         .mask = mask,
     };
-    cfg.crc = esp_rom_crc32_le(0, (const uint8_t *)&cfg,
-                               offsetof(eq_cfg_t, crc));
-    char key[8];
-    snprintf(key, sizeof(key), "eq_%d", mode);
-    nvs_handle_t h;
-    if (nvs_open("hmicfg", NVS_READWRITE, &h) != ESP_OK) return false;
-    esp_err_t err = nvs_set_blob(h, key, &cfg, sizeof(cfg));
-    if (err == ESP_OK) err = nvs_commit(h);
-    nvs_close(h);
-    return err == ESP_OK;
+    ui_state_post(&j);
+    return true;
 }
 
 static void eq_save_sd(int mode, uint32_t mask)
@@ -2514,13 +2582,12 @@ static lv_obj_t *files_screen(ui_gen_screen_t id, const char *dir,
 static void recipe_note_selected(screen_ctx_t *c)
 {
     if (!c) return;
-    char key[16];
-    snprintf(key, sizeof(key), "recipe_%d", c->mode);
-    nvs_handle_t h;
-    if (nvs_open("ui", NVS_READWRITE, &h) != ESP_OK) return;
-    nvs_set_str(h, key, c->sel);
-    nvs_commit(h);
-    nvs_close(h);
+    ui_state_job_t j = {
+        .kind = UI_ST_RECIPE,
+        .mode = (int8_t)c->mode,
+    };
+    snprintf(j.recipe, sizeof(j.recipe), "%s", c->sel);
+    ui_state_post(&j);
 }
 
 static void on_recipe_send(lv_event_t *e)

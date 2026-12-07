@@ -72,12 +72,19 @@ esp_err_t hmi_storage_init(void)
 {
     if (s_sd_ready) return ESP_OK;
 
-    /* TF card CS is CH422G EXIO4 (active low). Hold selected before mount.
-     * SDSPI driver will not toggle EXIO4; using GPIO_NUM_NC means "no GPIO CS". */
-    esp_err_t exio_err = waveshare_rgb_lcd_exio_set_bits(WAVESHARE_EXIO_TF_CS, false);
+    /* TF card CS is CH422G EXIO4 (active low). Give the card a high→low
+     * select edge, then hold it selected before mount. SDSPI will not toggle
+     * EXIO4; using GPIO_NUM_NC means "no GPIO CS". */
+    esp_err_t exio_err = waveshare_rgb_lcd_exio_set_bits(WAVESHARE_EXIO_TF_CS, true);
+    if (exio_err == ESP_OK) {
+        vTaskDelay(pdMS_TO_TICKS(5));
+        exio_err = waveshare_rgb_lcd_exio_set_bits(WAVESHARE_EXIO_TF_CS, false);
+    }
     if (exio_err != ESP_OK) {
         ESP_LOGW(TAG, "CH422G EXIO4 CS assert failed: %s", esp_err_to_name(exio_err));
         /* Continue: card may still be accessible if CS is already low. */
+    } else {
+        ESP_LOGI(TAG, "CH422G EXIO4 CS asserted (TF selected)");
     }
 
     sdmmc_host_t host = SDSPI_HOST_DEFAULT();
@@ -115,9 +122,15 @@ esp_err_t hmi_storage_init(void)
     };
 
     /* A card that is still powering up fails the first init (seen on hardware
-     * as sdmmc_card_init 0x107). Retry a few times before giving up. */
+     * as sdmmc_card_init 0x107). Retry a few times before giving up; each
+     * attempt gets a fresh CS high→low edge. */
     esp_err_t ret = ESP_FAIL;
     for (int attempt = 1; attempt <= 3; ++attempt) {
+        waveshare_rgb_lcd_exio_set_bits(WAVESHARE_EXIO_TF_CS, true);
+        vTaskDelay(pdMS_TO_TICKS(5));
+        waveshare_rgb_lcd_exio_set_bits(WAVESHARE_EXIO_TF_CS, false);
+        vTaskDelay(pdMS_TO_TICKS(5));
+
         ret = esp_vfs_fat_sdspi_mount(HMI_SD_MOUNT_POINT, &host, &slot_config,
                                       &mount_config, &s_card);
         if (ret == ESP_OK) break;

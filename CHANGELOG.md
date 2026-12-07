@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **HMI: NVS-сохранения вынесены из LVGL-задачи.** `ui_state_note_screen()`
+  писал NVS прямо из LVGL-задачи, чей стек лежит в PSRAM; `spi_flash` на время
+  записи отключает кэш и срабатывал assert
+  `esp_task_stack_is_sane_cache_disabled()` при загрузке. Теперь screen/mode/
+  equipment/recipe сохраняются через очередь отдельной задачей `ui_state`
+  с внутренним стеком. SD-инициализация дополнительно делает CS high→low
+  перед каждой попыткой mount.
+
 - **HMI: TF-карта снова на CH422G EXIO4.** Регрессия `78da71b` переключила
   `WAVESHARE_EXIO_TF_CS` на `EXIO0 (0x01)` из-за неверного вывода из
   начального значения `0x0A` (в нём обнулён EXIO4, а не EXIO0). Официальная
