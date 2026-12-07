@@ -8,9 +8,11 @@
 #include <unistd.h>
 
 #include "driver/gpio.h"
+#include "driver/sdmmc_host.h"
 #include "driver/sdspi_host.h"
 #include "driver/spi_common.h"
 #include "esp_log.h"
+#include "esp_rom_sys.h"
 #include "esp_vfs_fat.h"
 #include "sdmmc_cmd.h"
 
@@ -68,6 +70,222 @@ esp_err_t hmi_storage_ensure_dirs(void)
     return ESP_OK;
 }
 
+/* Bit-banged CMD0 probe: tells us whether the card answers at all, separately
+ * from the driver. Returns the first non-0xFF response byte (0xFF = no card). */
+static int s_probe_delay_us = 1;
+
+static uint8_t sd_probe_xfer(uint8_t out)
+{
+    uint8_t in = 0;
+    for (int b = 0; b < 8; ++b) {
+        gpio_set_level(HMI_SD_PIN_MOSI, (out & 0x80) ? 1 : 0);
+        out = (uint8_t)(out << 1);
+        esp_rom_delay_us(s_probe_delay_us);
+        gpio_set_level(HMI_SD_PIN_CLK, 1);
+        esp_rom_delay_us(s_probe_delay_us);
+        in = (uint8_t)((in << 1) | (gpio_get_level(HMI_SD_PIN_MISO) ? 1 : 0));
+        gpio_set_level(HMI_SD_PIN_CLK, 0);
+        esp_rom_delay_us(s_probe_delay_us);
+    }
+    return in;
+}
+
+static uint8_t sd_probe_cmd0(bool cs_low)
+{
+    gpio_reset_pin(HMI_SD_PIN_CLK);
+    gpio_reset_pin(HMI_SD_PIN_MOSI);
+    gpio_reset_pin(HMI_SD_PIN_MISO);
+    gpio_set_direction(HMI_SD_PIN_CLK, GPIO_MODE_OUTPUT);
+    gpio_set_direction(HMI_SD_PIN_MOSI, GPIO_MODE_OUTPUT);
+    gpio_set_direction(HMI_SD_PIN_MISO, GPIO_MODE_INPUT);
+    gpio_set_pull_mode(HMI_SD_PIN_MISO, GPIO_PULLUP_ONLY);
+    gpio_set_level(HMI_SD_PIN_CLK, 0);
+    gpio_set_level(HMI_SD_PIN_MOSI, 1);
+
+    /* ≥74 clocks with CS deasserted so the card can enter its native state;
+     * some cards need more, so give them 256. */
+    waveshare_rgb_lcd_exio_set_bits(WAVESHARE_EXIO_TF_CS, true);
+    for (int i = 0; i < 32; ++i) (void)sd_probe_xfer(0xFF);
+
+    waveshare_rgb_lcd_exio_set_bits(WAVESHARE_EXIO_TF_CS, !cs_low);
+    esp_rom_delay_us(1000);
+
+    (void)sd_probe_xfer(0x40);   /* CMD0 */
+    (void)sd_probe_xfer(0x00);
+    (void)sd_probe_xfer(0x00);
+    (void)sd_probe_xfer(0x00);
+    (void)sd_probe_xfer(0x00);
+    (void)sd_probe_xfer(0x95);   /* CRC for CMD0 */
+
+    uint8_t r = 0xFF;
+    for (int i = 0; i < 64; ++i) {
+        r = sd_probe_xfer(0xFF);
+        if (r != 0xFF) break;
+    }
+    waveshare_rgb_lcd_exio_set_bits(WAVESHARE_EXIO_TF_CS, true);
+    return r;
+}
+
+static void sd_probe_log(void)
+{
+    uint8_t r_low = sd_probe_cmd0(true);
+    uint8_t r_high = sd_probe_cmd0(false);
+    s_probe_delay_us = 5;   /* ~100 kHz, slow cards */
+    uint8_t r_slow = sd_probe_cmd0(true);
+    s_probe_delay_us = 1;
+    ESP_LOGI(TAG, "SD CMD0 probe: CS low=0x%02x CS high=0x%02x slow=0x%02x (0xFF = no card)",
+             r_low, r_high, r_slow);
+}
+
+/* Native (SD) mode CMD0: the answer arrives on the CMD line, not on D0/MISO.
+ * This separates "card is dead/unpowered" from "MISO/D0 wire is broken". */
+static uint8_t sd_probe_cmd0_native(void)
+{
+    gpio_reset_pin(HMI_SD_PIN_CLK);
+    gpio_reset_pin(HMI_SD_PIN_MOSI);
+    gpio_reset_pin(HMI_SD_PIN_MISO);
+    gpio_set_direction(HMI_SD_PIN_CLK, GPIO_MODE_OUTPUT);
+    gpio_set_direction(HMI_SD_PIN_MOSI, GPIO_MODE_OUTPUT);   /* CMD */
+    gpio_set_direction(HMI_SD_PIN_MISO, GPIO_MODE_INPUT);    /* D0 */
+    gpio_set_level(HMI_SD_PIN_CLK, 0);
+    gpio_set_level(HMI_SD_PIN_MOSI, 1);
+
+    /* Native mode: D3/CS must be high, CMD idles high. */
+    waveshare_rgb_lcd_exio_set_bits(WAVESHARE_EXIO_TF_CS, true);
+    for (int i = 0; i < 10; ++i) (void)sd_probe_xfer(0xFF);
+
+    (void)sd_probe_xfer(0x40);
+    (void)sd_probe_xfer(0x00);
+    (void)sd_probe_xfer(0x00);
+    (void)sd_probe_xfer(0x00);
+    (void)sd_probe_xfer(0x00);
+    (void)sd_probe_xfer(0x95);
+
+    /* Release CMD (open drain) and read the R1 response from it. */
+    gpio_set_direction(HMI_SD_PIN_MOSI, GPIO_MODE_INPUT);
+    gpio_set_pull_mode(HMI_SD_PIN_MOSI, GPIO_PULLUP_ONLY);
+    esp_rom_delay_us(50);
+
+    uint8_t r = 0xFF;
+    for (int i = 0; i < 16; ++i) {
+        uint8_t v = 0;
+        for (int b = 0; b < 8; ++b) {
+            gpio_set_level(HMI_SD_PIN_CLK, 1);
+            esp_rom_delay_us(1);
+            v = (uint8_t)((v << 1) | (gpio_get_level(HMI_SD_PIN_MOSI) ? 1 : 0));
+            gpio_set_level(HMI_SD_PIN_CLK, 0);
+            esp_rom_delay_us(1);
+        }
+        if (v != 0xFF) { r = v; break; }
+    }
+    return r;
+}
+
+/* D0/MISO line sanity: with an internal pull-down and pull-up the level should
+ * follow the pull when nothing drives the line. */
+static void sd_probe_line(void)
+{
+    gpio_reset_pin(HMI_SD_PIN_MISO);
+    gpio_set_direction(HMI_SD_PIN_MISO, GPIO_MODE_INPUT);
+    gpio_set_pull_mode(HMI_SD_PIN_MISO, GPIO_PULLDOWN_ONLY);
+    esp_rom_delay_us(50);
+    int pd = gpio_get_level(HMI_SD_PIN_MISO);
+    gpio_set_pull_mode(HMI_SD_PIN_MISO, GPIO_PULLUP_ONLY);
+    esp_rom_delay_us(50);
+    int pu = gpio_get_level(HMI_SD_PIN_MISO);
+    ESP_LOGI(TAG, "SD D0 line: pulldown=%d pullup=%d", pd, pu);
+
+    /* The card has internal pull-ups on CMD and D0; CLK has none. A high level
+     * with the internal pull-down enabled proves the card is present/wired. */
+    gpio_reset_pin(HMI_SD_PIN_MOSI);
+    gpio_set_direction(HMI_SD_PIN_MOSI, GPIO_MODE_INPUT);
+    gpio_set_pull_mode(HMI_SD_PIN_MOSI, GPIO_PULLDOWN_ONLY);
+    esp_rom_delay_us(50);
+    int cmd_pd = gpio_get_level(HMI_SD_PIN_MOSI);
+    gpio_set_pull_mode(HMI_SD_PIN_MOSI, GPIO_PULLUP_ONLY);
+    esp_rom_delay_us(50);
+    int cmd_pu = gpio_get_level(HMI_SD_PIN_MOSI);
+    ESP_LOGI(TAG, "SD CMD line: pulldown=%d pullup=%d", cmd_pd, cmd_pu);
+
+    /* Drive/read self-test (2 = reads high, 1 = reads low; expect 2 for each).
+     * 0 means the line is stuck low (short/ESD), 3 means stuck high. */
+    const int pins[3] = { HMI_SD_PIN_CLK, HMI_SD_PIN_MOSI, HMI_SD_PIN_MISO };
+    char st[8];
+    for (int i = 0; i < 3; ++i) {
+        gpio_reset_pin(pins[i]);
+        gpio_set_direction(pins[i], GPIO_MODE_INPUT_OUTPUT);
+        gpio_set_pull_mode(pins[i], GPIO_FLOATING);
+        gpio_set_level(pins[i], 1);
+        esp_rom_delay_us(50);
+        int hi = gpio_get_level(pins[i]);
+        gpio_set_level(pins[i], 0);
+        esp_rom_delay_us(50);
+        int lo = gpio_get_level(pins[i]);
+        gpio_reset_pin(pins[i]);
+        st[i] = (char)('0' + ((hi << 1) | lo));
+    }
+    st[3] = 0;
+    ESP_LOGI(TAG, "SD pin self-test CLK/CMD/D0=%s (2 = ok)", st);
+
+    uint8_t native = sd_probe_cmd0_native();
+    ESP_LOGI(TAG, "SD native CMD0 response: 0x%02x (0xFF = card silent)", native);
+}
+
+static esp_err_t sd_mount_attempt(sdmmc_host_t *host,
+                                  sdspi_device_config_t *slot,
+                                  esp_vfs_fat_mount_config_t *mc,
+                                  bool cs_low, int freq_khz,
+                                  const char *what)
+{
+    host->max_freq_khz = freq_khz;
+    /* Deselect, then drive the requested final level (low when cs_low). */
+    waveshare_rgb_lcd_exio_set_bits(WAVESHARE_EXIO_TF_CS, true);
+    vTaskDelay(pdMS_TO_TICKS(5));
+    waveshare_rgb_lcd_exio_set_bits(WAVESHARE_EXIO_TF_CS, !cs_low);
+    vTaskDelay(pdMS_TO_TICKS(5));
+    uint8_t exio = waveshare_rgb_lcd_exio_read();
+    ESP_LOGI(TAG, "%s: EXIO readback=0x%02x (TF CS bit=%u)", what, exio,
+             (unsigned)((exio & WAVESHARE_EXIO_TF_CS) ? 1 : 0));
+    esp_err_t ret = esp_vfs_fat_sdspi_mount(HMI_SD_MOUNT_POINT, host, slot, mc,
+                                            &s_card);
+    if (ret != ESP_OK) {
+        ESP_LOGW(TAG, "SD %s failed: %s", what, esp_err_to_name(ret));
+        s_card = NULL;
+        return ret;
+    }
+    ESP_LOGI(TAG, "SD mounted (%s)", what);
+    return ESP_OK;
+}
+
+static esp_err_t sdmmc_mount_attempt(esp_vfs_fat_mount_config_t *mc,
+                                     int freq_khz, const char *what)
+{
+    /* SD-режим (1-bit) не использует CS: EXIO4/D3 держим высоким. */
+    waveshare_rgb_lcd_exio_set_bits(WAVESHARE_EXIO_TF_CS, true);
+    vTaskDelay(pdMS_TO_TICKS(5));
+
+    sdmmc_host_t host = SDMMC_HOST_DEFAULT();
+    host.slot = SDMMC_HOST_SLOT_1;
+    host.max_freq_khz = freq_khz;
+
+    sdmmc_slot_config_t slot = SDMMC_SLOT_CONFIG_DEFAULT();
+    slot.clk = HMI_SD_PIN_CLK;
+    slot.cmd = HMI_SD_PIN_MOSI;
+    slot.d0 = HMI_SD_PIN_MISO;
+    slot.width = 1;
+    slot.flags |= SDMMC_SLOT_FLAG_INTERNAL_PULLUP;
+
+    esp_err_t ret = esp_vfs_fat_sdmmc_mount(HMI_SD_MOUNT_POINT, &host, &slot,
+                                            mc, &s_card);
+    if (ret != ESP_OK) {
+        ESP_LOGW(TAG, "SD %s failed: %s", what, esp_err_to_name(ret));
+        s_card = NULL;
+        return ret;
+    }
+    ESP_LOGI(TAG, "SD mounted (%s)", what);
+    return ESP_OK;
+}
+
 esp_err_t hmi_storage_init(void)
 {
     if (s_sd_ready) return ESP_OK;
@@ -86,6 +304,14 @@ esp_err_t hmi_storage_init(void)
     } else {
         ESP_LOGI(TAG, "CH422G EXIO4 CS asserted (TF selected)");
     }
+
+    /* Raw CMD0 probe first: it answers "does the card reply at all" without
+     * involving the sdspi driver. Pins are returned to GPIO defaults after. */
+    sd_probe_log();
+    sd_probe_line();
+    gpio_reset_pin(HMI_SD_PIN_CLK);
+    gpio_reset_pin(HMI_SD_PIN_MOSI);
+    gpio_reset_pin(HMI_SD_PIN_MISO);
 
     sdmmc_host_t host = SDSPI_HOST_DEFAULT();
     host.slot = SPI2_HOST;
@@ -121,23 +347,31 @@ esp_err_t hmi_storage_init(void)
         .allocation_unit_size = 16 * 1024,
     };
 
-    /* A card that is still powering up fails the first init (seen on hardware
-     * as sdmmc_card_init 0x107). Retry a few times before giving up; each
-     * attempt gets a fresh CS high→low edge. */
+    /* 1) SPI mode (vendor wiring: EXIO4 = CS, held low by the expander). */
     esp_err_t ret = ESP_FAIL;
-    for (int attempt = 1; attempt <= 3; ++attempt) {
-        waveshare_rgb_lcd_exio_set_bits(WAVESHARE_EXIO_TF_CS, true);
-        vTaskDelay(pdMS_TO_TICKS(5));
-        waveshare_rgb_lcd_exio_set_bits(WAVESHARE_EXIO_TF_CS, false);
-        vTaskDelay(pdMS_TO_TICKS(5));
-
-        ret = esp_vfs_fat_sdspi_mount(HMI_SD_MOUNT_POINT, &host, &slot_config,
-                                      &mount_config, &s_card);
-        if (ret == ESP_OK) break;
-        ESP_LOGW(TAG, "SD mount attempt %d/3 failed: %s", attempt, esp_err_to_name(ret));
-        s_card = NULL;
-        vTaskDelay(pdMS_TO_TICKS(250));
+    for (int attempt = 1; attempt <= 3 && ret != ESP_OK; ++attempt) {
+        ret = sd_mount_attempt(&host, &slot_config, &mount_config, true,
+                               SDMMC_FREQ_DEFAULT, "SPI CS low 20MHz");
+        if (ret != ESP_OK) vTaskDelay(pdMS_TO_TICKS(250));
     }
+    if (ret != ESP_OK)
+        ret = sd_mount_attempt(&host, &slot_config, &mount_config, true,
+                               1000, "SPI CS low 1MHz");
+    if (ret != ESP_OK)
+        ret = sd_mount_attempt(&host, &slot_config, &mount_config, false,
+                               SDMMC_FREQ_DEFAULT, "SPI CS high 20MHz");
+
+    /* 2) SD 1-bit mode fallback. It does not need CS at all (D3 is held high),
+     *    so it also works if the expander cannot drive EXIO4 low. */
+    if (ret != ESP_OK) {
+        spi_bus_free((spi_host_device_t)host.slot);
+        s_spi_bus_init = false;
+        ret = sdmmc_mount_attempt(&mount_config, SDMMC_FREQ_DEFAULT,
+                                  "SD 1-bit 20MHz");
+        if (ret != ESP_OK)
+            ret = sdmmc_mount_attempt(&mount_config, 1000, "SD 1-bit 1MHz");
+    }
+
     if (ret != ESP_OK) {
         ESP_LOGW(TAG, "SD mount failed: %s (continuing without SD)", esp_err_to_name(ret));
         s_card = NULL;

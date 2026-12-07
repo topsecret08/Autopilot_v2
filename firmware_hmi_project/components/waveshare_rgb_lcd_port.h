@@ -88,5 +88,7 @@ esp_err_t waveshare_rgb_lcd_backlight_on(void);
 #define WAVESHARE_EXIO_LCD_RST 0x08u
 #define WAVESHARE_EXIO_USB_SEL 0x20u
 esp_err_t waveshare_rgb_lcd_exio_set_bits(uint8_t mask, bool set);
+/* Read the EXIO pin levels (RD-IO). Returns 0xFF if the read fails. */
+uint8_t waveshare_rgb_lcd_exio_read(void);
 
 #endif

@@ -97,6 +97,18 @@ static esp_err_t ch422g_write_exio(uint8_t value)
     return ret;
 }
 
+/* Read back the EXIO pins (RD-IO, 0x26). 0xFF on error. Useful to prove that
+ * EXIO4 (TF CS) really follows the written level. */
+uint8_t waveshare_rgb_lcd_exio_read(void)
+{
+    uint8_t value = 0xFF;
+    if (i2c_master_init_if_needed() != ESP_OK) return 0xFF;
+    if (i2c_master_read_from_device(I2C_MASTER_NUM, 0x26, &value, 1,
+                                    I2C_MASTER_TIMEOUT_MS / portTICK_PERIOD_MS) != ESP_OK)
+        return 0xFF;
+    return value;
+}
+
 esp_err_t waveshare_rgb_lcd_exio_set_bits(uint8_t mask, bool set)
 {
     /* Never ESP_ERROR_CHECK here: this runs from the storage path, and a
