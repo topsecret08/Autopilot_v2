@@ -1,6 +1,8 @@
 #include "ui_futuristic.h"
 #include "ui_fonts.h"
 #include "ui_metrics.h"
+#include "ui_gen_content.h"
+#include "ui_nav.h"
 #include "hmi_telemetry.h"
 #include <math.h>
 #include <stdio.h>
@@ -9,6 +11,7 @@
 static lv_obj_t *s_clock;
 static lv_obj_t *s_status_dot;
 static lv_obj_t *s_status_lbl;
+static lv_obj_t *s_alarm_lbl;
 static uint32_t s_clock_epoch;
 static ui_fut_overlay_cb_t s_overlay_cb;
 
@@ -60,6 +63,33 @@ static void update_status(void)
     }
     lv_label_set_text(s_status_lbl, txt);
     lv_obj_set_style_bg_color(s_status_dot, lv_color_hex(color), 0);
+
+    if (s_alarm_lbl) {
+        int n = 0;
+        if (tm) {
+            if (!tm->link) n++;
+            if (tm->estop_active) n++;
+            if (tm->flood_active) n++;
+            if (tm->overflow_latched || tm->volume_overflow) n++;
+            if (tm->eq_lock_active) n++;
+            if (tm->volume_guard_active) n++;
+            if (tm->volume_no_flow) n++;
+        }
+        if (n > 0) {
+            lv_label_set_text_fmt(s_alarm_lbl, LV_SYMBOL_WARNING " %d", n);
+            lv_obj_set_style_text_color(s_alarm_lbl, lv_color_hex(UI_RED), 0);
+        } else {
+            lv_label_set_text(s_alarm_lbl, LV_SYMBOL_WARNING);
+            lv_obj_set_style_text_color(s_alarm_lbl, lv_color_hex(UI_MUTED_BLUE), 0);
+        }
+    }
+}
+
+static void alarm_click_cb(lv_event_t *e)
+{
+    (void)e;
+    ui_nav_show((ui_target_t){ UI_TARGET_GEN,
+                               (uint16_t)ui_state_alarms_screen() });
 }
 
 lv_obj_t *ui_fut_label(lv_obj_t *parent, const char *txt,
@@ -177,7 +207,12 @@ lv_obj_t *ui_fut_header(lv_obj_t *parent, const char *title,
                            &cyr_18, c_white);
     ui_fut_clock_tick();
 
-    /* Глобальные иконки: справка и калькуляторы — на каждом экране */
+    /* Глобальные иконки: аварии, справка и калькуляторы — на каждом экране */
+    s_alarm_lbl = ui_fut_label(right, LV_SYMBOL_WARNING,
+                               &lv_font_montserrat_18, c_muted);
+    lv_obj_add_flag(s_alarm_lbl, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(s_alarm_lbl, alarm_click_cb, LV_EVENT_CLICKED, NULL);
+
     lv_obj_t *help = ui_fut_label(right, "?", &cyr_18, c_cyan);
     lv_obj_add_flag(help, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(help, overlay_event_cb, LV_EVENT_CLICKED,

@@ -34,6 +34,7 @@
 
 #include "ai/page_predictor.h"
 #include "ui_generated.h"
+#include "ui_gen_content.h"
 #include "ui_screen_menu.h"
 #include "ui_screen_modes.h"
 #include "ui_screen_profiles.h"
@@ -147,6 +148,7 @@ static void nav_show(ui_target_t t)
         break;
     case UI_TARGET_GEN:
     default:
+        ui_state_note_screen((ui_gen_screen_t)t.id);
         ui_gen_screen_create((ui_gen_screen_t)t.id, on_menu_select);
         break;
     }
@@ -210,9 +212,10 @@ static void lvgl_task(void *arg)
     ESP_LOGI(TAG, "ui: create overlays");
     if (lvgl_lock(-1)) {
         ui_gen_init_overlays();
-        ESP_LOGI(TAG, "ui: create main screen");
+        ui_gen_screen_t start = ui_state_start_screen();
+        ESP_LOGI(TAG, "ui: restore screen %d", (int)start);
         ui_nav_bind(nav_show);
-        ui_nav_reset((ui_target_t){ UI_TARGET_GEN, UI_GEN_MAIN });
+        ui_nav_reset((ui_target_t){ UI_TARGET_GEN, (uint16_t)start });
         ui_gestures_init();
         lv_timer_create(hmi_ui_tick_cb, HMI_POLL_MS, NULL);
         lvgl_unlock();

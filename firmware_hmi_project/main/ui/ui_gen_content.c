@@ -176,6 +176,63 @@ static void ui_mode_store(int mode)
     nvs_close(h);
 }
 
+/* Режим по суффиксу id экрана; -1 — экран вне режима (меню, система). */
+static int mode_from_id(const char *name)
+{
+    static const struct { const char *sfx; int mode; } map[] = {
+        { "distillation", 0 }, { "rectification", 1 }, { "beer", 2 },
+        { "pvk", 3 }, { "nbk", 4 }, { "vacuum", 5 }, { "double", 6 },
+        { "gabriel", 6 }, { "fermentation", 8 },
+    };
+    if (!name) return -1;
+    for (size_t i = 0; i < sizeof(map) / sizeof(map[0]); i++)
+        if (strstr(name, map[i].sfx)) return map[i].mode;
+    return -1;
+}
+
+void ui_state_note_screen(ui_gen_screen_t id)
+{
+    if ((int)id < 0 || id >= UI_GEN_COUNT) return;
+    nvs_handle_t h;
+    if (nvs_open("ui", NVS_READWRITE, &h) == ESP_OK) {
+        nvs_set_u16(h, "screen", (uint16_t)id);
+        nvs_commit(h);
+        nvs_close(h);
+    }
+    int mode = mode_from_id(ui_gen_id_name(id));
+    if (mode >= 0) ui_mode_store(mode);
+}
+
+ui_gen_screen_t ui_state_start_screen(void)
+{    uint16_t id = UI_GEN_MAIN;
+    nvs_handle_t h;
+    if (nvs_open("ui", NVS_READONLY, &h) == ESP_OK) {
+        nvs_get_u16(h, "screen", &id);
+        nvs_close(h);
+    }
+    if (id < UI_GEN_COUNT && id != UI_GEN_MAIN &&
+        mode_from_id(ui_gen_id_name((ui_gen_screen_t)id)) >= 0)
+        return (ui_gen_screen_t)id;
+
+    char sid[48];
+    int mode = ui_mode_load();
+    snprintf(sid, sizeof(sid), "work_%s", mode_suffix(mode));
+    int work = ui_gen_find(sid);
+    if (work >= 0) return (ui_gen_screen_t)work;
+    snprintf(sid, sizeof(sid), "dash_%s", mode_suffix(mode));
+    int dash = ui_gen_find(sid);
+    return dash >= 0 ? (ui_gen_screen_t)dash : UI_GEN_MAIN;
+}
+
+ui_gen_screen_t ui_state_alarms_screen(void)
+{
+    char sid[48];
+    int mode = ui_mode_load();
+    snprintf(sid, sizeof(sid), "alarms_%s", mode_suffix(mode));
+    int id = ui_gen_find(sid);
+    return id >= 0 ? (ui_gen_screen_t)id : UI_GEN_MAIN;
+}
+
 static bool finite_or(float v, float fallback)
 {
     return isfinite(v) ? v : fallback;
