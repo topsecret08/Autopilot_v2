@@ -27,6 +27,7 @@ idf_component_register(
         "ui/ui_screen_params.c"
         "ui/ui_screen_recipes.c"
         "ui/ui_generated.c"
+        "ui/ui_gen_content.c"
         "ui/ui_nav.c"
         "ui/ui_gestures.c"
         "ui/ui_docs.c"
@@ -47,6 +48,7 @@ idf_component_register(
         "../components"
     REQUIRES
         driver
+        app_update
         can_hmi
         wifi_hmi
         esp_app_format

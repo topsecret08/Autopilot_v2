@@ -213,7 +213,6 @@ static void lvgl_task(void *arg)
         ESP_LOGI(TAG, "ui: create main screen");
         ui_nav_bind(nav_show);
         ui_nav_reset((ui_target_t){ UI_TARGET_GEN, UI_GEN_MAIN });
-        ui_screen_menu_set_active(UI_MENU_WORK);
         ui_gestures_init();
         lv_timer_create(hmi_ui_tick_cb, HMI_POLL_MS, NULL);
         lvgl_unlock();

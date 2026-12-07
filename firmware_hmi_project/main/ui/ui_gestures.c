@@ -278,13 +278,13 @@ static void shade_open(void)
         uint16_t id;
     } items[] = {
         {LV_SYMBOL_HOME,     "Меню",         UI_TARGET_GEN, UI_GEN_MAIN},
-        {LV_SYMBOL_SETTINGS, "Параметры",    UI_TARGET_PARAMS, 0},
-        {LV_SYMBOL_LIST,     "Режимы",       UI_TARGET_MODES, 0},
-        {LV_SYMBOL_FILE,     "Справка",      UI_TARGET_GEN, UI_GEN_HELP},
-        {"fx",               "Калькуляторы", UI_TARGET_GEN, UI_GEN_CALCULATORS},
-        {LV_SYMBOL_WIFI,     "Сеть",         UI_TARGET_NET, 0},
-        {LV_SYMBOL_REFRESH,  "PID",          UI_TARGET_PID, 0},
+        {LV_SYMBOL_LIST,     "Режимы",       UI_TARGET_GEN, UI_GEN_MODES},
+        {LV_SYMBOL_SETTINGS, "Подготовка",   UI_TARGET_GEN, UI_GEN_PREPARATION},
         {LV_SYMBOL_EYE_OPEN, "Диагностика",  UI_TARGET_GEN, UI_GEN_DIAGNOSTICS},
+        {LV_SYMBOL_DRIVE,    "Система",      UI_TARGET_GEN, UI_GEN_SYSTEM},
+        {LV_SYMBOL_FILE,     "Журнал",       UI_TARGET_GEN, UI_GEN_DIAG_JOURNAL_EVENTS},
+        {LV_SYMBOL_SAVE,     "Справка",      UI_TARGET_GEN, UI_GEN_HELP},
+        {"fx",               "Калькуляторы", UI_TARGET_GEN, UI_GEN_CALCULATORS},
     };
     const int n = (int)(sizeof(items) / sizeof(items[0]));
     const int per_row = 4;
