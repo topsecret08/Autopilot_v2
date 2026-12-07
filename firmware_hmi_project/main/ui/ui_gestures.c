@@ -343,6 +343,43 @@ static void quick_open(void)
 
 /* ---------------------------------------------------------------- gestures */
 
+static void tap_anim_opa(void *obj, int32_t v)
+{
+    lv_obj_set_style_bg_opa((lv_obj_t *)obj, (lv_opa_t)v, 0);
+}
+
+static void tap_anim_del(lv_anim_t *a)
+{
+    lv_obj_del((lv_obj_t *)a->var);
+}
+
+/* Вспышка в точке нажатия (28 px, 180 мс), не перехватывает ввод. */
+static void show_tap_feedback(lv_point_t p)
+{
+    static uint32_t s_last_ms;
+    uint32_t now = lv_tick_get();
+    if (s_last_ms && now - s_last_ms < 150) return;
+    s_last_ms = now;
+
+    lv_obj_t *dot = lv_obj_create(lv_scr_act());
+    lv_obj_remove_style_all(dot);
+    lv_obj_set_size(dot, 28, 28);
+    lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(dot, lv_color_hex(UI_NEON_CYAN), 0);
+    lv_obj_set_style_bg_opa(dot, LV_OPA_60, 0);
+    lv_obj_set_pos(dot, p.x - 14, p.y - 14);
+    lv_obj_clear_flag(dot, LV_OBJ_FLAG_CLICKABLE);
+
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, dot);
+    lv_anim_set_values(&a, LV_OPA_60, LV_OPA_TRANSP);
+    lv_anim_set_time(&a, 180);
+    lv_anim_set_exec_cb(&a, tap_anim_opa);
+    lv_anim_set_ready_cb(&a, tap_anim_del);
+    lv_anim_start(&a);
+}
+
 static void on_screen_pressed(lv_event_t *e)
 {
     (void)e;
@@ -350,6 +387,8 @@ static void on_screen_pressed(lv_event_t *e)
     if (!indev) return;
     lv_indev_get_point(indev, &s_start);
     s_start_ok = true;
+    if (lv_indev_get_type(indev) == LV_INDEV_TYPE_POINTER)
+        show_tap_feedback(s_start);
 }
 
 static void on_screen_gesture(lv_event_t *e)

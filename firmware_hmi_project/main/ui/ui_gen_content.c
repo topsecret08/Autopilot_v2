@@ -17,9 +17,11 @@
 
 #include <math.h>
 #include <stdarg.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <time.h>
 
 #include "cJSON.h"
@@ -28,6 +30,7 @@
 #include "esp_idf_version.h"
 #include "esp_ota_ops.h"
 #include "esp_random.h"
+#include "esp_rom_crc.h"
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "nvs.h"
@@ -85,6 +88,9 @@ struct screen_ctx {
     lv_chart_series_t *ser[3];
     lv_obj_t *chart;
     lv_obj_t *slider;
+    uint32_t eq_mask;
+    lv_obj_t *eq_test_btn;
+    lv_obj_t *eq_test_lbl;
     int nfiles;
     char files[UI_GEN_MAX_FILES][UI_GEN_PATH_LEN];
     char sel[UI_GEN_PATH_LEN];
@@ -96,6 +102,11 @@ struct screen_ctx {
 };
 
 static screen_ctx_t *s_ctx;
+
+/* Активный тест исполнителя (оборудование): один на экран. */
+static lv_timer_t *s_eq_test_timer;
+static lv_obj_t *s_eq_test_btn;
+static lv_obj_t *s_eq_test_lbl;
 
 /* ======================= общие помощники ======================= */
 
@@ -129,6 +140,40 @@ static const char *mode_can_key(int mode)
         "vacuum", "double", "gabriel", "ferment"
     };
     return (mode >= 0 && mode < 9) ? keys[mode] : "distill";
+}
+
+/* Суффикс id экранов режима (dash_/settings_/equipment_/alarms_/...). */
+static const char *mode_suffix(int mode)
+{
+    static const char *sfx[9] = {
+        "distillation", "rectification", "beer", "pvk", "nbk",
+        "vacuum", "double", "double", "fermentation"
+    };
+    return (mode >= 0 && mode < 9) ? sfx[mode] : "distillation";
+}
+
+static int ui_mode_load(void)
+{
+    uint8_t mode = 0;
+    nvs_handle_t h;
+    if (nvs_open("ui", NVS_READONLY, &h) == ESP_OK) {
+        nvs_get_u8(h, "mode", &mode);
+        nvs_close(h);
+    }
+    if (mode == 7) mode = 6;             /* Габриэль — алиас двойной */
+    if (mode > 8) mode = 0;
+    return mode;
+}
+
+static void ui_mode_store(int mode)
+{
+    if (mode < 0 || mode > 8) return;
+    if (mode == 7) mode = 6;
+    nvs_handle_t h;
+    if (nvs_open("ui", NVS_READWRITE, &h) != ESP_OK) return;
+    nvs_set_u8(h, "mode", (uint8_t)mode);
+    nvs_commit(h);
+    nvs_close(h);
 }
 
 static bool finite_or(float v, float fallback)
@@ -194,6 +239,13 @@ static void ctx_delete_cb(lv_event_t *e)
     if (c->timer) {
         lv_timer_del(c->timer);
         c->timer = NULL;
+    }
+    if (s_eq_test_timer) {
+        lv_timer_del(s_eq_test_timer);
+        s_eq_test_timer = NULL;
+        s_eq_test_btn = NULL;
+        s_eq_test_lbl = NULL;
+        hmi_can_enqueue_cmd("{\"cmd\":\"power\",\"value\":0}");
     }
     if (s_ctx == c) s_ctx = NULL;
     free(c);
@@ -423,6 +475,9 @@ static void nav_cb(lv_event_t *e)
 {
     ui_gen_screen_t target =
         (ui_gen_screen_t)(intptr_t)lv_event_get_user_data(e);
+    const char *name = ui_gen_id_name(target);
+    if (name && strncmp(name, "mode_", 5) == 0)
+        ui_mode_store(mode_from_suffix(name));
     ui_nav_show((ui_target_t){ UI_TARGET_GEN, (uint16_t)target });
 }
 
@@ -440,6 +495,79 @@ static void on_back_cb(lv_event_t *e)
 }
 
 /* ======================= меню-узлы ======================= */
+
+/* Карточка активного режима на корне: Дашборд/Настройка/Оборудование/Аварии. */
+static void main_mode_card(lv_obj_t *parent)
+{
+    const hmi_telemetry_t *tm = hmi_telemetry_get();
+    int mode = ui_mode_load();
+    const char *sfx = mode_suffix(mode);
+
+    lv_obj_t *card = ui_fut_panel(parent);
+    lv_obj_set_width(card, LV_PCT(100));
+    lv_obj_set_height(card, 88);
+    lv_obj_set_style_pad_all(card, 10, 0);
+    lv_obj_set_style_pad_gap(card, 10, 0);
+    lv_obj_set_flex_flow(card, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(card, LV_FLEX_ALIGN_SPACE_BETWEEN,
+                          LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+
+    lv_obj_t *info = lv_obj_create(card);
+    lv_obj_set_flex_grow(info, 1);
+    lv_obj_set_height(info, LV_PCT(100));
+    lv_obj_set_style_bg_opa(info, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(info, 0, 0);
+    lv_obj_set_style_pad_all(info, 0, 0);
+    lv_obj_set_flex_flow(info, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(info, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START,
+                          LV_FLEX_ALIGN_START);
+    ui_fut_label(info, "АКТИВНЫЙ РЕЖИМ", &cyr_12, C_MUTED);
+    lv_obj_t *nm = ui_fut_label(info, mode_name(mode), &cyr_24, C_WHITE);
+    lv_obj_set_width(nm, LV_PCT(100));
+    lv_label_set_long_mode(nm, LV_LABEL_LONG_DOT);
+    char st[64];
+    bool link = tm && tm->link;
+    snprintf(st, sizeof(st), "CAN: %s · %s", link ? "есть" : "нет",
+             tm && tm->run ? ( tm->pause ? "пауза" : "работа") : "останов");
+    ui_fut_label(info, st, &cyr_12, link ? C_GREEN : C_ORANGE);
+
+    lv_obj_t *acts = lv_obj_create(card);
+    lv_obj_set_width(acts, 430);
+    lv_obj_set_height(acts, LV_PCT(100));
+    lv_obj_set_style_bg_opa(acts, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(acts, 0, 0);
+    lv_obj_set_style_pad_all(acts, 0, 0);
+    lv_obj_set_style_pad_gap(acts, 6, 0);
+    lv_obj_set_flex_flow(acts, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(acts, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_CENTER);
+
+    static const struct {
+        const char *cap;
+        const char *prefix;
+        uint32_t color;
+    } btns[] = {
+        { "ДАШБОРД", "dash_", UI_NEON_BLUE },
+        { "НАСТРОЙКА", "settings_", UI_HMI_PANEL_BG },
+        { "ОБОРУД.", "equipment_", UI_HMI_PANEL_BG },
+        { "АВАРИИ", "alarms_", UI_DANGER_SOFT },
+    };
+    for (size_t i = 0; i < sizeof(btns) / sizeof(btns[0]); i++) {
+        char sid[48];
+        snprintf(sid, sizeof(sid), "%s%s", btns[i].prefix, sfx);
+        int target = ui_gen_find(sid);
+        if (target < 0) target = UI_GEN_MAIN;
+        lv_obj_t *b = lv_btn_create(acts);
+        lv_obj_set_flex_grow(b, 1);
+        lv_obj_set_height(b, 44);
+        lv_obj_set_style_radius(b, UI_CARD_R, 0);
+        lv_obj_set_style_bg_color(b, lv_color_hex(btns[i].color), 0);
+        lv_obj_add_event_cb(b, nav_cb, LV_EVENT_CLICKED,
+                            (void *)(intptr_t)target);
+        lv_obj_t *l = ui_fut_label(b, btns[i].cap, &cyr_12, C_WHITE);
+        lv_obj_center(l);
+    }
+}
 
 static lv_obj_t *create_menu(ui_gen_screen_t id)
 {
@@ -462,6 +590,7 @@ static lv_obj_t *create_menu(ui_gen_screen_t id)
     ui_fut_header(scr, ui_gen_title(id), "РАЗДЕЛ");
 
     lv_obj_t *grid = make_body(scr);
+    if (id == UI_GEN_MAIN) main_mode_card(grid);
     int n = ui_gen_child_count(id);
     if (n <= 0) {
         lv_obj_t *l = ui_fut_label(grid, "В этом разделе нет экранов",
@@ -1213,68 +1342,424 @@ static lv_obj_t *create_params(ui_gen_screen_t id)
 
 /* ======================= оборудование / пределы ======================= */
 
-static void equipment_apply(screen_ctx_t *c)
+/* ======================= оборудование (§5) ======================= */
+
+#define EQ_N 22
+#define EQ_ROW_H 48
+#define EQ_CFG_MAGIC 0x45513031u  /* "EQ01" */
+
+typedef struct {
+    const char *name;
+    bool actuator;
+} eq_ch_t;
+
+static const eq_ch_t EQ_CH[EQ_N] = {
+    { "ТЭН основной (Loncont LSA, GPIO38)", true },
+    { "ТЭН разгона, 3-фазное SSR (GPA6)", true },
+    { "Клапан «Головы» (GPA0)", true },
+    { "Клапан «Тело» (GPA1)", true },
+    { "Клапан «Хвосты» (GPA2)", true },
+    { "Мешалка (GPA3)", true },
+    { "Насос охлаждения (GPA4)", true },
+    { "Насос флегмы (GPA5)", true },
+    { "Дозатор отбора / подачи (шаговик)", true },
+    { "Резерв (GPA7)", true },
+    { "T куба (DS18B20)", false },
+    { "T колонны / доп. канал", false },
+    { "T пара / рубашки (уставка)", false },
+    { "Диоптр захлёба (XKC, GPB0)", false },
+    { "Приёмная ёмкость (GPB1)", false },
+    { "Поплавок флегмы (GPB2)", false },
+    { "Давление рубашки PT-506", false },
+    { "Давление куба XGZP6897D", false },
+    { "Напряжение фаз ZMPT ×3", false },
+    { "Весы HX711", false },
+    { "Связь CAN", false },
+    { "SD-карта", false },
+};
+
+typedef struct {
+    uint32_t magic;
+    uint32_t mask;
+    uint32_t crc;
+} eq_cfg_t;
+
+static int s_eq_test_left;
+
+static uint32_t eq_default_mask(int mode)
+{
+    uint32_t m = (1u << 10) | (1u << 11) | (1u << 20) | (1u << 21);
+    switch (mode) {
+    case 0: /* дистилляция */
+        m |= (1u << 0) | (1u << 2) | (1u << 3) | (1u << 4) |
+             (1u << 7) | (1u << 12) | (1u << 17) | (1u << 19);
+        break;
+    case 1: /* ректификация */
+        m |= (1u << 0) | (1u << 2) | (1u << 3) | (1u << 4) |
+             (1u << 7) | (1u << 12) | (1u << 19);
+        break;
+    case 2: /* пивоварня */
+        m |= (1u << 0) | (1u << 5) | (1u << 6) |
+             (1u << 12) | (1u << 14) | (1u << 19);
+        break;
+    case 3: /* ПВК */
+        m |= (1u << 0) | (1u << 3) | (1u << 12) |
+             (1u << 14) | (1u << 16);
+        break;
+    case 4: /* НБК */
+        m |= (1u << 0) | (1u << 1) | (1u << 2) | (1u << 3) |
+             (1u << 4) | (1u << 8) | (1u << 14);
+        break;
+    case 5: /* вакуум */
+        m |= (1u << 0) | (1u << 3) | (1u << 12) |
+             (1u << 14) | (1u << 17);
+        break;
+    case 6: /* двойная */
+        m |= (1u << 0) | (1u << 2) | (1u << 3) | (1u << 4) |
+             (1u << 7) | (1u << 19);
+        break;
+    case 8: /* брожение */
+        m |= (1u << 0) | (1u << 5) | (1u << 6) |
+             (1u << 12) | (1u << 14);
+        break;
+    default:
+        m |= (1u << 0);
+        break;
+    }
+    return m;
+}
+
+static uint32_t eq_mask_load(int mode)
+{
+    eq_cfg_t cfg = {0};
+    char key[8];
+    snprintf(key, sizeof(key), "eq_%d", mode);
+    nvs_handle_t h;
+    if (nvs_open("hmicfg", NVS_READONLY, &h) != ESP_OK)
+        return eq_default_mask(mode);
+    size_t len = sizeof(cfg);
+    esp_err_t err = nvs_get_blob(h, key, &cfg, &len);
+    nvs_close(h);
+    if (err != ESP_OK || len != sizeof(cfg) || cfg.magic != EQ_CFG_MAGIC)
+        return eq_default_mask(mode);
+    uint32_t crc = esp_rom_crc32_le(0, (const uint8_t *)&cfg,
+                                    offsetof(eq_cfg_t, crc));
+    if (crc != cfg.crc)
+        return eq_default_mask(mode);
+    return cfg.mask;
+}
+
+static bool eq_mask_store(int mode, uint32_t mask)
+{
+    eq_cfg_t cfg = {
+        .magic = EQ_CFG_MAGIC,
+        .mask = mask,
+    };
+    cfg.crc = esp_rom_crc32_le(0, (const uint8_t *)&cfg,
+                               offsetof(eq_cfg_t, crc));
+    char key[8];
+    snprintf(key, sizeof(key), "eq_%d", mode);
+    nvs_handle_t h;
+    if (nvs_open("hmicfg", NVS_READWRITE, &h) != ESP_OK) return false;
+    esp_err_t err = nvs_set_blob(h, key, &cfg, sizeof(cfg));
+    if (err == ESP_OK) err = nvs_commit(h);
+    nvs_close(h);
+    return err == ESP_OK;
+}
+
+static void eq_save_sd(int mode, uint32_t mask)
+{
+    if (!hmi_storage_sd_ready()) return;
+    char dir[128];
+    snprintf(dir, sizeof(dir), HMI_SD_MOUNT_POINT "/config/mode_%s",
+             mode_can_key(mode));
+    mkdir(HMI_SD_MOUNT_POINT "/config", 0775);
+    mkdir(dir, 0775);
+
+    cJSON *root = cJSON_CreateObject();
+    if (!root) return;
+    cJSON_AddNumberToObject(root, "version", 1);
+    cJSON_AddStringToObject(root, "mode", mode_can_key(mode));
+    cJSON_AddNumberToObject(root, "mask", (double)mask);
+    cJSON *arr = cJSON_AddArrayToObject(root, "channels");
+    for (int i = 0; i < EQ_N; i++)
+        if (mask & (1u << i))
+            cJSON_AddItemToArray(arr, cJSON_CreateString(EQ_CH[i].name));
+    char *txt = cJSON_PrintUnformatted(root);
+    cJSON_Delete(root);
+    if (!txt) return;
+    char path[160];
+    snprintf(path, sizeof(path), "%s/equipment.json", dir);
+    hmi_storage_write_file(path, txt, strlen(txt));
+    cJSON_free(txt);
+}
+
+static void eq_report_saved(int mode)
+{
+    char tbuf[16] = "—";
+    time_t now = time(NULL);
+    if (now > 1600000000) {
+        struct tm tmv;
+        if (localtime_r(&now, &tmv) != NULL)
+            strftime(tbuf, sizeof(tbuf), "%H:%M:%S", &tmv);
+    }
+    set_status("Сохранено в режим %s · %s", mode_name(mode), tbuf);
+}
+
+static void eq_test_finish(bool send_off)
+{
+    if (s_eq_test_timer) {
+        lv_timer_del(s_eq_test_timer);
+        s_eq_test_timer = NULL;
+    }
+    if (send_off) hmi_can_enqueue_cmd("{\"cmd\":\"power\",\"value\":0}");
+    if (s_eq_test_lbl) lv_label_set_text(s_eq_test_lbl, "ТЕСТ");
+    s_eq_test_btn = NULL;
+    s_eq_test_lbl = NULL;
+}
+
+static void eq_test_tick(lv_timer_t *t)
+{
+    (void)t;
+    if (s_eq_test_left > 1) {
+        s_eq_test_left--;
+        if (s_eq_test_lbl)
+            lv_label_set_text_fmt(s_eq_test_lbl, "СТОП %d", s_eq_test_left);
+        return;
+    }
+    eq_test_finish(true);
+    set_status("Тест завершён, канал выключен");
+}
+
+static void on_eq_test(lv_event_t *e)
+{
+    int ch = (int)(intptr_t)lv_event_get_user_data(e);
+    screen_ctx_t *c = s_ctx;
+    if (!c) return;
+    if (s_eq_test_timer) {
+        eq_test_finish(true);
+        set_status("Тест остановлен");
+        return;
+    }
+    if (ch != 0) {
+        set_status("Тест недоступен: в CAN HMI 2.2.0 нет команды ручного управления");
+        return;
+    }
+    const hmi_telemetry_t *tm = hmi_telemetry_get();
+    const char *why = NULL;
+    if (!tm || !tm->link) why = "нет связи CAN";
+    else if (!tm->sa) why = "safety не подтверждён";
+    else if (tm->estop_active) why = "E-STOP";
+    else if (tm->actions_blocked) why = "действия заблокированы";
+    else if (tm->bench_mode) why = "bench-режим";
+    else if (tm->run) why = "процесс запущен";
+    else if (tm->pause) why = "процесс на паузе";
+    if (why) {
+        set_status("Тест запрещён: %s", why);
+        return;
+    }
+    if (hmi_can_enqueue_cmd("{\"cmd\":\"power\",\"value\":10}") != ESP_OK) {
+        set_status("Очередь CAN занята");
+        return;
+    }
+    s_eq_test_left = 3;
+    s_eq_test_btn = c->eq_test_btn;
+    s_eq_test_lbl = c->eq_test_lbl;
+    if (s_eq_test_lbl) lv_label_set_text(s_eq_test_lbl, "СТОП 3");
+    s_eq_test_timer = lv_timer_create(eq_test_tick, 1000, NULL);
+    set_status("Тест ТЭН 10%%: 3 с, авто-стоп");
+}
+
+static void on_eq_check(lv_event_t *e)
+{
+    int ch = (int)(intptr_t)lv_event_get_user_data(e);
+    screen_ctx_t *c = s_ctx;
+    if (!c || ch < 0 || ch >= EQ_N) return;
+    lv_obj_t *cb = lv_event_get_target(e);
+    bool on = lv_obj_has_state(cb, LV_STATE_CHECKED);
+    const hmi_telemetry_t *tm = hmi_telemetry_get();
+    if (!on && EQ_CH[ch].actuator && tm && tm->run) {
+        lv_obj_add_state(cb, LV_STATE_CHECKED);
+        set_status("Снимите канал после остановки процесса");
+        return;
+    }
+    if (on) c->eq_mask |= (1u << ch);
+    else c->eq_mask &= ~(1u << ch);
+    bool ok = eq_mask_store(c->mode, c->eq_mask);
+    eq_save_sd(c->mode, c->eq_mask);
+    if (ok) eq_report_saved(c->mode);
+    else set_status("Не удалось сохранить настройку в NVS");
+}
+
+static void eq_update_data(screen_ctx_t *c)
 {
     const hmi_telemetry_t *tm = hmi_telemetry_get();
     if (!c || !tm) return;
 
-    set_lbl(c->lbl[0], tm->r ? "ВКЛ" : "ВЫКЛ", tm->r ? C_GREEN : C_MUTED);
-    set_lbl(c->lbl[1], tm->flood_active ? "БЛОКИРОВКА" : "OK",
-            tm->flood_active ? C_ORANGE : C_GREEN);
-    set_lbl(c->lbl[2], tm->eq_lock_active ? "МЕШАЕТ" : "СВОБОДНА",
-            tm->eq_lock_active ? C_YELLOW : C_GREEN);
-    lv_label_set_text_fmt(c->lbl[3], "%.0f%%", (double)tm->p);
-    lv_label_set_text_fmt(c->lbl[4], "%.1f°C", (double)tm->tc);
-    lv_label_set_text_fmt(c->lbl[5], "%.1f°C", (double)tm->ts);
-    lv_label_set_text_fmt(c->lbl[6], "%u%%", (unsigned)tm->lv);
-    lv_label_set_text_fmt(c->lbl[7], "%.2f л/мин", (double)tm->flow);
-    lv_label_set_text_fmt(c->lbl[8], "%.2f бар", (double)tm->baro);
-    set_lbl(c->lbl[9], tm->scale_ready ? "ГОТОВА" : "НЕТ",
-            tm->scale_ready ? C_GREEN : C_ORANGE);
-    set_lbl(c->lbl[10], tm->zmpt_fault ? "ОШИБКА" : "OK",
-            tm->zmpt_fault ? C_ORANGE : C_GREEN);
-    set_lbl(c->lbl[11], tm->link ? "ОБМЕН" : "НЕТ СВЯЗИ",
-            tm->link ? C_GREEN : C_ORANGE);
+#define EQV(ch, txt, col) \
+    do { if (c->lbl[(ch)]) set_lbl(c->lbl[(ch)], (txt), (col)); } while (0)
+    char buf[48];
+    bool link = tm->link;
+
+    snprintf(buf, sizeof(buf), "%.0f %%",
+             (double)(tm->lsa_pwm > 0 ? tm->lsa_pwm : tm->p));
+    EQV(0, link ? buf : "нет данных", link ? C_GREEN : C_ORANGE);
+    EQV(1, link && tm->p > 0 ? "ВКЛ" : (link ? "ВЫКЛ" : "нет данных"),
+        link ? C_WHITE : C_ORANGE);
+    EQV(2, !link ? "нет данных" : (tm->heads ? "ВКЛ" : "ВЫКЛ"),
+        link ? C_WHITE : C_ORANGE);
+    EQV(3, !link ? "нет данных" : (tm->body ? "ВКЛ" : "ВЫКЛ"),
+        link ? C_WHITE : C_ORANGE);
+    EQV(4, !link ? "нет данных" : (tm->tails ? "ВКЛ" : "ВЫКЛ"),
+        link ? C_WHITE : C_ORANGE);
+    EQV(5, !link ? "нет данных" : (tm->eq_lock_active ? "БЛОК" : "ВЫКЛ"),
+        link ? (tm->eq_lock_active ? C_YELLOW : C_WHITE) : C_ORANGE);
+    EQV(6, link ? "ВЫКЛ" : "нет данных", link ? C_WHITE : C_ORANGE);
+    EQV(7, !link ? "нет данных" : (tm->flow > 0 ? "ВКЛ" : "ВЫКЛ"),
+        link ? C_WHITE : C_ORANGE);
+    snprintf(buf, sizeof(buf), "%.0f мл/мин", (double)tm->flow);
+    EQV(8, link ? buf : "нет данных", link ? C_WHITE : C_ORANGE);
+
+    snprintf(buf, sizeof(buf), "%.1f °C", (double)tm->tc);
+    EQV(10, link ? buf : "нет данных", link ? C_WHITE : C_ORANGE);
+    snprintf(buf, sizeof(buf), "%.1f °C", (double)tm->m);
+    EQV(11, link ? buf : "нет данных", link ? C_WHITE : C_ORANGE);
+    snprintf(buf, sizeof(buf), "%.1f °C", (double)tm->ts);
+    EQV(12, link ? buf : "нет данных", link ? C_WHITE : C_ORANGE);
+    EQV(13, "нет данных", C_MUTED);
+    snprintf(buf, sizeof(buf), "%u %%", (unsigned)tm->lv);
+    EQV(14, link ? buf : "нет данных", link ? C_WHITE : C_ORANGE);
+    EQV(15, "нет данных", C_MUTED);
+    bool pt_ok = tm->pt506_bar >= 0 && tm->pt506_bar <= 10;
+    snprintf(buf, sizeof(buf), "%.2f бар", (double)tm->pt506_bar);
+    EQV(16, link && pt_ok ? buf : "нет данных",
+        link && pt_ok ? C_WHITE : C_ORANGE);
+    snprintf(buf, sizeof(buf), "%.1f кПа", (double)tm->xgzp_kpa);
+    EQV(17, link ? buf : "нет данных", link ? C_WHITE : C_ORANGE);
+    if (!link || tm->zmpt_fault) {
+        EQV(18, "ошибка", C_ORANGE);
+    } else {
+        snprintf(buf, sizeof(buf), "%.0f/%.0f/%.0f В", (double)tm->zmpt_v1,
+                 (double)tm->zmpt_v2, (double)tm->zmpt_v3);
+        EQV(18, buf, C_WHITE);
+    }
+    snprintf(buf, sizeof(buf), "%.0f г · %.0f мл", (double)tm->scale_g,
+             (double)tm->scale_ml);
+    EQV(19, tm->scale_ready ? buf : "нет данных",
+        tm->scale_ready ? C_WHITE : C_ORANGE);
+    snprintf(buf, sizeof(buf), "%lu кадров", (unsigned long)tm->frames);
+    EQV(20, link ? buf : "нет связи", link ? C_GREEN : C_ORANGE);
+    EQV(21, hmi_storage_sd_ready() ? "готова" : "нет",
+        hmi_storage_sd_ready() ? C_GREEN : C_ORANGE);
+#undef EQV
+
+    if (c->eq_test_btn) {
+        bool allowed = link && tm->sa && !tm->estop_active &&
+                       !tm->actions_blocked && !tm->bench_mode &&
+                       !tm->run && !tm->pause;
+        if (allowed) lv_obj_clear_state(c->eq_test_btn, LV_STATE_DISABLED);
+        else lv_obj_add_state(c->eq_test_btn, LV_STATE_DISABLED);
+    }
 }
 
 static void equipment_tick(lv_timer_t *t)
 {
-    equipment_apply((screen_ctx_t *)t->user_data);
+    eq_update_data((screen_ctx_t *)t->user_data);
+}
+
+static lv_obj_t *eq_header_row(lv_obj_t *parent)
+{
+    lv_obj_t *r = tile_row(parent, 24);
+    lv_obj_t *a = ui_fut_label(r, "КАНАЛ", &cyr_12, C_MUTED);
+    lv_obj_set_flex_grow(a, 1);
+    lv_obj_t *b = ui_fut_label(r, "ДАННЫЕ", &cyr_12, C_MUTED);
+    lv_obj_set_width(b, 160);
+    lv_obj_set_style_text_align(b, LV_TEXT_ALIGN_RIGHT, 0);
+    lv_obj_t *c = ui_fut_label(r, "В РЕЖИМЕ", &cyr_12, C_MUTED);
+    lv_obj_set_width(c, 88);
+    lv_obj_set_style_text_align(c, LV_TEXT_ALIGN_CENTER, 0);
+    return r;
 }
 
 static lv_obj_t *create_equipment(ui_gen_screen_t id)
 {
     lv_obj_t *body = NULL;
-    screen_ctx_t *c = ctx_create(id, mode_name(mode_from_suffix(ui_gen_id_name(id))),
-                                 &body);
+    int mode = mode_from_suffix(ui_gen_id_name(id));
+    screen_ctx_t *c = ctx_create(id, mode_name(mode), &body);
     if (!c) return NULL;
+    c->mode = mode;
+    c->eq_mask = eq_mask_load(mode);
 
-    lv_obj_t *cols = tile_row(body, 0);
-    lv_obj_set_flex_grow(cols, 1);
-    lv_obj_t *left = card(cols, "КАНАЛЫ УПРАВЛЕНИЯ", 1);
-    lv_obj_set_height(left, LV_PCT(100));
-    static const char *ln[] = {
-        "Выход регулятора", "Флуд-гард", "Мешалка / блокировка",
-        "Мощность ТЭН",
-    };
-    for (int i = 0; i < 4; i++)
-        row_item(left, ln[i], "—", C_WHITE, &c->lbl[i]);
+    eq_header_row(body);
 
-    lv_obj_t *right = card(cols, "ДАТЧИКИ", 1);
-    lv_obj_set_height(right, LV_PCT(100));
-    static const char *rn[] = {
-        "Т куба", "Уставка", "Уровень", "Поток", "Давление",
-        "Весы HX711", "ZMPT-датчики", "Связь CAN",
-    };
-    for (int i = 0; i < 8; i++)
-        row_item(right, rn[i], "—", C_WHITE, &c->lbl[4 + i]);
+    lv_obj_t *list = scroll_panel(body);
+    lv_obj_set_style_pad_all(list, 4, 0);
+    lv_obj_set_style_pad_gap(list, 4, 0);
+
+    for (int i = 0; i < EQ_N; i++) {
+        if (i == 9) continue; /* резерв скрыт, если не сконфигурирован */
+        lv_obj_t *row = lv_obj_create(list);
+        lv_obj_set_width(row, LV_PCT(100));
+        lv_obj_set_height(row, EQ_ROW_H);
+        lv_obj_set_style_radius(row, UI_CARD_R, 0);
+        lv_obj_set_style_bg_color(row, lv_color_hex(UI_HMI_TILE_BG), 0);
+        lv_obj_set_style_bg_opa(row, LV_OPA_COVER, 0);
+        lv_obj_set_style_border_color(row, lv_color_hex(UI_HMI_BORDER), 0);
+        lv_obj_set_style_border_width(row, 1, 0);
+        lv_obj_set_style_pad_all(row, 4, 0);
+        lv_obj_set_style_pad_gap(row, 8, 0);
+        lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+        lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START,
+                              LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
+
+        lv_obj_t *cb = lv_checkbox_create(row);
+        lv_checkbox_set_text(cb, "");
+        lv_obj_set_size(cb, 40, 40);
+        if (c->eq_mask & (1u << i)) lv_obj_add_state(cb, LV_STATE_CHECKED);
+        lv_obj_add_event_cb(cb, on_eq_check, LV_EVENT_VALUE_CHANGED,
+                            (void *)(intptr_t)i);
+
+        lv_obj_t *name = ui_fut_label(row, EQ_CH[i].name, &cyr_14, C_WHITE);
+        lv_obj_set_flex_grow(name, 1);
+        lv_label_set_long_mode(name, LV_LABEL_LONG_WRAP);
+
+        lv_obj_t *val = ui_fut_label(row, "—", &cyr_16, C_MUTED);
+        lv_obj_set_width(val, 160);
+        lv_obj_set_style_text_align(val, LV_TEXT_ALIGN_RIGHT, 0);
+        lv_label_set_long_mode(val, LV_LABEL_LONG_DOT);
+        c->lbl[i] = val;
+
+        if (EQ_CH[i].actuator) {
+            lv_obj_t *btn = lv_btn_create(row);
+            lv_obj_set_size(btn, 88, 40);
+            lv_obj_set_style_radius(btn, UI_CARD_R, 0);
+            lv_obj_set_style_bg_color(btn, lv_color_hex(UI_NEON_BLUE), 0);
+            lv_obj_add_event_cb(btn, on_eq_test, LV_EVENT_CLICKED,
+                                (void *)(intptr_t)i);
+            lv_obj_t *bl = ui_fut_label(btn, "ТЕСТ", &cyr_14, C_WHITE);
+            lv_obj_center(bl);
+            if (i != 0) lv_obj_add_state(btn, LV_STATE_DISABLED);
+            if (i == 0) {
+                c->eq_test_btn = btn;
+                c->eq_test_lbl = bl;
+            }
+        } else {
+            lv_obj_t *sp = lv_obj_create(row);
+            lv_obj_set_size(sp, 88, 40);
+            lv_obj_set_style_bg_opa(sp, LV_OPA_TRANSP, 0);
+            lv_obj_set_style_border_width(sp, 0, 0);
+            lv_obj_clear_flag(sp, LV_OBJ_FLAG_SCROLLABLE);
+        }
+    }
 
     c->status = ui_fut_label(body,
-        "Значения обновляются из телеметрии (CAN) каждую секунду",
-        &cyr_14, C_MUTED);
+        "Галочка = канал участвует в режиме · сохраняется сразу",
+        &cyr_12, C_MUTED);
     lv_obj_set_width(c->status, LV_PCT(100));
+    lv_label_set_long_mode(c->status, LV_LABEL_LONG_DOT);
 
-    equipment_apply(c);
+    eq_update_data(c);
     c->timer = lv_timer_create(equipment_tick, 1000, c);
     return c->scr;
 }
