@@ -20,6 +20,8 @@
 #include "core/process_control.h"
 #include "core/state.h"
 #include "control/ctrl_dose.h"
+#include "control/ctrl_valves.h"
+#include "hal/hal_mcp23017.h"
 #include "control/ctrl_heater.h"
 #include "control/ctrl_safety.h"
 #include "control/ctrl_overflow.h"
@@ -309,6 +311,79 @@ static wifi_cfg_t *wifi_state(void)
         s_wifi_loaded = true;
     }
     return &s_wifi_cfg;
+}
+
+static esp_timer_handle_t s_act_timer;
+static int s_act_ch = -1;
+
+static void act_test_off(int ch)
+{
+    switch (ch) {
+    case 0: ctrl_heater_force_off(); break;
+    case 1: hal_mcp23017_write_pin(MCP23017_SSR_BOOST_3PH_CH, false); break;
+    case 2: ctrl_valve_set_pct(VALVE_HEADS, 0); break;
+    case 3: ctrl_valve_set_pct(VALVE_BODY, 0); break;
+    case 4: ctrl_valve_set_pct(VALVE_TAILS, 0); break;
+    case 5: hal_mcp23017_write_pin(MCP23017_SSR_STIRRER_CH, false); break;
+    case 6: hal_mcp23017_write_pin(MCP23017_SSR_COOLING_CH, false); break;
+    case 7: hal_mcp23017_write_pin(MCP23017_SSR_PHLEGM_CH, false); break;
+    case 8: ctrl_dose_stop(); break;
+    case 9: hal_mcp23017_write_pin(MCP23017_SSR_SPARE_CH, false); break;
+    default: break;
+    }
+}
+
+static void act_test_timer_cb(void *arg)
+{
+    (void)arg;
+    if (s_act_ch >= 0) act_test_off(s_act_ch);
+    s_act_ch = -1;
+}
+
+static esp_err_t act_test_on(int ch)
+{
+    switch (ch) {
+    case 0:
+        return ctrl_heater_manual_set(10.0f); /* безопасные 10 % */
+    case 1:
+        return hal_mcp23017_write_pin(MCP23017_SSR_BOOST_3PH_CH, true);
+    case 2: ctrl_valve_set_pct(VALVE_HEADS, 100); return ESP_OK;
+    case 3: ctrl_valve_set_pct(VALVE_BODY, 100); return ESP_OK;
+    case 4: ctrl_valve_set_pct(VALVE_TAILS, 100); return ESP_OK;
+    case 5:
+        return hal_mcp23017_write_pin(MCP23017_SSR_STIRRER_CH, true);
+    case 6:
+        return hal_mcp23017_write_pin(MCP23017_SSR_COOLING_CH, true);
+    case 7:
+        return hal_mcp23017_write_pin(MCP23017_SSR_PHLEGM_CH, true);
+    case 8:
+        return ctrl_dose_volume(5.0f, 60.0f) ? ESP_OK : ESP_ERR_INVALID_STATE;
+    case 9:
+        return hal_mcp23017_write_pin(MCP23017_SSR_SPARE_CH, true);
+    default:
+        return ESP_ERR_INVALID_ARG;
+    }
+}
+
+static void act_test_start(int ch, uint16_t ms)
+{
+    if (s_act_ch >= 0) act_test_off(s_act_ch);
+    s_act_ch = -1;
+    if (ms == 0) {
+        act_test_off(ch);
+        return;
+    }
+    if (!s_act_timer) {
+        const esp_timer_create_args_t args = {
+            .callback = act_test_timer_cb,
+            .name = "act_test",
+        };
+        if (esp_timer_create(&args, &s_act_timer) != ESP_OK) return;
+    } else {
+        esp_timer_stop(s_act_timer);
+    }
+    s_act_ch = ch;
+    esp_timer_start_once(s_act_timer, (uint64_t)ms * 1000ULL);
 }
 
 static void handle_cmd(const can_hmi_cmd_t *cmd)
@@ -783,6 +858,23 @@ static void handle_cmd(const can_hmi_cmd_t *cmd)
             ok = (e == ESP_OK);
             err = ok ? CAN_HMI_ERR_OK : CAN_HMI_ERR_HW;
         } else {
+            ok = true; err = CAN_HMI_ERR_OK;
+        }
+        break;
+    }
+    case CAN_HMI_CMD_ACTUATOR_TEST: {
+        int ch = cmd->p0;
+        uint16_t ms = can_hmi_u16(&cmd->p1);
+        if (ch < 0 || ch > 9) {
+            err = CAN_HMI_ERR_VALUE;
+        } else if (estop_is_pressed() || estop_actions_blocked()) {
+            err = estop_bench_mode() ? CAN_HMI_ERR_BENCH : CAN_HMI_ERR_ESTOP;
+        } else if (!ctrl_safety_ok()) {
+            err = CAN_HMI_ERR_SAFETY;
+        } else if (process_control_running()) {
+            err = CAN_HMI_ERR_BUSY;
+        } else {
+            act_test_start(ch, ms);
             ok = true; err = CAN_HMI_ERR_OK;
         }
         break;

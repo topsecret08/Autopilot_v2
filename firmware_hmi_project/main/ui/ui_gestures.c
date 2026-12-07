@@ -410,11 +410,17 @@ static void on_screen_gesture(lv_event_t *e)
     switch (dir) {
     case LV_DIR_RIGHT:
         /* Как в Android: «назад» — свайп от левой кромки вправо. */
-        if (s_start_ok && s_start.x <= G_EDGE_X) ui_nav_back();
+        if (s_start_ok && s_start.x <= G_EDGE_X)
+            ui_nav_back();
+        else if (s_start_ok && s_start.x < G_W - G_EDGE_X)
+            (void)ui_state_settings_swipe(-1);
         break;
     case LV_DIR_LEFT:
         /* «Вперёд» — свайп от правой кромки влево. */
-        if (s_start_ok && s_start.x >= G_W - G_EDGE_X) ui_nav_forward();
+        if (s_start_ok && s_start.x >= G_W - G_EDGE_X)
+            ui_nav_forward();
+        else if (s_start_ok && s_start.x > G_EDGE_X)
+            (void)ui_state_settings_swipe(1);
         break;
     case LV_DIR_BOTTOM:
         if (s_start_ok && s_start.y <= G_EDGE_TOP) shade_open();

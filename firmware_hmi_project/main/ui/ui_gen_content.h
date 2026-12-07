@@ -20,3 +20,4 @@ lv_obj_t *ui_gen_content_create(ui_gen_screen_t id);
 void ui_state_note_screen(ui_gen_screen_t id);
 ui_gen_screen_t ui_state_start_screen(void);
 ui_gen_screen_t ui_state_alarms_screen(void);
+bool ui_state_settings_swipe(int delta);

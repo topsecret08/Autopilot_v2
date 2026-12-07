@@ -6,6 +6,7 @@
 #include "hmi_telemetry.h"
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <time.h>
 
 static lv_obj_t *s_clock;
@@ -333,26 +334,92 @@ typedef struct {
     float step;
     int decimals;
     char suffix[16];
+    char buf[24];
     ui_fut_value_apply_cb_t on_apply;
     void *user_data;
 } edit_popup_t;
 
 static edit_popup_t s_edit;
 
-static void edit_fmt_value(char *buf, size_t n, float v, int decimals, const char *suffix)
-{
-    char num[32];
-    snprintf(num, sizeof(num), "%.*f", decimals, (double)v);
-    if (suffix && suffix[0]) snprintf(buf, n, "%s%s", num, suffix);
-    else snprintf(buf, n, "%s", num);
-}
+static void edit_close(void);
+static void edit_apply_cb(lv_event_t *e);
 
 static void edit_update_label(void)
 {
     if (!s_edit.value_lbl) return;
     char buf[48];
-    edit_fmt_value(buf, sizeof(buf), s_edit.value, s_edit.decimals, s_edit.suffix);
+    snprintf(buf, sizeof(buf), "%s%s", s_edit.buf,
+             s_edit.suffix[0] ? s_edit.suffix : "");
     lv_label_set_text(s_edit.value_lbl, buf);
+}
+
+static void edit_parse_buf(void)
+{
+    s_edit.value = strtof(s_edit.buf, NULL);
+}
+
+static void edit_key_cb(lv_event_t *e)
+{
+    lv_obj_t *m = lv_event_get_target(e);
+    uint16_t id = lv_btnmatrix_get_selected_btn(m);
+    const char *txt = lv_btnmatrix_get_btn_text(m, id);
+    if (!txt) return;
+
+    if (strcmp(txt, "ОТМЕНА") == 0) {
+        edit_close();
+        return;
+    }
+    if (strcmp(txt, "ОК") == 0) {
+        edit_parse_buf();
+        if (s_edit.value < s_edit.min) s_edit.value = s_edit.min;
+        if (s_edit.value > s_edit.max) s_edit.value = s_edit.max;
+        edit_apply_cb(NULL);
+        return;
+    }
+    if (strcmp(txt, "C") == 0) {
+        size_t n = strlen(s_edit.buf);
+        if (n > 0) s_edit.buf[n - 1] = '\0';
+        edit_parse_buf();
+        edit_update_label();
+        return;
+    }
+    if (strcmp(txt, ".") == 0) {
+        if (s_edit.decimals <= 0 || strchr(s_edit.buf, '.')) return;
+        if (s_edit.buf[0] == '\0') {
+            snprintf(s_edit.buf, sizeof(s_edit.buf), "0.");
+        } else {
+            size_t n = strlen(s_edit.buf);
+            if (n + 1 < sizeof(s_edit.buf)) {
+                s_edit.buf[n] = '.';
+                s_edit.buf[n + 1] = '\0';
+            }
+        }
+        edit_update_label();
+        return;
+    }
+    if (strcmp(txt, "-") == 0) {
+        if (s_edit.min >= 0) return;
+        if (s_edit.buf[0] == '-') {
+            memmove(s_edit.buf, s_edit.buf + 1, strlen(s_edit.buf));
+        } else {
+            size_t n = strlen(s_edit.buf);
+            if (n + 2 < sizeof(s_edit.buf)) {
+                memmove(s_edit.buf + 1, s_edit.buf, n + 1);
+                s_edit.buf[0] = '-';
+            }
+        }
+        edit_parse_buf();
+        edit_update_label();
+        return;
+    }
+    /* цифра */
+    size_t n = strlen(s_edit.buf);
+    if (n + 2 < sizeof(s_edit.buf)) {
+        s_edit.buf[n] = txt[0];
+        s_edit.buf[n + 1] = '\0';
+        edit_parse_buf();
+        edit_update_label();
+    }
 }
 
 static void edit_close(void)
@@ -383,19 +450,6 @@ static void edit_apply_cb(lv_event_t *e)
     float v = s_edit.value;
     edit_close();
     if (cb) cb(v, ud);
-}
-
-static void edit_delta_cb(lv_event_t *e)
-{
-    intptr_t dir = (intptr_t)lv_event_get_user_data(e);
-    float v = s_edit.value + (float)dir * s_edit.step;
-    if (v < s_edit.min) v = s_edit.min;
-    if (v > s_edit.max) v = s_edit.max;
-    /* avoid float drift */
-    float p = powf(10.f, (float)s_edit.decimals);
-    v = roundf(v * p) / p;
-    s_edit.value = v;
-    edit_update_label();
 }
 
 void ui_fut_edit_value(const char *title, float value, float min, float max,
@@ -435,7 +489,7 @@ void ui_fut_edit_value(const char *title, float value, float min, float max,
     lv_obj_add_event_cb(s_edit.overlay, edit_cancel_cb, LV_EVENT_CLICKED, NULL);
 
     lv_obj_t *panel = ui_fut_panel_active(s_edit.overlay);
-    lv_obj_set_size(panel, 360, 220);
+    lv_obj_set_size(panel, 430, 400);
     lv_obj_center(panel);
     lv_obj_clear_flag(panel, LV_OBJ_FLAG_SCROLLABLE);
     /* stop click propagation to overlay */
@@ -444,57 +498,37 @@ void ui_fut_edit_value(const char *title, float value, float min, float max,
     lv_obj_t *t = ui_fut_label(panel, title ? title : "ЗНАЧЕНИЕ", &cyr_20, c_white);
     lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 4);
 
-    char vbuf[48];
-    edit_fmt_value(vbuf, sizeof(vbuf), s_edit.value, s_edit.decimals, s_edit.suffix);
-    s_edit.value_lbl = ui_fut_label(panel, vbuf, &cyr_32, c_cyan);
-    lv_obj_align(s_edit.value_lbl, LV_ALIGN_CENTER, 0, -18);
+    snprintf(s_edit.buf, sizeof(s_edit.buf), "%.*f", s_edit.decimals,
+             (double)s_edit.value);
+    s_edit.value_lbl = ui_fut_label(panel, "", &cyr_32, c_cyan);
+    lv_obj_align(s_edit.value_lbl, LV_ALIGN_TOP_MID, 0, 30);
+    edit_update_label();
 
-    char stepbuf[32];
-    snprintf(stepbuf, sizeof(stepbuf), "ШАГ %.*f", decimals, (double)step);
-    lv_obj_t *sl = ui_fut_label(panel, stepbuf, &cyr_14, c_muted);
-    lv_obj_align(sl, LV_ALIGN_CENTER, 0, 18);
-
-    lv_obj_t *btn_minus = lv_btn_create(panel);
-    lv_obj_set_size(btn_minus, 72, 52);
-    lv_obj_align(btn_minus, LV_ALIGN_LEFT_MID, 8, -18);
-    lv_obj_set_style_bg_color(btn_minus, lv_color_hex(UI_HMI_PANEL_BG), 0);
-    lv_obj_set_style_border_color(btn_minus, c_cyan, 0);
-    lv_obj_set_style_border_width(btn_minus, 1, 0);
-    lv_obj_add_event_cb(btn_minus, edit_delta_cb, LV_EVENT_CLICKED, (void *)(intptr_t)-1);
-    lv_obj_t *lm = lv_label_create(btn_minus);
-    lv_label_set_text(lm, LV_SYMBOL_MINUS);
-    lv_obj_center(lm);
-
-    lv_obj_t *btn_plus = lv_btn_create(panel);
-    lv_obj_set_size(btn_plus, 72, 52);
-    lv_obj_align(btn_plus, LV_ALIGN_RIGHT_MID, -8, -18);
-    lv_obj_set_style_bg_color(btn_plus, lv_color_hex(UI_HMI_PANEL_BG), 0);
-    lv_obj_set_style_border_color(btn_plus, c_cyan, 0);
-    lv_obj_set_style_border_width(btn_plus, 1, 0);
-    lv_obj_add_event_cb(btn_plus, edit_delta_cb, LV_EVENT_CLICKED, (void *)(intptr_t)1);
-    lv_obj_t *lp = lv_label_create(btn_plus);
-    lv_label_set_text(lp, LV_SYMBOL_PLUS);
-    lv_obj_center(lp);
-
-    lv_obj_t *btn_ok = lv_btn_create(panel);
-    lv_obj_set_size(btn_ok, 120, 40);
-    lv_obj_align(btn_ok, LV_ALIGN_BOTTOM_RIGHT, -10, -8);
-    lv_obj_set_style_bg_color(btn_ok, lv_color_hex(UI_HMI_SUCCESS_DARK), 0);
-    lv_obj_set_style_border_color(btn_ok, c_green, 0);
-    lv_obj_set_style_border_width(btn_ok, 1, 0);
-    lv_obj_add_event_cb(btn_ok, edit_apply_cb, LV_EVENT_CLICKED, NULL);
-    lv_obj_t *lok = ui_fut_label(btn_ok, "OK", &cyr_18, c_white);
-    lv_obj_center(lok);
-
-    lv_obj_t *btn_cancel = lv_btn_create(panel);
-    lv_obj_set_size(btn_cancel, 120, 40);
-    lv_obj_align(btn_cancel, LV_ALIGN_BOTTOM_LEFT, 10, -8);
-    lv_obj_set_style_bg_color(btn_cancel, lv_color_hex(UI_DANGER_SOFT), 0);
-    lv_obj_set_style_border_color(btn_cancel, lv_color_hex(UI_HMI_DANGER_BRIGHT), 0);
-    lv_obj_set_style_border_width(btn_cancel, 1, 0);
-    lv_obj_add_event_cb(btn_cancel, edit_cancel_cb, LV_EVENT_CLICKED, NULL);
-    lv_obj_t *lc = ui_fut_label(btn_cancel, "ОТМЕНА", &cyr_16, c_white);
-    lv_obj_center(lc);
+    static const char *keymap[] = {
+        "7", "8", "9", "\n",
+        "4", "5", "6", "\n",
+        "1", "2", "3", "\n",
+        "-", "0", ".", "\n",
+        "C", "ОТМЕНА", "ОК", NULL
+    };
+    lv_obj_t *pad = lv_btnmatrix_create(panel);
+    lv_obj_set_size(pad, 400, 300);
+    lv_obj_align(pad, LV_ALIGN_TOP_MID, 0, 72);
+    lv_btnmatrix_set_map(pad, keymap);
+    lv_obj_set_style_radius(pad, UI_CARD_R, 0);
+    lv_obj_set_style_bg_color(pad, lv_color_hex(UI_HMI_PANEL_BG), 0);
+    lv_obj_set_style_border_width(pad, 0, 0);
+    lv_obj_set_style_pad_all(pad, 4, 0);
+    lv_obj_set_style_pad_gap(pad, 4, 0);
+    lv_obj_set_style_bg_color(pad, lv_color_hex(UI_HMI_TILE_BG), LV_PART_ITEMS);
+    lv_obj_set_style_border_color(pad, lv_color_hex(UI_HMI_BORDER), LV_PART_ITEMS);
+    lv_obj_set_style_border_width(pad, 1, LV_PART_ITEMS);
+    lv_obj_set_style_radius(pad, UI_CARD_R, LV_PART_ITEMS);
+    lv_obj_set_style_text_color(pad, c_white, LV_PART_ITEMS);
+    lv_obj_set_style_text_font(pad, &cyr_18, LV_PART_ITEMS);
+    lv_obj_set_style_bg_color(pad, lv_color_hex(UI_NEON_BLUE),
+                              LV_PART_ITEMS | LV_STATE_PRESSED);
+    lv_obj_add_event_cb(pad, edit_key_cb, LV_EVENT_VALUE_CHANGED, NULL);
 }
 
 /* --- Экранная клавиатура для текстовых полей --- */

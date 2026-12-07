@@ -95,6 +95,14 @@ static bool parse_cmd_json(const char *json, can_hmi_cmd_t *out)
         out->cmd = CAN_HMI_CMD_RESUME;
     } else if (strcmp(cmd, "overflow_reset") == 0 || strcmp(cmd, "reset_overflow") == 0) {
         out->cmd = CAN_HMI_CMD_OVERFLOW_RESET;
+    } else if (strcmp(cmd, "actuator_test") == 0) {
+        out->cmd = CAN_HMI_CMD_ACTUATOR_TEST;
+        const cJSON *ch = cJSON_GetObjectItemCaseSensitive(root, "channel");
+        const cJSON *ms = cJSON_GetObjectItemCaseSensitive(root, "ms");
+        uint16_t dur = cJSON_IsNumber(ms) ? (uint16_t)ms->valueint : 3000;
+        out->p0 = cJSON_IsNumber(ch) ? (uint8_t)ch->valueint : 0;
+        out->p1 = (uint8_t)(dur & 0xFF);
+        out->p2 = (uint8_t)(dur >> 8);
     } else if (strcmp(cmd, "power") == 0) {
         out->cmd = CAN_HMI_CMD_POWER;
         const cJSON *v = cJSON_GetObjectItemCaseSensitive(root, "value");
