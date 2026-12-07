@@ -1,6 +1,6 @@
 # Полная схема подключения всех модулей
 
-Сводная схема контроллера Automatika и внешней HMI-панели. Источник истины по выводам — [`main/config.h`](../../main/config.h) и [`sdkconfig`](../../sdkconfig); по назначению модулей — [`pinout.md`](pinout.md), [`SENSORS_ACTUATORS.md`](SENSORS_ACTUATORS.md), [`SCHEMATIC_MODULES.md`](SCHEMATIC_MODULES.md).
+Сводная схема контроллера Automatika и внешней HMI-панели. Источник истины по выводам — [`main/config.h`](../../main/config.h) и [`sdkconfig.defaults`](../../sdkconfig.defaults); по назначению модулей — [`pinout.md`](pinout.md), [`SENSORS_ACTUATORS.md`](SENSORS_ACTUATORS.md), [`SCHEMATIC_MODULES.md`](SCHEMATIC_MODULES.md).
 
 > Контроллер работает **headless**: локальный LVGL-дисплей отключён (`CONFIG_HMI_EXTERNAL_UI=y`). Интерфейс — внешняя HMI-панель по CAN/TWAI. Часть данных отдаётся по Wi-Fi (PWA/Android/конфигуратор и HMI data service).
 
@@ -74,6 +74,7 @@ HMI поднимает STA по креденшелам из NVS; если их �
 
 ## 6. Смежные документы
 
+- [`MODULES_WIRING.md`](MODULES_WIRING.md) — сборка из готовых модулей (Arduino-стиль): две схемы PNG + таблицы подключений;
 - [`bom.csv`](bom.csv) — спецификация; A4988 указан как `GPIO15/16/39` (STEP/EN/DIR).
 - [`WIRING_DIAGRAM.md`](WIRING_DIAGRAM.md) — старая текстовая схема; DE/RE не используется.
 - [`INDEPENDENT_WATCHDOG.md`](INDEPENDENT_WATCHDOG.md) — эталонная схема внешнего WDT; в `main/config.h` `EXT_WDT_DONE_GPIO=48`, но документ описывает эталон, а не проверенное изделие.

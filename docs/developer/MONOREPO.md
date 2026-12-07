@@ -30,7 +30,7 @@
 - Релиз по тегу `v*` публикует:
   - `automatika-<версия>.zip`, `Automatika-<версия>.exe`, `Autopilot-<версия>.apk`,
   - `build-info.json`, `sbom.spdx.json`, `SHA256SUMS*.txt`.
-- Версия прошивки: `V1.0.1`, app-раздел почти заполнен (3% свободно).
+- Версия прошивки: `V2.2.0`, app-раздел почти заполнен (3% свободно).
 
 ### 2.2. Решение
 
@@ -129,28 +129,28 @@ automatika_v2/
   "repository": "topsecret08/automatika_v2",
   "controller": {
     "name": "automatika_v2",
-    "version": "V1.0.1",
-    "tag": "v1.0.1-ctrl1",
+    "version": "V2.2.0",
+    "tag": "v2.2.0-ctrl1",
     "target": "esp32s3",
     "path": "."
   },
   "hmi": {
     "name": "automatika_hmi",
-    "version": "0.9.6-hmi1",
-    "tag": "v0.9.6-hmi1",
+    "version": "2.2.0-hmi7",
+    "tag": "v2.2.0-hmi7",
     "target": "esp32s3",
     "path": "firmware_hmi_project",
     "display": "Waveshare ESP32-S3-Touch-LCD-7, RGB 800x480, GT911"
   },
   "protocol": {
-    "version": "2.0.0",
+    "version": "2.2.0",
     "path": "protocol",
     "component": "can_hmi"
   },
   "compatibility": {
-    "controller_min": "V1.0.1",
-    "hmi_min": "0.9.6-hmi1",
-    "protocol": "2.0.0"
+    "controller_min": "V2.2.0",
+    "hmi_min": "2.2.0-hmi7",
+    "protocol": "2.2.0"
   }
 }
 ```
@@ -159,12 +159,12 @@ automatika_v2/
 
 | Объект | Правило |
 |---|---|
-| Продукт / тег GitHub | `v1.0.1-ctrl1` — релиз контроллера; `v0.9.6-hmi1` — релиз HMI |
-| Контроллер | семвер, текущая версия `V1.0.1` |
-| HMI | **независимый семвер**, текущая версия `0.9.6-hmi1` |
-| Протокол CAN | семвер, текущая версия `2.0.0` |
-| Хотфикс только HMI | новый тег `v0.9.6-hmi1`, в манифесте меняется только `hmi.version` |
-| Хотфикс только контроллера | новый тег `v1.0.1-ctrl1`, меняется только `controller.version` |
+| Продукт / тег GitHub | `v2.2.0-ctrl1` — релиз контроллера; `v2.2.0-hmi7` — релиз HMI |
+| Контроллер | семвер, текущая версия `V2.2.0` |
+| HMI | **независимый семвер**, текущая версия `2.2.0-hmi7` |
+| Протокол CAN | семвер, текущая версия `2.2.0` |
+| Хотфикс только HMI | новый тег `v2.2.0-hmi7`, в манифесте меняется только `hmi.version` |
+| Хотфикс только контроллера | новый тег `v2.2.0-ctrl1`, меняется только `controller.version` |
 
 ### 4.3. Генерация заголовка
 
@@ -175,7 +175,7 @@ automatika_v2/
 #define HMI_PROTO_VERSION_MAJOR 2
 #define HMI_PROTO_VERSION_MINOR 0
 #define HMI_PROTO_VERSION_PATCH 0
-#define HMI_PROTO_VERSION_STR   "2.0.0"
+#define HMI_PROTO_VERSION_STR   "2.2.0"
 ```
 
 CI проверяет: если заголовок отличается от сгенерированного — сборка падает.
@@ -186,9 +186,9 @@ CI проверяет: если заголовок отличается от с�
 
 | HMI | Контроллер | Протокол | Статус |
 |---|---|---|---|
-| `0.9.6-hmi1` | `V1.0.1` | `2.0.0` | ✅ рекомендуется |
-| `0.9.6-hmi1` | <`V1.0.1` | — | ❌ HMI покажет `CONTROLLER UNSUPPORTED` |
-| <`0.9.6-hmi1` | `V1.0.1` | — | ❌ ревизия кадра неизвестна |
+| `2.2.0-hmi7` | `V2.2.0` | `2.2.0` | ✅ рекомендуется |
+| `2.2.0-hmi7` | <`V2.2.0` | — | ❌ HMI покажет `CONTROLLER UNSUPPORTED` |
+| <`2.2.0-hmi7` | `V2.2.0` | — | ❌ ревизия кадра неизвестна |
 
 HMI при `PING/GET_CONFIG` сверяет `protocol_version`. Контроллер при несовместимой версии отвечает `ACK{"ok":false,"err":"proto_mismatch"}`.
 
@@ -325,7 +325,7 @@ REQUIRES ... can_hmi
 ```text
 controller : OK  2.65 MB / 3.00 MB  (12% free)
 hmi        : OK  1.81 MB / 3.00 MB  (40% free)
-protocol   : 2.0.0 OK
+protocol   : 2.2.0 OK
 ```
 
 ### 7.2. Защита от перепрошивки
@@ -336,7 +336,7 @@ protocol   : 2.0.0 OK
 | `board_id` | в `VERSION.json` и в NVS: `CTRL_BOARD_V1`, `WAVESHARE_7` |
 | OTA guard | перед записью проверить `project_name` и `board_id` из манифеста |
 | USB-конфигуратор | выпадающий список «Controller / HMI», не один общий `flash` |
-| Имя bin | `automatika_v2.bin` vs `automatika_hmi.bin` — не взаимозаменяемы |
+| Имя bin | `automatika_v2.bin` vs `hmi_panel.bin` — не взаимозаменяемы |
 
 При несовпадении: `ESP_ERR_INVALID_ARG`, в лог `WRONG_FIRMWARE_FOR_BOARD`, обновление прервано, прежняя прошивка сохранена.
 
@@ -346,7 +346,7 @@ protocol   : 2.0.0 OK
 - HMI: свой `firmware_hmi/partitions.csv`. Рекомендуется 2 слота по 2 МБ + NVS; `assets` не нужен — UI встроен в прошивку.
 - OTA-пути на сервере обновлений:
   - `.../controller/manifest.json` → `automatika_v2.bin`;
-  - `.../hmi/manifest.json` → `automatika_hmi.bin`.
+  - `.../hmi/manifest.json` → `hmi_panel.bin`.
 - OTA контроллера **не должна** обновлять HMI и наоборот.
 
 ---
@@ -395,7 +395,7 @@ protocol   : 2.0.0 OK
         with:
           name: automatika-hmi-${{ github.sha }}
           path: |
-            firmware_hmi/build/automatika_hmi.bin
+            firmware_hmi/build/hmi_panel.bin
             firmware_hmi/build/automatika_hmi.elf
             firmware_hmi/build/automatika_hmi.map
             firmware_hmi/build/bootloader/bootloader.bin
@@ -445,12 +445,12 @@ protocol   : 2.0.0 OK
 
 ### 9.1. Теги и артефакты релиза
 
-Теги `v1.0.1-ctrl1` и `v0.9.6-hmi1` публикуют GitHub Release с файлами:
+Теги `v2.2.0-ctrl1` и `v2.2.0-hmi7` публикуют GitHub Release с файлами:
 
 ```text
-Automatika-Controller-v1.0.1.zip
-Automatika-HMI-v0.9.6-hmi1.zip
-Automatika-v1.0.1-ctrl1.exe    # существующий конфигуратор
+Automatika-Controller-v2.2.0.zip
+Automatika-HMI-v2.2.0-hmi7.zip
+Automatika-v2.2.0-ctrl1.exe    # существующий конфигуратор
 Autopilot-v1.1.1.apk           # текущее Android-приложение (versionName 1.1.1, versionCode 13)
 manifest.json                  # из VERSION.json
 sbom-controller.spdx.json
@@ -479,7 +479,7 @@ SHA256SUMS-apk.txt
 
 Перед публикацией CI должен проверить:
 
-- оба zip содержат `automatika_v2.bin` / `automatika_hmi.bin`;
+- оба zip содержат `automatika_v2.bin` / `hmi_panel.bin`;
 - `project_name` в `build-info-*.json` различается;
 - `protocol.version` одинаков в обоих `build-info`;
 - `sha256` в `SHA256SUMS-*.txt` совпадают с файлами;
@@ -506,7 +506,7 @@ SHA256SUMS-apk.txt
 
 Обязательное предупреждение в `README.md` и `docs/FLASHING.md`:
 
-> Контроллер и HMI — разные прошивки для разных плат. Не прошивайте `automatika_hmi.bin` в контроллер и наоборот. E-STOP и безопасность остаются на контроллере.
+> Контроллер и HMI — разные прошивки для разных плат. Не прошивайте `hmi_panel.bin` в контроллер и наоборот. E-STOP и безопасность остаются на контроллере.
 
 ---
 
