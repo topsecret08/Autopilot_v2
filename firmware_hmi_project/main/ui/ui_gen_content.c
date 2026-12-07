@@ -626,6 +626,70 @@ static void main_mode_card(lv_obj_t *parent)
     }
 }
 
+/* B5: доска 8 режимов со статусом и «Продолжить». */
+static lv_obj_t *create_modes_board(ui_gen_screen_t id)
+{
+    lv_obj_t *body = NULL;
+    screen_ctx_t *c = ctx_create(id, "ДОСКА РЕЖИМОВ", &body);
+    if (!c) return NULL;
+
+    static const struct { int mode; const char *sfx; } modes[] = {
+        { 0, "distillation" }, { 1, "rectification" }, { 2, "beer" },
+        { 3, "pvk" }, { 4, "nbk" }, { 5, "vacuum" },
+        { 6, "double" }, { 8, "fermentation" },
+    };
+    const hmi_telemetry_t *tm = hmi_telemetry_get();
+    int active = ui_mode_load();
+
+    lv_obj_t *grid = scroll_panel(body);
+    lv_obj_set_flex_flow(grid, LV_FLEX_FLOW_ROW_WRAP);
+    lv_obj_set_flex_align(grid, LV_FLEX_ALIGN_SPACE_BETWEEN,
+                          LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    lv_obj_set_style_pad_all(grid, 4, 0);
+    lv_obj_set_style_pad_gap(grid, 8, 0);
+
+    for (size_t i = 0; i < sizeof(modes) / sizeof(modes[0]); i++) {
+        bool is_active = (modes[i].mode == active);
+        lv_obj_t *card = is_active ? ui_fut_panel_active(grid)
+                                   : ui_fut_panel(grid);
+        lv_obj_set_width(card, LV_PCT(48));
+        lv_obj_set_height(card, 74);
+        lv_obj_set_style_pad_all(card, 8, 0);
+        lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
+        lv_obj_set_flex_align(card, LV_FLEX_ALIGN_CENTER,
+                              LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+        lv_obj_add_flag(card, LV_OBJ_FLAG_CLICKABLE);
+
+        char sid[40];
+        snprintf(sid, sizeof(sid), "mode_%s", modes[i].sfx);
+        int target = ui_gen_find(sid);
+        if (target < 0) target = UI_GEN_MODES;
+        lv_obj_add_event_cb(card, nav_cb, LV_EVENT_CLICKED,
+                            (void *)(intptr_t)target);
+
+        lv_obj_t *nm = ui_fut_label(card, mode_name(modes[i].mode),
+                                    &cyr_18, C_WHITE);
+        lv_obj_set_width(nm, LV_PCT(100));
+        lv_label_set_long_mode(nm, LV_LABEL_LONG_DOT);
+
+        const char *st = "готов";
+        lv_color_t col = C_MUTED;
+        if (!tm || !tm->link) {
+            st = "нет связи";
+            col = C_ORANGE;
+        } else if (is_active && tm->run) {
+            st = tm->pause ? "пауза" : "работает";
+            col = tm->pause ? C_YELLOW : C_GREEN;
+        } else if (is_active) {
+            st = "выбран · продолжить";
+            col = C_CYAN;
+        }
+        ui_fut_label(card, st, &cyr_12, col);
+    }
+
+    return c->scr;
+}
+
 static lv_obj_t *create_menu(ui_gen_screen_t id)
 {
     static const char *icons[] = {
@@ -1263,6 +1327,43 @@ static const int PF_DEC[11] = {
     0, 0, 1, 1, 1, 0, 0, 0, 0, 1, 0
 };
 
+/* B3: имена полей зависят от режима (field 2/3 означают разное). */
+static const char *param_name(int mode, int field)
+{
+    if (field < 0 || field >= 11) return "—";
+    switch (mode) {
+    case 1: /* ректификация */
+        if (field == 2) return "T куба, °C";
+        if (field == 3) return "T верха колонны, °C";
+        if (field == 4) return "ΔT (качество), °C";
+        break;
+    case 2: /* пивоварня */
+        if (field == 2) return "T затора, °C";
+        if (field == 3) return "T рубашки, °C";
+        break;
+    case 3: /* ПВК */
+        if (field == 3) return "T рубашки, °C";
+        break;
+    case 4: /* НБК */
+        if (field == 3) return "T колонны, °C";
+        break;
+    case 5: /* вакуум */
+        if (field == 3) return "T колонны, °C";
+        break;
+    case 6: /* двойная / Габриэль */
+        if (field == 2) return "T ступени 1, °C";
+        if (field == 3) return "T ступени 2, °C";
+        break;
+    case 8: /* брожение */
+        if (field == 2) return "T сусла, °C";
+        if (field == 3) return "T среды, °C";
+        break;
+    default:
+        break;
+    }
+    return PF_NAME[field];
+}
+
 static void param_show(screen_ctx_t *c, int i)
 {
     if (!c || i < 0 || i >= 11 || !c->lbl[i]) return;
@@ -1283,7 +1384,8 @@ static void on_param_applied(float v, void *ud)
              "{\"cmd\":\"mode_settings_set\",\"mode\":%d,\"field\":%d,"
              "\"value\":%.*f}", c->mode, i, PF_DEC[i], (double)v);
     esp_err_t err = hmi_can_enqueue_cmd(json);
-    if (err == ESP_OK) set_status("%s = %.*f отправлено", PF_NAME[i],
+    if (err == ESP_OK) set_status("%s = %.*f отправлено",
+                                  param_name(c->mode, i),
                                   PF_DEC[i], (double)v);
     else set_status("Очередь CAN занята (%s)", esp_err_to_name(err));
 }
@@ -1292,7 +1394,7 @@ static void on_param_edit(lv_event_t *e)
 {
     int i = (int)(intptr_t)lv_event_get_user_data(e);
     if (!s_ctx || i < 0 || i >= 11) return;
-    ui_fut_edit_value(PF_NAME[i], s_ctx->pf_val[i], PF_MIN[i], PF_MAX[i],
+    ui_fut_edit_value(param_name(s_ctx->mode, i), s_ctx->pf_val[i], PF_MIN[i], PF_MAX[i],
                       PF_DEC[i], "", on_param_applied, (void *)(intptr_t)i);
 }
 
@@ -1374,7 +1476,7 @@ static lv_obj_t *create_params(ui_gen_screen_t id)
         lv_obj_add_flag(cell, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_add_event_cb(cell, on_param_edit, LV_EVENT_CLICKED,
                             (void *)(intptr_t)i);
-        lv_obj_t *cap = ui_fut_label(cell, PF_NAME[i], &cyr_12, C_MUTED);
+        lv_obj_t *cap = ui_fut_label(cell, param_name(c->mode, i), &cyr_12, C_MUTED);
         lv_obj_set_width(cap, LV_PCT(100));
         lv_label_set_long_mode(cap, LV_LABEL_LONG_DOT);
         lv_obj_t *val = ui_fut_label(cell, "—", &cyr_18, C_CYAN);
@@ -2069,7 +2171,7 @@ static lv_obj_t *create_recipe_save(ui_gen_screen_t id)
     lv_obj_t *cardp = card(body, "ТЕКУЩИЕ ПАРАМЕТРЫ", 1);
     lv_obj_set_width(cardp, LV_PCT(100));
     for (int i = 0; i < 11; i++) {
-        row_item(cardp, PF_NAME[i], "—", C_WHITE, &c->lbl[i]);
+        row_item(cardp, param_name(c->mode, i), "—", C_WHITE, &c->lbl[i]);
         lv_label_set_text_fmt(c->lbl[i], "—");
     }
 
@@ -4414,6 +4516,9 @@ lv_obj_t *ui_gen_content_create(ui_gen_screen_t id)
 {
     const char *n = ui_gen_id_name(id);
     if (!n) n = "";
+
+    /* Доска режимов — не сетка детей, а карточки со статусом (B5). */
+    if (id == UI_GEN_MODES) return create_modes_board(id);
 
     /* Все узлы дерева с детьми — сетка плиток детей. */
     if (ui_gen_child_count(id) > 0) return create_menu(id);
