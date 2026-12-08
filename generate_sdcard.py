@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 '''
-generate_sdcard.py — создаёт полную SD-карту Automatika V1.0.1
+generate_sdcard.py — создаёт полную SD-карту Automatika V2.2.0
 Запуск: python generate_sdcard.py
 '''
 
 import os
 import json
+import sys
+import zipfile
+from pathlib import Path
 
 BASE = "sdcard"
 
@@ -361,7 +364,7 @@ CALCS = {
 # ============================================================
 LANG = {
     "ru.json": {
-        "app_title": "Automatika V1.0.1",
+        "app_title": "Automatika V2.2.0",
         "menu": {
             "modes": "Режимы работы", "monitoring": "Мониторинг",
             "recipes": "Рецепты", "calcs": "Калькуляторы",
@@ -376,7 +379,7 @@ LANG = {
         }
     },
     "en.json": {
-        "app_title": "Automatika V1.0.1",
+        "app_title": "Automatika V2.2.0",
         "menu": {
             "modes": "Modes", "monitoring": "Monitoring",
             "recipes": "Recipes", "calcs": "Calculators",
@@ -391,7 +394,7 @@ LANG = {
         }
     },
     "de.json": {
-        "app_title": "Automatika V1.0.1",
+        "app_title": "Automatika V2.2.0",
         "menu": {
             "modes": "Betriebsarten", "monitoring": "Überwachung",
             "recipes": "Rezepte", "calcs": "Rechner",
@@ -408,10 +411,118 @@ LANG = {
 }
 
 # ============================================================
+# СЛУЖЕБНЫЕ ФАЙЛЫ, ШАБЛОНЫ ЛОГОВ И README
+# ============================================================
+ROLES = [
+    {"name": "Оператор", "rights": "run,stop"},
+    {"name": "Технолог", "rights": "run,stop,recipes"},
+    {"name": "Инженер", "rights": "all"},
+]
+
+LOG_HEADERS = {
+    "events.csv": "ts_ms,type,message\n",
+    "alarms.csv": "ts_ms,severity,code,message\n",
+    "can.csv": "ts_ms,can_id,dir,dlc,data\n",
+    "audit.csv": "ts_ms,action,path,bytes,code\n",
+    "process.csv": "ts_ms,stage,tc,setpoint,power,flow,level,note\n",
+    "report.csv": ("ts,mode,elapsed_s,heads_ml,body_ml,tc,ts,power,"
+                   "can_frames,can_rx_err,heap_kb,flow,scale_ml\n"),
+    "prep_export.csv": ("ts,link,sd,tc,ts,power,flow,baro,frames,rx_err,"
+                        "heap_kb,estop,flood,scale,overflow,zmpt\n"),
+    "verify.csv": "ts,checked,ok,bad\n",
+    "tests.csv": ("# ts,tc=...,ts=...,p=...,flow=...,baro=...,lv=...,"
+                  "link=...,estop=...,flood=...,scale=...,zmpt=...\n"),
+    "ai.csv": "# ts,samples=...,acc=...,nn=...\n",
+    "resilience.log": ("# sd_resilience: controller-local SD log; "
+                       "SD on the headless controller is disabled\n"),
+}
+
+READMES = {
+    "config/README.txt": (
+        "Каталог настроек HMI.\n"
+        "- roles.json  — роли и права (редактируется, формат JSON-массив).\n"
+        "- lang.txt    — язык интерфейса: ru / en.\n"
+        "- units.txt   — система единиц: metric / imperial.\n"
+        "- session.txt — постоянная сессия: 1 = включена, 0 = выключена.\n"
+        "pin.txt и api_token.txt намеренно не поставляются: они создаются\n"
+        "на устройстве через экран «Система → Роли» / «Система → API».\n"),
+    "logs/README.txt": (
+        "Журналы HMI. Файлы дополняются построчно, при росте events.csv\n"
+        "выполняется ротация (256 КБ, 3 файла).\n"
+        "events.csv — события CAN/устройства, alarms.csv — аварии,\n"
+        "can.csv — кадры шины, audit.csv — аудит HTTP-загрузок,\n"
+        "report.csv / prep_export.csv / tests.csv / ai.csv / verify.csv —\n"
+        "экспорт из экранов «Отчёт», «Подготовка», «Диагностика», «ИИ».\n"
+        "ui_theme.txt — цвет фона HMI в hex (по умолчанию 050A14).\n"),
+    "logs/events/README.txt": (
+        "Ротация events.csv: сюда пишутся events.csv.1 .. events.csv.3\n"
+        "при достижении 256 КБ (hmi_storage_rotate_file).\n"),
+    "logs/process/README.txt": (
+        "Каталог журналов процесса контроллера (legacy-путь).\n"
+        "В headless-сборке SD контроллера отключена, каталог зарезервирован.\n"),
+    "backup/README.txt": (
+        "JSON-бэкапы настроек HMI. Создаются кнопкой «Создать бэкап»\n"
+        "на экране «Система → Бэкап/Восстановление».\n"),
+    "history/README.txt": (
+        "История и снапшоты базы automatika.db.\n"
+        "backups/ — консистентные SQLite-снапшоты (HTTP API db/backup),\n"
+        "imports/ — принятые файлы импорта.\n"),
+    "history/backups/README.txt": "Снапшоты automatika.db (создаёт HMI data service).\n",
+    "history/imports/README.txt": "Файлы импорта истории (создаёт HMI data service).\n",
+    "verify/README.txt": (
+        "Служебный каталог HMI для проверки загруженных файлов.\n"
+        "Результаты проверки рецептов пишутся в logs/verify.csv.\n"),
+    "firmware/README.txt": (
+        "Образы для обновления.\n"
+        "HMI: положите сюда hmi_panel.bin — экран «Система → Прошивка HMI»\n"
+        "     покажет файл и потребует подтверждения.\n"
+        "Контроллер: автоматика_v2.bin обновляется через API/OTA контроллера,\n"
+        "     этот каталог относится к TF-карте HMI.\n"),
+    "tests/README.txt": (
+        "Каталог для тестовых наборов и результатов самотестирования.\n"
+        "Юнит-тесты прошивки выполняются на контроллере (Unity),\n"
+        "быстрые проверки HMI — на экране «Диагностика → Тесты».\n"),
+    "screenshots/README.txt": (
+        "Каталог скриншотов (legacy-путь контроллера).\n"
+        "В headless-сборке SD контроллера отключена, каталог зарезервирован.\n"),
+    "ai/README.txt": (
+        "Каталог экспорта ИИ (legacy-путь контроллера).\n"
+        "Предиктор HMI хранит модель в NVS; файлы экспорта не обязательны.\n"),
+    "profiles/README.txt": (
+        "Каталог профилей режимов. Активные профили хранятся в контроллере\n"
+        "(CAN-слоты 1..8) и NVS; каталог зарезервирован под экспорт.\n"),
+    "images/README.txt": (
+        "Каталог изображений/схем (legacy-путь контроллера).\n"
+        "Схемы для HMI лежат в schemes/, справка — в help/.\n"),
+}
+
+ROOT_README = (
+    "SD-карта Automatika V2.2.0 (FAT32)\n"
+    "=================================\n"
+    "Контроллер: V2.2.0 (v2.2.0-ctrl1)\n"
+    "HMI-панель: 2.2.0-hmi7 (v2.2.0-hmi7)\n"
+    "Протокол CAN HMI: 2.2.0\n\n"
+    "help/       — 100 статей справки\n"
+    "recipes/    — рецепты: beer, spirits, mash\n"
+    "lessons/    — уроки (6 модулей)\n"
+    "schemes/    — схемы процессов\n"
+    "calc/       — калькуляторы\n"
+    "lang/       — языки интерфейса\n"
+    "config/     — настройки HMI (роли, язык, единицы, сессия)\n"
+    "logs/       — журналы и экспорт\n"
+    "backup/     — JSON-бэкапы HMI\n"
+    "history/    — снапшоты automatika.db и импорт\n"
+    "firmware/   — образ hmi_panel.bin для OTA HMI\n"
+    "прочее      — служебные каталоги HMI\n\n"
+    "При первом запуске устройство создаст automatika.db.\n"
+)
+
+
+# ============================================================
 # ГЛАВНЫЙ БЛОК
 # ============================================================
 def main():
-    print("SD-карта Automatika V1.0.1")
+    print("SD-карта Automatika V2.2.0")
     print()
 
     print("Справка:")
@@ -453,20 +564,46 @@ def main():
     print(f"  Всего: {len(LANG)}")
     print()
 
-    for d in ["logs", "backups", "firmware", "screenshots", "ai", "profiles", "images"]:
-        os.makedirs(os.path.join(BASE, d), exist_ok=True)
-        write(f"{d}/.gitkeep", "")
+    print("Служебные файлы:")
+    write_json("config/roles.json", ROLES)
+    write("config/lang.txt", "ru")
+    write("config/units.txt", "metric")
+    write("config/session.txt", "0")
+    write("logs/ui_theme.txt", "050A14")
+    for name, header in LOG_HEADERS.items():
+        write(f"logs/{name}", header)
+    for path, text in READMES.items():
+        write(path, text)
+    write("README.txt", ROOT_README)
+    print(f"  конфиг: 4, журналы: {len(LOG_HEADERS)}, README: {len(READMES) + 1}")
+    print()
 
-    print(f"Созданы пустые папки: logs, backups, firmware, screenshots, ai, profiles, images")
+    for d in ["logs", "logs/events", "logs/process", "verify", "backup",
+              "config", "firmware", "screenshots", "ai", "profiles", "images",
+              "tests", "history/backups", "history/imports"]:
+        os.makedirs(os.path.join(BASE, d), exist_ok=True)
+
+    print("Созданы каталоги: logs, verify, backup, config, firmware, "
+          "screenshots, ai, profiles, images, tests, history")
     print()
     print(f"SD-карта создана в папке ./{BASE}/")
     print()
+
+    if "--zip" in sys.argv:
+        zip_path = Path(sys.argv[sys.argv.index("--zip") + 1])
+        zip_path.parent.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
+            for p in sorted(Path(BASE).rglob("*")):
+                if p.is_file():
+                    z.write(p, p.relative_to(BASE).as_posix())
+        print(f"Архив: {zip_path} ({zip_path.stat().st_size} байт)")
+        print()
 
     total_files = sum(len(files) for _, _, files in os.walk(BASE))
     print(f"Итого файлов: {total_files}")
     print()
     print("Следующие шаги:")
-    print("  1. Скопируйте папку sdcard/ на SD-карту (FAT32)")
+    print("  1. Скопируйте содержимое sdcard/ на SD-карту (FAT32)")
     print("  2. Вставьте SD в устройство")
     print("  3. Первый запуск создаст automatika.db")
 

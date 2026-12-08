@@ -74,17 +74,21 @@ esp_err_t waveshare_esp32_s3_rgb_lcd_init(uint8_t num_fbs,
 esp_err_t waveshare_rgb_lcd_backlight_on(void);
 
 /* CH422G EXIO output bit control (mask bits set/cleared in EXIO register 0x38).
- * Map of Waveshare ESP32-S3-Touch-LCD-7 (same as BOARD_WAVESHARE_ESP32_S3_TOUCH_LCD_7
- * in the official repo, and the 0x0A value the official SD example writes):
- *   EXIO0 (0x01) = TF card CS, active low
+ * Waveshare ESP32-S3-Touch-LCD-7 extended IO map (official example):
+ *   EXIO0 (0x01) = spare
  *   EXIO1 (0x02) = GT911 reset
  *   EXIO2 (0x04) = LCD backlight
  *   EXIO3 (0x08) = LCD reset
+ *   EXIO4 (0x10) = TF card CS, active low
+ *   EXIO5 (0x20) = USB select
  */
-#define WAVESHARE_EXIO_TF_CS   0x01u
+#define WAVESHARE_EXIO_TF_CS   0x10u
 #define WAVESHARE_EXIO_TP_RST  0x02u
 #define WAVESHARE_EXIO_LCD_BL  0x04u
 #define WAVESHARE_EXIO_LCD_RST 0x08u
+#define WAVESHARE_EXIO_USB_SEL 0x20u
 esp_err_t waveshare_rgb_lcd_exio_set_bits(uint8_t mask, bool set);
+/* Read the EXIO pin levels (RD-IO). Returns 0xFF if the read fails. */
+uint8_t waveshare_rgb_lcd_exio_read(void);
 
 #endif

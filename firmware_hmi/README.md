@@ -8,7 +8,7 @@
 |---|---|
 | Интерфейс | CAN 2.0A / TWAI, onboard TJA1051 |
 | Скорость | 500 kbps, 11-bit standard ID, DLC=8, LE |
-| Протокол | `CAN_HMI` v2.0.0 (`protocol/can_hmi/can_hmi_proto.h`) |
+| Протокол | `CAN_HMI` v2.2.0 (`protocol/can_hmi/can_hmi_proto.h`) |
 | Роль | HMI = master, контроллер = slave/IO-CAN node |
 | Poll | `HMI_POLL_MS=200` (5 Гц) |
 | Потеря связи | по таймауту/статистике link в `hmi_can` → `link=false` на UI |
@@ -96,11 +96,16 @@ bash firmware_hmi/tools/gen_fonts.sh
 
 ```bash
 python3 firmware_hmi/tools/make_menu_tree.py
-python3 firmware_hmi/tools/gen_ui.py
-bash firmware_hmi/tools/sync_project.sh
+python3 firmware_hmi/tools/gen_ui.py            # пишет в firmware_hmi_project/main/ui
+python3 firmware_hmi/tools/check_ui_coverage.py # каждый экран дерева имеет рендер
 ```
 
 `ui_generated.c/h` генерируются полностью и не редактируются вручную.
+По умолчанию генератор пишет в рабочее дерево `firmware_hmi_project/main/ui`
+(аргумент `--out DIR` переопределяет каталог). Все экраны, кроме справки и
+калькуляторов, рисует `ui_gen_content.c` по id и реальным данным
+(телеметрия/CAN/SD/NVS); заглушек в дереве нет. `sync_project.sh` — легаси,
+не запускать: он копирует устаревшие файлы и затрёт `ui_futuristic.*`.
 
 ## Железо / ограничения
 

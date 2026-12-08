@@ -33,32 +33,32 @@
 
 /* Элементы */
 #define UI_BTN_H        UI_PX(40)      // 60 px — уверенное нажатие
-#define UI_CARD_R       12
+#define UI_CARD_R       10
 #define UI_ROW_R        10
 
 /* Цвета (тёмная тема HMI) — сгенерированы из design/tokens.json */
 #include "../design_tokens.h"
 
-#define UI_BG           DT_COLOR_BG
-#define UI_CARD         DT_COLOR_SURFACE
-#define UI_CARD_ALT     DT_COLOR_SURFACE_ALT
-#define UI_TEXT         DT_COLOR_TEXT
-#define UI_MUTED        DT_COLOR_TEXT_MUTED
-#define UI_BLUE         DT_COLOR_ACCENT
-#define UI_GREEN        DT_COLOR_SUCCESS
-#define UI_RED          DT_COLOR_DANGER
-#define UI_AMBER        DT_COLOR_WARNING
+#define UI_BG           DT_COLOR_HMI_BG_DEEP
+#define UI_CARD         DT_COLOR_HMI_SURFACE
+#define UI_CARD_ALT     DT_COLOR_HMI_SURFACE_ALT
+#define UI_TEXT         DT_COLOR_HMI_TEXT
+#define UI_MUTED        DT_COLOR_HMI_TEXT_MUTED
+#define UI_BLUE         DT_COLOR_HMI_ACCENT
+#define UI_GREEN        DT_COLOR_HMI_SUCCESS
+#define UI_RED          DT_COLOR_HMI_DANGER
+#define UI_AMBER        DT_COLOR_HMI_WARNING
 
-/* Futuristic industrial palette (mapped to unified tokens) */
-#define UI_NEON_CYAN    DT_COLOR_ACCENT
-#define UI_NEON_BLUE    DT_COLOR_ACCENT
-#define UI_BRIGHT_GREEN DT_COLOR_SUCCESS
-#define UI_WARN_YELLOW  DT_COLOR_WARNING
-#define UI_WARN_ORANGE  DT_COLOR_WARNING
-#define UI_WHITE        DT_COLOR_TEXT
-#define UI_MUTED_BLUE   DT_COLOR_TEXT_MUTED
-#define UI_GLASS        DT_COLOR_SURFACE
-#define UI_GLASS_ALT    DT_COLOR_SURFACE_ALT
+/* Futuristic industrial palette (точная тёмная тема HMI) */
+#define UI_NEON_CYAN    DT_COLOR_HMI_ACCENT
+#define UI_NEON_BLUE    DT_COLOR_HMI_ACCENT
+#define UI_BRIGHT_GREEN DT_COLOR_HMI_SUCCESS
+#define UI_WARN_YELLOW  DT_COLOR_HMI_WARNING
+#define UI_WARN_ORANGE  DT_COLOR_HMI_WARNING
+#define UI_WHITE        DT_COLOR_HMI_TEXT
+#define UI_MUTED_BLUE   DT_COLOR_HMI_TEXT_MUTED
+#define UI_GLASS        DT_COLOR_HMI_SURFACE
+#define UI_GLASS_ALT    DT_COLOR_HMI_SURFACE_ALT
 
 /* Дополнительные роли из design/tokens.json (HMI LVGL) */
 #define UI_ON_ACCENT_CONTAINER   DT_COLOR_ON_ACCENT_CONTAINER
@@ -74,3 +74,5 @@
 #define UI_HMI_TEXT_SECONDARY    DT_COLOR_HMI_TEXT_SECONDARY_BRIGHT
 #define UI_HMI_SUCCESS_DARK      DT_COLOR_HMI_SUCCESS_DARK
 #define UI_HMI_DANGER_BRIGHT     DT_COLOR_HMI_DANGER_BRIGHT
+#define UI_HMI_CHART_TEMP        DT_COLOR_HMI_CHART_TEMP
+#define UI_HMI_CHART_STEAM       DT_COLOR_HMI_CHART_STEAM

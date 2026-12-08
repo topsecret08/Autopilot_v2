@@ -60,42 +60,36 @@ modes = [
     ("fermentation", "БРОЖЕНИЕ"),
 ]
 
+# Глобальные экраны режима (режим берётся из состояния, B1/B2).
+add("settings", "Настройка режима", "modes", [
+    "params", "equipment", "limits",
+    "recipe_load", "recipe_save", "recipe_io"
+])
+add("params", "Параметры процесса", "settings")
+add("equipment", "Оборудование и каналы", "settings")
+add("limits", "Пределы и безопасность", "settings")
+add("recipe_load", "Загрузить рецепт", "settings")
+add("recipe_save", "Сохранить рецепт", "settings")
+add("recipe_io", "Импорт / Экспорт", "settings")
+add("alarms", "Аварии / E-STOP", "modes")
+add("journal", "Журнал", "modes")
+add("report", "Отчёт / Экспорт", "modes")
+
 for mid, title in modes:
-    add(f"mode_{mid}", title, "modes", [f"settings_{mid}", f"work_{mid}"])
-
-    add(f"settings_{mid}", "Настройка режима", f"mode_{mid}", [
-        f"params_{mid}", f"recipes_{mid}", f"equipment_{mid}", f"limits_{mid}"
+    add(f"mode_{mid}", title, "modes", [
+        f"dash_{mid}", f"charts_{mid}"
     ])
-    add(f"params_{mid}", "Параметры процесса", f"settings_{mid}")
-    add(f"equipment_{mid}", "Оборудование и каналы", f"settings_{mid}")
-    add(f"limits_{mid}", "Пределы и безопасность", f"settings_{mid}")
+    add(f"dash_{mid}", "Дашборд", f"mode_{mid}")
+    add(f"charts_{mid}", "Графики", f"mode_{mid}")
 
-    add(f"recipes_{mid}", "Рецепты и профили", f"settings_{mid}", [
-        f"recipe_load_{mid}", f"recipe_save_{mid}", f"recipe_io_{mid}"
-    ])
-    add(f"recipe_load_{mid}", "Загрузить рецепт", f"recipes_{mid}")
-    add(f"recipe_save_{mid}", "Сохранить рецепт", f"recipes_{mid}")
-    add(f"recipe_io_{mid}", "Импорт / Экспорт", f"recipes_{mid}")
+# Глобальные экраны доступны из доски режимов/карточки режима (B5/A4).
+screens["modes"]["children"] += ["settings", "alarms", "journal", "report"]
 
-    manual_work = "ui_screen_rectification_create" if mid == "rectification" else None
-    add(f"work_{mid}", "Рабочий экран", f"mode_{mid}", [
-        f"dash_{mid}", f"charts_{mid}", f"journal_{mid}",
-        f"alarms_{mid}", f"report_{mid}"
-    ], manual=manual_work)
-
-    for sid, t in [
-        (f"dash_{mid}", "Дашборд"),
-        (f"charts_{mid}", "Графики"),
-        (f"journal_{mid}", "Журнал режима"),
-        (f"alarms_{mid}", "Аварии / E-STOP"),
-        (f"report_{mid}", "Отчёт / Экспорт"),
-    ]:
-        add(sid, t, f"work_{mid}")
 
 # ---------- Подготовка ----------
 add("preparation", "ПОДГОТОВКА", "main", [
-    "prep_import", "prep_equipment", "prep_profiles",
-    "prep_calibration", "prep_check", "prep_export"
+    "prep_import", "prep_eq_scan", "prep_eq_map", "prep_eq_versions",
+    "prep_profiles", "prep_calibration", "prep_check", "prep_export"
 ], manual="ui_screen_preparation_create")
 
 add("prep_import", "Импорт настроек режима", "preparation",
@@ -104,11 +98,9 @@ add("prep_import_file", "Из файла", "prep_import")
 add("prep_import_can", "С контроллера по CAN", "prep_import")
 add("prep_import_verify", "Проверка и применение", "prep_import")
 
-add("prep_equipment", "Доступное оборудование", "preparation",
-    ["prep_eq_scan", "prep_eq_map", "prep_eq_versions"])
-add("prep_eq_scan", "Сканирование", "prep_equipment")
-add("prep_eq_map", "Карта каналов", "prep_equipment")
-add("prep_eq_versions", "Версии / прошивки", "prep_equipment")
+add("prep_eq_scan", "Сканирование", "preparation")
+add("prep_eq_map", "Карта каналов", "preparation")
+add("prep_eq_versions", "Версии / прошивки", "preparation")
 
 add("prep_profiles", "Профили", "preparation",
     ["prep_prof_list", "prep_prof_new", "prep_prof_copy", "prep_prof_delete"])
@@ -139,11 +131,9 @@ add("prep_export", "Экспорт настроек", "preparation")
 
 # ---------- Диагностика ----------
 add("diagnostics", "ДИАГНОСТИКА", "main", [
-    "diag_equipment", "diag_test", "diag_journal", "diag_actuators",
-    "diag_ai", "diag_network", "diag_export"
+    "equipment", "diag_test", "diag_journal", "diag_actuators",
+    "diag_ai", "network", "diag_export"
 ], manual="ui_screen_diagnostics_create")
-
-add("diag_equipment", "Доступное оборудование", "diagnostics")
 
 add("diag_test", "Тест датчиков и исполнителей", "diagnostics",
     ["diag_test_sensors", "diag_test_actuators", "diag_test_result"])
@@ -182,21 +172,19 @@ for sid, t in [
 ]:
     add(sid, t, "diag_ai")
 
-add("diag_network", "Сеть", "diagnostics",
-    ["diag_net_can", "diag_net_wifi", "diag_net_api", "diag_net_ping"])
 for sid, t in [
     ("diag_net_can", "CAN"),
     ("diag_net_wifi", "Wi-Fi / Ethernet"),
     ("diag_net_api", "API-клиенты"),
     ("diag_net_ping", "Ping / задержка"),
 ]:
-    add(sid, t, "diag_network")
+    add(sid, t, "network")
 add("diag_export", "Экспорт отчёта", "diagnostics")
 
 # ---------- Система ----------
 add("system", "СИСТЕМА", "main", [
     "sys_interface", "sys_roles", "sys_io", "sys_update",
-    "sys_api", "sys_language", "sys_service"
+    "network", "sys_language", "sys_service"
 ], manual="ui_screen_system_create")
 
 add("sys_interface", "Интерфейс", "system",
@@ -238,15 +226,18 @@ for sid, t in [
 ]:
     add(sid, t, "sys_update")
 
-add("sys_api", "API", "system",
-    ["sys_api_endpoints", "sys_api_token", "sys_api_rate", "sys_api_clients"])
 for sid, t in [
     ("sys_api_endpoints", "Endpoints"),
     ("sys_api_token", "Токен"),
     ("sys_api_rate", "Rate limit"),
     ("sys_api_clients", "Активные клиенты"),
 ]:
-    add(sid, t, "sys_api")
+    add(sid, t, "network")
+
+add("network", "Сеть и API", "system", [
+    "diag_net_can", "diag_net_wifi", "diag_net_api", "diag_net_ping",
+    "sys_api_endpoints", "sys_api_token", "sys_api_rate", "sys_api_clients"
+])
 
 add("sys_language", "Язык", "system",
     ["sys_lang_ru", "sys_lang_en", "sys_lang_date", "sys_lang_units"])

@@ -34,15 +34,10 @@
 
 #include "ai/page_predictor.h"
 #include "ui_generated.h"
-#include "ui_screen_menu.h"
-#include "ui_screen_modes.h"
-#include "ui_screen_profiles.h"
-#include "ui_screen_pid.h"
-#include "ui_screen_ota.h"
-#include "ui_screen_net.h"
-#include "ui_screen_mode_settings.h"
-#include "ui_screen_params.h"
-#include "ui_screen_recipes.h"
+#include "ui_gen_content.h"
+#include "ui_docs.h"
+#include "ui_gestures.h"
+#include "ui_nav.h"
 
 static const char *TAG = "hmi_main";
 
@@ -50,6 +45,8 @@ static SemaphoreHandle_t s_lvgl_mux;
 static SemaphoreHandle_t s_ui_ready;   /* given once panel, LVGL drivers and tick exist */
 static esp_lcd_panel_handle_t s_panel;
 static esp_lcd_touch_handle_t s_touch;
+static uint32_t s_flush_bands;         /* flush calls (bands) since last heartbeat */
+static uint32_t s_flush_us;            /* total time spent in flush_cb */
 
 static void log_internal_heap(const char *step)
 {
@@ -80,7 +77,10 @@ static void lvgl_flush_cb(lv_disp_drv_t *drv, const lv_area_t *area, lv_color_t 
 {
     esp_lcd_panel_handle_t panel = (esp_lcd_panel_handle_t)drv->user_data;
     int x1 = area->x1, y1 = area->y1, x2 = area->x2 + 1, y2 = area->y2 + 1;
+    int64_t t0 = esp_timer_get_time();
     esp_lcd_panel_draw_bitmap(panel, x1, y1, x2, y2, color_map);
+    s_flush_us += (uint32_t)(esp_timer_get_time() - t0);
+    s_flush_bands++;
     lv_disp_flush_ready(drv);
 }
 
@@ -107,58 +107,27 @@ static void lvgl_tick_cb(void *arg)
     lv_tick_inc(2);
 }
 
-static void on_menu_select(lv_event_t *e);
-
-static void on_screen_back(lv_event_t *e)
+/* Показать экран по цели навигации. Вызывается из ui_nav_show/back/forward,
+ * поэтому стек истории и фактическая загрузка экрана всегда согласованы. */
+static void nav_show(ui_target_t t)
 {
-    (void)e;
-    if (lvgl_lock(-1)) {
-        lv_obj_t *old = lv_scr_act();
-        ui_gen_screen_create(UI_GEN_MAIN, on_menu_select);
-        if (old && old != lv_scr_act()) lv_obj_del_async(old);
-        lvgl_unlock();
-    }
-}
+    if (!lvgl_lock(-1)) return;
 
-static void on_menu_select(lv_event_t *e)
-{
-    ui_menu_item_t *item = (ui_menu_item_t *)lv_event_get_user_data(e);
-    if (!item) return;
-
-    if (lvgl_lock(-1)) {
-        lv_obj_t *old = lv_scr_act();
-        switch (*item) {
-        case UI_MENU_MODES:
-            ui_screen_modes_create(on_menu_select);
-            break;
-        case UI_MENU_PROFILES:
-            ui_screen_profiles_create(on_screen_back);
-            break;
-        case UI_MENU_PID:
-            ui_screen_pid_create(on_screen_back);
-            break;
-        case UI_MENU_OTA:
-            ui_screen_ota_create(on_screen_back);
-            break;
-        case UI_MENU_NET:
-            ui_screen_net_create(on_screen_back);
-            break;
-        case UI_MENU_RECIPES:
-            ui_screen_recipes_create(on_screen_back);
-            break;
-        case UI_MENU_PARAMS:
-            ui_screen_params_create(on_screen_back);
-            break;
-        default: {
-            ui_gen_screen_t target = UI_GEN_MAIN;
-            if (*item == UI_MENU_WORK) target = UI_GEN_WORK_RECTIFICATION;
-            ui_gen_screen_create(target, on_menu_select);
-            break;
-        }
-        }
-        if (old && old != lv_scr_act()) lv_obj_del_async(old);
-        lvgl_unlock();
+    lv_obj_t *old = lv_scr_act();
+    switch (t.kind) {
+    case UI_TARGET_CALC:
+        ui_docs_calc_file_create((int)t.id);
+        break;
+    case UI_TARGET_GEN:
+    default:
+        ui_state_note_screen((ui_gen_screen_t)t.id);
+        ui_gen_screen_create((ui_gen_screen_t)t.id, NULL);
+        break;
     }
+
+    if (old && old != lv_scr_act()) lv_obj_del_async(old);
+    ui_gestures_attach(lv_scr_act());
+    lvgl_unlock();
 }
 
 static void hmi_ui_tick_cb(lv_timer_t *timer)
@@ -185,9 +154,11 @@ static void lvgl_task(void *arg)
     ESP_LOGI(TAG, "ui: create overlays");
     if (lvgl_lock(-1)) {
         ui_gen_init_overlays();
-        ESP_LOGI(TAG, "ui: create main screen");
-        ui_gen_screen_create(UI_GEN_MAIN, on_menu_select);
-        ui_screen_menu_set_active(UI_MENU_WORK);
+        ui_gen_screen_t start = ui_state_start_screen();
+        ESP_LOGI(TAG, "ui: restore screen %d", (int)start);
+        ui_nav_bind(nav_show);
+        ui_nav_reset((ui_target_t){ UI_TARGET_GEN, (uint16_t)start });
+        ui_gestures_init();
         lv_timer_create(hmi_ui_tick_cb, HMI_POLL_MS, NULL);
         lvgl_unlock();
         ESP_LOGI(TAG, "ui: main screen created");
@@ -196,11 +167,20 @@ static void lvgl_task(void *arg)
     }
 
     uint32_t hb_ms = 0;
+    uint32_t hb_max_us = 0;
+    uint32_t hb_sum_us = 0;
+    uint32_t hb_loops = 0;
+    uint32_t hb_bands0 = s_flush_bands;
     while (1) {
         uint32_t wait = 20;
         if (lvgl_lock(-1)) {
+            int64_t t0 = esp_timer_get_time();
             uint32_t ms = lv_timer_handler();
+            uint32_t dt = (uint32_t)(esp_timer_get_time() - t0);
             lvgl_unlock();
+            if (dt > hb_max_us) hb_max_us = dt;
+            hb_sum_us += dt;
+            hb_loops++;
             if (ms < 1) ms = 1;
             if (ms > 20) ms = 20;
             wait = ms;
@@ -209,10 +189,23 @@ static void lvgl_task(void *arg)
 
         hb_ms += wait;
         if (hb_ms >= 5000) {
-            hb_ms = 0;
-            ESP_LOGI(TAG, "alive: heap=%u psram=%u",
+            /* Метрика плавности: худший и средний вызов lv_timer_handler и
+             * сколько полос реально отправлено на панель за окно. */
+            ESP_LOGI(TAG, "alive: heap=%u psram=%u ui: max=%u ms avg=%u ms bands=%u flush=%u us",
                      (unsigned)esp_get_free_heap_size(),
-                     (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+                     (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM),
+                     (unsigned)(hb_max_us / 1000),
+                     (unsigned)(hb_loops ? (hb_sum_us / hb_loops) / 1000 : 0),
+                     (unsigned)(s_flush_bands - hb_bands0),
+                     (unsigned)(s_flush_bands > hb_bands0
+                                    ? s_flush_us / (s_flush_bands - hb_bands0)
+                                    : 0));
+            hb_ms = 0;
+            hb_max_us = 0;
+            hb_sum_us = 0;
+            hb_loops = 0;
+            hb_bands0 = s_flush_bands;
+            s_flush_us = 0;
         }
     }
 }
@@ -253,7 +246,7 @@ void app_main(void)
     log_internal_heap("boot: before lvgl task");
     bool lvgl_task_ok = false;
     bool lvgl_stack_psram = false;
-    if (xTaskCreatePinnedToCoreWithCaps(lvgl_task, "lvgl", 12 * 1024, NULL, 4, NULL, 1,
+    if (xTaskCreatePinnedToCoreWithCaps(lvgl_task, "lvgl", 12 * 1024, NULL, 6, NULL, 1,
                                        MALLOC_CAP_SPIRAM) == pdPASS) {
         ESP_LOGI(TAG, "lvgl task: %u B stack in PSRAM", 12u * 1024u);
         lvgl_task_ok = true;
@@ -263,7 +256,7 @@ void app_main(void)
         log_internal_heap("boot: lvgl psram stack failed");
         const size_t stacks[] = {16 * 1024, 12 * 1024, 8 * 1024};
         for (size_t i = 0; i < sizeof(stacks) / sizeof(stacks[0]); ++i) {
-            if (xTaskCreatePinnedToCore(lvgl_task, "lvgl", stacks[i], NULL, 4, NULL, 1) == pdPASS) {
+            if (xTaskCreatePinnedToCore(lvgl_task, "lvgl", stacks[i], NULL, 6, NULL, 1) == pdPASS) {
                 ESP_LOGI(TAG, "lvgl task: %u B stack in internal RAM", (unsigned)stacks[i]);
                 lvgl_task_ok = true;
                 break;
@@ -279,7 +272,9 @@ void app_main(void)
      * block. */
     uint8_t bounce_lines = lvgl_stack_psram ? 10 : 6;
     log_internal_heap("boot: before rgb lcd init");
-    ESP_ERROR_CHECK(waveshare_esp32_s3_rgb_lcd_init(2, bounce_lines, &s_panel, &s_touch));
+    /* Один кадровый буфер: рисуем частично в полосу, второй FB (768 КБ PSRAM)
+     * не используется. */
+    ESP_ERROR_CHECK(waveshare_esp32_s3_rgb_lcd_init(1, bounce_lines, &s_panel, &s_touch));
     ESP_ERROR_CHECK(waveshare_rgb_lcd_backlight_on());
 
     esp_err_t sd_err = hmi_storage_init();
@@ -299,33 +294,53 @@ void app_main(void)
 
     lv_init();
 
-    /* RGB direct mode, as in the official example (tear-avoid "Mode 3"): LVGL
-     * draws straight into the two PSRAM frame buffers of the panel. This saves
-     * the 1.5 MB of extra LVGL buffers and the full-frame memcpy that
-     * esp_lcd_panel_draw_bitmap() did on every refresh (it detects its own
-     * frame buffers and only switches the displayed one). */
     size_t buf_pixels = EXAMPLE_LCD_H_RES * EXAMPLE_LCD_V_RES;
     void *fb0 = NULL;
     void *fb1 = NULL;
-    esp_err_t fb_err = esp_lcd_rgb_panel_get_frame_buffer(s_panel, 2, &fb0, &fb1);
+    esp_err_t fb_err = esp_lcd_rgb_panel_get_frame_buffer(s_panel, 1, &fb0);
     if (fb_err != ESP_OK) {
-        ESP_LOGE(TAG, "RGB frame buffers unavailable: %s", esp_err_to_name(fb_err));
+        ESP_LOGE(TAG, "RGB frame buffer unavailable: %s", esp_err_to_name(fb_err));
     }
     ESP_ERROR_CHECK(fb_err);
-    ESP_LOGI(TAG, "ui: LVGL draws into panel frame buffers %p / %p", fb0, fb1);
+    ESP_LOGI(TAG, "ui: RGB frame buffer %p", fb0);
+
+    /* Полный кадр 800x480 в direct-режиме перерисовывает 768 КБ PSRAM на
+     * каждое изменение (дашборд обновляется дважды в секунду) — это и видно
+     * как «дёргание». Рисуем в небольшую полосу в internal RAM и копируем
+     * только изменившиеся области; на крайний случай остаётся direct-режим. */
+    enum { LVGL_BAND_LINES = 16 };
+    size_t band_pixels = (size_t)EXAMPLE_LCD_H_RES * LVGL_BAND_LINES;
+    /* Полоса в internal RAM: LVGL блендит текст/графики без промахов кэша в
+     * PSRAM (после -Os и ужатых Wi-Fi буферов там ~76 КБ). Если RAM нет —
+     * падаем в PSRAM, затем в direct-режим. */
+    void *band = heap_caps_malloc(band_pixels * sizeof(lv_color_t),
+                                  MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    bool partial = band != NULL;
+    if (!partial)
+        band = heap_caps_malloc(band_pixels * sizeof(lv_color_t),
+                                MALLOC_CAP_SPIRAM);
+    if (band) partial = true;
 
     static lv_disp_draw_buf_t draw_buf;
-    lv_disp_draw_buf_init(&draw_buf, (lv_color_t *)fb0, (lv_color_t *)fb1, buf_pixels);
-
     static lv_disp_drv_t disp_drv;
+
+    if (partial) {
+        lv_disp_draw_buf_init(&draw_buf, (lv_color_t *)band, NULL, band_pixels);
+        ESP_LOGI(TAG, "ui: partial render, %d-line band", LVGL_BAND_LINES);
+    } else {
+        lv_disp_draw_buf_init(&draw_buf, (lv_color_t *)fb0, (lv_color_t *)fb1,
+                              buf_pixels);
+        ESP_LOGW(TAG, "ui: no band buffer, direct render into panel FBs");
+    }
+
     lv_disp_drv_init(&disp_drv);
     disp_drv.hor_res = EXAMPLE_LCD_H_RES;
     disp_drv.ver_res = EXAMPLE_LCD_V_RES;
     disp_drv.flush_cb = lvgl_flush_cb;
     disp_drv.draw_buf = &draw_buf;
     disp_drv.user_data = s_panel;
-    disp_drv.full_refresh = 1;
-    disp_drv.direct_mode = 1;   /* draw_buf holds the panel's own frame buffers */
+    disp_drv.full_refresh = partial ? 0 : 1;
+    disp_drv.direct_mode = partial ? 0 : 1;
     lv_disp_t *disp = lv_disp_drv_register(&disp_drv);
     assert(disp != NULL);
     (void)disp;
@@ -336,6 +351,11 @@ void app_main(void)
         indev_drv.type = LV_INDEV_TYPE_POINTER;
         indev_drv.read_cb = lvgl_touch_cb;
         indev_drv.user_data = s_touch;
+        /* Свайпы должны срабатывать и на медленном движении: по умолчанию
+         * LVGL требует 3 px за кадр (медленный свайп сбрасывается и
+         * превращается в клик) и 50 px пути. */
+        indev_drv.gesture_limit = 30;
+        indev_drv.gesture_min_velocity = 1;
         lv_indev_t *indev = lv_indev_drv_register(&indev_drv);
         assert(indev != NULL);
         (void)indev;

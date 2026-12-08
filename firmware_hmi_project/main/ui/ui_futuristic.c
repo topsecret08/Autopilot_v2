@@ -1,11 +1,20 @@
 #include "ui_futuristic.h"
 #include "ui_fonts.h"
 #include "ui_metrics.h"
+#include "ui_gen_content.h"
+#include "ui_generated.h"
+#include "ui_nav.h"
+#include "hmi_telemetry.h"
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include <time.h>
 
 static lv_obj_t *s_clock;
+static lv_obj_t *s_status_dot;
+static lv_obj_t *s_status_lbl;
+static lv_obj_t *s_alarm_lbl;
 static uint32_t s_clock_epoch;
 static ui_fut_overlay_cb_t s_overlay_cb;
 
@@ -35,6 +44,71 @@ static void ensure_colors(void)
     c_muted  = lv_color_hex(UI_MUTED_BLUE);
 }
 
+/* Статус в верхней панели: связь, E-STOP, работа/пауза/останов. */
+static void update_status(void)
+{
+    if (!s_status_dot || !s_status_lbl) return;
+    const hmi_telemetry_t *tm = hmi_telemetry_get();
+    const char *txt = "ОСТАНОВ";
+    uint32_t color = UI_MUTED_BLUE;
+    if (!tm || !tm->link) {
+        txt = "НЕТ СВЯЗИ";
+        color = UI_WARN_ORANGE;
+    } else if (tm->estop_active) {
+        txt = "E-STOP";
+        color = UI_RED;
+    } else if (tm->pause) {
+        txt = "ПАУЗА";
+        color = UI_AMBER;
+    } else if (tm->run) {
+        txt = "РАБОТА";
+        color = UI_GREEN;
+    }
+    if (strcmp(lv_label_get_text(s_status_lbl), txt) != 0)
+        lv_label_set_text(s_status_lbl, txt);
+    lv_color_t dot = lv_color_hex(color);
+    if (lv_color_to32(lv_obj_get_style_bg_color(s_status_dot, 0)) !=
+        lv_color_to32(dot))
+        lv_obj_set_style_bg_color(s_status_dot, dot, 0);
+
+    if (s_alarm_lbl) {
+        int n = 0;
+        if (tm) {
+            if (!tm->link) n++;
+            if (tm->estop_active) n++;
+            if (tm->flood_active) n++;
+            if (tm->overflow_latched || tm->volume_overflow) n++;
+            if (tm->eq_lock_active) n++;
+            if (tm->volume_guard_active) n++;
+            if (tm->volume_no_flow) n++;
+        }
+        char buf[24];
+        if (n > 0)
+            snprintf(buf, sizeof(buf), LV_SYMBOL_WARNING " %d", n);
+        else
+            snprintf(buf, sizeof(buf), LV_SYMBOL_WARNING);
+        if (strcmp(lv_label_get_text(s_alarm_lbl), buf) != 0)
+            lv_label_set_text(s_alarm_lbl, buf);
+        if (lv_color_to32(lv_obj_get_style_text_color(s_alarm_lbl, 0)) !=
+            lv_color_to32(lv_color_hex(n > 0 ? UI_RED : UI_MUTED_BLUE)))
+            lv_obj_set_style_text_color(s_alarm_lbl,
+                                        lv_color_hex(n > 0 ? UI_RED : UI_MUTED_BLUE), 0);
+    }
+}
+
+static void alarm_click_cb(lv_event_t *e)
+{
+    (void)e;
+    ui_nav_show((ui_target_t){ UI_TARGET_GEN,
+                               (uint16_t)ui_state_alarms_screen() });
+}
+
+static void wifi_click_cb(lv_event_t *e)
+{
+    (void)e;
+    ui_nav_show((ui_target_t){ UI_TARGET_GEN, UI_GEN_NETWORK });
+}
+
 lv_obj_t *ui_fut_label(lv_obj_t *parent, const char *txt,
                        const lv_font_t *font, lv_color_t color)
 {
@@ -62,7 +136,7 @@ lv_obj_t *ui_fut_panel(lv_obj_t *parent)
 {
     ensure_colors();
     lv_obj_t *p = lv_obj_create(parent);
-    lv_obj_set_style_radius(p, 14, 0);
+    lv_obj_set_style_radius(p, UI_CARD_R, 0);
     lv_obj_set_style_bg_color(p, c_glass, 0);
     lv_obj_set_style_bg_opa(p, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(p, 1, 0);
@@ -78,9 +152,11 @@ lv_obj_t *ui_fut_panel_active(lv_obj_t *parent)
     lv_obj_set_style_bg_color(p, c_glass2, 0);
     lv_obj_set_style_border_color(p, c_cyan, 0);
     lv_obj_set_style_border_width(p, 2, 0);
+    /* Активное состояние: синяя рамка + лёгкое свечение 0 0 10px #1E90FF */
     lv_obj_set_style_shadow_color(p, c_cyan, 0);
-    lv_obj_set_style_shadow_width(p, 26, 0);
-    lv_obj_set_style_shadow_opa(p, LV_OPA_60, 0);
+    lv_obj_set_style_shadow_width(p, 10, 0);
+    lv_obj_set_style_shadow_spread(p, 1, 0);
+    lv_obj_set_style_shadow_opa(p, LV_OPA_80, 0);
     return p;
 }
 
@@ -121,18 +197,28 @@ lv_obj_t *ui_fut_header(lv_obj_t *parent, const char *title,
     lv_obj_set_style_bg_opa(left, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(left, 0, 0);
     lv_obj_set_style_pad_all(left, 0, 0);
+    lv_obj_clear_flag(left, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scrollbar_mode(left, LV_SCROLLBAR_MODE_OFF);
     lv_obj_set_flex_flow(left, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(left, LV_FLEX_ALIGN_START,
                           LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    ui_fut_dot(left, c_green, 12);
-    ui_fut_label(left, "ГОТОВ", &cyr_18, c_white);
-
-    ui_fut_label(h, title, &cyr_28, c_white);
+    s_status_dot = ui_fut_dot(left, c_green, 12);
+    s_status_lbl = ui_fut_label(left, "ОСТАНОВ", &cyr_18, c_white);
+    /* Заголовок ограничен по ширине: длинные названия («Безопасность /
+     * E-STOP») больше не выдавливают правый блок за границу экрана. */
+    lv_obj_t *title_lbl = ui_fut_label(h, title, &cyr_28, c_white);
+    lv_obj_set_flex_grow(title_lbl, 1);
+    lv_label_set_long_mode(title_lbl, LV_LABEL_LONG_DOT);
+    lv_obj_set_style_text_align(title_lbl, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_pad_left(title_lbl, 12, 0);
+    lv_obj_set_style_pad_right(title_lbl, 12, 0);
 
     lv_obj_t *right = lv_obj_create(h);
     lv_obj_set_style_bg_opa(right, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(right, 0, 0);
     lv_obj_set_style_pad_all(right, 0, 0);
+    lv_obj_clear_flag(right, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scrollbar_mode(right, LV_SCROLLBAR_MODE_OFF);
     lv_obj_set_flex_flow(right, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(right, LV_FLEX_ALIGN_END,
                           LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -142,7 +228,12 @@ lv_obj_t *ui_fut_header(lv_obj_t *parent, const char *title,
                            &cyr_18, c_white);
     ui_fut_clock_tick();
 
-    /* Глобальные иконки: справка и калькуляторы — на каждом экране */
+    /* Глобальные иконки: аварии, справка и калькуляторы — на каждом экране */
+    s_alarm_lbl = ui_fut_label(right, LV_SYMBOL_WARNING,
+                               &lv_font_montserrat_18, c_muted);
+    lv_obj_add_flag(s_alarm_lbl, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(s_alarm_lbl, alarm_click_cb, LV_EVENT_CLICKED, NULL);
+
     lv_obj_t *help = ui_fut_label(right, "?", &cyr_18, c_cyan);
     lv_obj_add_flag(help, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(help, overlay_event_cb, LV_EVENT_CLICKED,
@@ -154,6 +245,9 @@ lv_obj_t *ui_fut_header(lv_obj_t *parent, const char *title,
                         UI_FUT_OVERLAY_CALC);
 
     ui_fut_label(right, LV_SYMBOL_WIFI, &lv_font_montserrat_18, c_cyan);
+    lv_obj_t *wifi = lv_obj_get_child(right, lv_obj_get_child_cnt(right) - 1);
+    lv_obj_add_flag(wifi, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(wifi, wifi_click_cb, LV_EVENT_CLICKED, NULL);
     ui_fut_label(right, "°C", &cyr_18, c_cyan);
 
     return h;
@@ -199,6 +293,38 @@ lv_obj_t *ui_fut_menu_button(lv_obj_t *parent, const char *icon,
     return b;
 }
 
+lv_obj_t *ui_fut_tile(lv_obj_t *parent, const char *icon, const char *title,
+                      const char *subtitle, bool active,
+                      lv_event_cb_t cb, void *user_data)
+{
+    ensure_colors();
+    lv_obj_t *b = active ? ui_fut_panel_active(parent) : ui_fut_panel(parent);
+    lv_obj_set_flex_flow(b, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(b, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_all(b, 8, 0);
+    lv_obj_set_style_pad_gap(b, 4, 0);
+    if (cb) {
+        lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, user_data);
+        lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
+    }
+
+    lv_obj_t *ic = ui_fut_label(b, icon, &lv_font_montserrat_32, c_cyan);
+
+    lv_obj_t *t = ui_fut_label(b, title, &cyr_24, c_white);
+    lv_obj_set_width(t, LV_PCT(100));
+    lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
+
+    lv_obj_t *s = ui_fut_label(b, subtitle, &cyr_14, c_muted);
+    lv_obj_set_width(s, LV_PCT(100));
+    lv_obj_set_style_text_align(s, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_long_mode(s, LV_LABEL_LONG_DOT);
+
+    (void)ic;
+    return b;
+}
+
 void ui_fut_clock_set_epoch(uint32_t epoch)
 {
     s_clock_epoch = epoch;
@@ -207,16 +333,23 @@ void ui_fut_clock_set_epoch(uint32_t epoch)
 
 void ui_fut_clock_tick(void)
 {
+    update_status();
     if (!s_clock) return;
 
     time_t now = s_clock_epoch ? (time_t)s_clock_epoch : time(NULL);
     struct tm tmv;
     if (localtime_r(&now, &tmv) == NULL) {
-        lv_label_set_text(s_clock, "--:--:--");
+        if (strcmp(lv_label_get_text(s_clock), "--:--:--") != 0)
+            lv_label_set_text(s_clock, "--:--:--");
         return;
     }
-    lv_label_set_text_fmt(s_clock, "%02d:%02d:%02d",
-                          tmv.tm_hour, tmv.tm_min, tmv.tm_sec);
+    char buf[16];
+    snprintf(buf, sizeof(buf), "%02d:%02d:%02d",
+             tmv.tm_hour, tmv.tm_min, tmv.tm_sec);
+    /* Тик 5 раз в секунду, а меняется раз в секунду: без этой проверки
+     * метка инвалидируется впустую и шапка «помаргивает». */
+    if (strcmp(lv_label_get_text(s_clock), buf) != 0)
+        lv_label_set_text(s_clock, buf);
 }
 
 /* ===== Numeric edit popup (last-digit step) ===== */
@@ -230,26 +363,92 @@ typedef struct {
     float step;
     int decimals;
     char suffix[16];
+    char buf[24];
     ui_fut_value_apply_cb_t on_apply;
     void *user_data;
 } edit_popup_t;
 
 static edit_popup_t s_edit;
 
-static void edit_fmt_value(char *buf, size_t n, float v, int decimals, const char *suffix)
-{
-    char num[32];
-    snprintf(num, sizeof(num), "%.*f", decimals, (double)v);
-    if (suffix && suffix[0]) snprintf(buf, n, "%s%s", num, suffix);
-    else snprintf(buf, n, "%s", num);
-}
+static void edit_close(void);
+static void edit_apply_cb(lv_event_t *e);
 
 static void edit_update_label(void)
 {
     if (!s_edit.value_lbl) return;
     char buf[48];
-    edit_fmt_value(buf, sizeof(buf), s_edit.value, s_edit.decimals, s_edit.suffix);
+    snprintf(buf, sizeof(buf), "%s%s", s_edit.buf,
+             s_edit.suffix[0] ? s_edit.suffix : "");
     lv_label_set_text(s_edit.value_lbl, buf);
+}
+
+static void edit_parse_buf(void)
+{
+    s_edit.value = strtof(s_edit.buf, NULL);
+}
+
+static void edit_key_cb(lv_event_t *e)
+{
+    lv_obj_t *m = lv_event_get_target(e);
+    uint16_t id = lv_btnmatrix_get_selected_btn(m);
+    const char *txt = lv_btnmatrix_get_btn_text(m, id);
+    if (!txt) return;
+
+    if (strcmp(txt, "ОТМЕНА") == 0) {
+        edit_close();
+        return;
+    }
+    if (strcmp(txt, "ОК") == 0) {
+        edit_parse_buf();
+        if (s_edit.value < s_edit.min) s_edit.value = s_edit.min;
+        if (s_edit.value > s_edit.max) s_edit.value = s_edit.max;
+        edit_apply_cb(NULL);
+        return;
+    }
+    if (strcmp(txt, "C") == 0) {
+        size_t n = strlen(s_edit.buf);
+        if (n > 0) s_edit.buf[n - 1] = '\0';
+        edit_parse_buf();
+        edit_update_label();
+        return;
+    }
+    if (strcmp(txt, ".") == 0) {
+        if (s_edit.decimals <= 0 || strchr(s_edit.buf, '.')) return;
+        if (s_edit.buf[0] == '\0') {
+            snprintf(s_edit.buf, sizeof(s_edit.buf), "0.");
+        } else {
+            size_t n = strlen(s_edit.buf);
+            if (n + 1 < sizeof(s_edit.buf)) {
+                s_edit.buf[n] = '.';
+                s_edit.buf[n + 1] = '\0';
+            }
+        }
+        edit_update_label();
+        return;
+    }
+    if (strcmp(txt, "-") == 0) {
+        if (s_edit.min >= 0) return;
+        if (s_edit.buf[0] == '-') {
+            memmove(s_edit.buf, s_edit.buf + 1, strlen(s_edit.buf));
+        } else {
+            size_t n = strlen(s_edit.buf);
+            if (n + 2 < sizeof(s_edit.buf)) {
+                memmove(s_edit.buf + 1, s_edit.buf, n + 1);
+                s_edit.buf[0] = '-';
+            }
+        }
+        edit_parse_buf();
+        edit_update_label();
+        return;
+    }
+    /* цифра */
+    size_t n = strlen(s_edit.buf);
+    if (n + 2 < sizeof(s_edit.buf)) {
+        s_edit.buf[n] = txt[0];
+        s_edit.buf[n + 1] = '\0';
+        edit_parse_buf();
+        edit_update_label();
+    }
 }
 
 static void edit_close(void)
@@ -280,19 +479,6 @@ static void edit_apply_cb(lv_event_t *e)
     float v = s_edit.value;
     edit_close();
     if (cb) cb(v, ud);
-}
-
-static void edit_delta_cb(lv_event_t *e)
-{
-    intptr_t dir = (intptr_t)lv_event_get_user_data(e);
-    float v = s_edit.value + (float)dir * s_edit.step;
-    if (v < s_edit.min) v = s_edit.min;
-    if (v > s_edit.max) v = s_edit.max;
-    /* avoid float drift */
-    float p = powf(10.f, (float)s_edit.decimals);
-    v = roundf(v * p) / p;
-    s_edit.value = v;
-    edit_update_label();
 }
 
 void ui_fut_edit_value(const char *title, float value, float min, float max,
@@ -332,7 +518,7 @@ void ui_fut_edit_value(const char *title, float value, float min, float max,
     lv_obj_add_event_cb(s_edit.overlay, edit_cancel_cb, LV_EVENT_CLICKED, NULL);
 
     lv_obj_t *panel = ui_fut_panel_active(s_edit.overlay);
-    lv_obj_set_size(panel, 360, 220);
+    lv_obj_set_size(panel, 430, 400);
     lv_obj_center(panel);
     lv_obj_clear_flag(panel, LV_OBJ_FLAG_SCROLLABLE);
     /* stop click propagation to overlay */
@@ -341,57 +527,37 @@ void ui_fut_edit_value(const char *title, float value, float min, float max,
     lv_obj_t *t = ui_fut_label(panel, title ? title : "ЗНАЧЕНИЕ", &cyr_20, c_white);
     lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 4);
 
-    char vbuf[48];
-    edit_fmt_value(vbuf, sizeof(vbuf), s_edit.value, s_edit.decimals, s_edit.suffix);
-    s_edit.value_lbl = ui_fut_label(panel, vbuf, &cyr_32, c_cyan);
-    lv_obj_align(s_edit.value_lbl, LV_ALIGN_CENTER, 0, -18);
+    snprintf(s_edit.buf, sizeof(s_edit.buf), "%.*f", s_edit.decimals,
+             (double)s_edit.value);
+    s_edit.value_lbl = ui_fut_label(panel, "", &cyr_32, c_cyan);
+    lv_obj_align(s_edit.value_lbl, LV_ALIGN_TOP_MID, 0, 30);
+    edit_update_label();
 
-    char stepbuf[32];
-    snprintf(stepbuf, sizeof(stepbuf), "ШАГ %.*f", decimals, (double)step);
-    lv_obj_t *sl = ui_fut_label(panel, stepbuf, &cyr_14, c_muted);
-    lv_obj_align(sl, LV_ALIGN_CENTER, 0, 18);
-
-    lv_obj_t *btn_minus = lv_btn_create(panel);
-    lv_obj_set_size(btn_minus, 72, 52);
-    lv_obj_align(btn_minus, LV_ALIGN_LEFT_MID, 8, -18);
-    lv_obj_set_style_bg_color(btn_minus, lv_color_hex(UI_HMI_PANEL_BG), 0);
-    lv_obj_set_style_border_color(btn_minus, c_cyan, 0);
-    lv_obj_set_style_border_width(btn_minus, 1, 0);
-    lv_obj_add_event_cb(btn_minus, edit_delta_cb, LV_EVENT_CLICKED, (void *)(intptr_t)-1);
-    lv_obj_t *lm = lv_label_create(btn_minus);
-    lv_label_set_text(lm, LV_SYMBOL_MINUS);
-    lv_obj_center(lm);
-
-    lv_obj_t *btn_plus = lv_btn_create(panel);
-    lv_obj_set_size(btn_plus, 72, 52);
-    lv_obj_align(btn_plus, LV_ALIGN_RIGHT_MID, -8, -18);
-    lv_obj_set_style_bg_color(btn_plus, lv_color_hex(UI_HMI_PANEL_BG), 0);
-    lv_obj_set_style_border_color(btn_plus, c_cyan, 0);
-    lv_obj_set_style_border_width(btn_plus, 1, 0);
-    lv_obj_add_event_cb(btn_plus, edit_delta_cb, LV_EVENT_CLICKED, (void *)(intptr_t)1);
-    lv_obj_t *lp = lv_label_create(btn_plus);
-    lv_label_set_text(lp, LV_SYMBOL_PLUS);
-    lv_obj_center(lp);
-
-    lv_obj_t *btn_ok = lv_btn_create(panel);
-    lv_obj_set_size(btn_ok, 120, 40);
-    lv_obj_align(btn_ok, LV_ALIGN_BOTTOM_RIGHT, -10, -8);
-    lv_obj_set_style_bg_color(btn_ok, lv_color_hex(UI_HMI_SUCCESS_DARK), 0);
-    lv_obj_set_style_border_color(btn_ok, c_green, 0);
-    lv_obj_set_style_border_width(btn_ok, 1, 0);
-    lv_obj_add_event_cb(btn_ok, edit_apply_cb, LV_EVENT_CLICKED, NULL);
-    lv_obj_t *lok = ui_fut_label(btn_ok, "OK", &cyr_18, c_white);
-    lv_obj_center(lok);
-
-    lv_obj_t *btn_cancel = lv_btn_create(panel);
-    lv_obj_set_size(btn_cancel, 120, 40);
-    lv_obj_align(btn_cancel, LV_ALIGN_BOTTOM_LEFT, 10, -8);
-    lv_obj_set_style_bg_color(btn_cancel, lv_color_hex(UI_DANGER_SOFT), 0);
-    lv_obj_set_style_border_color(btn_cancel, lv_color_hex(UI_HMI_DANGER_BRIGHT), 0);
-    lv_obj_set_style_border_width(btn_cancel, 1, 0);
-    lv_obj_add_event_cb(btn_cancel, edit_cancel_cb, LV_EVENT_CLICKED, NULL);
-    lv_obj_t *lc = ui_fut_label(btn_cancel, "ОТМЕНА", &cyr_16, c_white);
-    lv_obj_center(lc);
+    static const char *keymap[] = {
+        "7", "8", "9", "\n",
+        "4", "5", "6", "\n",
+        "1", "2", "3", "\n",
+        "-", "0", ".", "\n",
+        "C", "ОТМЕНА", "ОК", NULL
+    };
+    lv_obj_t *pad = lv_btnmatrix_create(panel);
+    lv_obj_set_size(pad, 400, 300);
+    lv_obj_align(pad, LV_ALIGN_TOP_MID, 0, 72);
+    lv_btnmatrix_set_map(pad, keymap);
+    lv_obj_set_style_radius(pad, UI_CARD_R, 0);
+    lv_obj_set_style_bg_color(pad, lv_color_hex(UI_HMI_PANEL_BG), 0);
+    lv_obj_set_style_border_width(pad, 0, 0);
+    lv_obj_set_style_pad_all(pad, 4, 0);
+    lv_obj_set_style_pad_gap(pad, 4, 0);
+    lv_obj_set_style_bg_color(pad, lv_color_hex(UI_HMI_TILE_BG), LV_PART_ITEMS);
+    lv_obj_set_style_border_color(pad, lv_color_hex(UI_HMI_BORDER), LV_PART_ITEMS);
+    lv_obj_set_style_border_width(pad, 1, LV_PART_ITEMS);
+    lv_obj_set_style_radius(pad, UI_CARD_R, LV_PART_ITEMS);
+    lv_obj_set_style_text_color(pad, c_white, LV_PART_ITEMS);
+    lv_obj_set_style_text_font(pad, &cyr_18, LV_PART_ITEMS);
+    lv_obj_set_style_bg_color(pad, lv_color_hex(UI_NEON_BLUE),
+                              LV_PART_ITEMS | LV_STATE_PRESSED);
+    lv_obj_add_event_cb(pad, edit_key_cb, LV_EVENT_VALUE_CHANGED, NULL);
 }
 
 /* --- Экранная клавиатура для текстовых полей --- */

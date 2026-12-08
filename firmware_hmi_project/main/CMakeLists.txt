@@ -13,20 +13,11 @@ idf_component_register(
         "ai/screen_registry.c"
         "ai/page_predictor.c"
         "ui/ui_futuristic.c"
-        "ui/ui_screen_home.c"
-        "ui/ui_screen_menu.c"
-        "ui/ui_screen_modes.c"
-        "ui/ui_screen_rectification.c"
-        "ui/ui_screens_modes.c"
-        "ui/ui_screen_profiles.c"
-        "ui/ui_screen_pid.c"
-        "ui/ui_screen_ota.c"
-        "ui/ui_screen_net.c"
-        "ui/ui_screen_diag.c"
-        "ui/ui_screen_mode_settings.c"
-        "ui/ui_screen_params.c"
-        "ui/ui_screen_recipes.c"
         "ui/ui_generated.c"
+        "ui/ui_gen_content.c"
+        "ui/ui_nav.c"
+        "ui/ui_gestures.c"
+        "ui/ui_docs.c"
         "ui/fonts/cyr_12.c"
         "ui/fonts/cyr_14.c"
         "ui/fonts/cyr_16.c"
@@ -44,6 +35,7 @@ idf_component_register(
         "../components"
     REQUIRES
         driver
+        app_update
         can_hmi
         wifi_hmi
         esp_app_format

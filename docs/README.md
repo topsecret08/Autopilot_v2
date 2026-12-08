@@ -25,6 +25,8 @@
 - [LVGL9_MIGRATION.md](developer/LVGL9_MIGRATION.md) — проверенные версии
   LVGL/esp_lvgl_port и план перехода с LVGL 8.
 - [CONNECTIONS_ALL.md](hardware/CONNECTIONS_ALL.md) — полная сводная схема подключения всех модулей.
+- [MODULES_WIRING.md](hardware/MODULES_WIRING.md) — сборка из готовых модулей
+  (Arduino-стиль): две схемы PNG и таблицы подключений.
 - [wiring_diagram.svg](hardware/wiring_diagram.svg) — прежняя SVG-схема подключения.
 - [bom.csv](hardware/bom.csv) — спецификация компонентов.
 - [HMI_DATA_SERVICE_CONTRACT.md](developer/HMI_DATA_SERVICE_CONTRACT.md) — контракт HMI TF data service по Wi-Fi HTTP.
