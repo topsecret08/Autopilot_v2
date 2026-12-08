@@ -84,12 +84,13 @@ static lv_obj_t *make_mode_button(lv_obj_t *row, const mode_entry_t *m)
     lv_obj_add_event_cb(b, on_mode_start_long, LV_EVENT_LONG_PRESSED, (void *)m);
     lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
 
-    lv_obj_t *title = ui_fut_label(b, m->title, &cyr_20, c_white);
+    /* Сетка 4x2: правила HMI — заголовок cyr_16, подпись cyr_12. */
+    lv_obj_t *title = ui_fut_label(b, m->title, &cyr_16, c_white);
     lv_obj_set_width(title, LV_PCT(100));
     lv_obj_set_style_text_align(title, LV_TEXT_ALIGN_CENTER, 0);
     lv_label_set_long_mode(title, LV_LABEL_LONG_DOT);
 
-    lv_obj_t *sub = ui_fut_label(b, m->subtitle, &cyr_14, c_muted);
+    lv_obj_t *sub = ui_fut_label(b, m->subtitle, &cyr_12, c_muted);
     lv_obj_set_width(sub, LV_PCT(100));
     lv_obj_set_style_text_align(sub, LV_TEXT_ALIGN_CENTER, 0);
     lv_label_set_long_mode(sub, LV_LABEL_LONG_DOT);
