@@ -1,7 +1,9 @@
 package com.automatika.autopilot
 
 import com.automatika.autopilot.data.ProcessMode
+import com.automatika.autopilot.ui.DiagKind
 import com.automatika.autopilot.ui.HmiMenu
+import com.automatika.autopilot.ui.MaintKind
 import com.automatika.autopilot.ui.MenuActions
 import com.automatika.autopilot.ui.MenuItem
 import com.automatika.autopilot.ui.MenuOutcome
@@ -116,6 +118,36 @@ class MenuTreeTest {
         val hmiIds = HmiMenu.allScreens().map { it.id }.filter { it != "main" }.toSet()
         val missing = hmiIds - ids
         assertTrue("Missing HMI screens in APK tree: $missing", missing.isEmpty())
+    }
+
+    @Test
+    fun leafActionsOpenAppScreens() {
+        // Листья с пустым действием получают экран приложения, где аналог есть.
+        val expected = mapOf(
+            "params" to MenuOutcome.Editor("/api/config", "Параметры процесса"),
+            "limits" to MenuOutcome.Editor("/api/config", "Пределы и безопасность"),
+            "alarms" to MenuOutcome.ResetAlarm,
+            "report" to MenuOutcome.Maintenance(MaintKind.DB_EXPORT),
+            "diag_test_sensors" to MenuOutcome.Diag(DiagKind.SENSORS),
+            "diag_test_actuators" to MenuOutcome.Maintenance(MaintKind.VALVE_STATE),
+            "diag_test_result" to MenuOutcome.Diag(DiagKind.OVERVIEW),
+        )
+        expected.forEach { (id, outcome) ->
+            val item = byId(id)
+            assertNotNull("Missing $id", item)
+            assertEquals("$id: ${item!!.action}", outcome, MenuActions.resolve(item))
+        }
+    }
+
+    @Test
+    fun everyLeafActionIsKnownToApp() {
+        // Непустое действие обязано открывать экран приложения, а не "только на дисплее".
+        val unknown = allItems()
+            .filter { it.type != MenuType.SUBMENU }
+            .filter { it.action.isNotBlank() }
+            .filter { MenuActions.resolve(it) == MenuOutcome.OnDeviceOnly }
+            .map { "${it.id} -> ${it.action}" }
+        assertTrue("Неизвестные действия: $unknown", unknown.isEmpty())
     }
 
     @Test
