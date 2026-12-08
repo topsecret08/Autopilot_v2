@@ -2,17 +2,22 @@
 
 В репозитории хранится только текущий релиз. `VERSION.json` — единственный
 источник версий: контроллер, панель HMI и протокол CAN HMI выпускаются одной
-версией.
+версией, поэтому тег один — `v2.2.0`.
 
-| Тег | Артефакты | Версия в прошивке |
+| Тег | Артефакты релиза | Версия в прошивке |
 |---|---|---|
-| `v2.2.0` | ресурсы GitHub Release (firmware/controller/HMI по CI), `Autopilot-v2.2.0.apk`, `sdcard-automatika-2.2.0.zip`, `SHA256SUMS-*.txt`, `sbom.spdx.json` | V2.2.0 (HMI 2.2.0, протокол 2.2.0) |
+| `v2.2.0` | `automatika-v2.2.0.zip` (прошивка, bootloader, таблица разделов, `assets.bin`), `Automatika-v2.2.0.exe`, `Autopilot-v2.2.0.apk`, `build-info.json`, `sbom.spdx.json`, `SHA256SUMS.txt`, `SHA256SUMS-app.txt`, `SHA256SUMS-apk.txt` | V2.2.0 (HMI 2.2.0, протокол 2.2.0) |
+
+Имена файлов собираются из тега: `automatika-<тег>.zip` (`release.yml`),
+`Automatika-<тег>.exe` (`app.yml`), `Autopilot-<тег>.apk` (`android.yml`).
+Образ HMI-панели `hmi_panel.bin` выходит CI-артефактом `automatika-hmi-<sha>`
+из `build.yml`; в GitHub Release он не прикрепляется.
 
 Правила:
 
 1. Тег `v2.2.0` указывает на коммит, из которого собраны все артефакты релиза.
 2. Каждый релиз заменяет предыдущий: старые релизы, теги и файлы удаляются.
 3. Версия контроллера, HMI и протокола берётся из `VERSION.json` и совпадает.
-4. Проверка артефактов: `SHA256SUMS-*.txt` из того же релиза.
+4. Проверка артефактов: `SHA256SUMS*.txt` из того же релиза.
 5. Образ прошивки в релизе подписан ключом `OTA_SIGNING_KEY`
    (см. [`developer/OTA_SIGNING.md`](developer/OTA_SIGNING.md)). Релиз не выходит, если подпись не проверяется публичным ключом из `tools/keys/`.
