@@ -40,6 +40,9 @@ function normalizeHmiCaps(value) {
     authRequired: asBool(caps.auth_required),
     freeKb: asNumber(caps.free_kb),
     totalKb: asNumber(caps.total_kb),
+    truncated: asBool(caps.truncated),
+    probedAtMs: asNumber(caps.probed_at_ms),
+    ageMs: asNumber(caps.age_ms),
   };
 }
 
@@ -94,6 +97,14 @@ function sizeLabel(kb) {
   return `${kb} КБ`;
 }
 
+function ageLabel(ms) {
+  if (!(ms > 0)) return '';
+  if (ms < 1000) return `${Math.round(ms)} мс`;
+  if (ms < 60000) return `${Math.round(ms / 1000)} с`;
+  if (ms < 3600000) return `${Math.round(ms / 60000)} мин`;
+  return `${Math.round(ms / 3600000)} ч`;
+}
+
 /** Строки про возможности сервиса HMI (data_service.hmi_capabilities). */
 function hmiCapabilityLines(caps, baseUrl) {
   if (!caps || !caps.probed) {
@@ -101,6 +112,8 @@ function hmiCapabilityLines(caps, baseUrl) {
   }
   const lines = [
     `Сервис HMI: ${caps.version ? `v${caps.version}` : 'версия ?'} · ${caps.status || '—'} · TF ${caps.sdReady ? 'готова' : 'не готова'}`,
+    ageLabel(caps.ageMs) ? `Проба: ${ageLabel(caps.ageMs)} назад` : '',
+    caps.truncated ? 'HMI: ответ обрезан, часть флагов может быть неполной' : '',
     `HMI файлы: чтение — ${yesNo(caps.fileRead)}, запись — ${yesNo(caps.fileWrite)}, manifest — ${yesNo(caps.manifest)}, логи — ${yesNo(caps.logs)}`,
     `HMI БД: export — ${yesNo(caps.dbExport)}, backup — ${yesNo(caps.dbBackup)}`,
     `HMI bulk: transfer — ${yesNo(caps.bulkTransfer)}, import — ${yesNo(caps.bulkImport)}, запись ${caps.writeEnabled ? 'включена' : 'выключена'}`,

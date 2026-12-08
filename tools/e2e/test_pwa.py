@@ -240,6 +240,65 @@ def test_health_shows_hmi_storage_capability(make_page, base_url, api_requests):
     assert "HMI БД: export — да, backup — нет" in text
     assert "HMI bulk: transfer — да, import — нет" in text
     assert "HMI TF: свободно 3.0 ГБ из 29.9 ГБ" in text
+    assert "Проба: 1 с назад" in text
+    assert "ответ обрезан" not in text
+
+    # Действия выводятся из флагов: экспорт есть, запись на HMI выключена.
+    assert not page.get_by_role("button", name="История HMI").is_disabled()
+    assert not page.get_by_role("button", name="CSV истории").is_disabled()
+    assert page.get_by_role("button", name="Загрузить рецепт").is_disabled()
+
+
+def test_health_disables_actions_when_capability_missing(make_page, base_url):
+    page = make_page(storage_status={
+        "data_service": {
+            "status": "available",
+            "reason": "ok",
+            "transport": "wifi_http",
+            "base_url": "http://192.168.1.51:8080",
+            "hmi_capabilities": {
+                "probed": True,
+                "version": 2,
+                "status": "available",
+                "hmi_sd_ready": True,
+                "file_read": True,
+                "file_write": False,
+                "db_export": False,
+                "db_backup": False,
+                "bulk_transfer": False,
+                "write_enabled": False,
+                "auth_required": True,
+                "age_ms": 500,
+            },
+        },
+    })
+    page.goto(base_url + "/?page=health")
+
+    page.wait_for_selector("#storage-status .card-row")
+    text = page.locator("#storage-status").inner_text()
+    assert "HMI БД: export — нет, backup — нет" in text
+    assert page.get_by_role("button", name="История HMI").is_disabled()
+    assert page.get_by_role("button", name="CSV истории").is_disabled()
+    assert page.get_by_role("button", name="Загрузить рецепт").is_disabled()
+
+
+def test_health_marks_capabilities_unprobed(make_page, base_url):
+    page = make_page(storage_status={
+        "data_service": {
+            "status": "configured",
+            "reason": "endpoint_configured_not_probed",
+            "transport": "wifi_http",
+            "base_url": "http://192.168.1.51:8080",
+            "hmi_capabilities": {"probed": False},
+        },
+    })
+    page.goto(base_url + "/?page=health")
+
+    page.wait_for_selector("#storage-status .card-row")
+    text = page.locator("#storage-status").inner_text()
+    assert "Сервис HMI: endpoint задан, возможности не получены" in text
+    assert "HMI БД:" not in text
+    assert page.get_by_role("button", name="История HMI").is_disabled()
 
 
 def test_health_shows_degraded_storage_reason(make_page, base_url):

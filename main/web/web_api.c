@@ -2745,7 +2745,7 @@ static hmi_ds_probe_cache_t s_hmi_ds_probe = {0};
  * его возможности (db_export, bulk_transfer, границы записи). Результат
  * кэшируется на PROBE_TTL_US, чтобы /api/storage/status не ходил в сеть на
  * каждый запрос. */
-static void hmi_data_service_probe(const char *base_url, const char *api_key,
+static void hmi_data_service_probe(const char *base_url, const char *api_key, bool force,
                                    hmi_data_caps_t *caps,
                                    const char **status, const char **reason, bool *available)
 {
@@ -2761,7 +2761,8 @@ static void hmi_data_service_probe(const char *base_url, const char *api_key,
     const int64_t now = esp_timer_get_time();
     static char s_cached_key[128] = {0};
     const char *key = api_key ? api_key : "";
-    if (s_hmi_ds_probe.base_url[0] &&
+    if (!force &&
+        s_hmi_ds_probe.base_url[0] &&
         strcmp(s_hmi_ds_probe.base_url, base_url) == 0 &&
         strcmp(s_cached_key, key) == 0 &&
         (now - s_hmi_ds_probe.checked_us) < PROBE_TTL_US) {
@@ -2782,6 +2783,8 @@ static void hmi_data_service_probe(const char *base_url, const char *api_key,
     };
     esp_http_client_handle_t c = esp_http_client_init(&cfg);
     bool ok = false;
+    bool truncated = false;
+    hmi_data_caps_t parsed = {0};
     const char *st = "configured";
     const char *rsn = "endpoint_configured_not_probed";
     if (c) {
@@ -2794,18 +2797,19 @@ static void hmi_data_service_probe(const char *base_url, const char *api_key,
         if (err == ESP_OK) {
             (void)esp_http_client_fetch_headers(c);
             int code = esp_http_client_get_status_code(c);
-            char buf[768];
+            /* /status HMI включает ещё write/wifi/controller; 1 КБ хватает на
+             * capabilities с запасом, а факт обрезки виден в ответе. */
+            char buf[1024];
             size_t used = 0;
             while (used + 1 < sizeof(buf)) {
                 int n = esp_http_client_read(c, buf + used, (int)(sizeof(buf) - 1 - used));
                 if (n <= 0) break;
                 used += (size_t)n;
             }
+            truncated = (used + 1 >= sizeof(buf));
             buf[used] = '\0';
             esp_http_client_close(c);
-            hmi_data_caps_t parsed = {0};
             const bool got_caps = hmi_data_caps_parse(buf, used, &parsed);
-            if (got_caps && caps) *caps = parsed;
             if (code == 200 && got_caps) {
                 ok = true;
                 st = "available";
@@ -2830,6 +2834,11 @@ static void hmi_data_service_probe(const char *base_url, const char *api_key,
         rsn = "hmi_data_service_unreachable";
     }
 
+    if (parsed.parsed) {
+        parsed.truncated = truncated;
+        parsed.probed_at_ms = now / 1000;
+        if (caps) *caps = parsed;
+    }
     snprintf(s_hmi_ds_probe.base_url, sizeof(s_hmi_ds_probe.base_url), "%s", base_url);
     snprintf(s_hmi_ds_probe.status, sizeof(s_hmi_ds_probe.status), "%s", st);
     snprintf(s_hmi_ds_probe.reason, sizeof(s_hmi_ds_probe.reason), "%s", rsn);
@@ -2840,6 +2849,37 @@ static void hmi_data_service_probe(const char *base_url, const char *api_key,
     *status = s_hmi_ds_probe.status;
     *reason = s_hmi_ds_probe.reason;
     *available = s_hmi_ds_probe.ok;
+}
+
+/* GET /api/hmi/access — адрес и ключ сервиса HMI для аутентифицированного
+ * клиента. Bulk-байты не идут через контроллер: PWA обращается к HMI напрямую
+ * и держит ключ только в памяти (ответ не кэшируется). */
+static esp_err_t h_hmi_access(httpd_req_t *r) {
+    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
+    char base_url[HMI_DATA_SERVICE_BASE_URL_MAX] = {0};
+    control_config_get_hmi_data_service_base_url(base_url, sizeof(base_url));
+    if (!base_url[0]) {
+        return send_err(r, "409 Conflict",
+            "{\"error\":\"hmi_data_service_not_configured\",\"code\":\"hmi_data_service_not_configured\","
+            "\"reason\":\"hmi_data_service_not_configured\",\"storage_owner\":\"hmi_tf\"}");
+    }
+    char api_key[API_KEY_LEN] = {0};
+    control_config_get_hmi_data_service_api_key(api_key, sizeof(api_key));
+    events_log(EVENT_USER_ACTION, "Web: HMI data service access handed out");
+    cJSON *out = cJSON_CreateObject();
+    if (!out) return send_err(r, "500 Internal Server Error", "{\"error\":\"memory\"}");
+    cJSON_AddStringToObject(out, "base_url", base_url);
+    cJSON_AddBoolToObject(out, "auth_required", api_key[0] != '\0');
+    if (api_key[0]) cJSON_AddStringToObject(out, "api_key", api_key);
+    cJSON_AddStringToObject(out, "storage_owner", "hmi_tf");
+    cJSON_AddStringToObject(out, "note", "Use X-API-Key against HMI; keep it in memory only");
+    char *json = cJSON_PrintUnformatted(out);
+    cJSON_Delete(out);
+    if (!json) return send_err(r, "500 Internal Server Error", "{\"error\":\"memory\"}");
+    httpd_resp_set_hdr(r, "Cache-Control", "no-store");
+    esp_err_t err = send_json(r, json);
+    free(json);
+    return err;
 }
 
 static esp_err_t h_storage_status(httpd_req_t *r) {
@@ -2862,8 +2902,19 @@ static esp_err_t h_storage_status(httpd_req_t *r) {
     hmi_data_caps_t hmi_caps = {0};
     char hmi_ds_api_key[API_KEY_LEN] = {0};
     control_config_get_hmi_data_service_api_key(hmi_ds_api_key, sizeof(hmi_ds_api_key));
+    /* ?refresh=1 обходит кэш пробы: после смены endpoint/ключа UI не должен
+     * ждать TTL 15 с. */
+    bool force_probe = false;
+    char query[64] = {0};
+    if (httpd_req_get_url_query_str(r, query, sizeof(query)) == ESP_OK) {
+        char val[8] = {0};
+        if (httpd_query_key_value(query, "refresh", val, sizeof(val)) == ESP_OK &&
+            val[0] != '\0' && val[0] != '0') {
+            force_probe = true;
+        }
+    }
     if (hmi_ds_configured) {
-        hmi_data_service_probe(hmi_ds_base_url, hmi_ds_api_key, &hmi_caps,
+        hmi_data_service_probe(hmi_ds_base_url, hmi_ds_api_key, force_probe, &hmi_caps,
                                &hmi_data_status, &hmi_data_reason, &hmi_ds_available);
         hmi_data_service = hmi_ds_available ? "available" : hmi_data_service;
         if (hmi_caps.parsed) {
@@ -2887,8 +2938,9 @@ static esp_err_t h_storage_status(httpd_req_t *r) {
              hmi_ds_auth_cfg ? "true" : "false");
     /* Возможности сервиса HMI из последней пробы: клиенту достаточно
      * одного запроса к контроллеру, чтобы понять, что умеет HMI. */
-    char caps_obj[384];
-    hmi_data_caps_to_json(&hmi_caps, caps_obj, sizeof(caps_obj));
+    char caps_obj[512];
+    hmi_data_caps_to_json(&hmi_caps, (int64_t)(esp_timer_get_time() / 1000),
+                          caps_obj, sizeof(caps_obj));
     char json[2048];
     snprintf(json, sizeof(json),
         "{"
@@ -3628,6 +3680,7 @@ void web_api_register(httpd_handle_t srv) {
 { .uri="/api/history/processes",   .method=HTTP_GET,  .handler=h_history_processes },
 { .uri="/api/ai/status",           .method=HTTP_GET,  .handler=h_ai_status },
 { .uri="/api/maint/reset",         .method=HTTP_POST, .handler=h_maint_reset },
+{ .uri="/api/hmi/access",         .method=HTTP_GET,  .handler=h_hmi_access },
 { .uri="/api/maint/db",            .method=HTTP_POST, .handler=h_maint_db },
 { .uri="/api/usb/status",          .method=HTTP_GET,  .handler=h_usb_status },
 { .uri="/api/calib/state",         .method=HTTP_GET,  .handler=h_calib_state },

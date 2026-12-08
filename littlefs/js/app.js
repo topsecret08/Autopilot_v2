@@ -25,6 +25,12 @@ import {
   storageStatusLabel,
   storageStatusLines
 } from './storage-status.js';
+import {
+  fetchHmiAccess,
+  fetchTable,
+  fetchTableCsv,
+  uploadFile
+} from './hmi-service.js';
 import * as ux from './ux.js';
 import * as uxV3 from './ux-v3.js';
 import './qr.js';
@@ -310,6 +316,33 @@ async function postJson(path, body) {
 }
 
 // Хранилище: capabilities приходят с контроллера, а не из локальных догадок.
+
+// Ключ сервиса HMI живёт только в памяти вкладки: в localStorage его не пишем.
+let hmiAccess = null;
+
+async function ensureHmiAccess(force = false) {
+  if (hmiAccess && !force) return hmiAccess;
+  hmiAccess = await fetchHmiAccess({ apiKey: apiKey() });
+  return hmiAccess;
+}
+
+function hmiErrorText(err) {
+  const code = err && err.code ? err.code : 'ошибка';
+  return `HMI: ${code}`;
+}
+
+function addActionButton(parent, label, onClick, enabled, hint) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'btn btn-small';
+  btn.textContent = label;
+  btn.disabled = !enabled;
+  if (hint) btn.title = hint;
+  if (enabled) btn.addEventListener('click', onClick);
+  parent.appendChild(btn);
+  return btn;
+}
+
 function renderStorageStatusBlock() {
   const node = $('#storage-status');
   if (!node) return;
@@ -323,18 +356,120 @@ function renderStorageStatusBlock() {
     row.appendChild(title);
     node.appendChild(row);
   }
+
+  // Действия выводим из capability-флагов, а не из догадок.
+  const caps = (storageInfo && storageInfo.hmiCapabilities) || {};
+  const actions = document.createElement('div');
+  actions.className = 'card-row';
+  addActionButton(actions, 'Проверить', () => loadStorageStatus(true), true,
+    'Повторная проба сервиса HMI (без TTL)');
+  addActionButton(actions, 'История HMI', () => loadHmiHistory(), !!caps.dbExport,
+    caps.dbExport ? '' : 'HMI не отдаёт экспорт БД');
+  addActionButton(actions, 'CSV истории', () => downloadHmiCsv(), !!caps.dbExport,
+    caps.dbExport ? '' : 'HMI не отдаёт экспорт БД');
+  addActionButton(actions, 'Загрузить рецепт', () => pickHmiFile(),
+    !!(caps.writeEnabled && caps.fileWrite),
+    caps.writeEnabled && caps.fileWrite ? '' : 'Запись на HMI выключена');
+  node.appendChild(actions);
 }
 
-async function loadStorageStatus() {
+async function loadStorageStatus(force = false) {
   if (isSetupLocal()) return;
   try {
-    const response = await api('/api/storage/status');
+    const path = force ? '/api/storage/status?refresh=1' : '/api/storage/status';
+    const response = await api(path);
     if (!response.ok) throw new Error(String(response.status));
     storageInfo = parseStorageStatus(await response.json());
   } catch (_) {
     storageInfo = null;
   }
   renderStorageStatusBlock();
+}
+
+function historyColumns(rows) {
+  const preferred = ['id', 'started_ms', 'type', 'body_ml', 'duration_sec'];
+  const first = rows[0] || {};
+  const cols = preferred.filter((key) => key in first);
+  if (cols.length) return cols;
+  return Object.keys(first).slice(0, 3);
+}
+
+function renderHmiHistory(rows) {
+  const block = $('#hmi-history');
+  if (!block) return;
+  block.textContent = '';
+  if (!rows.length) {
+    block.innerHTML = '<div class="empty">История пуста</div>';
+    return;
+  }
+  const cols = historyColumns(rows);
+  for (const row of rows.slice(0, 20)) {
+    const line = cols.map((key) => `${key}: ${row[key] ?? '—'}`).join(' · ');
+    const el = document.createElement('div');
+    el.className = 'card-row';
+    const title = document.createElement('span');
+    title.className = 'card-row-title';
+    title.textContent = line;
+    el.appendChild(title);
+    block.appendChild(el);
+  }
+  if (rows.length > 20) {
+    const more = document.createElement('div');
+    more.className = 'card-row';
+    more.textContent = `показано 20 из ${rows.length}`;
+    block.appendChild(more);
+  }
+}
+
+async function loadHmiHistory() {
+  const block = $('#hmi-history');
+  if (block) block.innerHTML = '<div class="empty">Загрузка…</div>';
+  try {
+    const access = await ensureHmiAccess();
+    renderHmiHistory(await fetchTable(access, 'processes'));
+  } catch (err) {
+    if (block) block.innerHTML = `<div class="empty">${hmiErrorText(err)}</div>`;
+  }
+}
+
+async function downloadHmiCsv() {
+  try {
+    const access = await ensureHmiAccess();
+    const csv = await fetchTableCsv(access, 'processes');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'hmi-processes.csv';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    toast('CSV истории скачан');
+  } catch (err) {
+    toast(hmiErrorText(err));
+  }
+}
+
+function pickHmiFile() {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = '.json,.csv,.txt,.md';
+  input.addEventListener('change', async () => {
+    const file = input.files && input.files[0];
+    if (!file) return;
+    if (file.size > 1024 * 1024) {
+      toast('Файл больше 1 МБ');
+      return;
+    }
+    try {
+      const access = await ensureHmiAccess();
+      await uploadFile(access, file, { domain: 'recipes' });
+      toast(`Загружено на HMI: ${file.name}`);
+    } catch (err) {
+      toast(hmiErrorText(err));
+    }
+  });
+  input.click();
 }
 
 // ------------------------------------------------------------------
@@ -3317,6 +3452,10 @@ async function renderHealth() {
     <section class="section">
       <div class="section-title">Хранилище (capability)</div>
       <div id="storage-status" class="card"><div class="empty">Загрузка…</div></div>
+    </section>
+    <section class="section">
+      <div class="section-title">История HMI</div>
+      <div id="hmi-history" class="card"><div class="empty">Нажмите «История HMI» в блоке хранилища</div></div>
     </section>
     <section class="section">
       <div class="section-title">Контуры / Watchdog</div>

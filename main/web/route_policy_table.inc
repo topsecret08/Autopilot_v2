@@ -47,6 +47,7 @@
     { "/api/health", HTTP_GET, "h_health", ROUTE_POLICY_PUBLIC_HEALTH, RL_BUCKET_API },
     { "/api/help", HTTP_GET, "h_help_get", ROUTE_POLICY_READ, RL_BUCKET_API },
     { "/api/history/processes", HTTP_GET, "h_history_processes", ROUTE_POLICY_READ, RL_BUCKET_API },
+    { "/api/hmi/access", HTTP_GET, "h_hmi_access", ROUTE_POLICY_KEY, RL_BUCKET_API },
     { "/api/i18n", HTTP_GET, "h_i18n", ROUTE_POLICY_KEY, RL_BUCKET_API },
     { "/api/i18n", HTTP_POST, "h_i18n", ROUTE_POLICY_KEY, RL_BUCKET_API },
     { "/api/maint/db", HTTP_POST, "h_maint_db", ROUTE_POLICY_KEY, RL_BUCKET_API },
