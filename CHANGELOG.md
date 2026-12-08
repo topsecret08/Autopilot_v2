@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Документация: блок-схемы всех режимов.** Добавлен
+  [`docs/developer/MODES_FLOWCHARTS.md`](docs/developer/MODES_FLOWCHARTS.md):
+  Mermaid-схемы общего цикла `mode_task`, всех девяти режимов (стадии,
+  переходы, нагрев, клапаны, защиты) и таблица общих аварийных выходов.
+  Ссылки добавлены в `README.md`, `docs/README.md`, `docs/developer/README.mini.md`
+  и `docs/user/USER_GUIDE.md`.
+
 - **HMI: текст на экране (P19).** Все `cyr_XX` собраны в сжатом формате LVGL
   (`.bitmap_format = 1`), а в `sdkconfig.defaults` стоял несуществующий
   `CONFIG_LV_FONT_COMPRESSED` вместо реального `CONFIG_LV_USE_FONT_COMPRESSED`.

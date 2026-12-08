@@ -31,6 +31,9 @@
 - [HMI_SD_VALIDATION.md](developer/HMI_SD_VALIDATION.md) — чеклист валидации миграции SD → HMI TF на железе.
 - [PRODUCTION_MODULES.md](PRODUCTION_MODULES.md) — обзор production-модулей
   прошивки и отличий от исходного ТЗ.
+- [MODES_FLOWCHARTS.md](developer/MODES_FLOWCHARTS.md) — подробные блок-схемы
+  всех режимов процесса: дистилляция, ректификация, пивоварня, ПВК, НБК,
+  вакуум, двойная перегонка и брожение.
 - [INDEPENDENT_WATCHDOG.md](hardware/INDEPENDENT_WATCHDOG.md) — аппаратная
   защита нагрева от зависания МК (эталонная схема, испытания).
 - [THIRD_PARTY_NOTICES.md](legal/THIRD_PARTY_NOTICES.md) — сторонние компоненты

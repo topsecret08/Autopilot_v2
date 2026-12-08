@@ -20,6 +20,7 @@
 | `HMI_SCREEN_TREE.md` | Дерево экранов HMI: фактическая навигация и проектное дерево `menu_tree.json` |
 | `HMI_UI_800x480.md` | Адаптация UI под Waveshare ESP32-S3-Touch-LCD-7 (800×480) |
 | `LVGL9_MIGRATION.md` | Миграция на LVGL 9 (план) |
+| `MODES_FLOWCHARTS.md` | Блок-схемы всех режимов процесса: стадии, переходы, защиты |
 | `MONOREPO.md` | ТЗ. Работа в GitHub с двумя прошивками (дисплей и контроллер) в одном проекте |
 | `OTA_SIGNING.md` | Подпись образа прошивки для OTA |
 | `RELEASING.md` | Релиз двух прошивок |
