@@ -234,6 +234,13 @@ def test_health_shows_hmi_storage_capability(make_page, base_url, api_requests):
     assert "Bulk-передача: доступна" in text
     assert any(r["path"] == "/api/storage/status" for r in api_requests)
 
+    # data_service.hmi_capabilities из ответа контроллера виден в UI.
+    assert "Сервис HMI: v2 · available · TF готова" in text
+    assert "HMI файлы: чтение — да, запись — нет" in text
+    assert "HMI БД: export — да, backup — нет" in text
+    assert "HMI bulk: transfer — да, import — нет" in text
+    assert "HMI TF: свободно 3.0 ГБ из 29.9 ГБ" in text
+
 
 def test_health_shows_degraded_storage_reason(make_page, base_url):
     page = make_page(storage_status={
