@@ -1,7 +1,9 @@
 /*
- * Экран «Режимы»: выбор одного из 9 режимов контроллера.
- * 8 канонических режимов — main/core/menu_tree.c; Габриэль — алиас
- * двойной перегонки, но поддерживается CAN-командой по отдельному type id.
+ * Экран «Режимы»: выбор одного из 8 режимов контроллера.
+ * Набор и порядок id совпадают с /api/hardware (hw_profile_json) и
+ * main/core/menu_tree.c. Сетка 4x2, как в наброске HMI.
+ * «Габриэль» — CAN-алиас двойной перегонки, своей плитки не имеет;
+ * команда start с mode=gabriel по-прежнему принимается (hmi_can.c).
  */
 
 #include "ui_screen_modes.h"
@@ -26,17 +28,16 @@ typedef struct {
     ui_gen_screen_t screen;
 } mode_entry_t;
 
-/* Порядок и id совпадают с main/core/menu_tree.c и hmi_can.c. */
+/* Порядок и id совпадают с /api/hardware и main/core/menu_tree.c. */
 static const mode_entry_t s_modes[] = {
-    { "distill", "Дистилляция", "Простой перегон",   UI_GEN_DASH_DISTILLATION },
-    { "rectify", "Ректификация", "Колонна · отбор",  UI_GEN_DASH_RECTIFICATION },
-    { "beer",    "Пивоварня",   "Затор · варка",     UI_GEN_DASH_BEER },
-    { "pvk",     "ПВК",         "Подварка",          UI_GEN_DASH_PVK },
-    { "nbk",     "НБК",         "Настаивание",       UI_GEN_DASH_NBK },
-    { "vacuum",  "Вакуум",      "Вакуумная перегонка", UI_GEN_DASH_VACUUM },
-    { "double",  "Двойная",     "Двойная перегонка", UI_GEN_DASH_DOUBLE },
-    { "gabriel", "Габриэль",    "Метод Габриэля",   UI_GEN_DASH_DOUBLE },
-    { "ferment", "Брожение",    "Термостат",         UI_GEN_DASH_FERMENTATION },
+    { "distill", "Дистилляция",  "простой перегон", UI_GEN_DASH_DISTILLATION },
+    { "rectify", "Ректификация", "колонна",        UI_GEN_DASH_RECTIFICATION },
+    { "beer",    "Пивоварение",  "затор · варка",  UI_GEN_DASH_BEER },
+    { "nbk",     "НБК",          "непрерывная",    UI_GEN_DASH_NBK },
+    { "pvk",     "ПВК",          "рубашка",        UI_GEN_DASH_PVK },
+    { "vacuum",  "Вакуум",       "перегонка",      UI_GEN_DASH_VACUUM },
+    { "double",  "Двойная",      "фракции",        UI_GEN_DASH_DOUBLE },
+    { "ferment", "Брожение",     "профиль",        UI_GEN_DASH_FERMENTATION },
 };
 
 static lv_event_cb_t s_on_select;
@@ -53,7 +54,7 @@ static lv_obj_t *make_row(lv_obj_t *parent)
 {
     lv_obj_t *r = lv_obj_create(parent);
     lv_obj_set_width(r, LV_PCT(100));
-    lv_obj_set_height(r, 68);
+    lv_obj_set_flex_grow(r, 1);
     lv_obj_set_flex_flow(r, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(r, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START,
                           LV_FLEX_ALIGN_START);
@@ -65,29 +66,54 @@ static lv_obj_t *make_row(lv_obj_t *parent)
     return r;
 }
 
-static lv_obj_t *make_button(lv_obj_t *row, const char *title,
-                             const char *subtitle, lv_event_cb_t cb,
-                             void *user_data)
+static void on_mode_start_long(lv_event_t *e);
+static void on_mode_click(lv_event_t *e);
+
+/* Плитка режима: заголовок и подпись по центру, вся плитка — одна цель. */
+static lv_obj_t *make_mode_button(lv_obj_t *row, const mode_entry_t *m)
 {
     lv_obj_t *b = ui_fut_panel(row);
     lv_obj_set_flex_grow(b, 1);
-    lv_obj_set_height(b, 68);
+    lv_obj_set_height(b, LV_PCT(100));
     lv_obj_set_flex_flow(b, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(b, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER,
                           LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_all(b, 6, 0);
-    lv_obj_set_style_pad_gap(b, 2, 0);
+    lv_obj_set_style_pad_all(b, 8, 0);
+    lv_obj_set_style_pad_gap(b, 4, 0);
+    lv_obj_add_event_cb(b, on_mode_click, LV_EVENT_CLICKED, (void *)m);
+    lv_obj_add_event_cb(b, on_mode_start_long, LV_EVENT_LONG_PRESSED, (void *)m);
+    lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
+
+    lv_obj_t *title = ui_fut_label(b, m->title, &cyr_20, c_white);
+    lv_obj_set_width(title, LV_PCT(100));
+    lv_obj_set_style_text_align(title, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_long_mode(title, LV_LABEL_LONG_DOT);
+
+    lv_obj_t *sub = ui_fut_label(b, m->subtitle, &cyr_14, c_muted);
+    lv_obj_set_width(sub, LV_PCT(100));
+    lv_obj_set_style_text_align(sub, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_long_mode(sub, LV_LABEL_LONG_DOT);
+    return b;
+}
+
+/* Короткая кнопка нижнего ряда: одна строка, height задаёт родитель. */
+static lv_obj_t *make_small_button(lv_obj_t *row, const char *title,
+                                   lv_event_cb_t cb, void *user_data)
+{
+    lv_obj_t *b = ui_fut_panel(row);
+    lv_obj_set_flex_grow(b, 1);
+    lv_obj_set_height(b, LV_PCT(100));
+    lv_obj_set_flex_flow(b, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(b, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_all(b, 4, 0);
     lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, user_data);
     lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
 
-    lv_obj_t *lbl = ui_fut_label(b, title, &cyr_20, c_white);
+    lv_obj_t *lbl = ui_fut_label(b, title, &cyr_14, c_white);
     lv_obj_set_width(lbl, LV_PCT(100));
     lv_obj_set_style_text_align(lbl, LV_TEXT_ALIGN_CENTER, 0);
-    if (subtitle) {
-        lv_obj_t *sub = ui_fut_label(b, subtitle, &cyr_14, c_muted);
-        lv_obj_set_width(sub, LV_PCT(100));
-        lv_obj_set_style_text_align(sub, LV_TEXT_ALIGN_CENTER, 0);
-    }
+    lv_label_set_long_mode(lbl, LV_LABEL_LONG_DOT);
     return b;
 }
 
@@ -159,47 +185,37 @@ lv_obj_t *ui_screen_modes_create(lv_event_cb_t on_select)
     lv_obj_set_style_bg_opa(grid, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(grid, 0, 0);
 
+    /* Восемь режимов: 4 колонки x 2 ряда, как на наброске HMI. */
     const size_t modes_count = sizeof(s_modes) / sizeof(s_modes[0]);
-    for (size_t i = 0; i < modes_count; i += 3) {
+    for (size_t i = 0; i < modes_count; i += 4) {
         lv_obj_t *row = make_row(grid);
-        for (size_t j = i; j < modes_count && j < i + 3; j++) {
-            lv_obj_t *b = make_button(row, s_modes[j].title, s_modes[j].subtitle,
-                                      on_mode_click, (void *)&s_modes[j]);
-            lv_obj_add_event_cb(b, on_mode_start_long, LV_EVENT_LONG_PRESSED,
-                                (void *)&s_modes[j]);
+        for (size_t j = i; j < modes_count && j < i + 4; j++) {
+            make_mode_button(row, &s_modes[j]);
         }
     }
 
     /* Подготовка / Диагностика / Система раньше были недостижимы: их
-     * update-функции вызываются телеметрией, но в навигации их не было. */
+     * update-функции вызываются телеметрией, но в навигации их не было.
+     * Ряд идёт под плитками, поэтому плитка режима ниже наброска (155 против
+     * 165): контент 376 px, ряд переходов 46 px, два зазора по 10 px. */
     lv_obj_t *nav_row = make_row(grid);
+    lv_obj_set_flex_grow(nav_row, 0);
     lv_obj_set_height(nav_row, 46);
     static const struct {
         const char *title;
-        const char *sub;
         ui_gen_screen_t screen;
     } nav[] = {
-        { "ПОДГОТОВКА",  "проверка · промывка", UI_GEN_PREPARATION },
-        { "ДИАГНОСТИКА", "CAN · гарды",         UI_GEN_DIAGNOSTICS },
-        { "СИСТЕМА",     "версия · API",        UI_GEN_SYSTEM },
+        { "ПОДГОТОВКА",  UI_GEN_PREPARATION },
+        { "ДИАГНОСТИКА", UI_GEN_DIAGNOSTICS },
+        { "СИСТЕМА",     UI_GEN_SYSTEM },
     };
     for (size_t i = 0; i < sizeof(nav) / sizeof(nav[0]); i++) {
-        lv_obj_t *b = make_button(nav_row, nav[i].title, nav[i].sub, on_nav_click,
-                                  (void *)(intptr_t)nav[i].screen);
-        lv_obj_set_height(b, 46);
+        make_small_button(nav_row, nav[i].title, on_nav_click,
+                          (void *)(intptr_t)nav[i].screen);
     }
 
-    lv_obj_t *back_row = make_row(grid);
-    lv_obj_set_height(back_row, 44);
-    lv_obj_t *back = ui_fut_panel(back_row);
-    lv_obj_set_flex_grow(back, 1);
-    lv_obj_set_height(back, 44);
+    lv_obj_t *back = make_small_button(nav_row, "← НАЗАД", on_back_click, NULL);
     lv_obj_set_style_border_color(back, c_cyan, 0);
-    lv_obj_add_event_cb(back, on_back_click, LV_EVENT_CLICKED, NULL);
-    lv_obj_add_flag(back, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_t *back_lbl = ui_fut_label(back, "← НАЗАД В ГЛАВНОЕ МЕНЮ",
-                                      &cyr_18, c_white);
-    lv_obj_center(back_lbl);
 
     lv_scr_load(scr);
     return scr;

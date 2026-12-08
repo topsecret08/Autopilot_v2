@@ -88,7 +88,7 @@ lv_obj_t *ui_screen_menu_create(lv_event_cb_t on_select)
         {LV_SYMBOL_REFRESH,  "PID",        "автотюн · коэффициенты"},
         {LV_SYMBOL_DOWNLOAD, "OTA",        "обновление контроллера"},
         {LV_SYMBOL_WIFI,     "Сеть",       "IP · SSID · пароль"},
-        {LV_SYMBOL_LIST,     "Режимы",     "9 режимов процесса"},
+        {LV_SYMBOL_LIST,     "Режимы",     "8 режимов процесса"},
     };
 
     for (int r = 0; r < 2; r++) {
