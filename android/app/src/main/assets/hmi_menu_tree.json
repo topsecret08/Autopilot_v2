@@ -130,109 +130,105 @@
         "mode_nbk",
         "mode_vacuum",
         "mode_double",
-        "mode_fermentation",
-        "settings",
-        "alarms",
-        "journal",
-        "report"
+        "mode_fermentation"
       ],
       "manual": null,
       "kind": "menu"
-    },
-    {
-      "id": "settings",
-      "title": "Настройка режима",
-      "parent": "modes",
-      "children": [
-        "params",
-        "equipment",
-        "limits",
-        "recipe_load",
-        "recipe_save",
-        "recipe_io"
-      ],
-      "manual": null,
-      "kind": "menu"
-    },
-    {
-      "id": "params",
-      "title": "Параметры процесса",
-      "parent": "settings",
-      "children": [],
-      "manual": null,
-      "kind": "leaf"
-    },
-    {
-      "id": "equipment",
-      "title": "Оборудование и каналы",
-      "parent": "settings",
-      "children": [],
-      "manual": null,
-      "kind": "leaf"
-    },
-    {
-      "id": "limits",
-      "title": "Пределы и безопасность",
-      "parent": "settings",
-      "children": [],
-      "manual": null,
-      "kind": "leaf"
-    },
-    {
-      "id": "recipe_load",
-      "title": "Загрузить рецепт",
-      "parent": "settings",
-      "children": [],
-      "manual": null,
-      "kind": "leaf"
-    },
-    {
-      "id": "recipe_save",
-      "title": "Сохранить рецепт",
-      "parent": "settings",
-      "children": [],
-      "manual": null,
-      "kind": "leaf"
-    },
-    {
-      "id": "recipe_io",
-      "title": "Импорт / Экспорт",
-      "parent": "settings",
-      "children": [],
-      "manual": null,
-      "kind": "leaf"
-    },
-    {
-      "id": "alarms",
-      "title": "Аварии / E-STOP",
-      "parent": "modes",
-      "children": [],
-      "manual": null,
-      "kind": "leaf"
-    },
-    {
-      "id": "journal",
-      "title": "Журнал",
-      "parent": "modes",
-      "children": [],
-      "manual": null,
-      "kind": "leaf"
-    },
-    {
-      "id": "report",
-      "title": "Отчёт / Экспорт",
-      "parent": "modes",
-      "children": [],
-      "manual": null,
-      "kind": "leaf"
     },
     {
       "id": "mode_distillation",
       "title": "ДИСТИЛЯЦИЯ",
       "parent": "modes",
       "children": [
+        "settings_distillation",
+        "work_distillation"
+      ],
+      "manual": null,
+      "kind": "menu"
+    },
+    {
+      "id": "settings_distillation",
+      "title": "Настройка режима",
+      "parent": "mode_distillation",
+      "children": [
+        "params_distillation",
+        "recipes_distillation",
+        "equipment_distillation",
+        "limits_distillation"
+      ],
+      "manual": null,
+      "kind": "menu"
+    },
+    {
+      "id": "params_distillation",
+      "title": "Параметры процесса",
+      "parent": "settings_distillation",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "equipment_distillation",
+      "title": "Оборудование и каналы",
+      "parent": "settings_distillation",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "limits_distillation",
+      "title": "Пределы и безопасность",
+      "parent": "settings_distillation",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "recipes_distillation",
+      "title": "Рецепты и профили",
+      "parent": "settings_distillation",
+      "children": [
+        "recipe_load_distillation",
+        "recipe_save_distillation",
+        "recipe_io_distillation"
+      ],
+      "manual": null,
+      "kind": "menu"
+    },
+    {
+      "id": "recipe_load_distillation",
+      "title": "Загрузить рецепт",
+      "parent": "recipes_distillation",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "recipe_save_distillation",
+      "title": "Сохранить рецепт",
+      "parent": "recipes_distillation",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "recipe_io_distillation",
+      "title": "Импорт / Экспорт",
+      "parent": "recipes_distillation",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "work_distillation",
+      "title": "Рабочий экран",
+      "parent": "mode_distillation",
+      "children": [
         "dash_distillation",
-        "charts_distillation"
+        "charts_distillation",
+        "journal_distillation",
+        "alarms_distillation",
+        "report_distillation"
       ],
       "manual": null,
       "kind": "menu"
@@ -240,7 +236,7 @@
     {
       "id": "dash_distillation",
       "title": "Дашборд",
-      "parent": "mode_distillation",
+      "parent": "work_distillation",
       "children": [],
       "manual": null,
       "kind": "leaf"
@@ -248,7 +244,31 @@
     {
       "id": "charts_distillation",
       "title": "Графики",
-      "parent": "mode_distillation",
+      "parent": "work_distillation",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "journal_distillation",
+      "title": "Журнал режима",
+      "parent": "work_distillation",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "alarms_distillation",
+      "title": "Аварии / E-STOP",
+      "parent": "work_distillation",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "report_distillation",
+      "title": "Отчёт / Экспорт",
+      "parent": "work_distillation",
       "children": [],
       "manual": null,
       "kind": "leaf"
@@ -258,16 +278,103 @@
       "title": "РЕКТИФИКАЦИЯ",
       "parent": "modes",
       "children": [
-        "dash_rectification",
-        "charts_rectification"
+        "settings_rectification",
+        "work_rectification"
       ],
       "manual": null,
       "kind": "menu"
     },
     {
+      "id": "settings_rectification",
+      "title": "Настройка режима",
+      "parent": "mode_rectification",
+      "children": [
+        "params_rectification",
+        "recipes_rectification",
+        "equipment_rectification",
+        "limits_rectification"
+      ],
+      "manual": null,
+      "kind": "menu"
+    },
+    {
+      "id": "params_rectification",
+      "title": "Параметры процесса",
+      "parent": "settings_rectification",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "equipment_rectification",
+      "title": "Оборудование и каналы",
+      "parent": "settings_rectification",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "limits_rectification",
+      "title": "Пределы и безопасность",
+      "parent": "settings_rectification",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "recipes_rectification",
+      "title": "Рецепты и профили",
+      "parent": "settings_rectification",
+      "children": [
+        "recipe_load_rectification",
+        "recipe_save_rectification",
+        "recipe_io_rectification"
+      ],
+      "manual": null,
+      "kind": "menu"
+    },
+    {
+      "id": "recipe_load_rectification",
+      "title": "Загрузить рецепт",
+      "parent": "recipes_rectification",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "recipe_save_rectification",
+      "title": "Сохранить рецепт",
+      "parent": "recipes_rectification",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "recipe_io_rectification",
+      "title": "Импорт / Экспорт",
+      "parent": "recipes_rectification",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "work_rectification",
+      "title": "Рабочий экран",
+      "parent": "mode_rectification",
+      "children": [
+        "dash_rectification",
+        "charts_rectification",
+        "journal_rectification",
+        "alarms_rectification",
+        "report_rectification"
+      ],
+      "manual": "ui_screen_rectification_create",
+      "kind": "menu"
+    },
+    {
       "id": "dash_rectification",
       "title": "Дашборд",
-      "parent": "mode_rectification",
+      "parent": "work_rectification",
       "children": [],
       "manual": null,
       "kind": "leaf"
@@ -275,7 +382,31 @@
     {
       "id": "charts_rectification",
       "title": "Графики",
-      "parent": "mode_rectification",
+      "parent": "work_rectification",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "journal_rectification",
+      "title": "Журнал режима",
+      "parent": "work_rectification",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "alarms_rectification",
+      "title": "Аварии / E-STOP",
+      "parent": "work_rectification",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "report_rectification",
+      "title": "Отчёт / Экспорт",
+      "parent": "work_rectification",
       "children": [],
       "manual": null,
       "kind": "leaf"
@@ -285,8 +416,95 @@
       "title": "ПИВОВАРНЯ",
       "parent": "modes",
       "children": [
+        "settings_beer",
+        "work_beer"
+      ],
+      "manual": null,
+      "kind": "menu"
+    },
+    {
+      "id": "settings_beer",
+      "title": "Настройка режима",
+      "parent": "mode_beer",
+      "children": [
+        "params_beer",
+        "recipes_beer",
+        "equipment_beer",
+        "limits_beer"
+      ],
+      "manual": null,
+      "kind": "menu"
+    },
+    {
+      "id": "params_beer",
+      "title": "Параметры процесса",
+      "parent": "settings_beer",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "equipment_beer",
+      "title": "Оборудование и каналы",
+      "parent": "settings_beer",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "limits_beer",
+      "title": "Пределы и безопасность",
+      "parent": "settings_beer",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "recipes_beer",
+      "title": "Рецепты и профили",
+      "parent": "settings_beer",
+      "children": [
+        "recipe_load_beer",
+        "recipe_save_beer",
+        "recipe_io_beer"
+      ],
+      "manual": null,
+      "kind": "menu"
+    },
+    {
+      "id": "recipe_load_beer",
+      "title": "Загрузить рецепт",
+      "parent": "recipes_beer",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "recipe_save_beer",
+      "title": "Сохранить рецепт",
+      "parent": "recipes_beer",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "recipe_io_beer",
+      "title": "Импорт / Экспорт",
+      "parent": "recipes_beer",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "work_beer",
+      "title": "Рабочий экран",
+      "parent": "mode_beer",
+      "children": [
         "dash_beer",
-        "charts_beer"
+        "charts_beer",
+        "journal_beer",
+        "alarms_beer",
+        "report_beer"
       ],
       "manual": null,
       "kind": "menu"
@@ -294,7 +512,7 @@
     {
       "id": "dash_beer",
       "title": "Дашборд",
-      "parent": "mode_beer",
+      "parent": "work_beer",
       "children": [],
       "manual": null,
       "kind": "leaf"
@@ -302,7 +520,31 @@
     {
       "id": "charts_beer",
       "title": "Графики",
-      "parent": "mode_beer",
+      "parent": "work_beer",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "journal_beer",
+      "title": "Журнал режима",
+      "parent": "work_beer",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "alarms_beer",
+      "title": "Аварии / E-STOP",
+      "parent": "work_beer",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "report_beer",
+      "title": "Отчёт / Экспорт",
+      "parent": "work_beer",
       "children": [],
       "manual": null,
       "kind": "leaf"
@@ -312,8 +554,95 @@
       "title": "ПВК",
       "parent": "modes",
       "children": [
+        "settings_pvk",
+        "work_pvk"
+      ],
+      "manual": null,
+      "kind": "menu"
+    },
+    {
+      "id": "settings_pvk",
+      "title": "Настройка режима",
+      "parent": "mode_pvk",
+      "children": [
+        "params_pvk",
+        "recipes_pvk",
+        "equipment_pvk",
+        "limits_pvk"
+      ],
+      "manual": null,
+      "kind": "menu"
+    },
+    {
+      "id": "params_pvk",
+      "title": "Параметры процесса",
+      "parent": "settings_pvk",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "equipment_pvk",
+      "title": "Оборудование и каналы",
+      "parent": "settings_pvk",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "limits_pvk",
+      "title": "Пределы и безопасность",
+      "parent": "settings_pvk",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "recipes_pvk",
+      "title": "Рецепты и профили",
+      "parent": "settings_pvk",
+      "children": [
+        "recipe_load_pvk",
+        "recipe_save_pvk",
+        "recipe_io_pvk"
+      ],
+      "manual": null,
+      "kind": "menu"
+    },
+    {
+      "id": "recipe_load_pvk",
+      "title": "Загрузить рецепт",
+      "parent": "recipes_pvk",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "recipe_save_pvk",
+      "title": "Сохранить рецепт",
+      "parent": "recipes_pvk",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "recipe_io_pvk",
+      "title": "Импорт / Экспорт",
+      "parent": "recipes_pvk",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "work_pvk",
+      "title": "Рабочий экран",
+      "parent": "mode_pvk",
+      "children": [
         "dash_pvk",
-        "charts_pvk"
+        "charts_pvk",
+        "journal_pvk",
+        "alarms_pvk",
+        "report_pvk"
       ],
       "manual": null,
       "kind": "menu"
@@ -321,7 +650,7 @@
     {
       "id": "dash_pvk",
       "title": "Дашборд",
-      "parent": "mode_pvk",
+      "parent": "work_pvk",
       "children": [],
       "manual": null,
       "kind": "leaf"
@@ -329,7 +658,31 @@
     {
       "id": "charts_pvk",
       "title": "Графики",
-      "parent": "mode_pvk",
+      "parent": "work_pvk",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "journal_pvk",
+      "title": "Журнал режима",
+      "parent": "work_pvk",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "alarms_pvk",
+      "title": "Аварии / E-STOP",
+      "parent": "work_pvk",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "report_pvk",
+      "title": "Отчёт / Экспорт",
+      "parent": "work_pvk",
       "children": [],
       "manual": null,
       "kind": "leaf"
@@ -339,8 +692,95 @@
       "title": "НБК",
       "parent": "modes",
       "children": [
+        "settings_nbk",
+        "work_nbk"
+      ],
+      "manual": null,
+      "kind": "menu"
+    },
+    {
+      "id": "settings_nbk",
+      "title": "Настройка режима",
+      "parent": "mode_nbk",
+      "children": [
+        "params_nbk",
+        "recipes_nbk",
+        "equipment_nbk",
+        "limits_nbk"
+      ],
+      "manual": null,
+      "kind": "menu"
+    },
+    {
+      "id": "params_nbk",
+      "title": "Параметры процесса",
+      "parent": "settings_nbk",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "equipment_nbk",
+      "title": "Оборудование и каналы",
+      "parent": "settings_nbk",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "limits_nbk",
+      "title": "Пределы и безопасность",
+      "parent": "settings_nbk",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "recipes_nbk",
+      "title": "Рецепты и профили",
+      "parent": "settings_nbk",
+      "children": [
+        "recipe_load_nbk",
+        "recipe_save_nbk",
+        "recipe_io_nbk"
+      ],
+      "manual": null,
+      "kind": "menu"
+    },
+    {
+      "id": "recipe_load_nbk",
+      "title": "Загрузить рецепт",
+      "parent": "recipes_nbk",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "recipe_save_nbk",
+      "title": "Сохранить рецепт",
+      "parent": "recipes_nbk",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "recipe_io_nbk",
+      "title": "Импорт / Экспорт",
+      "parent": "recipes_nbk",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "work_nbk",
+      "title": "Рабочий экран",
+      "parent": "mode_nbk",
+      "children": [
         "dash_nbk",
-        "charts_nbk"
+        "charts_nbk",
+        "journal_nbk",
+        "alarms_nbk",
+        "report_nbk"
       ],
       "manual": null,
       "kind": "menu"
@@ -348,7 +788,7 @@
     {
       "id": "dash_nbk",
       "title": "Дашборд",
-      "parent": "mode_nbk",
+      "parent": "work_nbk",
       "children": [],
       "manual": null,
       "kind": "leaf"
@@ -356,7 +796,31 @@
     {
       "id": "charts_nbk",
       "title": "Графики",
-      "parent": "mode_nbk",
+      "parent": "work_nbk",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "journal_nbk",
+      "title": "Журнал режима",
+      "parent": "work_nbk",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "alarms_nbk",
+      "title": "Аварии / E-STOP",
+      "parent": "work_nbk",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "report_nbk",
+      "title": "Отчёт / Экспорт",
+      "parent": "work_nbk",
       "children": [],
       "manual": null,
       "kind": "leaf"
@@ -366,8 +830,95 @@
       "title": "ВАКУУМ",
       "parent": "modes",
       "children": [
+        "settings_vacuum",
+        "work_vacuum"
+      ],
+      "manual": null,
+      "kind": "menu"
+    },
+    {
+      "id": "settings_vacuum",
+      "title": "Настройка режима",
+      "parent": "mode_vacuum",
+      "children": [
+        "params_vacuum",
+        "recipes_vacuum",
+        "equipment_vacuum",
+        "limits_vacuum"
+      ],
+      "manual": null,
+      "kind": "menu"
+    },
+    {
+      "id": "params_vacuum",
+      "title": "Параметры процесса",
+      "parent": "settings_vacuum",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "equipment_vacuum",
+      "title": "Оборудование и каналы",
+      "parent": "settings_vacuum",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "limits_vacuum",
+      "title": "Пределы и безопасность",
+      "parent": "settings_vacuum",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "recipes_vacuum",
+      "title": "Рецепты и профили",
+      "parent": "settings_vacuum",
+      "children": [
+        "recipe_load_vacuum",
+        "recipe_save_vacuum",
+        "recipe_io_vacuum"
+      ],
+      "manual": null,
+      "kind": "menu"
+    },
+    {
+      "id": "recipe_load_vacuum",
+      "title": "Загрузить рецепт",
+      "parent": "recipes_vacuum",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "recipe_save_vacuum",
+      "title": "Сохранить рецепт",
+      "parent": "recipes_vacuum",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "recipe_io_vacuum",
+      "title": "Импорт / Экспорт",
+      "parent": "recipes_vacuum",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "work_vacuum",
+      "title": "Рабочий экран",
+      "parent": "mode_vacuum",
+      "children": [
         "dash_vacuum",
-        "charts_vacuum"
+        "charts_vacuum",
+        "journal_vacuum",
+        "alarms_vacuum",
+        "report_vacuum"
       ],
       "manual": null,
       "kind": "menu"
@@ -375,7 +926,7 @@
     {
       "id": "dash_vacuum",
       "title": "Дашборд",
-      "parent": "mode_vacuum",
+      "parent": "work_vacuum",
       "children": [],
       "manual": null,
       "kind": "leaf"
@@ -383,7 +934,31 @@
     {
       "id": "charts_vacuum",
       "title": "Графики",
-      "parent": "mode_vacuum",
+      "parent": "work_vacuum",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "journal_vacuum",
+      "title": "Журнал режима",
+      "parent": "work_vacuum",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "alarms_vacuum",
+      "title": "Аварии / E-STOP",
+      "parent": "work_vacuum",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "report_vacuum",
+      "title": "Отчёт / Экспорт",
+      "parent": "work_vacuum",
       "children": [],
       "manual": null,
       "kind": "leaf"
@@ -393,8 +968,95 @@
       "title": "ДВОЙНАЯ ПЕРЕГОНКА",
       "parent": "modes",
       "children": [
+        "settings_double",
+        "work_double"
+      ],
+      "manual": null,
+      "kind": "menu"
+    },
+    {
+      "id": "settings_double",
+      "title": "Настройка режима",
+      "parent": "mode_double",
+      "children": [
+        "params_double",
+        "recipes_double",
+        "equipment_double",
+        "limits_double"
+      ],
+      "manual": null,
+      "kind": "menu"
+    },
+    {
+      "id": "params_double",
+      "title": "Параметры процесса",
+      "parent": "settings_double",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "equipment_double",
+      "title": "Оборудование и каналы",
+      "parent": "settings_double",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "limits_double",
+      "title": "Пределы и безопасность",
+      "parent": "settings_double",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "recipes_double",
+      "title": "Рецепты и профили",
+      "parent": "settings_double",
+      "children": [
+        "recipe_load_double",
+        "recipe_save_double",
+        "recipe_io_double"
+      ],
+      "manual": null,
+      "kind": "menu"
+    },
+    {
+      "id": "recipe_load_double",
+      "title": "Загрузить рецепт",
+      "parent": "recipes_double",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "recipe_save_double",
+      "title": "Сохранить рецепт",
+      "parent": "recipes_double",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "recipe_io_double",
+      "title": "Импорт / Экспорт",
+      "parent": "recipes_double",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "work_double",
+      "title": "Рабочий экран",
+      "parent": "mode_double",
+      "children": [
         "dash_double",
-        "charts_double"
+        "charts_double",
+        "journal_double",
+        "alarms_double",
+        "report_double"
       ],
       "manual": null,
       "kind": "menu"
@@ -402,7 +1064,7 @@
     {
       "id": "dash_double",
       "title": "Дашборд",
-      "parent": "mode_double",
+      "parent": "work_double",
       "children": [],
       "manual": null,
       "kind": "leaf"
@@ -410,7 +1072,31 @@
     {
       "id": "charts_double",
       "title": "Графики",
-      "parent": "mode_double",
+      "parent": "work_double",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "journal_double",
+      "title": "Журнал режима",
+      "parent": "work_double",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "alarms_double",
+      "title": "Аварии / E-STOP",
+      "parent": "work_double",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "report_double",
+      "title": "Отчёт / Экспорт",
+      "parent": "work_double",
       "children": [],
       "manual": null,
       "kind": "leaf"
@@ -420,8 +1106,95 @@
       "title": "БРОЖЕНИЕ",
       "parent": "modes",
       "children": [
+        "settings_fermentation",
+        "work_fermentation"
+      ],
+      "manual": null,
+      "kind": "menu"
+    },
+    {
+      "id": "settings_fermentation",
+      "title": "Настройка режима",
+      "parent": "mode_fermentation",
+      "children": [
+        "params_fermentation",
+        "recipes_fermentation",
+        "equipment_fermentation",
+        "limits_fermentation"
+      ],
+      "manual": null,
+      "kind": "menu"
+    },
+    {
+      "id": "params_fermentation",
+      "title": "Параметры процесса",
+      "parent": "settings_fermentation",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "equipment_fermentation",
+      "title": "Оборудование и каналы",
+      "parent": "settings_fermentation",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "limits_fermentation",
+      "title": "Пределы и безопасность",
+      "parent": "settings_fermentation",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "recipes_fermentation",
+      "title": "Рецепты и профили",
+      "parent": "settings_fermentation",
+      "children": [
+        "recipe_load_fermentation",
+        "recipe_save_fermentation",
+        "recipe_io_fermentation"
+      ],
+      "manual": null,
+      "kind": "menu"
+    },
+    {
+      "id": "recipe_load_fermentation",
+      "title": "Загрузить рецепт",
+      "parent": "recipes_fermentation",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "recipe_save_fermentation",
+      "title": "Сохранить рецепт",
+      "parent": "recipes_fermentation",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "recipe_io_fermentation",
+      "title": "Импорт / Экспорт",
+      "parent": "recipes_fermentation",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "work_fermentation",
+      "title": "Рабочий экран",
+      "parent": "mode_fermentation",
+      "children": [
         "dash_fermentation",
-        "charts_fermentation"
+        "charts_fermentation",
+        "journal_fermentation",
+        "alarms_fermentation",
+        "report_fermentation"
       ],
       "manual": null,
       "kind": "menu"
@@ -429,7 +1202,7 @@
     {
       "id": "dash_fermentation",
       "title": "Дашборд",
-      "parent": "mode_fermentation",
+      "parent": "work_fermentation",
       "children": [],
       "manual": null,
       "kind": "leaf"
@@ -437,7 +1210,31 @@
     {
       "id": "charts_fermentation",
       "title": "Графики",
-      "parent": "mode_fermentation",
+      "parent": "work_fermentation",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "journal_fermentation",
+      "title": "Журнал режима",
+      "parent": "work_fermentation",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "alarms_fermentation",
+      "title": "Аварии / E-STOP",
+      "parent": "work_fermentation",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "report_fermentation",
+      "title": "Отчёт / Экспорт",
+      "parent": "work_fermentation",
       "children": [],
       "manual": null,
       "kind": "leaf"
@@ -448,9 +1245,7 @@
       "parent": "main",
       "children": [
         "prep_import",
-        "prep_eq_scan",
-        "prep_eq_map",
-        "prep_eq_versions",
+        "prep_equipment",
         "prep_profiles",
         "prep_calibration",
         "prep_check",
@@ -496,9 +1291,21 @@
       "kind": "leaf"
     },
     {
+      "id": "prep_equipment",
+      "title": "Доступное оборудование",
+      "parent": "preparation",
+      "children": [
+        "prep_eq_scan",
+        "prep_eq_map",
+        "prep_eq_versions"
+      ],
+      "manual": null,
+      "kind": "menu"
+    },
+    {
       "id": "prep_eq_scan",
       "title": "Сканирование",
-      "parent": "preparation",
+      "parent": "prep_equipment",
       "children": [],
       "manual": null,
       "kind": "leaf"
@@ -506,7 +1313,7 @@
     {
       "id": "prep_eq_map",
       "title": "Карта каналов",
-      "parent": "preparation",
+      "parent": "prep_equipment",
       "children": [],
       "manual": null,
       "kind": "leaf"
@@ -514,7 +1321,7 @@
     {
       "id": "prep_eq_versions",
       "title": "Версии / прошивки",
-      "parent": "preparation",
+      "parent": "prep_equipment",
       "children": [],
       "manual": null,
       "kind": "leaf"
@@ -658,16 +1465,24 @@
       "title": "ДИАГНОСТИКА",
       "parent": "main",
       "children": [
-        "equipment",
+        "diag_equipment",
         "diag_test",
         "diag_journal",
         "diag_actuators",
         "diag_ai",
-        "network",
+        "diag_network",
         "diag_export"
       ],
       "manual": "ui_screen_diagnostics_create",
       "kind": "menu"
+    },
+    {
+      "id": "diag_equipment",
+      "title": "Доступное оборудование",
+      "parent": "diagnostics",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
     },
     {
       "id": "diag_test",
@@ -823,9 +1638,22 @@
       "kind": "leaf"
     },
     {
+      "id": "diag_network",
+      "title": "Сеть",
+      "parent": "diagnostics",
+      "children": [
+        "diag_net_can",
+        "diag_net_wifi",
+        "diag_net_api",
+        "diag_net_ping"
+      ],
+      "manual": null,
+      "kind": "menu"
+    },
+    {
       "id": "diag_net_can",
       "title": "CAN",
-      "parent": "network",
+      "parent": "diag_network",
       "children": [],
       "manual": null,
       "kind": "leaf"
@@ -833,7 +1661,7 @@
     {
       "id": "diag_net_wifi",
       "title": "Wi-Fi / Ethernet",
-      "parent": "network",
+      "parent": "diag_network",
       "children": [],
       "manual": null,
       "kind": "leaf"
@@ -841,7 +1669,7 @@
     {
       "id": "diag_net_api",
       "title": "API-клиенты",
-      "parent": "network",
+      "parent": "diag_network",
       "children": [],
       "manual": null,
       "kind": "leaf"
@@ -849,7 +1677,7 @@
     {
       "id": "diag_net_ping",
       "title": "Ping / задержка",
-      "parent": "network",
+      "parent": "diag_network",
       "children": [],
       "manual": null,
       "kind": "leaf"
@@ -871,7 +1699,7 @@
         "sys_roles",
         "sys_io",
         "sys_update",
-        "network",
+        "sys_api",
         "sys_language",
         "sys_service"
       ],
@@ -1050,46 +1878,10 @@
       "kind": "leaf"
     },
     {
-      "id": "sys_api_endpoints",
-      "title": "Endpoints",
-      "parent": "network",
-      "children": [],
-      "manual": null,
-      "kind": "leaf"
-    },
-    {
-      "id": "sys_api_token",
-      "title": "Токен",
-      "parent": "network",
-      "children": [],
-      "manual": null,
-      "kind": "leaf"
-    },
-    {
-      "id": "sys_api_rate",
-      "title": "Rate limit",
-      "parent": "network",
-      "children": [],
-      "manual": null,
-      "kind": "leaf"
-    },
-    {
-      "id": "sys_api_clients",
-      "title": "Активные клиенты",
-      "parent": "network",
-      "children": [],
-      "manual": null,
-      "kind": "leaf"
-    },
-    {
-      "id": "network",
-      "title": "Сеть и API",
+      "id": "sys_api",
+      "title": "API",
       "parent": "system",
       "children": [
-        "diag_net_can",
-        "diag_net_wifi",
-        "diag_net_api",
-        "diag_net_ping",
         "sys_api_endpoints",
         "sys_api_token",
         "sys_api_rate",
@@ -1097,6 +1889,38 @@
       ],
       "manual": null,
       "kind": "menu"
+    },
+    {
+      "id": "sys_api_endpoints",
+      "title": "Endpoints",
+      "parent": "sys_api",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "sys_api_token",
+      "title": "Токен",
+      "parent": "sys_api",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "sys_api_rate",
+      "title": "Rate limit",
+      "parent": "sys_api",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
+    },
+    {
+      "id": "sys_api_clients",
+      "title": "Активные клиенты",
+      "parent": "sys_api",
+      "children": [],
+      "manual": null,
+      "kind": "leaf"
     },
     {
       "id": "sys_language",
