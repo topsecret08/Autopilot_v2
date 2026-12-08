@@ -26,6 +26,20 @@ CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=16384
 CONFIG_SPIRAM_MALLOC_RESERVE_INTERNAL=32768
 CONFIG_FREERTOS_HZ=1000
 
+# Production build: -O2 (-Og/-Os уже проходили). Приоритет — скорость
+# отрисовки: flash позволяет (образ ~2.3 МБ из 3 МБ).
+CONFIG_COMPILER_OPTIMIZATION_PERF=y
+# CONFIG_COMPILER_OPTIMIZATION_SIZE is not set
+
+# Wi-Fi AP обслуживает одного клиента (контроллер/телефон) с небольшим HTTP:
+# статические RX/TX и cache-TX буферы живут в internal RAM, поэтому 16/16/32
+# съедали ~60-100 КБ. 8/8/16 достаточно; RX_BA_WIN ограничен 2×STATIC_RX.
+CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM=8
+CONFIG_ESP_WIFI_RX_BA_WIN=8
+CONFIG_ESP_WIFI_DYNAMIC_RX_BUFFER_NUM=16
+CONFIG_ESP_WIFI_STATIC_TX_BUFFER_NUM=8
+CONFIG_ESP_WIFI_CACHE_TX_BUFFER_NUM=16
+
 # SD card (FAT) must accept names longer than 8.3: manifest.json, recipes, OTA images.
 # Without LFN, f_open("/sdcard/manifest.json") fails with FR_INVALID_NAME (errno=22).
 CONFIG_FATFS_LFN_HEAP=y

@@ -286,7 +286,8 @@ static lv_obj_t *help_index(ui_gen_screen_t id)
         if (raw[i][0] == '.') continue;
         if (!ends_with(raw[i], ".md")) continue;
         if (strcmp(raw[i], "README.mini.md") == 0) continue;
-        snprintf(files[n], sizeof(files[0]), "%s", raw[i]);
+        snprintf(files[n], sizeof(files[0]), "%.*s",
+                 (int)sizeof(files[0]) - 1, raw[i]);
         n++;
     }
     qsort(files, (size_t)n, sizeof(files[0]), cmp_names);
@@ -436,7 +437,8 @@ static void calc_scan(void)
     int n = hmi_storage_list_dir(HMI_SD_MOUNT_POINT "/calc", names, CALC_MAX);
     for (int i = 0; i < n && s_calc_n < CALC_MAX; i++) {
         if (names[i][0] == '.' || !ends_with(names[i], ".json")) continue;
-        snprintf(s_calc_files[s_calc_n], sizeof(s_calc_files[0]), "%s", names[i]);
+        snprintf(s_calc_files[s_calc_n], sizeof(s_calc_files[0]), "%.*s",
+                 (int)sizeof(s_calc_files[0]) - 1, names[i]);
 
         cJSON *doc = NULL;
         const char *title = NULL;
@@ -445,7 +447,8 @@ static void calc_scan(void)
             if (cJSON_IsString(t) && t->valuestring) title = t->valuestring;
         }
         if (title) {
-            snprintf(s_calc_titles[s_calc_n], sizeof(s_calc_titles[0]), "%s", title);
+            snprintf(s_calc_titles[s_calc_n], sizeof(s_calc_titles[0]), "%.*s",
+                     (int)sizeof(s_calc_titles[0]) - 1, title);
         } else {
             size_t len = strlen(names[i]);
             snprintf(s_calc_titles[s_calc_n], sizeof(s_calc_titles[0]), "%.*s",
