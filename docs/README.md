@@ -22,6 +22,8 @@
 - [TROUBLESHOOTING.md](service/TROUBLESHOOTING.md) — дерево диагностики.
 - [API.md](developer/API.md) — реальные эндпоинты прошивки.
 - [BUILD.md](developer/BUILD.md) — `idf.py build`, тесты, littlefs-образ.
+- [HMI_INTERFACE_RULES.md](design/HMI_INTERFACE_RULES.md) — правила интерфейса
+  HMI 800×480 и [наброски экранов](design/hmi_sketches.html).
 - [LVGL9_MIGRATION.md](developer/LVGL9_MIGRATION.md) — проверенные версии
   LVGL/esp_lvgl_port и план перехода с LVGL 8.
 - [CONNECTIONS_ALL.md](hardware/CONNECTIONS_ALL.md) — полная сводная схема подключения всех модулей.
