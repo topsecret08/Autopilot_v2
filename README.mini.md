@@ -13,11 +13,11 @@
 | `CMakeLists.txt` | Файл сборки CMake. |
 | `LICENSE.txt` | Текст лицензии. |
 | `README.md` | Основная документация каталога. |
-| `SETUP.md` | Сборка и первичная настройка Automatika V2.2.0 |
+| `SETUP.md` | Сборка и первичная настройка «Автоматика Автопилот» |
 | `USER_GUIDE.md` | Руководство пользователя |
 | `VERSION.json` | Конфигурационный JSON. |
 | `generate_sdcard.py` | Работа с SD-картой. |
-| `partitions.csv` | Таблица разделов Automatika V2.2.0 (flash 16 МБ). |
+| `partitions.csv` | Таблица разделов «Автоматика Автопилот» (flash 16 МБ). |
 | `sdkconfig.defaults` | Настройки ESP-IDF по умолчанию. |
 
 ## Подпапки

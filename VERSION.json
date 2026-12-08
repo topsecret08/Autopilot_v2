@@ -1,18 +1,18 @@
 {
   "schema": 1,
-  "generated": "2026-11-26",
+  "generated": "2026-12-08",
   "repository": "topsecret08/automatika_v2",
   "controller": {
     "name": "automatika_v2",
     "version": "V2.2.0",
-    "tag": "v2.2.0-ctrl1",
+    "tag": "v2.2.0",
     "target": "esp32s3",
     "path": "."
   },
   "hmi": {
     "name": "automatika_hmi",
-    "version": "2.2.0-hmi7",
-    "tag": "v2.2.0-hmi7",
+    "version": "2.2.0",
+    "tag": "v2.2.0",
     "target": "esp32s3",
     "path": "firmware_hmi_project",
     "display": "Waveshare ESP32-S3-Touch-LCD-7, RGB 800x480, GT911"
@@ -24,7 +24,7 @@
   },
   "compatibility": {
     "controller_min": "V2.2.0",
-    "hmi_min": "2.2.0-hmi7",
+    "hmi_min": "2.2.0",
     "protocol": "2.2.0"
   }
 }

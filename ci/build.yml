@@ -151,7 +151,7 @@ jobs:
       - name: Upload firmware artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: automatika-v0.9-beta-${{ github.sha }}
+          name: automatika-${{ github.sha }}
           path: |
             build/automatika_v2.bin
             build/automatika_v2.elf

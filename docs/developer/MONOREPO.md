@@ -130,14 +130,14 @@ automatika_v2/
   "controller": {
     "name": "automatika_v2",
     "version": "V2.2.0",
-    "tag": "v2.2.0-ctrl1",
+    "tag": "v2.2.0",
     "target": "esp32s3",
     "path": "."
   },
   "hmi": {
     "name": "automatika_hmi",
-    "version": "2.2.0-hmi7",
-    "tag": "v2.2.0-hmi7",
+    "version": "2.2.0",
+    "tag": "v2.2.0",
     "target": "esp32s3",
     "path": "firmware_hmi_project",
     "display": "Waveshare ESP32-S3-Touch-LCD-7, RGB 800x480, GT911"
@@ -149,7 +149,7 @@ automatika_v2/
   },
   "compatibility": {
     "controller_min": "V2.2.0",
-    "hmi_min": "2.2.0-hmi7",
+    "hmi_min": "2.2.0",
     "protocol": "2.2.0"
   }
 }
@@ -159,12 +159,12 @@ automatika_v2/
 
 | Объект | Правило |
 |---|---|
-| Продукт / тег GitHub | `v2.2.0-ctrl1` — релиз контроллера; `v2.2.0-hmi7` — релиз HMI |
+| Продукт / тег GitHub | `v2.2.0` — релиз контроллера; `v2.2.0` — релиз HMI |
 | Контроллер | семвер, текущая версия `V2.2.0` |
-| HMI | **независимый семвер**, текущая версия `2.2.0-hmi7` |
+| HMI | **независимый семвер**, текущая версия `2.2.0` |
 | Протокол CAN | семвер, текущая версия `2.2.0` |
-| Хотфикс только HMI | новый тег `v2.2.0-hmi7`, в манифесте меняется только `hmi.version` |
-| Хотфикс только контроллера | новый тег `v2.2.0-ctrl1`, меняется только `controller.version` |
+| Хотфикс только HMI | новый тег `v2.2.0`, в манифесте меняется только `hmi.version` |
+| Хотфикс только контроллера | новый тег `v2.2.0`, меняется только `controller.version` |
 
 ### 4.3. Генерация заголовка
 
@@ -186,9 +186,9 @@ CI проверяет: если заголовок отличается от с�
 
 | HMI | Контроллер | Протокол | Статус |
 |---|---|---|---|
-| `2.2.0-hmi7` | `V2.2.0` | `2.2.0` | ✅ рекомендуется |
-| `2.2.0-hmi7` | <`V2.2.0` | — | ❌ HMI покажет `CONTROLLER UNSUPPORTED` |
-| <`2.2.0-hmi7` | `V2.2.0` | — | ❌ ревизия кадра неизвестна |
+| `2.2.0` | `V2.2.0` | `2.2.0` | ✅ рекомендуется |
+| `2.2.0` | <`V2.2.0` | — | ❌ HMI покажет `CONTROLLER UNSUPPORTED` |
+| <`2.2.0` | `V2.2.0` | — | ❌ ревизия кадра неизвестна |
 
 HMI при `PING/GET_CONFIG` сверяет `protocol_version`. Контроллер при несовместимой версии отвечает `ACK{"ok":false,"err":"proto_mismatch"}`.
 
@@ -445,12 +445,12 @@ protocol   : 2.2.0 OK
 
 ### 9.1. Теги и артефакты релиза
 
-Теги `v2.2.0-ctrl1` и `v2.2.0-hmi7` публикуют GitHub Release с файлами:
+Теги `v2.2.0` и `v2.2.0` публикуют GitHub Release с файлами:
 
 ```text
 Automatika-Controller-v2.2.0.zip
-Automatika-HMI-v2.2.0-hmi7.zip
-Automatika-v2.2.0-ctrl1.exe    # существующий конфигуратор
+Automatika-HMI-v2.2.0.zip
+Automatika-v2.2.0.exe    # существующий конфигуратор
 Autopilot-v1.1.1.apk           # текущее Android-приложение (versionName 1.1.1, versionCode 13)
 manifest.json                  # из VERSION.json
 sbom-controller.spdx.json

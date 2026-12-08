@@ -20,7 +20,7 @@ class TestVersions(unittest.TestCase):
         self.assertEqual(gen_version_header.numeric_version("v12.3.4-hmi1"),
                          (12, 3, 4))
         with self.assertRaises(ValueError):
-            gen_version_header.numeric_version("beta")
+            gen_version_header.numeric_version("not-a-version")
 
     def test_generated_header_is_current(self):
         self.assertEqual(gen_version_header.main(["--check"]), 0)

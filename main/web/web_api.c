@@ -3628,7 +3628,7 @@ void web_api_register(httpd_handle_t srv) {
         }
     }
 
-    // Новые эндпоинты V0.9 beta: health, журнал, managed OTA, бэкап, ключи,
+    // Новые эндпоинты V0.9: health, журнал, managed OTA, бэкап, ключи,
     // телеметрия (WS), конфигурация.
     httpd_uri_t extra[] = {
         { .uri="/api/health",              .method=HTTP_GET,  .handler=h_health },

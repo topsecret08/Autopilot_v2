@@ -13,7 +13,7 @@
 
 1. Откройте страницу релизов: https://github.com/topsecret08/automatika_v2/releases
    Актуальная сборка с вкладкой «Сборка из исходников» и копированием логов:
-   https://github.com/topsecret08/automatika_v2/releases/tag/automatika-app-v1.2.0
+   https://github.com/topsecret08/automatika_v2/releases/latest
 2. В этом релизе скачайте два файла:
    - `Automatika-v1.2.0.exe` — само приложение;
    - `SHA256SUMS-app.txt` — контрольная сумма (по желанию, см. раздел 6).
