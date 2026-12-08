@@ -33,6 +33,7 @@ import {
 } from './hmi-service.js';
 import * as ux from './ux.js';
 import * as uxV3 from './ux-v3.js';
+import * as deviceSettings from './device-settings.js';
 import './qr.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -897,7 +898,11 @@ function renderDashboard() {
     </section>
 
     <section class="section" id="sensor-section" hidden>
-      <div class="section-title">Датчики</div>
+      <div class="section-head">
+        <div class="section-title">Датчики</div>
+        <button class="btn btn-icon gear-btn" type="button" data-settings="sensors"
+                aria-label="Настройки датчиков" title="Настройки датчиков">⚙</button>
+      </div>
       <div id="sensor-tiles" class="kpi-grid"></div>
     </section>
 
@@ -905,7 +910,11 @@ function renderDashboard() {
       <div class="card power-card">
         <div class="power-head">
           <span class="power-title">Мощность нагрева</span>
-          <span id="power-mode" class="mode-badge">Авто</span>
+          <span class="power-head-end">
+            <span id="power-mode" class="mode-badge">Авто</span>
+            <button class="btn btn-icon gear-btn" type="button" data-settings="actuators"
+                    aria-label="Настройки исполнителей" title="Настройки исполнителей">⚙</button>
+          </span>
         </div>
         <div class="power-main">
           <span id="power-value" class="power-value">0</span><span class="power-unit">%</span>
@@ -1004,7 +1013,11 @@ function renderDashboard() {
     </section>
 
     <section class="section" id="mode-picker">
-      <div class="section-title">Режим работы</div>
+      <div class="section-head">
+        <div class="section-title">Режим работы</div>
+        <button class="btn btn-icon gear-btn" type="button" data-settings="mode"
+                aria-label="Настройки режима" title="Настройки режима">⚙</button>
+      </div>
       <p class="hint mb-8" id="mode-status">Текущий режим: —</p>
       <div class="mode-grid">
         ${MODE_TILES.map((m) => `<button class="mode-tile" type="button" data-mode="${m.id}" aria-pressed="false"><span class="mode-icon" aria-hidden="true"><svg viewBox="0 0 96 96" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">${m.svg}</svg></span><span>${m.title}</span></button>`).join('')}
@@ -4243,6 +4256,14 @@ async function init() {
     pollState,
     promptApiKey,
     ux
+  });
+  deviceSettings.init({
+    api,
+    postJson,
+    toast,
+    escapeHtml,
+    editParam,
+    onSaved: () => { loadHardwareProfile(); }
   });
   window.addEventListener('pagehide', saveTempHistory);
   document.addEventListener('visibilitychange', () => {

@@ -383,3 +383,59 @@ def test_generated_design_tokens_are_served(base_url, context):
     generated = context.request.get(base_url + "/css/tokens.generated.css")
     assert generated.ok
     assert "--ds-color-accent" in generated.text()
+
+
+def test_dashboard_gear_opens_mode_settings(make_page, base_url, api_requests):
+    page = make_page(api_key="E2E-KEY-123")
+    page.goto(base_url + "/?page=dashboard")
+    page.wait_for_selector('#mode-picker [data-settings="mode"]')
+
+    page.locator('#mode-picker [data-settings="mode"]').click()
+    page.wait_for_selector('#device-settings.open')
+    assert "Режим" in page.locator("#ds-title").inner_text()
+
+    # Матрица режима: обязательные данные, функции и настройки.
+    body = page.locator("#ds-body")
+    assert "Обязательные данные" in body.inner_text()
+    assert "Функции режима" in body.inner_text()
+    assert "Что настраивается" in body.inner_text()
+
+    # Переключение на датчики: роли 1-Wire и порог ТСА.
+    page.locator('[data-ds-tab="sensors"]').click()
+    assert page.locator('[data-ds-temp="cube"]').count() == 1
+    assert page.locator("#ds-tsa").is_visible()
+
+    # Исполнители: чекбоксы приводов из фикстуры.
+    page.locator('[data-ds-tab="actuators"]').click()
+    assert page.locator('[data-ds-dev="reflux"]').is_checked()
+    assert not page.locator('[data-ds-dev="vacuum_pump"]').is_checked()
+
+    page.locator('[data-ds-dev="vacuum_pump"]').check()
+    page.locator("#ds-save").click()
+    page.wait_for_timeout(300)
+
+    posts = [r for r in api_requests
+             if r["path"] == "/api/hardware" and r["method"] == "POST"]
+    assert posts, "сохранение исполнителей не отправило POST /api/hardware"
+
+
+def test_dashboard_gear_saves_sensor_roles(make_page, base_url, api_requests):
+    page = make_page(api_key="E2E-KEY-123")
+    page.goto(base_url + "/?page=dashboard")
+    page.wait_for_selector('#mode-picker [data-settings="mode"]')
+
+    page.locator('#mode-picker [data-settings="mode"]').click()
+    page.wait_for_selector('#device-settings.open')
+    page.locator('[data-ds-tab="sensors"]').click()
+
+    page.select_option('[data-ds-temp="tank"]', "2")
+    page.select_option('[data-ds-temp-backup="tank"]', "3")
+    page.locator("#ds-save").click()
+    page.wait_for_timeout(300)
+
+    posts = [r for r in api_requests
+             if r["path"] == "/api/hardware" and r["method"] == "POST"]
+    assert posts, "сохранение датчиков не отправило POST /api/hardware"
+    body = json.loads(posts[-1]["body"])
+    assert body["temp_backup"]["tank"] == 3
+    assert body["temp"]["tank"] == 2

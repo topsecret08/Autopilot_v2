@@ -1339,3 +1339,151 @@ select:focus-visible, textarea:focus-visible {
   body.v3-print-label .v3-no-print { display: none !important; }
   body.v3-print-label .v3-label { margin: 0; }
 }
+
+
+/* ------------------------------------------------------------------
+   Шестерёнка настроек на дашборде и лист настроек оборудования
+   ------------------------------------------------------------------ */
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+.gear-btn {
+  min-width: var(--tap-target);
+  min-height: var(--tap-target);
+  flex: 0 0 auto;
+  font-size: 18px;
+  line-height: 1;
+}
+.power-head-end {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.device-settings .ds-sheet { width: min(640px, 100%); }
+.ds-tabs {
+  display: flex;
+  gap: var(--space-4);
+  overflow-x: auto;
+  padding-bottom: 2px;
+  border-bottom: 1px solid var(--card-border);
+}
+.ds-tab {
+  min-height: 44px;
+  padding: 0 var(--space-12);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ds-tab.active {
+  color: var(--text-primary);
+  border-bottom-color: var(--accent);
+}
+.ds-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  overflow-y: auto;
+  min-height: 160px;
+  max-height: 60vh;
+  padding: 2px;
+}
+.ds-block { display: flex; flex-direction: column; gap: var(--space-8); }
+.ds-block-title {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+.ds-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-8);
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-btn);
+  background: var(--bg-primary);
+}
+.ds-row-title { font-size: 14px; font-weight: 600; }
+.ds-selects {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-8);
+}
+.ds-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.ds-field select, .ds-field input { min-height: var(--tap-target); }
+.ds-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: var(--tap-target);
+  font-size: 14px;
+}
+.ds-checks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 0 var(--space-12);
+}
+.ds-note { font-size: 12px; color: var(--text-secondary); }
+.ds-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  font-size: 14px;
+}
+.ds-list li.ds-ok { color: var(--green); }
+.ds-list li.ds-bad { color: var(--text-secondary); }
+.ds-word { color: var(--text-secondary); font-size: 12px; }
+.ds-status {
+  padding: var(--space-8) var(--space-12);
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-btn);
+  font-size: 14px;
+}
+.ds-status.ds-ok { border-color: var(--green); color: var(--green); }
+.ds-status.ds-bad { border-color: var(--yellow); color: var(--yellow); }
+.ds-kv {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  font-size: 14px;
+}
+.ds-param {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: var(--space-8);
+  align-items: center;
+  padding: var(--space-8) 0;
+  border-bottom: 1px solid var(--card-border);
+}
+.ds-param:last-child { border-bottom: 0; }
+.ds-param-sub { font-size: 12px; color: var(--text-secondary); }
+.ds-param-value {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ds-param-value span {
+  margin-left: 2px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+.ds-mode-select { margin-bottom: var(--space-8); }
