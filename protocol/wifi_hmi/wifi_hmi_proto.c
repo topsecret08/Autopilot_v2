@@ -65,10 +65,11 @@ void wifi_hmi_parser_reset(wifi_hmi_parser_t *p)
     wifi_hmi_parser_init(p);
 }
 
-int wifi_hmi_parser_feed(wifi_hmi_parser_t *p, const uint8_t *data, size_t len)
+size_t wifi_hmi_parser_feed_all(wifi_hmi_parser_t *p, const uint8_t *data, size_t len,
+                                wifi_hmi_frame_cb_t cb, void *ctx)
 {
     if (!p || !data) return 0;
-    int completed = 0;
+    size_t completed = 0;
     for (size_t i = 0; i < len; i++) {
         uint8_t b = data[i];
         switch (p->state) {
@@ -114,6 +115,7 @@ int wifi_hmi_parser_feed(wifi_hmi_parser_t *p, const uint8_t *data, size_t len)
                         p->magic_pos = 0;
                         p->payload_received = 0;
                         p->state = WIFI_HMI_PARSER_IDLE;
+                        if (cb) cb(p->payload, plen, ctx);
                     }
                 }
             }
@@ -124,4 +126,9 @@ int wifi_hmi_parser_feed(wifi_hmi_parser_t *p, const uint8_t *data, size_t len)
         }
     }
     return completed;
+}
+
+int wifi_hmi_parser_feed(wifi_hmi_parser_t *p, const uint8_t *data, size_t len)
+{
+    return (int)wifi_hmi_parser_feed_all(p, data, len, NULL, NULL);
 }

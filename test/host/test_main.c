@@ -161,6 +161,15 @@ static void test_hmi_upload_contract(void) {
     CHECK(!hmi_upload_id_allowed("../1234567890"));
 }
 
+static int s_wifi_frames;
+static void wifi_frame_cb(const uint8_t *pl, size_t len, void *ctx) {
+    (void)ctx;
+    if (len != WIFI_HMI_TAGGED_FRAME_LEN || pl[0] != WIFI_HMI_TAG_CAN) return;
+    uint32_t id = (uint32_t)pl[1] | ((uint32_t)pl[2] << 8);
+    if (id != CAN_HMI_ID_TLM_A) return;
+    s_wifi_frames++;
+}
+
 static void test_wifi_hmi(void) {
     uint8_t payload[] = "hello";
     uint8_t frame[64]; size_t flen = 0;
@@ -181,6 +190,35 @@ static void test_wifi_hmi(void) {
     /* bad crc */
     frame[flen-1] ^= 0xFF;
     CHECK(!wifi_hmi_frame_decode(frame, flen, out, &olen));
+
+    /* The controller mirrors one whole telemetry snapshot per poll: several
+     * frames arrive in a single recv(). feed_all must deliver every one and
+     * keep a trailing partial frame for the next call. */
+    uint8_t stream[128];
+    size_t slen = 0;
+    for (int k = 0; k < 3; k++) {
+        uint8_t tagged[WIFI_HMI_TAGGED_FRAME_LEN];
+        tagged[0] = WIFI_HMI_TAG_CAN;
+        tagged[1] = (uint8_t)(CAN_HMI_ID_TLM_A & 0xFFu);
+        tagged[2] = (uint8_t)((CAN_HMI_ID_TLM_A >> 8) & 0xFFu);
+        memset(&tagged[3], (uint8_t)k, 8);
+        size_t n = 0;
+        CHECK(wifi_hmi_frame_encode(stream + slen, &n, tagged, sizeof(tagged)));
+        slen += n;
+    }
+    uint8_t poll[WIFI_HMI_POLL_LEN] = { WIFI_HMI_TAG_POLL, 0x42 };
+    size_t n = 0;
+    CHECK(wifi_hmi_frame_encode(stream + slen, &n, poll, sizeof(poll)));
+    slen += n;
+
+    s_wifi_frames = 0;
+    wifi_hmi_parser_init(&p);
+    size_t delivered = wifi_hmi_parser_feed_all(&p, stream, slen - 2, wifi_frame_cb, NULL);
+    CHECK(delivered == 3);
+    CHECK(s_wifi_frames == 3);
+    delivered = wifi_hmi_parser_feed_all(&p, stream + slen - 2, 2, wifi_frame_cb, NULL);
+    CHECK(delivered == 1);               /* the poll frame, split across reads */
+    CHECK(s_wifi_frames == 3);
 }
 
 static void test_protocol_macros(void) {
