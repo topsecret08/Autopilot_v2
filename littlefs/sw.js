@@ -3,11 +3,11 @@
 // Версия кэша привязана к прошивке: при обновлении FW_VERSION меняйте
 // CACHE_NAME, иначе браузер продолжит отдавать старый app shell.
 // API и WebSocket не кэшируются принципиально: это живые данные.
-const CACHE_NAME = 'automatika-v297-3';
+const CACHE_NAME = 'automatika-v297-5';
 const STATIC_ASSETS = [
   '/', '/index.html', '/widget.html',
   '/css/tokens.css', '/css/tokens.generated.css', '/css/components.css', '/css/widget.css',
-  '/js/app.js', '/js/ux.js', '/js/ux-v3.js', '/js/qr.js', '/js/menu.js', '/js/gestures.js', '/js/tab-swipe.js', '/js/swipe-delete.js', '/js/pull-refresh.js', '/js/session-widget.js', '/js/storage-status.js', '/js/hmi-service.js', '/js/widget.js', '/vendor/uPlot.iife.min.js', '/vendor/uPlot.min.css',
+  '/js/app.js', '/js/ux.js', '/js/ux-v3.js', '/js/qr.js', '/js/menu.js', '/js/gestures.js', '/js/tab-swipe.js', '/js/swipe-delete.js', '/js/pull-refresh.js', '/js/session-widget.js', '/js/storage-status.js', '/js/hmi-service.js', '/js/device-settings.js', '/js/widget.js', '/vendor/uPlot.iife.min.js', '/vendor/uPlot.min.css',
   '/offline.html', '/manifest.json',
   '/icons/icon-192.png', '/icons/icon-512.png',
   '/icons/icon-maskable-512.png', '/icons/apple-touch-icon.png'

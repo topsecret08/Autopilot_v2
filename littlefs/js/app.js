@@ -33,6 +33,7 @@ import {
 } from './hmi-service.js';
 import * as ux from './ux.js';
 import * as uxV3 from './ux-v3.js';
+import * as deviceSettings from './device-settings.js';
 import './qr.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -849,6 +850,8 @@ function currentGroup() {
 // ------------------------------------------------------------------
 // Dashboard
 // ------------------------------------------------------------------
+const gearButton = (target, label) => `<button class="btn btn-icon gear-btn" type="button" data-settings="${target}" aria-label="${label}" title="${label}">⚙</button>`;
+
 function renderDashboard() {
   const app = $('#app');
   if (!app) return;
@@ -897,7 +900,10 @@ function renderDashboard() {
     </section>
 
     <section class="section" id="sensor-section" hidden>
-      <div class="section-title">Датчики</div>
+      <div class="section-head">
+        <div class="section-title">Датчики</div>
+        ${gearButton('sensors', 'Настройки датчиков')}
+      </div>
       <div id="sensor-tiles" class="kpi-grid"></div>
     </section>
 
@@ -905,7 +911,10 @@ function renderDashboard() {
       <div class="card power-card">
         <div class="power-head">
           <span class="power-title">Мощность нагрева</span>
-          <span id="power-mode" class="mode-badge">Авто</span>
+          <span class="power-head-end">
+            <span id="power-mode" class="mode-badge">Авто</span>
+            ${gearButton('actuators', 'Настройки исполнителей')}
+          </span>
         </div>
         <div class="power-main">
           <span id="power-value" class="power-value">0</span><span class="power-unit">%</span>
@@ -1004,7 +1013,10 @@ function renderDashboard() {
     </section>
 
     <section class="section" id="mode-picker">
-      <div class="section-title">Режим работы</div>
+      <div class="section-head">
+        <div class="section-title">Режим работы</div>
+        ${gearButton('mode', 'Настройки режима')}
+      </div>
       <p class="hint mb-8" id="mode-status">Текущий режим: —</p>
       <div class="mode-grid">
         ${MODE_TILES.map((m) => `<button class="mode-tile" type="button" data-mode="${m.id}" aria-pressed="false"><span class="mode-icon" aria-hidden="true"><svg viewBox="0 0 96 96" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">${m.svg}</svg></span><span>${m.title}</span></button>`).join('')}
@@ -2097,14 +2109,9 @@ function drawChart() {
 // Действия
 // ------------------------------------------------------------------
 // Режимы для выбора на главном экране. Пиктограммы: docs/design/mode-icons.
-const MODE_TILES = [
-  { id: 'rectify', title: 'Ректификация', svg: '<rect x="36" y="14" width="18" height="56" rx="6"/><path d="M45 14c0-6 12-6 18-10"/><path d="M54 22h14M54 22v6M68 22v8"/><circle cx="72" cy="40" r="6"/><path d="M36 74h18M30 80h30"/>' },
-  { id: 'distill', title: 'Дистилляция', svg: '<path d="M16 58h64v12a6 6 0 0 1-6 6H22a6 6 0 0 1-6-6z"/><path d="M24 58c0-16 12-24 24-24s24 8 24 24"/><path d="M48 34V18c0-4 8-6 16-6"/><path d="M64 12v8"/>' },
-  { id: 'beer', title: 'Пивоварение', svg: '<path d="M34 18h28v12c10 4 12 14 12 26 0 14-6 22-26 22s-26-8-26-22c0-12 2-22 12-26z"/><path d="M34 30h28"/><path d="M48 80v6M40 86h16"/>' },
-  { id: 'pvk', title: 'ПВК', svg: '<rect x="22" y="18" width="52" height="46" rx="6"/><path d="M22 40h52"/><path d="M34 52h28M34 58h20"/><path d="M48 64v12M38 80h20"/>' },
-  { id: 'nbk', title: 'НБК', svg: '<rect x="38" y="10" width="20" height="60" rx="8"/><path d="M48 70v10M36 80h24"/><path d="M58 22h16v12"/><path d="M24 50h14M24 58h14"/>' },
-  { id: 'vacuum', title: 'Вакуумная перегонка', svg: '<path d="M30 14h30v22"/><path d="M28 36h34v38a6 6 0 0 1-6 6H34a6 6 0 0 1-6-6z"/><path d="M22 80h44M42 46h4"/><circle cx="76" cy="62" r="8"/><path d="M68 62h-6"/>' },
-];
+// Плитки строим из каталога режимов листа настроек (device-settings.js):
+// один список на дашборд и на лист, совпадающий с /api/hardware.
+const MODE_TILES = deviceSettings.MODE_DATA.map(({ id, title, svg }) => ({ id, title, svg }));
 
 async function runAction(action, payload = {}) {
   const endpoints = {
@@ -4243,6 +4250,14 @@ async function init() {
     pollState,
     promptApiKey,
     ux
+  });
+  deviceSettings.init({
+    api,
+    postJson,
+    toast,
+    escapeHtml,
+    editParam: openParamEditor,
+    onSaved: () => { loadHardwareProfile(); }
   });
   window.addEventListener('pagehide', saveTempHistory);
   document.addEventListener('visibilitychange', () => {
