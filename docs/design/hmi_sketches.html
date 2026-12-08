@@ -799,5 +799,117 @@
     <img class="render" src="hmi_sketches/12_ferment.png" alt="Набросок: рабочая экран «Брожение»: ЦКТ, давление, срок">
 </section>
 
+<!-- 13. РАБОТА · РЕКТИФИКАЦИЯ -->
+<section class="shot" id="work-rectify">
+  <h2>13. Работа · Ректификация</h2>
+  <p class="meta">Куб, царга и отбор · головы → тело → хвосты · <code>ui_screen_home.c</code></p>
+  <div class="sk">
+    <div class="hdr">
+      <div class="status"><i class="dot"></i>РАБОТА</div>
+      <div class="h-title" style="font-size:20px;letter-spacing:.5px">РЕКТИФИКАЦИЯ</div>
+      <div class="h-right">
+        <span class="pill">ЭТАП: ТЕЛО</span>
+        <span class="clock">10:41:12</span>
+        <span class="keycap">?</span><span class="keycap">fx</span>
+        <i class="wifi"></i><i class="thermo"></i>
+      </div>
+    </div>
+    <div class="body col" style="grid-template-rows:104px 1fr">
+      <div class="g3">
+        <div class="kpi">
+          <div class="cap">Куб</div>
+          <div class="big">81.2°</div>
+          <div class="sub">уст. 82.0° · Δ -0.8°</div>
+        </div>
+        <div class="kpi">
+          <div class="cap">Царга</div>
+          <div class="big">78.1°</div>
+          <div class="sub">T стаб. 78.0° · ±0.1°</div>
+        </div>
+        <div class="kpi">
+          <div class="cap">Отбор</div>
+          <div class="big accent">1.6<span style="font-size:18px"> л/ч</span></div>
+          <div class="sub">флегма 4:1 · клапан 62%</div>
+        </div>
+      </div>
+      <div class="chart">
+        <div class="head">
+          <span>ТЕМПЕРАТУРА · 10 МИН</span>
+          <span>● КУБ &nbsp; ● ЦАРГА</span>
+        </div>
+        <div class="plot">
+          <svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
+            <line x1="0" y1="18" x2="100" y2="18" stroke="#FFB300" stroke-width="0.4" stroke-dasharray="2 2"/>
+            <path d="M0,30 C20,28 40,24 60,21 C78,19 90,18 100,18" fill="none" stroke="#1E90FF" stroke-width="1.1"/>
+            <path d="M0,34 C25,32 45,28 65,24 C80,21 90,20 100,20" fill="none" stroke="#FF9800" stroke-width="1.1"/>
+          </svg>
+          <span class="axis" style="left:0">-10М</span>
+          <span class="axis" style="left:26%">-7М</span>
+          <span class="axis" style="left:52%">-3М</span>
+          <span class="axis" style="right:0">сейчас</span>
+        </div>
+      </div>
+    </div>
+    <div class="foot">● ВХОД · УДЕРЖ. 2с — НАЗАД · ЭНКОДЕР — НАВИГАЦИЯ</div>
+  </div>
+    <img class="render" src="hmi_sketches/13_rectify.png" alt="Набросок: рабочая экран «Ректификация»: куб, царга, отбор">
+</section>
+
+<!-- 14. РАБОТА · ПИВОВАРЕНИЕ -->
+<section class="shot" id="work-beer">
+  <h2>14. Работа · Пивоварение</h2>
+  <p class="meta">Затор, сусло и мощность · профиль шагов затора · <code>ui_screen_home.c</code></p>
+  <div class="sk">
+    <div class="hdr">
+      <div class="status"><i class="dot"></i>РАБОТА</div>
+      <div class="h-title" style="font-size:20px;letter-spacing:.5px">ПИВОВАРНЯ · РАБОТА</div>
+      <div class="h-right">
+        <span class="pill">ЭТАП: КИПЯЧЕНИЕ</span>
+        <span class="clock">10:41:12</span>
+        <span class="keycap">?</span><span class="keycap">fx</span>
+        <i class="wifi"></i><i class="thermo"></i>
+      </div>
+    </div>
+    <div class="body col" style="grid-template-rows:104px 1fr">
+      <div class="g3">
+        <div class="kpi">
+          <div class="cap">Затор</div>
+          <div class="big">65.0°</div>
+          <div class="sub">шаг 2/4 · уст. 65.0° · Δ 0.0°</div>
+        </div>
+        <div class="kpi">
+          <div class="cap">Куб</div>
+          <div class="big">98.2°</div>
+          <div class="sub">кипячение · уст. 98.0°</div>
+        </div>
+        <div class="kpi">
+          <div class="cap">Мощность</div>
+          <div class="big accent">72%</div>
+          <div class="sub">ПИД · клапан открыт</div>
+        </div>
+      </div>
+      <div class="chart">
+        <div class="head">
+          <span>ТЕМПЕРАТУРА · 10 МИН</span>
+          <span>● ЗАТОР &nbsp; ● КУБ</span>
+        </div>
+        <div class="plot">
+          <svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
+            <line x1="0" y1="12" x2="100" y2="12" stroke="#FFB300" stroke-width="0.4" stroke-dasharray="2 2"/>
+            <path d="M0,32 C20,30 40,26 60,22 C78,18 90,15 100,12" fill="none" stroke="#1E90FF" stroke-width="1.1"/>
+            <path d="M0,36 C25,34 45,28 65,20 C80,14 90,10 100,8" fill="none" stroke="#FF9800" stroke-width="1.1"/>
+          </svg>
+          <span class="axis" style="left:0">-10М</span>
+          <span class="axis" style="left:26%">-7М</span>
+          <span class="axis" style="left:52%">-3М</span>
+          <span class="axis" style="right:0">сейчас</span>
+        </div>
+      </div>
+    </div>
+    <div class="foot">● ВХОД · УДЕРЖ. 2с — НАЗАД · ЭНКОДЕР — НАВИГАЦИЯ</div>
+  </div>
+    <img class="render" src="hmi_sketches/14_beer.png" alt="Набросок: рабочая экран «Пивоварение»: затор, сусло, мощность">
+</section>
+
 </body>
 </html>
