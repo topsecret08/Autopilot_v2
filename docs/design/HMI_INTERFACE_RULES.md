@@ -21,12 +21,15 @@
 | [`05_calc.png`](hmi_sketches/05_calc.png) | Калькуляторы |
 | [`06_help.png`](hmi_sketches/06_help.png) | Справка |
 | [`07_work.png`](hmi_sketches/07_work.png) | Работа · Дистилляция |
+| [`13_rectify.png`](hmi_sketches/13_rectify.png) | Работа · Ректификация |
 | [`08_nbk.png`](hmi_sketches/08_nbk.png) | Работа · НБК |
 | [`09_vacuum.png`](hmi_sketches/09_vacuum.png) | Работа · Вакуумная перегонка |
 | [`10_pvk.png`](hmi_sketches/10_pvk.png) | Работа · ПВК |
 | [`11_double.png`](hmi_sketches/11_double.png) | Работа · Двойная / дробная |
+| [`14_beer.png`](hmi_sketches/14_beer.png) | Работа · Пивоварение |
 | [`12_ferment.png`](hmi_sketches/12_ferment.png) | Работа · Брожение |
 
+Рабочие наброски покрывают все 8 режимов из `/api/hardware`.
 PNG переснимаются со HTML после правок вёрстки; на узких экранах
 (`≤ 900 px`) страница сама показывает PNG вместо 800-пиксельного кадра.
 
