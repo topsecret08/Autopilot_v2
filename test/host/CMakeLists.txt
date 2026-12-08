@@ -11,6 +11,7 @@ add_executable(automatika_host_tests
     "${CMAKE_CURRENT_LIST_DIR}/../../protocol/wifi_hmi/wifi_hmi_proto.c"
     "${CMAKE_CURRENT_LIST_DIR}/../../main/control/profile_logic.c"
     "${CMAKE_CURRENT_LIST_DIR}/../../main/control/ota_chunk_logic.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../../main/web/hmi_data_caps.c"
 )
 target_include_directories(automatika_host_tests PRIVATE
     "${MAIN_DIR}"

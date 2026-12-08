@@ -8,7 +8,7 @@
 | Файл | Назначение |
 |---|---|
 | `db_export.c` | Исходный код C. |
-| `db_import.c` | Импорт CSV в БД — заглушка |
+| `db_import.c` | Импорт CSV не поддерживается (БД на HMI TF), возвращает `false` |
 | `db_logger.c`, `db_logger.h` | Исходный код C. |
 | `db_manager.c`, `db_manager.h` | Исходный код C. |
 | `db_migrations.c` | Миграции схемы при обновлениях |

@@ -52,3 +52,6 @@ int64_t db_file_size(void);
 void    db_stats(char *buf, size_t max);
 bool    db_export_process_json(int64_t id, const char *path);
 bool    db_export_all_csv(const char *dir);
+// Контроллер не владеет БД (она на HMI TF), поэтому импорт невозможен:
+// функция логирует отказ и возвращает false.
+bool    db_import_csv(const char *path);
