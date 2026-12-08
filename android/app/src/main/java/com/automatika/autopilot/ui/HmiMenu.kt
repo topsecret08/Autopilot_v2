@@ -175,6 +175,12 @@ object HmiMenu {
         "mode_fermentation", "dash_fermentation" -> "cb_start_ferment"
         "journal" -> "cb_graph_history"
         "equipment" -> "cb_settings_hw"
+        // Настройка режима: параметры и пределы лежат в конфигурации контроллера.
+        "params", "limits" -> "cb_settings_gen"
+        // Аварии: сброс защиты, как пункт «Сброс аварии» дисплея.
+        "alarms" -> "cb_safety_reset"
+        // Отчёт и экспорт: выгрузка базы контроллера в JSON.
+        "report" -> "cb_db_export"
         "calc_strength" -> "cb_calc_abv"
         "calc_temp" -> "cb_calc_tmp"
         "calc_flow" -> "cb_calc_out"
@@ -186,10 +192,14 @@ object HmiMenu {
         "diag_ai_status", "diag_ai_predict", "diag_ai_log", "diag_ai_update" -> "cb_ai_status"
         "sys_api_endpoints", "sys_api_token", "sys_api_rate", "sys_api_clients" -> "cb_settings_gen"
         "sys_update_check", "sys_update_hmi", "sys_update_ctrl", "sys_update_rollback" -> "cb_fota_status"
-        "sys_io_backup", "sys_io_restore", "sys_io_factory" -> "cb_settings_exp"
+        "sys_io_backup" -> "cb_db_export"
+        "sys_io_restore", "sys_io_factory" -> "cb_settings_gen"
         "prep_prof_list", "prep_prof_new", "prep_prof_copy", "prep_prof_delete" -> "cb_recipes_beer"
         "prep_check_sensors", "prep_check_actuators", "prep_check_links" -> "cb_diag_over"
         "diag_test_temp", "diag_test_adc", "diag_test_gpio", "diag_test_relay" -> "cb_diag_ds"
+        "diag_test_sensors" -> "cb_diag_ds"
+        "diag_test_actuators" -> "cb_valve_calib_show"
+        "diag_test_result" -> "cb_diag_over"
         "diag_act_manual", "diag_act_relay", "diag_act_pwm" -> "cb_diag_over"
         else -> ""
         }
