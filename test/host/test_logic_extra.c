@@ -6,6 +6,7 @@
 #include "safety_logic.h"
 #include "estop_logic.h"
 #include "config.h"
+#include "hmi_data_caps.h"
 
 #include <math.h>
 #include <stdint.h>
@@ -206,6 +207,47 @@ static void test_safety_logic(void) {
                                true, false));
 }
 
+static void test_hmi_data_caps(void) {
+    const char *body =
+        "{\"storage_owner\":\"hmi_tf\",\"service\":\"hmi_data_service\",\"version\":2,"
+        "\"status\":\"available\",\"hmi_sd_ready\":true,"
+        "\"manifest\":\"/sdcard/manifest.json\",\"free_kb\":1234,\"total_kb\":5678,"
+        "\"auth\":{\"type\":\"bearer\",\"required\":true},"
+        "\"capabilities\":{\"file_read\":true,\"file_write\":false,"
+        "\"manifest\":true,\"logs\":true,\"db_export\":true,"
+        "\"db_backup\":false,\"bulk_transfer\":true,\"bulk_import\":false},"
+        "\"write\":{\"enabled\":false,\"require_auth\":true}}";
+    hmi_data_caps_t caps;
+    CHECK(hmi_data_caps_parse(body, strlen(body), &caps));
+    CHECK(caps.parsed);
+    CHECK(caps.version == 2);
+    CHECK(strcmp(caps.status, "available") == 0);
+    CHECK(caps.hmi_sd_ready);
+    CHECK(caps.file_read && !caps.file_write);
+    CHECK(caps.manifest);   /* путь к файлу не должен затереть bool */
+    CHECK(caps.logs);
+    CHECK(caps.db_export && !caps.db_backup);
+    CHECK(caps.bulk_transfer && !caps.bulk_import);
+    CHECK(!caps.write_enabled);
+    CHECK(caps.auth_required);
+    CHECK(caps.free_kb == 1234 && caps.total_kb == 5678);
+
+    char js[512];
+    hmi_data_caps_to_json(&caps, js, sizeof(js));
+    CHECK(strstr(js, "\"db_export\":true") != NULL);
+    CHECK(strstr(js, "\"total_kb\":5678") != NULL);
+
+    /* чужой сервис и обрезанное тело — не наш ответ */
+    const char *other = "{\"service\":\"something_else\"}";
+    CHECK(!hmi_data_caps_parse(other, strlen(other), &caps));
+    CHECK(!caps.parsed);
+    CHECK(!hmi_data_caps_parse(body, strlen(body) - 1, &caps));
+
+    hmi_data_caps_t empty = {0};
+    hmi_data_caps_to_json(&empty, js, sizeof(js));
+    CHECK(strcmp(js, "{\"probed\":false}") == 0);
+}
+
 int test_logic_extra(void) {
     failures = 0;
     test_auth();
@@ -214,5 +256,6 @@ int test_logic_extra(void) {
     test_control_logic();
     test_session_logic();
     test_safety_logic();
+    test_hmi_data_caps();
     return failures;
 }

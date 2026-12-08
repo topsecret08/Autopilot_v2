@@ -540,11 +540,12 @@ UART подключается только через оптронную раз�
     "owner": "hmi_tf",
     "transport": "none",
     "status": "unavailable",
-    "reason": "hmi_data_service_not_implemented",
+    "reason": "hmi_data_service_not_configured",
     "can_control_ready": true,
     "can_last_cmd_age_ms": 1234,
     "base_url": null,
     "auth": {"type": "none", "required": false},
+    "hmi_capabilities": {"probed": false},
     "version": 1
   }
 }
@@ -556,8 +557,8 @@ UART подключается только через оптронную раз�
 - `hmi_can_control` — CAN control-plane контроллера инициализирован.
 - `hmi_data_service`/`data_service.status` — состояние сервиса данных HMI: `unavailable` (не задан endpoint или недоступен), `configured` (endpoint задан, проба ещё не прошла), `available`, `degraded` (некорректный ответ).
 - `hmi_data_service_transport` — транспорт (`wifi_http|none`); CAN для bulk не используется.
-- `bulk_transfer` — `unavailable|unknown|available`; `unknown` означает, что endpoint задан, но доступность ещё не подтверждена пробой.
-- `data_service` — discovery-блок (additive); legacy top-level поля сохраняются. `reason` — машинно-читаемая причина (`endpoint_configured_not_probed`, `hmi_data_service_unreachable`, `hmi_data_service_unauthorized`, `hmi_data_service_bad_response`, `ok`). `auth` — объект `{"type":"none|bearer","required":bool}`; клиенты принимают и legacy-строку для совместимости. `base_url` служит только для discovery/статуса: он не владелец хранилища и не канал прошивки контроллера. Если `hmi_data_service_base_url` настроен, контроллер выполняет короткий HTTP probe `GET <base_url>/status` (800 мс, TTL 15 с) без следования редиректам. `can_last_cmd_age_ms` — возраст последней CAN-команды HMI или `null`, если команд не было.
+- `bulk_transfer` — `unavailable|unknown|available`; `unknown` означает, что endpoint задан, но доступность ещё не подтверждена пробой. После успешной пробы значение берётся из `capabilities.bulk_transfer` сервиса HMI.
+- `data_service` — discovery-блок (additive); legacy top-level поля сохраняются. `reason` — машинно-читаемая причина (`endpoint_configured_not_probed`, `hmi_data_service_not_configured` (ранее `hmi_data_service_not_implemented`), `hmi_data_service_unreachable`, `hmi_data_service_unauthorized`, `hmi_data_service_bad_response`, `ok`). `hmi_capabilities` — возможности сервиса HMI из последней успешной пробы: `probed`, `version`, `status`, `hmi_sd_ready`, `file_read`, `file_write`, `manifest`, `logs`, `db_export`, `db_backup`, `bulk_transfer`, `bulk_import`, `write_enabled`, `auth_required`, `free_kb`, `total_kb`; при отсутствии пробы — `{"probed":false}`. `auth` — объект `{"type":"none|bearer","required":bool}`; клиенты принимают и legacy-строку для совместимости. `base_url` служит только для discovery/статуса: он не владелец хранилища и не канал прошивки контроллера. Если `hmi_data_service_base_url` настроен, контроллер выполняет короткий HTTP probe `GET <base_url>/status` (800 мс, TTL 15 с) без следования редиректам. `can_last_cmd_age_ms` — возраст последней CAN-команды HMI или `null`, если команд не было.
 
 Настройка endpoint (controller-side bridge, additive):
 - `GET /api/config` включает `hmi_data_service_base_url`.

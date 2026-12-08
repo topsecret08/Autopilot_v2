@@ -1,4 +1,5 @@
 #include "web_api.h"
+#include "hmi_data_caps.h"
 #include "api_auth.h"
 #include "actuator_test.h"
 #include "rate_limit.h"
@@ -2735,15 +2736,23 @@ typedef struct {
     char reason[48];
     int64_t checked_us;
     bool ok;
+    hmi_data_caps_t caps;
 } hmi_ds_probe_cache_t;
 
 static hmi_ds_probe_cache_t s_hmi_ds_probe = {0};
 
-static void hmi_data_service_probe(const char *base_url, const char *api_key, const char **status, const char **reason, bool *available)
+/* Короткий GET <base_url>/status: подтверждаем доступность сервиса и забираем
+ * его возможности (db_export, bulk_transfer, границы записи). Результат
+ * кэшируется на PROBE_TTL_US, чтобы /api/storage/status не ходил в сеть на
+ * каждый запрос. */
+static void hmi_data_service_probe(const char *base_url, const char *api_key,
+                                   hmi_data_caps_t *caps,
+                                   const char **status, const char **reason, bool *available)
 {
+    if (caps) memset(caps, 0, sizeof(*caps));
     if (!base_url || !base_url[0]) {
         if (status) *status = "unavailable";
-        if (reason) *reason = "hmi_data_service_not_implemented";
+        if (reason) *reason = "hmi_data_service_not_configured";
         if (available) *available = false;
         return;
     }
@@ -2759,6 +2768,7 @@ static void hmi_data_service_probe(const char *base_url, const char *api_key, co
         *status = s_hmi_ds_probe.status;
         *reason = s_hmi_ds_probe.reason;
         *available = s_hmi_ds_probe.ok;
+        if (caps) *caps = s_hmi_ds_probe.caps;
         return;
     }
 
@@ -2784,12 +2794,19 @@ static void hmi_data_service_probe(const char *base_url, const char *api_key, co
         if (err == ESP_OK) {
             (void)esp_http_client_fetch_headers(c);
             int code = esp_http_client_get_status_code(c);
-            char buf[256];
-            int n = esp_http_client_read_response(c, buf, sizeof(buf) - 1);
-            if (n < 0) n = 0;
-            buf[n] = '\0';
+            char buf[768];
+            size_t used = 0;
+            while (used + 1 < sizeof(buf)) {
+                int n = esp_http_client_read(c, buf + used, (int)(sizeof(buf) - 1 - used));
+                if (n <= 0) break;
+                used += (size_t)n;
+            }
+            buf[used] = '\0';
             esp_http_client_close(c);
-            if (code == 200 && strstr(buf, "\"service\":\"hmi_data_service\"")) {
+            hmi_data_caps_t parsed = {0};
+            const bool got_caps = hmi_data_caps_parse(buf, used, &parsed);
+            if (got_caps && caps) *caps = parsed;
+            if (code == 200 && got_caps) {
                 ok = true;
                 st = "available";
                 rsn = "ok";
@@ -2819,6 +2836,7 @@ static void hmi_data_service_probe(const char *base_url, const char *api_key, co
     snprintf(s_cached_key, sizeof(s_cached_key), "%s", key);
     s_hmi_ds_probe.checked_us = now;
     s_hmi_ds_probe.ok = ok;
+    s_hmi_ds_probe.caps = (caps && caps->parsed) ? *caps : (hmi_data_caps_t){0};
     *status = s_hmi_ds_probe.status;
     *reason = s_hmi_ds_probe.reason;
     *available = s_hmi_ds_probe.ok;
@@ -2838,15 +2856,19 @@ static esp_err_t h_storage_status(httpd_req_t *r) {
     const char *hmi_data_service = hmi_ds_configured ? "configured" : "unavailable";
     const char *hmi_data_transport = hmi_ds_configured ? "wifi_http" : "none";
     const char *hmi_data_status = hmi_ds_configured ? "configured" : "unavailable";
-    const char *hmi_data_reason = hmi_ds_configured ? "endpoint_configured_not_probed" : "hmi_data_service_not_implemented";
+    const char *hmi_data_reason = hmi_ds_configured ? "endpoint_configured_not_probed" : "hmi_data_service_not_configured";
     const char *bulk_transfer = hmi_ds_configured ? "unknown" : "unavailable";
     bool hmi_ds_available = false;
+    hmi_data_caps_t hmi_caps = {0};
     char hmi_ds_api_key[API_KEY_LEN] = {0};
     control_config_get_hmi_data_service_api_key(hmi_ds_api_key, sizeof(hmi_ds_api_key));
     if (hmi_ds_configured) {
-        hmi_data_service_probe(hmi_ds_base_url, hmi_ds_api_key, &hmi_data_status, &hmi_data_reason, &hmi_ds_available);
+        hmi_data_service_probe(hmi_ds_base_url, hmi_ds_api_key, &hmi_caps,
+                               &hmi_data_status, &hmi_data_reason, &hmi_ds_available);
         hmi_data_service = hmi_ds_available ? "available" : hmi_data_service;
-        bulk_transfer = hmi_ds_available ? "available" : "unavailable";
+        if (hmi_caps.parsed) {
+            bulk_transfer = hmi_caps.bulk_transfer ? "available" : "unavailable";
+        }
     }
     char age_buf[24];
     if (hmi_can_seen) snprintf(age_buf, sizeof(age_buf), "%lu", (unsigned long)hmi_can_age_ms);
@@ -2863,7 +2885,11 @@ static esp_err_t h_storage_status(httpd_req_t *r) {
              "{\"type\":\"%s\",\"required\":%s}",
              hmi_ds_auth_cfg ? "bearer" : "none",
              hmi_ds_auth_cfg ? "true" : "false");
-    char json[1536];
+    /* Возможности сервиса HMI из последней пробы: клиенту достаточно
+     * одного запроса к контроллеру, чтобы понять, что умеет HMI. */
+    char caps_obj[384];
+    hmi_data_caps_to_json(&hmi_caps, caps_obj, sizeof(caps_obj));
+    char json[2048];
     snprintf(json, sizeof(json),
         "{"
         "\"storage_owner\":\"hmi_tf\","
@@ -2895,6 +2921,7 @@ static esp_err_t h_storage_status(httpd_req_t *r) {
           "\"can_last_cmd_age_ms\":%s,"
           "\"base_url\":%s,"
           "\"auth\":%s,"
+          "\"hmi_capabilities\":%s,"
           "\"version\":1"
         "},"
         "\"note\":\"Controller local SD/DB disabled; HMI TF owns content/logs/history. CAN is control-plane only; bulk file/DB transfer requires HMI data service.\""
@@ -2915,7 +2942,8 @@ static esp_err_t h_storage_status(httpd_req_t *r) {
         hmi_can_ready ? "true" : "false",
         age_buf,
         base_url_json,
-        auth_obj);
+        auth_obj,
+        caps_obj);
     return send_json(r, json);
 }
 
