@@ -68,6 +68,11 @@
   .g2{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;height:100%}
   .g3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;height:100%}
   .g2x3{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(2,1fr);gap:10px;height:100%}
+  /* 8 режимов из /api/hardware: 4 колонки × 2 ряда, плитка 186×165. */
+  .g4x2{display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(2,1fr);gap:10px;height:100%}
+  .g4x2 .tile h3{font-size:16px;letter-spacing:.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .g4x2 .tile p{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .g4x2 .tile .val{font-size:15px;margin-top:5px}
   .col{display:grid;gap:10px;min-height:0}
   .rows2{grid-template-rows:1fr 1fr}
   .rows3{grid-template-rows:auto 1fr}
@@ -159,21 +164,21 @@
   <div class="legend">
     <span><i class="swatch solid"></i> активный элемент</span>
     <span><i class="swatch"></i> зона / панель</span>
-    <span><i class="swatch note">252×171</i> размер зоны, px</span>
+    <span><i class="swatch note">186×165</i> размер зоны, px</span>
   </div>
 </div>
 
 <!-- 1. РЕЖИМЫ -->
 <section class="shot" id="modes">
   <h2>1. Режимы</h2>
-  <p class="meta">Сетка 3×2, плитка 252×165 · активная — обводка 2 px акцентом · <code>ui_gen_content.c</code></p>
+  <p class="meta">Сетка 4×2, плитка 186×165 · 8 режимов как в /api/hardware · активная — обводка 2 px акцентом · <code>ui_screen_modes.c</code></p>
   <div class="sk">
     <div class="hdr">
       <div class="status"><i class="dot"></i>ГОТОВ</div>
       <div class="h-title">РЕЖИМЫ</div>
       <div class="h-right"><span class="pill">ВЫБОР РЕЖИМА</span></div>
     </div>
-    <div class="body g2x3">
+    <div class="body g4x2">
       <div class="tile active">
         <div class="ico">▶</div>
         <h3>ДИСТИЛЛЯЦИЯ</h3><p>простой перегон</p>
@@ -182,32 +187,42 @@
       <div class="tile">
         <div class="ico">≡</div>
         <h3>РЕКТИФИКАЦИЯ</h3><p>колонна</p>
-        <div class="val">T2 80.0°</div>
+        <div class="val">T2 78.6°</div>
       </div>
       <div class="tile">
-        <div class="ico">🌡</div>
+        <div class="ico">⇅</div>
+        <h3>НБК</h3><p>непрерывная</p>
+        <div class="val">18 л/ч</div>
+      </div>
+      <div class="tile">
+        <div class="ico">◌</div>
+        <h3>ВАКУУМ</h3><p>перегонка</p>
+        <div class="val">120 мбар</div>
+      </div>
+      <div class="tile">
+        <div class="ico">◑</div>
+        <h3>ПВК</h3><p>рубашка</p>
+        <div class="val">92.0°</div>
+      </div>
+      <div class="tile">
+        <div class="ico">◆</div>
+        <h3>ДВОЙНАЯ</h3><p>фракции</p>
+        <div class="val">2 / 5</div>
+      </div>
+      <div class="tile">
+        <div class="ico">T</div>
         <h3>ПИВО</h3><p>затор / варка</p>
         <div class="val">65.0°</div>
       </div>
       <div class="tile">
-        <div class="ico">🌡</div>
-        <h3>ЗАТОР</h3><p>температурные паузы</p>
-        <div class="val">72.0°</div>
-      </div>
-      <div class="tile">
-        <div class="ico">✎</div>
-        <h3>НАСТОЙ</h3><p>мацерация</p>
-        <div class="val">12 ч</div>
-      </div>
-      <div class="tile">
-        <div class="ico">!</div>
-        <h3>СПРАВКА</h3><p>безопасность / глоссарий</p>
-        <div class="val plain">RU</div>
+        <div class="ico">❄</div>
+        <h3>БРОЖЕНИЕ</h3><p>профиль</p>
+        <div class="val">18.5°</div>
       </div>
     </div>
     <div class="foot">● ВХОД · УДЕРЖ. 2с — НАЗАД · ЭНКОДЕР — НАВИГАЦИЯ</div>
   </div>
-    <img class="render" src="hmi_sketches/01_modes.png" alt="Набросок: экран «Режимы», сетка 3×2, плитка 252×165">
+    <img class="render" src="hmi_sketches/01_modes.png" alt="Набросок: экран «Режимы», сетка 4×2 на 8 режимов, плитка 186×165">
 </section>
 
 <!-- 2. ГЛАВНОЕ МЕНЮ -->
@@ -502,6 +517,286 @@
     <div class="foot">● ВХОД · УДЕРЖ. 2с — НАЗАД · ЭНКОДЕР — НАВИГАЦИЯ</div>
   </div>
     <img class="render" src="hmi_sketches/07_work.png" alt="Набросок: рабочая экран «Дистилляция» с графиком">
+</section>
+
+<!-- 8. РАБОТА · НБК -->
+<section class="shot" id="work-nbk">
+  <h2>8. Работа · НБК</h2>
+  <p class="meta">Куб и верх колонны + подача браги · график 10 минут · <code>ui_screen_home.c</code></p>
+  <div class="sk">
+    <div class="hdr">
+      <div class="status"><i class="dot"></i>РАБОТА</div>
+      <div class="h-title" style="font-size:20px;letter-spacing:.5px">НБК · РАБОТА</div>
+      <div class="h-right">
+        <span class="pill">ЭТАП: ПОДАЧА</span>
+        <span class="clock">10:41:12</span>
+        <span class="keycap">?</span><span class="keycap">fx</span>
+        <i class="wifi"></i><i class="thermo"></i>
+      </div>
+    </div>
+    <div class="body col" style="grid-template-rows:104px 1fr">
+      <div class="g3">
+        <div class="kpi">
+          <div class="cap">Куб</div>
+          <div class="big">98.2°</div>
+          <div class="sub">уст. 99.0° · Δ -0.8°</div>
+        </div>
+        <div class="kpi">
+          <div class="cap">Верх колонны</div>
+          <div class="big">97.4°</div>
+          <div class="sub">T конца 98.0°</div>
+        </div>
+        <div class="kpi">
+          <div class="cap">Подача</div>
+          <div class="big accent">18.0<span style="font-size:18px"> л/ч</span></div>
+          <div class="sub">цель 20.0 л/ч · дозатор</div>
+        </div>
+      </div>
+      <div class="chart">
+        <div class="head">
+          <span>ТЕМПЕРАТУРА · 10 МИН</span>
+          <span>● КУБ &nbsp; ● ВЕРХ</span>
+        </div>
+        <div class="plot">
+          <svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
+            <line x1="0" y1="22" x2="100" y2="22" stroke="#FFB300" stroke-width="0.4" stroke-dasharray="2 2"/>
+            <path d="M0,12 C25,14 45,18 65,22 C80,26 90,29 100,31" fill="none" stroke="#FF9800" stroke-width="1.1"/>
+            <path d="M0,20 C25,22 45,25 65,29 C80,32 90,34 100,36" fill="none" stroke="#00A8FF" stroke-width="1.1"/>
+          </svg>
+          <span class="axis" style="left:0">-10М</span>
+          <span class="axis" style="left:26%">-7М</span>
+          <span class="axis" style="left:52%">-3М</span>
+          <span class="axis" style="right:0">сейчас</span>
+        </div>
+      </div>
+    </div>
+    <div class="foot">● ВХОД · УДЕРЖ. 2с — НАЗАД · ЭНКОДЕР — НАВИГАЦИЯ</div>
+  </div>
+    <img class="render" src="hmi_sketches/08_nbk.png" alt="Набросок: рабочая экран «НБК»: куб, верх колонны, подача">
+</section>
+
+<!-- 9. РАБОТА · ВАКУУМ -->
+<section class="shot" id="work-vacuum">
+  <h2>9. Работа · Вакуумная перегонка</h2>
+  <p class="meta">Куб и вакуум в мбар + мощность · график 10 минут · <code>ui_screen_home.c</code></p>
+  <div class="sk">
+    <div class="hdr">
+      <div class="status"><i class="dot"></i>РАБОТА</div>
+      <div class="h-title" style="font-size:20px;letter-spacing:.5px">ВАКУУМ · РАБОТА</div>
+      <div class="h-right">
+        <span class="pill">ЭТАП: ВАКУУМ</span>
+        <span class="clock">10:41:12</span>
+        <span class="keycap">?</span><span class="keycap">fx</span>
+        <i class="wifi"></i><i class="thermo"></i>
+      </div>
+    </div>
+    <div class="body col" style="grid-template-rows:104px 1fr">
+      <div class="g3">
+        <div class="kpi">
+          <div class="cap">Куб</div>
+          <div class="big">62.4°</div>
+          <div class="sub">уст. 62.0° · Δ +0.4°</div>
+        </div>
+        <div class="kpi">
+          <div class="cap">Вакуум</div>
+          <div class="big accent">120<span style="font-size:18px"> мбар</span></div>
+          <div class="sub">уст. 120 мбар · насос ВКЛ</div>
+        </div>
+        <div class="kpi">
+          <div class="cap">Мощность</div>
+          <div class="big">48%</div>
+          <div class="sub">ПИД · нагрев разрешён</div>
+        </div>
+      </div>
+      <div class="chart">
+        <div class="head">
+          <span>ДАВЛЕНИЕ · 10 МИН</span>
+          <span>● МБАР &nbsp; ● УСТАВКА</span>
+        </div>
+        <div class="plot">
+          <svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
+            <line x1="0" y1="18" x2="100" y2="18" stroke="#FFB300" stroke-width="0.4" stroke-dasharray="2 2"/>
+            <path d="M0,34 C20,30 40,24 60,20 C78,18 90,18 100,18" fill="none" stroke="#1E90FF" stroke-width="1.1"/>
+            <path d="M0,10 C25,11 45,13 65,15 C80,16 90,17 100,17" fill="none" stroke="#00A8FF" stroke-width="1.1"/>
+          </svg>
+          <span class="axis" style="left:0">-10М</span>
+          <span class="axis" style="left:26%">-7М</span>
+          <span class="axis" style="left:52%">-3М</span>
+          <span class="axis" style="right:0">сейчас</span>
+        </div>
+      </div>
+    </div>
+    <div class="foot">● ВХОД · УДЕРЖ. 2с — НАЗАД · ЭНКОДЕР — НАВИГАЦИЯ</div>
+  </div>
+    <img class="render" src="hmi_sketches/09_vacuum.png" alt="Набросок: рабочая экран «Вакуумная перегонка»: куб, вакуум, мощность">
+</section>
+
+<!-- 10. РАБОТА · ПВК -->
+<section class="shot" id="work-pvk">
+  <h2>10. Работа · ПВК</h2>
+  <p class="meta">Рубашка и продукт + мощность · предупреждение 109°, авария 110° · <code>ui_screen_home.c</code></p>
+  <div class="sk">
+    <div class="hdr">
+      <div class="status"><i class="dot"></i>РАБОТА</div>
+      <div class="h-title" style="font-size:20px;letter-spacing:.5px">ПВК · РАБОТА</div>
+      <div class="h-right">
+        <span class="pill">ЭТАП: НАГРЕВ</span>
+        <span class="clock">10:41:12</span>
+        <span class="keycap">?</span><span class="keycap">fx</span>
+        <i class="wifi"></i><i class="thermo"></i>
+      </div>
+    </div>
+    <div class="body col" style="grid-template-rows:104px 1fr">
+      <div class="g3">
+        <div class="kpi">
+          <div class="cap">Рубашка</div>
+          <div class="big">108.0°</div>
+          <div class="sub">предупр. 109.0° · авария 110.0°</div>
+        </div>
+        <div class="kpi">
+          <div class="cap">Продукт</div>
+          <div class="big">92.5°</div>
+          <div class="sub">уст. 93.0° · гистерезис 1.0°</div>
+        </div>
+        <div class="kpi">
+          <div class="cap">Мощность</div>
+          <div class="big accent">72%</div>
+          <div class="sub">ПИД · уровень в норме</div>
+        </div>
+      </div>
+      <div class="chart">
+        <div class="head">
+          <span>ТЕМПЕРАТУРА · 10 МИН</span>
+          <span>● РУБАШКА &nbsp; ● ПРОДУКТ</span>
+        </div>
+        <div class="plot">
+          <svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
+            <line x1="0" y1="10" x2="100" y2="10" stroke="#FF3B30" stroke-width="0.4" stroke-dasharray="2 2"/>
+            <line x1="0" y1="15" x2="100" y2="15" stroke="#FFB300" stroke-width="0.4" stroke-dasharray="2 2"/>
+            <path d="M0,32 C25,26 45,20 65,16 C80,14 90,13 100,12" fill="none" stroke="#FF9800" stroke-width="1.1"/>
+            <path d="M0,36 C25,33 45,30 65,27 C80,25 90,24 100,24" fill="none" stroke="#00A8FF" stroke-width="1.1"/>
+          </svg>
+          <span class="axis" style="left:0">-10М</span>
+          <span class="axis" style="left:26%">-7М</span>
+          <span class="axis" style="left:52%">-3М</span>
+          <span class="axis" style="right:0">сейчас</span>
+        </div>
+      </div>
+    </div>
+    <div class="foot">● ВХОД · УДЕРЖ. 2с — НАЗАД · ЭНКОДЕР — НАВИГАЦИЯ</div>
+  </div>
+    <img class="render" src="hmi_sketches/10_pvk.png" alt="Набросок: рабочая экран «ПВК»: рубашка, продукт, мощность">
+</section>
+
+<!-- 11. РАБОТА · ДВОЙНАЯ -->
+<section class="shot" id="work-double">
+  <h2>11. Работа · Двойная / дробная</h2>
+  <p class="meta">Куб, текущая фракция и мощность · до 7 фракций · <code>ui_screen_home.c</code></p>
+  <div class="sk">
+    <div class="hdr">
+      <div class="status"><i class="dot"></i>РАБОТА</div>
+      <div class="h-title" style="font-size:20px;letter-spacing:.5px">ДВОЙНАЯ · РАБОТА</div>
+      <div class="h-right">
+        <span class="pill">ЭТАП: ТЕЛО</span>
+        <span class="clock">10:41:12</span>
+        <span class="keycap">?</span><span class="keycap">fx</span>
+        <i class="wifi"></i><i class="thermo"></i>
+      </div>
+    </div>
+    <div class="body col" style="grid-template-rows:104px 1fr">
+      <div class="g3">
+        <div class="kpi">
+          <div class="cap">Куб</div>
+          <div class="big">96.8°</div>
+          <div class="sub">уст. 97.0° · Δ -0.2°</div>
+        </div>
+        <div class="kpi">
+          <div class="cap">Фракция</div>
+          <div class="big">2 / 5</div>
+          <div class="sub">тело · 240 мл из 600</div>
+        </div>
+        <div class="kpi">
+          <div class="cap">Мощность</div>
+          <div class="big accent">58%</div>
+          <div class="sub">ПИД · клапан фракции 2</div>
+        </div>
+      </div>
+      <div class="chart">
+        <div class="head">
+          <span>ТЕМПЕРАТУРА · 10 МИН</span>
+          <span>● КУБ &nbsp; ● ГРАНИЦА ФРАКЦИИ</span>
+        </div>
+        <div class="plot">
+          <svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
+            <line x1="0" y1="20" x2="100" y2="20" stroke="#FFB300" stroke-width="0.4" stroke-dasharray="2 2"/>
+            <path d="M0,34 C20,32 40,28 55,24" fill="none" stroke="#FF9800" stroke-width="1.1"/>
+            <path d="M55,24 C70,21 85,20 100,20" fill="none" stroke="#FF9800" stroke-width="1.1" stroke-dasharray="3 2"/>
+          </svg>
+          <span class="axis" style="left:0">-10М</span>
+          <span class="axis" style="left:26%">-7М</span>
+          <span class="axis" style="left:52%">-3М</span>
+          <span class="axis" style="right:0">сейчас</span>
+        </div>
+      </div>
+    </div>
+    <div class="foot">● ВХОД · УДЕРЖ. 2с — НАЗАД · ЭНКОДЕР — НАВИГАЦИЯ</div>
+  </div>
+    <img class="render" src="hmi_sketches/11_double.png" alt="Набросок: рабочая экран «Двойная / дробная»: куб, фракция, мощность">
+</section>
+
+<!-- 12. РАБОТА · БРОЖЕНИЕ -->
+<section class="shot" id="work-ferment">
+  <h2>12. Работа · Брожение</h2>
+  <p class="meta">Температура ЦКТ, давление и срок · профиль шагов · <code>ui_screen_home.c</code></p>
+  <div class="sk">
+    <div class="hdr">
+      <div class="status"><i class="dot"></i>РАБОТА</div>
+      <div class="h-title" style="font-size:20px;letter-spacing:.5px">БРОЖЕНИЕ · РАБОТА</div>
+      <div class="h-right">
+        <span class="pill">ЭТАП: БРОЖЕНИЕ</span>
+        <span class="clock">10:41:12</span>
+        <span class="keycap">?</span><span class="keycap">fx</span>
+        <i class="wifi"></i><i class="thermo"></i>
+      </div>
+    </div>
+    <div class="body col" style="grid-template-rows:104px 1fr">
+      <div class="g3">
+        <div class="kpi">
+          <div class="cap">ЦКТ</div>
+          <div class="big">18.5°</div>
+          <div class="sub">шаг 2 · уст. 18.0° · Δ +0.5°</div>
+        </div>
+        <div class="kpi">
+          <div class="cap">Давление</div>
+          <div class="big accent">0.02<span style="font-size:18px"> бар</span></div>
+          <div class="sub">порог 0.05 бар · в норме</div>
+        </div>
+        <div class="kpi">
+          <div class="cap">Срок</div>
+          <div class="big">3 / 7</div>
+          <div class="sub">сутки · охлаждение 18.0°</div>
+        </div>
+      </div>
+      <div class="chart">
+        <div class="head">
+          <span>ТЕМПЕРАТУРА · 10 МИН</span>
+          <span>● ЦКТ &nbsp; ● УСТАВКА</span>
+        </div>
+        <div class="plot">
+          <svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
+            <line x1="0" y1="22" x2="100" y2="22" stroke="#FFB300" stroke-width="0.4" stroke-dasharray="2 2"/>
+            <path d="M0,26 C20,24 40,22 58,22 C74,22 88,23 100,23" fill="none" stroke="#00A8FF" stroke-width="1.1"/>
+          </svg>
+          <span class="axis" style="left:0">-10М</span>
+          <span class="axis" style="left:26%">-7М</span>
+          <span class="axis" style="left:52%">-3М</span>
+          <span class="axis" style="right:0">сейчас</span>
+        </div>
+      </div>
+    </div>
+    <div class="foot">● ВХОД · УДЕРЖ. 2с — НАЗАД · ЭНКОДЕР — НАВИГАЦИЯ</div>
+  </div>
+    <img class="render" src="hmi_sketches/12_ferment.png" alt="Набросок: рабочая экран «Брожение»: ЦКТ, давление, срок">
 </section>
 
 </body>
