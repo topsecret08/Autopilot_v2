@@ -114,7 +114,7 @@ automatika_v2/
    set(EXTRA_COMPONENT_DIRS "${CMAKE_CURRENT_LIST_DIR}/../protocol/can_hmi")
    ```
 3. `project()` в HMI называется `automatika_hmi`. Это попадёт в `esp_app_desc` и защитит от перепрошивки не того устройства.
-4. Папки `build/` и `firmware_hmi/build/` оба игнорируются `.gitignore`.
+4. Папки `build/` и `firmware_hmi_project/build/` обе игнорируются `.gitignore`.
 
 ---
 
@@ -395,12 +395,12 @@ protocol   : 2.2.0 OK
         with:
           name: automatika-hmi-${{ github.sha }}
           path: |
-            firmware_hmi/build/hmi_panel.bin
-            firmware_hmi/build/automatika_hmi.elf
-            firmware_hmi/build/automatika_hmi.map
-            firmware_hmi/build/bootloader/bootloader.bin
-            firmware_hmi/build/partition_table/partition-table.bin
-            firmware_hmi/build/size.txt
+            firmware_hmi_project/build/hmi_panel.bin
+            firmware_hmi_project/build/hmi_panel.elf
+            firmware_hmi_project/build/hmi_panel.map
+            firmware_hmi_project/build/bootloader/bootloader.bin
+            firmware_hmi_project/build/partition_table/partition-table.bin
+            firmware_hmi_project/build/size.txt
           if-no-files-found: error
 ```
 
