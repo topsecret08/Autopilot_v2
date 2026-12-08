@@ -1,7 +1,7 @@
 # C API
 
 Сгенерировано `tools/gen_api_docs.py` из комментариев в заголовках.
-Всего функций: 208.
+Всего функций: 209.
 
 Не редактируйте вручную: измените комментарий в `.h` и перегенерируйте.
 
@@ -992,6 +992,12 @@ esp_err_t wifi_reserve_send(const uint8_t *payload, size_t payload_len);
 ```
 
 Отправить один кадр (payload) подключённому HMI. Возвращает ESP_OK при успехе.
+
+```c
+bool wifi_reserve_client_connected(void);
+```
+
+true, если HMI сейчас подключена по Wi-Fi (можно слать телеметрию).
 
 ## `main/ota/ota_guard.h`
 

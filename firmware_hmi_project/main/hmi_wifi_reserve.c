@@ -102,6 +102,12 @@ static bool connect_with_timeout(int sock, const struct sockaddr *addr, socklen_
     return ok;
 }
 
+static void dispatch_frame(const uint8_t *payload, size_t payload_len, void *ctx)
+{
+    (void)ctx;
+    if (s_rx_cb) s_rx_cb(payload, payload_len);
+}
+
 static void client_task(void *arg)
 {
     (void)arg;
@@ -153,11 +159,10 @@ static void client_task(void *arg)
                 ESP_LOGW(TAG, "recv failed: errno=%d", errno);
                 break;
             }
-            int done = wifi_hmi_parser_feed(&s_parser, s_rx_buf, (size_t)n);
-            if (done > 0 && s_rx_cb) {
-                s_rx_cb(s_parser.payload, s_parser.payload_len);
-                wifi_hmi_parser_init(&s_parser);
-            }
+            /* A single recv() can hold a complete telemetry snapshot; deliver
+             * every frame instead of dropping the rest of the buffer. */
+            (void)wifi_hmi_parser_feed_all(&s_parser, s_rx_buf, (size_t)n,
+                                           dispatch_frame, NULL);
         }
 
         if (xSemaphoreTake(s_sock_mutex, portMAX_DELAY) == pdTRUE) {

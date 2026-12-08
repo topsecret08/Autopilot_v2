@@ -3,6 +3,7 @@
 #include <errno.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/time.h>
 #include <netinet/in.h>
 #include <unistd.h>
 
@@ -25,6 +26,12 @@ static int s_listen_sock = -1;
 static int s_client_sock = -1;
 static wifi_reserve_rx_cb_t s_rx_cb;
 
+static void dispatch_frame(const uint8_t *payload, size_t payload_len, void *ctx)
+{
+    (void)ctx;
+    if (s_rx_cb) s_rx_cb(payload, payload_len);
+}
+
 static void handle_client(int sock)
 {
     uint8_t buf[WIFI_RESERVE_RXBUF];
@@ -39,11 +46,10 @@ static void handle_client(int sock)
             }
             break;
         }
-        int done = wifi_hmi_parser_feed(&parser, buf, (size_t)n);
-        if (done > 0 && s_rx_cb) {
-            s_rx_cb(parser.payload, parser.payload_len);
-            wifi_hmi_parser_init(&parser);
-        }
+        /* One recv() may carry several frames (the controller answers a poll
+         * with the whole telemetry snapshot); feed_all keeps the parser state
+         * and delivers every one of them. */
+        (void)wifi_hmi_parser_feed_all(&parser, buf, (size_t)n, dispatch_frame, NULL);
     }
     close(sock);
     s_client_sock = -1;
@@ -91,6 +97,11 @@ static void server_task(void *arg)
             if (s_running) vTaskDelay(pdMS_TO_TICKS(100));
             continue;
         }
+        /* The telemetry mirror is sent from the CAN task; a peer that stops
+         * reading must not block it for the lwIP send timeout. */
+        struct timeval io_tv = { .tv_sec = 0, .tv_usec = 200 * 1000 };
+        (void)setsockopt(csock, SOL_SOCKET, SO_SNDTIMEO, &io_tv, sizeof(io_tv));
+
         s_client_sock = csock;
         handle_client(csock);
     }
@@ -122,16 +133,26 @@ void wifi_reserve_server_stop(void)
 
 bool wifi_reserve_server_running(void) { return s_running; }
 
+bool wifi_reserve_client_connected(void) { return s_client_sock >= 0; }
+
 esp_err_t wifi_reserve_send(const uint8_t *payload, size_t payload_len)
 {
-    if (s_client_sock < 0) return ESP_ERR_INVALID_STATE;
     uint8_t frame[WIFI_HMI_FRAME_MAX_PAYLOAD + WIFI_HMI_FRAME_OVERHEAD];
     size_t flen = 0;
     if (!wifi_hmi_frame_encode(frame, &flen, payload, payload_len)) return ESP_ERR_INVALID_SIZE;
+    int sock = s_client_sock;
+    if (sock < 0) return ESP_ERR_INVALID_STATE;
     size_t sent = 0;
     while (sent < flen) {
-        int n = send(s_client_sock, frame + sent, flen - sent, 0);
-        if (n <= 0) return ESP_FAIL;
+        int n = send(sock, frame + sent, flen - sent, 0);
+        if (n <= 0) {
+            /* Drop the peer so the client loop reconnects instead of leaving a
+             * half-dead socket behind; handle_client() owns the close(). The
+             * flag also keeps later telemetry mirrors from blocking on it. */
+            s_client_sock = -1;
+            (void)shutdown(sock, SHUT_RDWR);
+            return ESP_FAIL;
+        }
         sent += (size_t)n;
     }
     return ESP_OK;

@@ -15,6 +15,7 @@
 #include "freertos/task.h"
 
 #include "can_hmi_proto.h"
+#include "wifi_hmi/wifi_hmi_proto.h"
 #include "hmi_proto.h"
 #include "hmi_telemetry.h"
 #include "hmi_storage.h"
@@ -25,8 +26,19 @@ static const char *TAG = "hmi_can";
 #define HMI_CMD_QUEUE_LEN 16
 #define HMI_CMD_STR_LEN   512
 
+/* The reserve link is polled in parallel with CAN; give the TCP round trip more
+ * room than a CAN frame without stalling the 200 ms poll cadence. */
+#define HMI_WIFI_REPLY_TIMEOUT_MS 400
+
 static QueueHandle_t s_cmd_q;
 static QueueHandle_t s_wifi_ack_q;
+static QueueHandle_t s_wifi_tlm_q;
+static QueueHandle_t s_wifi_log_q;
+
+typedef struct {
+    uint32_t id;   /* CAN identifier the frame was mirrored from */
+    uint8_t  d[8];
+} hmi_wifi_frame_t;
 static uint8_t s_seq;
 static uint32_t s_rx_err;
 static uint8_t s_ota_state;
@@ -286,29 +298,98 @@ static bool hmi_can_write_event(uint32_t ts_ms, uint8_t type, const char *msg)
     return hmi_storage_append_line(path, line);
 }
 
+typedef struct {
+    bool active;
+    bool complete;
+    bool written;
+    uint32_t ts_ms;
+    uint8_t type;
+    char msg[96];
+    size_t len;
+} hmi_log_rec_t;
+
+/* One CAN_HMI_ID_LOG frame, whether it came from CAN or from the reserve link. */
+static void hmi_log_frame(hmi_log_rec_t recs[2], const uint8_t d[8])
+{
+    can_hmi_log_t lf;
+    if (!can_hmi_unpack_log(d, &lf) || lf.rec >= 2) return;
+    if (lf.flags & CAN_HMI_LOG_F_START) {
+        recs[lf.rec].active = true;
+        recs[lf.rec].complete = false;
+        recs[lf.rec].written = false;
+        recs[lf.rec].ts_ms = can_hmi_u32(lf.data);
+        recs[lf.rec].type = lf.type;
+        recs[lf.rec].len = 0;
+        recs[lf.rec].msg[0] = '\0';
+        if (lf.flags & CAN_HMI_LOG_F_END) {
+            recs[lf.rec].complete = true;
+            recs[lf.rec].active = false;
+            recs[lf.rec].written = hmi_can_write_event(recs[lf.rec].ts_ms, recs[lf.rec].type, recs[lf.rec].msg);
+        }
+    } else if (recs[lf.rec].active) {
+        size_t space = sizeof(recs[lf.rec].msg) - 1 - recs[lf.rec].len;
+        size_t chunk = space < 4 ? space : 4;
+        for (size_t i = 0; i < chunk; i++) {
+            char c = (char)lf.data[i];
+            if (c == '\0') { chunk = i; break; }
+        }
+        if (chunk > 0) {
+            memcpy(recs[lf.rec].msg + recs[lf.rec].len, lf.data, chunk);
+            recs[lf.rec].len += chunk;
+            recs[lf.rec].msg[recs[lf.rec].len] = '\0';
+        }
+        if (lf.flags & CAN_HMI_LOG_F_END) {
+            recs[lf.rec].complete = true;
+            recs[lf.rec].active = false;
+            recs[lf.rec].written = hmi_can_write_event(recs[lf.rec].ts_ms, recs[lf.rec].type, recs[lf.rec].msg);
+        }
+    }
+}
+
 static uint8_t hmi_can_poll_logs(uint8_t seq, uint8_t acked)
 {
     uint8_t d[8] = { seq, acked, 0, 0, 0, 0, 0, 0 };
-    can_send(CAN_HMI_ID_LOG_POLL, d);
+    /* Ask on one link only: the controller advances its log cursor per poll, so
+     * sending the same poll twice would skip events. */
+    const bool wifi_up = hmi_wifi_reserve_connected() && !s_link;
+    if (wifi_up) {
+        uint8_t pq[WIFI_HMI_LOG_POLL_LEN] = { WIFI_HMI_TAG_LOG_POLL, seq, acked };
+        (void)hmi_wifi_reserve_send(pq, sizeof(pq));
+    } else {
+        can_send(CAN_HMI_ID_LOG_POLL, d);
+    }
 
-    struct {
-        bool active;
-        bool complete;
-        bool written;
-        uint32_t ts_ms;
-        uint8_t type;
-        char msg[96];
-        size_t len;
-    } recs[2];
+    hmi_log_rec_t recs[2];
     memset(recs, 0, sizeof(recs));
 
-    int64_t deadline = esp_timer_get_time() + 250000; /* 250ms */
+    const int64_t deadline = esp_timer_get_time() +
+        (int64_t)(wifi_up ? HMI_WIFI_REPLY_TIMEOUT_MS : 250) * 1000;
     bool done = false;
     uint8_t sent_events = 0;
     while (esp_timer_get_time() < deadline && !done) {
+        /* Log traffic has its own queue: telemetry that lands while the log is
+         * being collected stays queued for the poll loop instead of being
+         * consumed and thrown away here. */
+        hmi_wifi_frame_t wf;
+        while (s_wifi_log_q && xQueueReceive(s_wifi_log_q, &wf, 0) == pdTRUE) {
+            if (wf.d[0] != seq) continue;
+            if (wf.id == CAN_HMI_ID_LOG) {
+                hmi_log_frame(recs, wf.d);
+            } else {
+                /* Only the LOG_END ACK is routed to this queue. */
+                can_hmi_ack_t ack;
+                if (can_hmi_unpack_ack(wf.d, &ack)) {
+                    sent_events = ack.data[0];
+                    done = true;
+                }
+            }
+        }
+        if (done) break;
+
         twai_message_t msg;
         int64_t remain_ms = (deadline - esp_timer_get_time()) / 1000;
         if (remain_ms < 1) remain_ms = 1;
+        if (remain_ms > 20) remain_ms = 20;
         esp_err_t rr = twai_receive(&msg, pdMS_TO_TICKS((uint32_t)remain_ms));
         if (rr != ESP_OK) {
             if (rr != ESP_ERR_TIMEOUT) hmi_can_recover_if_bus_off();
@@ -320,39 +401,7 @@ static uint8_t hmi_can_poll_logs(uint8_t seq, uint8_t acked)
         if (raw[0] != seq) continue;
 
         if (msg.identifier == CAN_HMI_ID_LOG) {
-            can_hmi_log_t lf;
-            if (!can_hmi_unpack_log(raw, &lf) || lf.rec >= 2) continue;
-            if (lf.flags & CAN_HMI_LOG_F_START) {
-                recs[lf.rec].active = true;
-                recs[lf.rec].complete = false;
-                recs[lf.rec].written = false;
-                recs[lf.rec].ts_ms = can_hmi_u32(lf.data);
-                recs[lf.rec].type = lf.type;
-                recs[lf.rec].len = 0;
-                recs[lf.rec].msg[0] = '\0';
-                if (lf.flags & CAN_HMI_LOG_F_END) {
-                    recs[lf.rec].complete = true;
-                    recs[lf.rec].active = false;
-                    recs[lf.rec].written = hmi_can_write_event(recs[lf.rec].ts_ms, recs[lf.rec].type, recs[lf.rec].msg);
-                }
-            } else if (recs[lf.rec].active) {
-                size_t space = sizeof(recs[lf.rec].msg) - 1 - recs[lf.rec].len;
-                size_t chunk = space < 4 ? space : 4;
-                for (size_t i = 0; i < chunk; i++) {
-                    char c = (char)lf.data[i];
-                    if (c == '\0') { chunk = i; break; }
-                }
-                if (chunk > 0) {
-                    memcpy(recs[lf.rec].msg + recs[lf.rec].len, lf.data, chunk);
-                    recs[lf.rec].len += chunk;
-                    recs[lf.rec].msg[recs[lf.rec].len] = '\0';
-                }
-                if (lf.flags & CAN_HMI_LOG_F_END) {
-                    recs[lf.rec].complete = true;
-                    recs[lf.rec].active = false;
-                    recs[lf.rec].written = hmi_can_write_event(recs[lf.rec].ts_ms, recs[lf.rec].type, recs[lf.rec].msg);
-                }
-            }
+            hmi_log_frame(recs, raw);
         } else if (msg.identifier == CAN_HMI_ID_ACK) {
             can_hmi_ack_t ack;
             if (can_hmi_unpack_ack(raw, &ack) && ack.kind == CAN_HMI_ACK_LOG_END) {
@@ -384,12 +433,106 @@ static void hmi_can_recover_if_bus_off(void)
     }
 }
 
-static void on_wifi_ack(const uint8_t *payload, size_t len)
+/* hmi_can_recover_if_bus_off() only reacts to receive errors; a silent bus
+ * (nothing is acknowledged, no frames arrive) leaves the driver RUNNING, so
+ * nothing would ever be retried. Called every 2 s while the link is down. */
+static void hmi_can_try_recover(void)
 {
+    twai_status_info_t st = {0};
+    if (twai_get_status_info(&st) != ESP_OK) return;
+    if (st.state == TWAI_STATE_BUS_OFF) {
+        ESP_LOGW(TAG, "CAN down: bus-off, initiating recovery");
+        twai_initiate_recovery();
+        return;
+    }
+    if (st.state == TWAI_STATE_STOPPED) {
+        ESP_LOGW(TAG, "CAN down: driver stopped, restarting");
+        twai_start();
+        return;
+    }
+    ESP_LOGW(TAG, "CAN down (tx_err=%u rx_err=%u), restarting controller",
+             (unsigned)st.tx_error_counter, (unsigned)st.rx_error_counter);
+    twai_stop();
+    vTaskDelay(pdMS_TO_TICKS(20));
+    twai_start();
+}
+
+/* The controller mirrors every CAN frame it answers with over the reserve
+ * link: { WIFI_HMI_TAG_CAN, id_lo, id_hi, data[8] }. Log frames (and the LOG_END
+ * ACK that closes them) go to their own queue, everything else to the telemetry
+ * queue, so one kind of traffic can never consume the other. Command ACKs are
+ * also queued for the wait helpers. Legacy untagged 8-byte ACKs still work. */
+static void on_wifi_frame(const uint8_t *payload, size_t len)
+{
+    if (!payload) return;
+    if (len == WIFI_HMI_TAGGED_FRAME_LEN && payload[0] == WIFI_HMI_TAG_CAN) {
+        hmi_wifi_frame_t f;
+        f.id = (uint32_t)payload[1] | ((uint32_t)payload[2] << 8);
+        memcpy(f.d, &payload[3], 8);
+
+        can_hmi_ack_t ack;
+        const bool is_ack = (f.id == CAN_HMI_ID_ACK) && can_hmi_unpack_ack(f.d, &ack);
+
+        if (f.id == CAN_HMI_ID_LOG || (is_ack && ack.kind == CAN_HMI_ACK_LOG_END)) {
+            if (s_wifi_log_q) xQueueSend(s_wifi_log_q, &f, 0);
+            return;
+        }
+        if (s_wifi_tlm_q) xQueueSend(s_wifi_tlm_q, &f, 0);
+        /* Snapshot ACKs are consumed by the poll loop; only command-style
+         * ACKs go to the wait helpers, so that queue cannot fill up. */
+        if (is_ack && ack.kind != CAN_HMI_ACK_SNAPSHOT && s_wifi_ack_q)
+            xQueueSend(s_wifi_ack_q, f.d, 0);
+        return;
+    }
     if (!s_wifi_ack_q || len != 8) return;
     uint8_t f[8];
     memcpy(f, payload, 8);
     xQueueSend(s_wifi_ack_q, f, 0);
+}
+
+/* Accumulates one telemetry snapshot from either link. */
+typedef struct {
+    bool a, b, c, d, e, f, g, snap;
+    can_hmi_tlm_a_t ta; can_hmi_tlm_b_t tb; can_hmi_tlm_c_t tc; can_hmi_tlm_d_t td;
+    can_hmi_tlm_e_t te; can_hmi_tlm_f_t tf; can_hmi_tlm_g_t tg;
+    uint16_t heap_kb; uint32_t elapsed_s;
+} hmi_tlm_acc_t;
+
+static bool tlm_acc_complete(const hmi_tlm_acc_t *x)
+{
+    return x->a && x->b && x->c && x->d && x->e && x->f && x->g && x->snap;
+}
+
+static void tlm_acc_frame(hmi_tlm_acc_t *x, uint32_t id, const uint8_t d[8])
+{
+    switch (id) {
+    case CAN_HMI_ID_TLM_A: x->a = can_hmi_unpack_tlm_a(d, &x->ta); break;
+    case CAN_HMI_ID_TLM_B: x->b = can_hmi_unpack_tlm_b(d, &x->tb); break;
+    case CAN_HMI_ID_TLM_C: x->c = can_hmi_unpack_tlm_c(d, &x->tc); break;
+    case CAN_HMI_ID_TLM_D: x->d = can_hmi_unpack_tlm_d(d, &x->td); break;
+    case CAN_HMI_ID_TLM_E: x->e = can_hmi_unpack_tlm_e(d, &x->te); break;
+    case CAN_HMI_ID_TLM_F: x->f = can_hmi_unpack_tlm_f(d, &x->tf); break;
+    case CAN_HMI_ID_TLM_G: x->g = can_hmi_unpack_tlm_g(d, &x->tg); break;
+    case CAN_HMI_ID_ACK: {
+        can_hmi_ack_t ack;
+        if (!can_hmi_unpack_ack(d, &ack)) break;
+        if (ack.kind == CAN_HMI_ACK_SNAPSHOT) {
+            x->heap_kb = can_hmi_u16(&ack.data[0]);
+            x->elapsed_s = can_hmi_u16(&ack.data[2]);
+            x->snap = true;
+        } else if (ack.kind == CAN_HMI_ACK_STORAGE) {
+            hmi_data_store_set_controller_storage(
+                ack.data[0] != 0, ack.data[1] != 0,
+                ack.data[2] != 0, ack.data[3] != 0);
+        } else if (ack.kind == CAN_HMI_ACK_OTA) {
+            s_ota_state = ack.data[0];
+            s_ota_progress = ack.data[1];
+            s_ota_err = ack.data[2];
+        }
+        break;
+    }
+    default: break;
+    }
 }
 
 static bool hmi_take_wifi_ack(uint8_t seq, uint8_t *ok, uint8_t out4[4])
@@ -404,26 +547,57 @@ static bool hmi_take_wifi_ack(uint8_t seq, uint8_t *ok, uint8_t out4[4])
     return false;
 }
 
-static bool hmi_wait_ack(uint8_t seq, uint32_t timeout_ms)
+/* Wait for the ACK of seq. Returns true when an ACK arrived (ok tells whether
+ * the command succeeded), false when neither link answered in time. */
+static bool hmi_wait_ack(uint8_t seq, uint8_t *ok, uint8_t out4[4], uint32_t timeout_ms)
 {
     twai_message_t ack;
-    int64_t t0 = esp_timer_get_time();
-    while (esp_timer_get_time() - t0 < (int64_t)timeout_ms * 1000) {
-        uint8_t wok = 0;
-        if (hmi_take_wifi_ack(seq, &wok, NULL)) return wok != 0;
-        esp_err_t rr = twai_receive(&ack, pdMS_TO_TICKS(20));
+    const int64_t deadline = esp_timer_get_time() + (int64_t)timeout_ms * 1000;
+    for (;;) {
+        if (hmi_take_wifi_ack(seq, ok, out4)) return true;
+        int64_t left_ms = (deadline - esp_timer_get_time()) / 1000;
+        if (left_ms <= 0) return false;
+        if (left_ms > 20) left_ms = 20;
+
+        esp_err_t rr = twai_receive(&ack, pdMS_TO_TICKS((uint32_t)left_ms));
         if (rr != ESP_OK) {
             if (rr != ESP_ERR_TIMEOUT) hmi_can_recover_if_bus_off();
             continue;
         }
-        if (!ack.extd && !ack.rtr && ack.identifier == CAN_HMI_ID_ACK &&
-            ack.data_length_code >= 4 && ack.data[0] == seq) {
-            return ack.data[2] != 0;
-        }
+        if (ack.extd || ack.rtr || ack.identifier != CAN_HMI_ID_ACK ||
+            ack.data_length_code < 4 || ack.data[0] != seq) continue;
+        if (ok) *ok = ack.data[2];
+        if (out4) memcpy(out4, &ack.data[4], 4);
+        return true;
     }
-    uint8_t wok = 0;
-    if (hmi_take_wifi_ack(seq, &wok, NULL)) return wok != 0;
-    return false;
+}
+
+/* Send one command frame and wait for its ACK: CAN first, then the reserve link
+ * if CAN stays silent, so reads and settings do not fail on a dead bus. The
+ * controller de-duplicates a retried frame by seq. */
+static esp_err_t hmi_cmd_tx(can_hmi_cmd_t *c, uint8_t out4[4], uint32_t timeout_ms)
+{
+    s_seq++;
+    c->seq = s_seq;
+    uint8_t d[8];
+    if (!can_hmi_pack_cmd(d, c)) return ESP_FAIL;
+
+    const bool wifi_ready = hmi_wifi_reserve_connected();
+    /* With CAN known down and a reserve link available, do not burn the CAN
+     * timeout on every frame. */
+    const uint32_t can_wait = (s_link || !wifi_ready) ? timeout_ms : 0;
+    uint8_t ok = 0;
+
+    /* A dead bus rejects the frame once its TX queue fills up; fall through to
+     * the reserve link instead of failing the read. */
+    if (can_send(CAN_HMI_ID_CMD, d) == ESP_OK && hmi_wait_ack(c->seq, &ok, out4, can_wait))
+        return ok ? ESP_OK : ESP_FAIL;
+
+    if (!wifi_ready) return ESP_ERR_TIMEOUT;
+    if (hmi_wifi_reserve_send(d, sizeof(d)) != ESP_OK) return ESP_FAIL;
+    if (hmi_wait_ack(c->seq, &ok, out4, HMI_WIFI_REPLY_TIMEOUT_MS))
+        return ok ? ESP_OK : ESP_FAIL;
+    return ESP_ERR_TIMEOUT;
 }
 
 /* Переименование профиля: BEGIN + CHUNK(5 байт) + END, до 31 символа. */
@@ -434,39 +608,30 @@ static esp_err_t hmi_can_profile_rename(int slot, const char *name)
     if (len > 32) return ESP_ERR_INVALID_SIZE;
 
     can_hmi_cmd_t c = {0};
-    uint8_t d[8];
-
-    s_seq++;
-    c.seq = s_seq;
     c.cmd = CAN_HMI_CMD_PROFILE_NAME_BEGIN;
     c.p0 = (uint8_t)slot;
     c.p1 = (uint8_t)len;
-    if (!can_hmi_pack_cmd(d, &c) || can_send(CAN_HMI_ID_CMD, d) != ESP_OK) return ESP_FAIL;
-    if (!hmi_wait_ack(c.seq, HMI_REPLY_TIMEOUT_MS)) return ESP_ERR_TIMEOUT;
+    esp_err_t e = hmi_cmd_tx(&c, NULL, HMI_REPLY_TIMEOUT_MS);
+    if (e != ESP_OK) return e;
 
     size_t off = 0;
     uint8_t idx = 0;
     while (off < len) {
         memset(&c, 0, sizeof(c));
-        s_seq++;
-        c.seq = s_seq;
         c.cmd = CAN_HMI_CMD_PROFILE_NAME_CHUNK;
         c.p0 = idx;
         uint8_t raw[5] = {0};
         for (int i = 0; i < 5 && off < len; i++) raw[i] = (uint8_t)name[off++];
         c.p1 = raw[0]; c.p2 = raw[1]; c.p3 = raw[2]; c.p4 = raw[3]; c.p5 = raw[4];
-        if (!can_hmi_pack_cmd(d, &c) || can_send(CAN_HMI_ID_CMD, d) != ESP_OK) return ESP_FAIL;
-        if (!hmi_wait_ack(c.seq, HMI_REPLY_TIMEOUT_MS)) return ESP_ERR_TIMEOUT;
+        e = hmi_cmd_tx(&c, NULL, HMI_REPLY_TIMEOUT_MS);
+        if (e != ESP_OK) return e;
         idx++;
     }
 
     memset(&c, 0, sizeof(c));
-    s_seq++;
-    c.seq = s_seq;
     c.cmd = CAN_HMI_CMD_PROFILE_NAME_END;
     c.p0 = (uint8_t)slot;
-    if (!can_hmi_pack_cmd(d, &c) || can_send(CAN_HMI_ID_CMD, d) != ESP_OK) return ESP_FAIL;
-    return hmi_wait_ack(c.seq, HMI_REPLY_TIMEOUT_MS) ? ESP_OK : ESP_ERR_TIMEOUT;
+    return hmi_cmd_tx(&c, NULL, HMI_REPLY_TIMEOUT_MS);
 }
 
 /* OTA по URL: 4 байта на кадр, последний кадр помечен в p0 bit7. */
@@ -484,16 +649,13 @@ static esp_err_t hmi_can_ota_url(const char *url)
         for (int i = 0; i < 4 && off < len; i++) raw[i] = (uint8_t)url[off++];
 
         can_hmi_cmd_t c = {0};
-        s_seq++;
-        c.seq = s_seq;
         c.cmd = CAN_HMI_CMD_OTA_URL;
         c.p0 = last ? 0x80 : 0x00;
         c.p1 = (uint8_t)idx;
         c.p2 = raw[0]; c.p3 = raw[1]; c.p4 = raw[2]; c.p5 = raw[3];
 
-        uint8_t d[8];
-        if (!can_hmi_pack_cmd(d, &c) || can_send(CAN_HMI_ID_CMD, d) != ESP_OK) return ESP_FAIL;
-        if (!hmi_wait_ack(c.seq, HMI_REPLY_TIMEOUT_MS)) return ESP_ERR_TIMEOUT;
+        esp_err_t e = hmi_cmd_tx(&c, NULL, HMI_REPLY_TIMEOUT_MS);
+        if (e != ESP_OK) return e;
         idx++;
     } while (off < len);
     return ESP_OK;
@@ -515,16 +677,13 @@ static esp_err_t hmi_can_wifi_cfg(int field, const char *value)
         for (int i = 0; i < 4 && off < len; i++) raw[i] = (uint8_t)value[off++];
 
         can_hmi_cmd_t c = {0};
-        s_seq++;
-        c.seq = s_seq;
         c.cmd = CAN_HMI_CMD_WIFI_CONFIG_SET;
         c.p0 = (uint8_t)((field & 0x03) | (last ? 0x80 : 0));
         c.p1 = (uint8_t)idx;
         c.p2 = raw[0]; c.p3 = raw[1]; c.p4 = raw[2]; c.p5 = raw[3];
 
-        uint8_t d[8];
-        if (!can_hmi_pack_cmd(d, &c) || can_send(CAN_HMI_ID_CMD, d) != ESP_OK) return ESP_FAIL;
-        if (!hmi_wait_ack(c.seq, HMI_REPLY_TIMEOUT_MS)) return ESP_ERR_TIMEOUT;
+        esp_err_t e = hmi_cmd_tx(&c, NULL, HMI_REPLY_TIMEOUT_MS);
+        if (e != ESP_OK) return e;
         idx++;
     } while (off < len);
     return ESP_OK;
@@ -639,6 +798,7 @@ static void hmi_can_task(void *arg)
     TickType_t last_wake = xTaskGetTickCount();
     char cmd_json[HMI_CMD_STR_LEN];
     int misses = 0;
+    int64_t next_recover_us = 0;
     int log_div = 0;
     int storage_div = 59; /* query on first cycle */
     uint8_t log_acked = 0;
@@ -708,36 +868,12 @@ static void hmi_can_task(void *arg)
                 }
                 if (rj) cJSON_Delete(rj);
             } else {
-            can_hmi_cmd_t cmd;
-            if (parse_cmd_json(cmd_json, &cmd)) {
-                s_seq++;
-                cmd.seq = s_seq;
-                uint8_t d[8];
-                if (can_hmi_pack_cmd(d, &cmd)) {
-                    can_send(CAN_HMI_ID_CMD, d);
-                    /* wait briefly for ACK */
-                    bool acked = false;
-                    twai_message_t ack;
-                    int64_t t0 = esp_timer_get_time();
-                    while (esp_timer_get_time() - t0 < (int64_t)HMI_REPLY_TIMEOUT_MS * 1000) {
-                        esp_err_t rr = twai_receive(&ack, pdMS_TO_TICKS(20));
-                        if (rr != ESP_OK) {
-                            if (rr != ESP_ERR_TIMEOUT) hmi_can_recover_if_bus_off();
-                            continue;
-                        }
-                        if (!ack.extd && !ack.rtr && ack.identifier == CAN_HMI_ID_ACK &&
-                            ack.data_length_code >= 4 && ack.data[0] == cmd.seq) {
-                            s_frames++;
-                            acked = true;
-                            break;
-                        }
-                    }
-                    /* CAN-first: no ACK -> fall back to the Wi-Fi reserve channel. */
-                    if (!acked) {
-                        hmi_wifi_reserve_send(d, sizeof(d));
-                    }
+                can_hmi_cmd_t cmd;
+                if (parse_cmd_json(cmd_json, &cmd)) {
+                    esp_err_t ce = hmi_cmd_tx(&cmd, NULL, HMI_REPLY_TIMEOUT_MS);
+                    if (ce != ESP_OK)
+                        ESP_LOGW(TAG, "cmd %u -> %s", (unsigned)cmd.cmd, esp_err_to_name(ce));
                 }
-            }
             }
         }
 
@@ -746,16 +882,45 @@ static void hmi_can_task(void *arg)
         int64_t tx_us = esp_timer_get_time();
         send_poll(poll_seq);
 
-        bool got_a=false, got_b=false, got_c=false, got_d=false, got_e=false, got_f=false, got_g=false, got_snap=false;
-        can_hmi_tlm_a_t ta; can_hmi_tlm_b_t tb; can_hmi_tlm_c_t tc; can_hmi_tlm_d_t td;
-        can_hmi_tlm_e_t te; can_hmi_tlm_f_t tf; can_hmi_tlm_g_t tg;
-        uint16_t heap_kb = 0; uint32_t elapsed_s = 0;
+        /* Poll the reserve link in parallel. CAN and Wi-Fi are independent:
+         * a dead CAN bus no longer blanks the panel while Wi-Fi is up, and a
+         * Wi-Fi drop leaves the CAN snapshot untouched. */
+        const bool wifi_up = hmi_wifi_reserve_connected();
+        if (wifi_up) {
+            uint8_t pq[WIFI_HMI_POLL_LEN] = { WIFI_HMI_TAG_POLL, poll_seq };
+            (void)hmi_wifi_reserve_send(pq, sizeof(pq));
+        }
 
-        int64_t deadline = esp_timer_get_time() + (int64_t)HMI_REPLY_TIMEOUT_MS * 1000;
-        while (esp_timer_get_time() < deadline) {
-            twai_message_t msg;
-            int64_t remain_ms = (deadline - esp_timer_get_time()) / 1000;
+        hmi_tlm_acc_t acc = {0};
+        const int64_t can_deadline = esp_timer_get_time() + (int64_t)HMI_REPLY_TIMEOUT_MS * 1000;
+        const int64_t wifi_deadline = esp_timer_get_time() + (int64_t)HMI_WIFI_REPLY_TIMEOUT_MS * 1000;
+
+        while (!tlm_acc_complete(&acc)) {
+            int64_t now = esp_timer_get_time();
+            if (now >= can_deadline && (!wifi_up || now >= wifi_deadline)) break;
+
+            /* Frames mirrored by the controller over the reserve link. */
+            hmi_wifi_frame_t wf;
+            while (s_wifi_tlm_q && xQueueReceive(s_wifi_tlm_q, &wf, 0) == pdTRUE) {
+                /* Snapshot frames belong to this poll; storage/OTA ACKs may
+                 * arrive outside it. Without this a frame left over from the
+                 * previous poll could complete the current snapshot. */
+                if (wf.d[0] != poll_seq) {
+                    can_hmi_ack_t late;
+                    if (wf.id != CAN_HMI_ID_ACK || !can_hmi_unpack_ack(wf.d, &late) ||
+                        late.kind == CAN_HMI_ACK_SNAPSHOT) continue;
+                }
+                s_frames++;
+                tlm_acc_frame(&acc, wf.id, wf.d);
+            }
+            if (tlm_acc_complete(&acc)) break;
+
+            int64_t limit_us = (now < can_deadline) ? can_deadline : wifi_deadline;
+            int64_t remain_ms = (limit_us - esp_timer_get_time()) / 1000;
             if (remain_ms < 1) remain_ms = 1;
+            if (remain_ms > 20) remain_ms = 20;
+
+            twai_message_t msg;
             esp_err_t rr = twai_receive(&msg, pdMS_TO_TICKS((uint32_t)remain_ms));
             if (rr != ESP_OK) {
                 if (rr != ESP_ERR_TIMEOUT) hmi_can_recover_if_bus_off();
@@ -764,8 +929,7 @@ static void hmi_can_task(void *arg)
             if (msg.extd || msg.rtr || msg.data_length_code < 2) continue;
             uint8_t d[8] = {0};
             memcpy(d, msg.data, msg.data_length_code < 8 ? msg.data_length_code : 8);
-            bool seq_match = (d[0] == poll_seq);
-            if (!seq_match) {
+            if (d[0] != poll_seq) {
                 /* Accept async/storage ACKs outside poll seq. */
                 if (msg.identifier == CAN_HMI_ID_ACK) {
                     can_hmi_ack_t ack;
@@ -777,46 +941,32 @@ static void hmi_can_task(void *arg)
                 continue;
             }
             s_frames++;
-            switch (msg.identifier) {
-            case CAN_HMI_ID_TLM_A: got_a = can_hmi_unpack_tlm_a(d, &ta); break;
-            case CAN_HMI_ID_TLM_B: got_b = can_hmi_unpack_tlm_b(d, &tb); break;
-            case CAN_HMI_ID_TLM_C: got_c = can_hmi_unpack_tlm_c(d, &tc); break;
-            case CAN_HMI_ID_TLM_D: got_d = can_hmi_unpack_tlm_d(d, &td); break;
-            case CAN_HMI_ID_TLM_E: got_e = can_hmi_unpack_tlm_e(d, &te); break;
-            case CAN_HMI_ID_TLM_F: got_f = can_hmi_unpack_tlm_f(d, &tf); break;
-            case CAN_HMI_ID_TLM_G: got_g = can_hmi_unpack_tlm_g(d, &tg); break;
-            case CAN_HMI_ID_ACK: {
-                can_hmi_ack_t ack;
-                if (can_hmi_unpack_ack(d, &ack)) {
-                    if (ack.kind == CAN_HMI_ACK_SNAPSHOT) {
-                        heap_kb = can_hmi_u16(&ack.data[0]);
-                        elapsed_s = can_hmi_u16(&ack.data[2]);
-                        got_snap = true;
-                    } else if (ack.kind == CAN_HMI_ACK_STORAGE) {
-                        hmi_data_store_set_controller_storage(
-                            ack.data[0] != 0, ack.data[1] != 0,
-                            ack.data[2] != 0, ack.data[3] != 0);
-                    } else if (ack.kind == CAN_HMI_ACK_OTA) {
-                        s_ota_state = ack.data[0];
-                        s_ota_progress = ack.data[1];
-                        s_ota_err = ack.data[2];
-                    }
-                }
-                break;
-            }
-            default: break;
-            }
-            if (got_a && got_b && got_c && got_d && got_e && got_f && got_g && got_snap) break;
+            tlm_acc_frame(&acc, msg.identifier, d);
         }
 
-        if (got_a && got_b && got_c && got_d && got_e && got_f && got_g && got_snap) {
+        if (tlm_acc_complete(&acc)) {
             misses = 0;
             s_link = true;
+            next_recover_us = 0;
             s_latency_ms = (uint16_t)((esp_timer_get_time() - tx_us) / 1000);
-            hmi_telemetry_apply_can(&ta, &tb, &tc, &td, &te, &tf, &tg, heap_kb, elapsed_s);
+            hmi_telemetry_apply_can(&acc.ta, &acc.tb, &acc.tc, &acc.td,
+                                    &acc.te, &acc.tf, &acc.tg,
+                                    acc.heap_kb, acc.elapsed_s);
         } else {
             misses++;
             if (misses >= HMI_LINK_MISS_LIMIT) s_link = false;
+        }
+
+        /* Link down: try to bring CAN back in the background every 2 s, even
+         * while the panel keeps working over Wi-Fi. */
+        if (!s_link) {
+            int64_t now_us = esp_timer_get_time();
+            if (now_us >= next_recover_us) {
+                hmi_can_try_recover();
+                next_recover_us = now_us + 2000000;
+            }
+        } else {
+            next_recover_us = 0;
         }
 
         hmi_telemetry_set_link(s_link);
@@ -837,6 +987,9 @@ static void hmi_can_task(void *arg)
             uint8_t sd8[8];
             if (can_hmi_pack_cmd(sd8, &scmd)) {
                 can_send(CAN_HMI_ID_CMD, sd8);
+                /* Read-only query: also ask over Wi-Fi so the storage flags
+                 * survive a dead CAN bus. */
+                if (hmi_wifi_reserve_connected()) (void)hmi_wifi_reserve_send(sd8, sizeof(sd8));
             }
         }
     }
@@ -866,7 +1019,12 @@ void hmi_can_init(void)
     s_cmd_q = xQueueCreate(HMI_CMD_QUEUE_LEN, HMI_CMD_STR_LEN);
     configASSERT(s_cmd_q);
     s_wifi_ack_q = xQueueCreate(8, 8);
-    hmi_wifi_reserve_set_rx_callback(on_wifi_ack);
+    s_wifi_tlm_q = xQueueCreate(24, sizeof(hmi_wifi_frame_t));
+    configASSERT(s_wifi_tlm_q);
+    /* Two events x (start + up to 24 chunks) per poll, with headroom. */
+    s_wifi_log_q = xQueueCreate(64, sizeof(hmi_wifi_frame_t));
+    configASSERT(s_wifi_log_q);
+    hmi_wifi_reserve_set_rx_callback(on_wifi_frame);
     s_recipe_req.done = xSemaphoreCreateBinary();
     configASSERT(s_recipe_req.done);
     hmi_telemetry_reset();
@@ -929,49 +1087,6 @@ static uint32_t hmi_crc32(const uint8_t *data, size_t len)
     return hmi_crc32_feed(0xFFFFFFFFu, data, len) ^ 0xFFFFFFFFu;
 }
 
-static esp_err_t hmi_cmd_data(can_hmi_cmd_t *c, uint8_t out4[4], uint32_t timeout_ms)
-{
-    s_seq++;
-    c->seq = s_seq;
-    uint8_t d[8];
-    if (!can_hmi_pack_cmd(d, c) || can_send(CAN_HMI_ID_CMD, d) != ESP_OK) return ESP_FAIL;
-
-    twai_message_t ack;
-    int64_t t0 = esp_timer_get_time();
-    while (esp_timer_get_time() - t0 < (int64_t)timeout_ms * 1000) {
-        uint8_t wok = 0;
-        uint8_t w4[4];
-        if (hmi_take_wifi_ack(c->seq, &wok, w4)) {
-            if (out4) memcpy(out4, w4, 4);
-            return wok ? ESP_OK : ESP_FAIL;
-        }
-        esp_err_t rr = twai_receive(&ack, pdMS_TO_TICKS(20));
-        if (rr != ESP_OK) {
-            if (rr != ESP_ERR_TIMEOUT) hmi_can_recover_if_bus_off();
-            continue;
-        }
-        if (ack.extd || ack.rtr || ack.identifier != CAN_HMI_ID_ACK ||
-            ack.data_length_code < 4 || ack.data[0] != c->seq) continue;
-        if (out4) memcpy(out4, &ack.data[4], 4);
-        return ack.data[2] ? ESP_OK : ESP_FAIL;
-    }
-    {
-        uint8_t wok = 0;
-        uint8_t w4[4];
-        if (hmi_take_wifi_ack(c->seq, &wok, w4)) {
-            if (out4) memcpy(out4, w4, 4);
-            return wok ? ESP_OK : ESP_FAIL;
-        }
-    }
-    /* CAN молчит: OTA-управление дублируем по Wi-Fi (без ACK). */
-    if ((c->cmd == CAN_HMI_CMD_OTA_BEGIN || c->cmd == CAN_HMI_CMD_OTA_END) &&
-        hmi_wifi_reserve_connected() &&
-        hmi_wifi_reserve_send(d, sizeof(d)) == ESP_OK) {
-        return ESP_OK;
-    }
-    return ESP_ERR_TIMEOUT;
-}
-
 esp_err_t hmi_can_profile_name(int slot, char *out, size_t max)
 {
     if (!out || max == 0) return ESP_ERR_INVALID_ARG;
@@ -983,7 +1098,7 @@ esp_err_t hmi_can_profile_name(int slot, char *out, size_t max)
         c.p0 = (uint8_t)slot;
         c.p1 = (uint8_t)chunk;
         uint8_t data[4] = {0};
-        esp_err_t e = hmi_cmd_data(&c, data, 80);
+        esp_err_t e = hmi_cmd_tx(&c, data, 80);
         if (e != ESP_OK) return e;
         for (int i = 0; i < 4 && pos < max - 1; i++) out[pos++] = (char)data[i];
         if (data[0] == 0 && data[1] == 0 && data[2] == 0 && data[3] == 0) break;
@@ -1010,7 +1125,7 @@ esp_err_t hmi_can_ota_file(const char *path)
     c.p1 = (uint8_t)((sz >> 8) & 0xFF);
     c.p2 = (uint8_t)((sz >> 16) & 0xFF);
     c.p3 = (uint8_t)((sz >> 24) & 0xFF);
-    esp_err_t e = hmi_cmd_data(&c, NULL, 1000);
+    esp_err_t e = hmi_cmd_tx(&c, NULL, 1000);
     if (e != ESP_OK) { fclose(f); return e; }
 
     uint8_t *blk = (uint8_t *)malloc(1024);
@@ -1062,7 +1177,7 @@ esp_err_t hmi_can_ota_file(const char *path)
     c.p1 = (uint8_t)((crc >> 8) & 0xFF);
     c.p2 = (uint8_t)((crc >> 16) & 0xFF);
     c.p3 = (uint8_t)((crc >> 24) & 0xFF);
-    return hmi_cmd_data(&c, NULL, 3000);
+    return hmi_cmd_tx(&c, NULL, 3000);
 }
 
 void hmi_can_get_ota(uint8_t *state, uint8_t *progress)
@@ -1089,7 +1204,7 @@ esp_err_t hmi_can_read_pid_field(int field, float *out)
     c.cmd = CAN_HMI_CMD_PID_GET;
     c.p0 = (uint8_t)field;
     uint8_t data[4] = {0};
-    esp_err_t e = hmi_cmd_data(&c, data, 120);
+    esp_err_t e = hmi_cmd_tx(&c, data, 120);
     if (e != ESP_OK) return e;
     uint32_t u = (uint32_t)data[0] | ((uint32_t)data[1] << 8) |
                  ((uint32_t)data[2] << 16) | ((uint32_t)data[3] << 24);
@@ -1104,7 +1219,7 @@ esp_err_t hmi_can_read_param(int index, float *out)
     c.cmd = CAN_HMI_CMD_GET_PARAM;
     c.p0 = (uint8_t)(index + 1); /* CAN_HMI_PARAM_* values are 1..11 */
     uint8_t data[4] = {0};
-    esp_err_t e = hmi_cmd_data(&c, data, 120);
+    esp_err_t e = hmi_cmd_tx(&c, data, 120);
     if (e != ESP_OK) return e;
     uint16_t raw = (uint16_t)data[0] | ((uint16_t)data[1] << 8);
     bool valve = (index == 1 || index == 2);
@@ -1120,7 +1235,7 @@ esp_err_t hmi_can_read_mode_field(int mode, int field, float *out)
     c.p0 = (uint8_t)mode;
     c.p1 = (uint8_t)field;
     uint8_t data[4] = {0};
-    esp_err_t e = hmi_cmd_data(&c, data, 120);
+    esp_err_t e = hmi_cmd_tx(&c, data, 120);
     if (e != ESP_OK) return e;
     uint32_t u = (uint32_t)data[0] | ((uint32_t)data[1] << 8) |
                  ((uint32_t)data[2] << 16) | ((uint32_t)data[3] << 24);
@@ -1139,7 +1254,7 @@ esp_err_t hmi_can_profile_save(int slot, const char *name)
     uint8_t raw[5] = {0};
     for (int i = 0; i < 5 && (size_t)i < n; i++) raw[i] = (uint8_t)name[i];
     c.p1 = raw[0]; c.p2 = raw[1]; c.p3 = raw[2]; c.p4 = raw[3]; c.p5 = raw[4];
-    esp_err_t e = hmi_cmd_data(&c, NULL, HMI_REPLY_TIMEOUT_MS);
+    esp_err_t e = hmi_cmd_tx(&c, NULL, HMI_REPLY_TIMEOUT_MS);
     if (e != ESP_OK) return e;
     if (n > 5) return hmi_can_profile_rename(slot, name);
     return ESP_OK;
@@ -1151,7 +1266,7 @@ esp_err_t hmi_can_profile_load(int slot)
     can_hmi_cmd_t c = {0};
     c.cmd = CAN_HMI_CMD_PROFILE_LOAD;
     c.p0 = (uint8_t)slot;
-    return hmi_cmd_data(&c, NULL, HMI_REPLY_TIMEOUT_MS);
+    return hmi_cmd_tx(&c, NULL, HMI_REPLY_TIMEOUT_MS);
 }
 
 esp_err_t hmi_can_profile_active(int *active)
@@ -1159,7 +1274,7 @@ esp_err_t hmi_can_profile_active(int *active)
     can_hmi_cmd_t c = {0};
     c.cmd = CAN_HMI_CMD_PROFILE_LIST;
     uint8_t data[4] = {0};
-    esp_err_t e = hmi_cmd_data(&c, data, 120);
+    esp_err_t e = hmi_cmd_tx(&c, data, 120);
     if (e != ESP_OK) return e;
     if (active) *active = (data[1] == 0xFF) ? -1 : (int)data[1];
     return ESP_OK;
@@ -1170,7 +1285,7 @@ esp_err_t hmi_can_read_controller_version(uint8_t *major, uint8_t *minor, uint8_
     can_hmi_cmd_t c = {0};
     c.cmd = CAN_HMI_CMD_VERSION;
     uint8_t data[4] = {0};
-    esp_err_t e = hmi_cmd_data(&c, data, 120);
+    esp_err_t e = hmi_cmd_tx(&c, data, 120);
     if (e != ESP_OK) return e;
     if (major) *major = data[0];
     if (minor) *minor = data[1];
