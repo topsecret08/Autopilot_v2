@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Документация: блок-схемы всех режимов.** Добавлен
+  [`docs/developer/MODES_FLOWCHARTS.md`](docs/developer/MODES_FLOWCHARTS.md):
+  Mermaid-схемы общего цикла `mode_task`, всех девяти режимов (стадии,
+  переходы, нагрев, клапаны, защиты) и таблица общих аварийных выходов.
+  Ссылки добавлены в `README.md`, `docs/README.md`, `docs/developer/README.mini.md`
+  и `docs/user/USER_GUIDE.md`.
+
 - **HMI: ресурсы и плавность.** Сборка на `-O2` (образ 2 484 144 Б из 3 МБ),
   один кадровый буфер RGB вместо двух (−768 КБ PSRAM), полоса рендера 16 строк
   в **internal RAM** (блендинг без промахов кэша), LVGL-задача поднята до
