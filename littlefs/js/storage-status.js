@@ -9,10 +9,38 @@ function asBool(value) {
   return value === true || value === 1 || value === 'true';
 }
 
+function asNumber(value) {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
 function bulkAvailable(value) {
   if (typeof value === 'string') return value.toLowerCase() === 'available';
   if (asObject(value)) return asBool(value.available) || value.status === 'available';
   return asBool(value);
+}
+
+/** Возможности сервиса HMI из data_service.hmi_capabilities. */
+function normalizeHmiCaps(value) {
+  const caps = asObject(value);
+  return {
+    probed: asBool(caps.probed),
+    version: asNumber(caps.version),
+    status: String(caps.status || ''),
+    sdReady: asBool(caps.hmi_sd_ready),
+    fileRead: asBool(caps.file_read),
+    fileWrite: asBool(caps.file_write),
+    manifest: asBool(caps.manifest),
+    logs: asBool(caps.logs),
+    dbExport: asBool(caps.db_export),
+    dbBackup: asBool(caps.db_backup),
+    bulkTransfer: asBool(caps.bulk_transfer),
+    bulkImport: asBool(caps.bulk_import),
+    writeEnabled: asBool(caps.write_enabled),
+    authRequired: asBool(caps.auth_required),
+    freeKb: asNumber(caps.free_kb),
+    totalKb: asNumber(caps.total_kb),
+  };
 }
 
 /** Нормализует ответ /api/storage/status в безопасную структуру для UI. */
@@ -39,6 +67,7 @@ export function parseStorageStatus(payload) {
     auth: typeof service.auth === 'string'
       ? { type: service.auth, required: asBool(service.auth) }
       : { type: String(auth.type || ''), required: asBool(auth.required) },
+    hmiCapabilities: normalizeHmiCaps(service.hmi_capabilities),
     sourceOfTruth: String(data.source_of_truth || ''),
   };
 }
@@ -55,6 +84,34 @@ export function storageStatusLabel(info) {
   return `HMI TF · сервис недоступен${info.reason ? `: ${info.reason}` : ''}`;
 }
 
+function yesNo(value) {
+  return value ? 'да' : 'нет';
+}
+
+function sizeLabel(kb) {
+  if (kb >= 1024 * 1024) return `${(kb / 1024 / 1024).toFixed(1)} ГБ`;
+  if (kb >= 1024) return `${Math.round(kb / 1024)} МБ`;
+  return `${kb} КБ`;
+}
+
+/** Строки про возможности сервиса HMI (data_service.hmi_capabilities). */
+function hmiCapabilityLines(caps, baseUrl) {
+  if (!caps || !caps.probed) {
+    return baseUrl ? ['Сервис HMI: endpoint задан, возможности не получены'] : [];
+  }
+  const lines = [
+    `Сервис HMI: ${caps.version ? `v${caps.version}` : 'версия ?'} · ${caps.status || '—'} · TF ${caps.sdReady ? 'готова' : 'не готова'}`,
+    `HMI файлы: чтение — ${yesNo(caps.fileRead)}, запись — ${yesNo(caps.fileWrite)}, manifest — ${yesNo(caps.manifest)}, логи — ${yesNo(caps.logs)}`,
+    `HMI БД: export — ${yesNo(caps.dbExport)}, backup — ${yesNo(caps.dbBackup)}`,
+    `HMI bulk: transfer — ${yesNo(caps.bulkTransfer)}, import — ${yesNo(caps.bulkImport)}, запись ${caps.writeEnabled ? 'включена' : 'выключена'}`,
+    `HMI auth: ${caps.authRequired ? 'обязательна' : 'не требуется'}`,
+  ];
+  if (caps.totalKb > 0) {
+    lines.push(`HMI TF: свободно ${sizeLabel(caps.freeKb)} из ${sizeLabel(caps.totalKb)}`);
+  }
+  return lines;
+}
+
 /** Развёрнутая подпись для страницы диагностики. */
 export function storageStatusLines(info) {
   if (!info) return ['Хранилище: нет ответа /api/storage/status'];
@@ -67,5 +124,6 @@ export function storageStatusLines(info) {
     `Статус сервиса: ${info.status}`,
     info.reason ? `Причина: ${info.reason}` : '',
     info.baseUrl ? `Data service: ${info.baseUrl}` : '',
+    ...hmiCapabilityLines(info.hmiCapabilities, info.baseUrl),
   ].filter(Boolean);
 }
