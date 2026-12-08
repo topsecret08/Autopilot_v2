@@ -9,7 +9,7 @@
 |---|---|
 | `APP.md` | Automatika для Windows — установка и инструкция |
 | `AUTOPILOT_APP.md` | Автоматика Autopilot — приложение для Android |
-| `BEGINNER_GUIDE.md` | Automatika V2.2.0 — пошаговая инструкция для начинающих |
+| `BEGINNER_GUIDE.md` | Автоматика Автопилот — пошаговая инструкция для начинающих |
 | `CLI.md` | CLI и конфигуратор |
 | `CONFIGURATOR.md` | Конфигуратор: быстрый старт, USB и прошивка по Wi-Fi |
 | `FAQ.md` | Документ Markdown. |

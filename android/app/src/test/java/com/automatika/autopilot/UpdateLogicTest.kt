@@ -47,7 +47,7 @@ class UpdateLogicTest {
         assertTrue(UpdateLogic.isNewer("v1.0.0", "0.9.9"))
         assertFalse(UpdateLogic.isNewer("v0.9.7", "0.9.7"))
         assertFalse(UpdateLogic.isNewer("v0.9.6", "0.9.7"))
-        assertFalse(UpdateLogic.isNewer("v0.9.7-beta", "0.9.7"))
+        assertFalse(UpdateLogic.isNewer("v0.9.7-rc1", "0.9.7"))
     }
 
     @Test

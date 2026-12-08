@@ -43,9 +43,9 @@ class NetworkErrorTest(unittest.TestCase):
 
 class ParseInfoTest(unittest.TestCase):
     def test_accepts_automatika_reply(self):
-        line = b'{"name":"Automatika","version":"V0.9 beta","running":0,"api_key":"ab"}\n'
+        line = b'{"name":"Automatika","version":"V0.9","running":0,"api_key":"ab"}\n'
         info = usb.parse_info(line)
-        self.assertEqual(info["version"], "V0.9 beta")
+        self.assertEqual(info["version"], "V0.9")
         self.assertEqual(info["api_key"], "ab")
 
     def test_rejects_other_devices(self):

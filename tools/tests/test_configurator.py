@@ -32,7 +32,7 @@ class _OtaHandler(http.server.BaseHTTPRequestHandler):
             _OtaHandler.health_calls += 1
             version = _OtaHandler.health_version
             if _OtaHandler.health_calls > 1:
-                version = "V0.8.1 beta"
+                version = "V0.8.1"
             return self._json({"version": version})
         if self.path.startswith("/api/storage/status"):
             return self._json({

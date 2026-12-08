@@ -63,7 +63,7 @@ static void cfg_load(remote_cfg_t *c) {
     cfg_defaults(c);
 
     nvs_handle_t h;
-    /* Старое пространство имён V0.9 beta читаем, чтобы не потерять настройки
+    /* Старое пространство имён V0.9 читаем, чтобы не потерять настройки
      * уже работающих устройств; новые значения пишутся в REMOTE_NS. */
     if (nvs_open(REMOTE_NS, NVS_READONLY, &h) != ESP_OK &&
         nvs_open(REMOTE_NS_LEGACY, NVS_READONLY, &h) != ESP_OK) return;

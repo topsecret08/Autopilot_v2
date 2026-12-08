@@ -114,7 +114,7 @@ automatika_v2/
    set(EXTRA_COMPONENT_DIRS "${CMAKE_CURRENT_LIST_DIR}/../protocol/can_hmi")
    ```
 3. `project()` в HMI называется `automatika_hmi`. Это попадёт в `esp_app_desc` и защитит от перепрошивки не того устройства.
-4. Папки `build/` и `firmware_hmi/build/` оба игнорируются `.gitignore`.
+4. Папки `build/` и `firmware_hmi_project/build/` обе игнорируются `.gitignore`.
 
 ---
 
@@ -130,14 +130,14 @@ automatika_v2/
   "controller": {
     "name": "automatika_v2",
     "version": "V2.2.0",
-    "tag": "v2.2.0-ctrl1",
+    "tag": "v2.2.0",
     "target": "esp32s3",
     "path": "."
   },
   "hmi": {
     "name": "automatika_hmi",
-    "version": "2.2.0-hmi7",
-    "tag": "v2.2.0-hmi7",
+    "version": "2.2.0",
+    "tag": "v2.2.0",
     "target": "esp32s3",
     "path": "firmware_hmi_project",
     "display": "Waveshare ESP32-S3-Touch-LCD-7, RGB 800x480, GT911"
@@ -149,7 +149,7 @@ automatika_v2/
   },
   "compatibility": {
     "controller_min": "V2.2.0",
-    "hmi_min": "2.2.0-hmi7",
+    "hmi_min": "2.2.0",
     "protocol": "2.2.0"
   }
 }
@@ -159,12 +159,12 @@ automatika_v2/
 
 | Объект | Правило |
 |---|---|
-| Продукт / тег GitHub | `v2.2.0-ctrl1` — релиз контроллера; `v2.2.0-hmi7` — релиз HMI |
+| Продукт / тег GitHub | `v2.2.0` — релиз контроллера; `v2.2.0` — релиз HMI |
 | Контроллер | семвер, текущая версия `V2.2.0` |
-| HMI | **независимый семвер**, текущая версия `2.2.0-hmi7` |
+| HMI | **независимый семвер**, текущая версия `2.2.0` |
 | Протокол CAN | семвер, текущая версия `2.2.0` |
-| Хотфикс только HMI | новый тег `v2.2.0-hmi7`, в манифесте меняется только `hmi.version` |
-| Хотфикс только контроллера | новый тег `v2.2.0-ctrl1`, меняется только `controller.version` |
+| Хотфикс только HMI | новый тег `v2.2.0`, в манифесте меняется только `hmi.version` |
+| Хотфикс только контроллера | новый тег `v2.2.0`, меняется только `controller.version` |
 
 ### 4.3. Генерация заголовка
 
@@ -186,9 +186,9 @@ CI проверяет: если заголовок отличается от с�
 
 | HMI | Контроллер | Протокол | Статус |
 |---|---|---|---|
-| `2.2.0-hmi7` | `V2.2.0` | `2.2.0` | ✅ рекомендуется |
-| `2.2.0-hmi7` | <`V2.2.0` | — | ❌ HMI покажет `CONTROLLER UNSUPPORTED` |
-| <`2.2.0-hmi7` | `V2.2.0` | — | ❌ ревизия кадра неизвестна |
+| `2.2.0` | `V2.2.0` | `2.2.0` | ✅ рекомендуется |
+| `2.2.0` | <`V2.2.0` | — | ❌ HMI покажет `CONTROLLER UNSUPPORTED` |
+| <`2.2.0` | `V2.2.0` | — | ❌ ревизия кадра неизвестна |
 
 HMI при `PING/GET_CONFIG` сверяет `protocol_version`. Контроллер при несовместимой версии отвечает `ACK{"ok":false,"err":"proto_mismatch"}`.
 
@@ -313,11 +313,11 @@ REQUIRES ... can_hmi
 | Действие | Команда |
 |---|---|
 | Собрать контроллер | `idf.py set-target esp32s3 && idf.py build` |
-| Собрать HMI | `idf.py -C firmware_hmi set-target esp32s3 && idf.py -C firmware_hmi build` |
+| Собрать HMI | `idf.py -C firmware_hmi_project set-target esp32s3 && idf.py -C firmware_hmi_project build` |
 | Собрать оба | `python tools/build_all.py --all` |
-| Размеры | `idf.py size` / `idf.py -C firmware_hmi size` |
+| Размеры | `idf.py size` / `idf.py -C firmware_hmi_project size` |
 | Прошить контроллер | `Automatika.exe` или `idf.py flash` |
-| Прошить HMI | `python tools/flash_hmi.py --port COMx` или `idf.py -C firmware_hmi flash monitor` |
+| Прошить HMI | `python tools/flash_hmi.py --port COMx` или `idf.py -C firmware_hmi_project flash monitor` |
 | Запустить тесты протокола | `python -m pytest protocol/tests -q` |
 
 `tools/build_all.py` — новый враппер, который последовательно вызывает оба `idf.py` и печатает сводку:
@@ -369,7 +369,7 @@ protocol   : 2.2.0 OK
 | job | Что делает |
 |---|---|
 | `controller-firmware` | существующий `firmware`, переименовать, artifact `controller-${sha}` |
-| `hmi-firmware` | `idf.py -C firmware_hmi ...`, artifact `hmi-${sha}` |
+| `hmi-firmware` | `idf.py -C firmware_hmi_project ...`, artifact `automatika-hmi-<sha>` |
 | `protocol-tests` | `pytest protocol/tests`, проверка тестовых векторов |
 | `version-check` | сгенерировать `protocol_version.h`, сравнить, проверить `VERSION.json` |
 | `compat-check` | проверить, что версии в `VERSION.json`, `docs/COMPATIBILITY.md` и прошивках совпадают |
@@ -388,19 +388,19 @@ protocol   : 2.2.0 OK
         run: |
           set -euo pipefail
           . "$IDF_PATH/export.sh"
-          idf.py -C firmware_hmi set-target esp32s3
-          idf.py -C firmware_hmi build
-          idf.py -C firmware_hmi size | tee firmware_hmi/build/size.txt
+          idf.py -C firmware_hmi_project set-target esp32s3
+          idf.py -C firmware_hmi_project build
+          idf.py -C firmware_hmi_project size | tee firmware_hmi_project/build/size.txt
       - uses: actions/upload-artifact@v4
         with:
           name: automatika-hmi-${{ github.sha }}
           path: |
-            firmware_hmi/build/hmi_panel.bin
-            firmware_hmi/build/automatika_hmi.elf
-            firmware_hmi/build/automatika_hmi.map
-            firmware_hmi/build/bootloader/bootloader.bin
-            firmware_hmi/build/partition_table/partition-table.bin
-            firmware_hmi/build/size.txt
+            firmware_hmi_project/build/hmi_panel.bin
+            firmware_hmi_project/build/hmi_panel.elf
+            firmware_hmi_project/build/hmi_panel.map
+            firmware_hmi_project/build/bootloader/bootloader.bin
+            firmware_hmi_project/build/partition_table/partition-table.bin
+            firmware_hmi_project/build/size.txt
           if-no-files-found: error
 ```
 
@@ -445,29 +445,31 @@ protocol   : 2.2.0 OK
 
 ### 9.1. Теги и артефакты релиза
 
-Теги `v2.2.0-ctrl1` и `v2.2.0-hmi7` публикуют GitHub Release с файлами:
+Тег `v2.2.0` публикует GitHub Release с файлами:
 
 ```text
-Automatika-Controller-v2.2.0.zip
-Automatika-HMI-v2.2.0-hmi7.zip
-Automatika-v2.2.0-ctrl1.exe    # существующий конфигуратор
-Autopilot-v1.1.1.apk           # текущее Android-приложение (versionName 1.1.1, versionCode 13)
-manifest.json                  # из VERSION.json
-sbom-controller.spdx.json
-sbom-hmi.spdx.json
-build-info-controller.json
-build-info-hmi.json
-SHA256SUMS-controller.txt
-SHA256SUMS-hmi.txt
-SHA256SUMS-app.txt
-SHA256SUMS-apk.txt
+automatika-v2.2.0.zip      # контроллер (release.yml)
+Automatika-v2.2.0.exe      # конфигуратор (app.yml)
+Autopilot-v2.2.0.apk       # Android (versionName 2.2.0, versionCode 14)
+build-info.json            # из VERSION.json (release.yml)
+sbom.spdx.json             # SBOM (release.yml)
+SHA256SUMS.txt             # контроллер
+SHA256SUMS-app.txt         # Windows-приложение
+SHA256SUMS-apk.txt         # APK
 ```
+
+Образ HMI панели `hmi_panel.bin` выходит CI-артефактом `automatika-hmi-<sha>`
+из `build.yml`; в GitHub Release он не прикрепляется.
 
 ### 9.2. Изменения в `release.yml`
 
+> Сейчас `release.yml` собирает и публикует один zip контроллера
+> (`automatika-<тег>.zip`); образ HMI выходит отдельным CI-артефактом
+> `automatika-hmi-<sha>` из `build.yml`. Пункты ниже — план перехода на два zip.
+
 1. Сохранить `SOURCE_DATE_EPOCH` из `git log -1 --format=%ct` — он уже есть, применить к обеим сборкам.
 2. Собрать контроллер командой `idf.py build`.
-3. Собрать HMI командой `idf.py -C firmware_hmi build`.
+3. Собрать HMI командой `idf.py -C firmware_hmi_project build`.
 4. Вызвать `tools/gen_release_metadata.py` дважды:
    - с `--target controller`;
    - с `--target hmi`.
@@ -487,8 +489,8 @@ SHA256SUMS-apk.txt
 
 ### 9.4. Откат
 
-- Откат контроллера: предыдущий `Automatika-Controller-*.zip`, OTA с откатом.
-- Откат HMI: предыдущий `Automatika-HMI-*.zip`.
+- Откат контроллера: предыдущий `automatika-<тег>.zip`, OTA с откатом.
+- Откат HMI: предыдущий образ `hmi_panel.bin` (артефакт `automatika-hmi-<sha>`).
 - Откат протокола: только согласованно — вернуть обе прошивки к совместимой паре из `docs/COMPATIBILITY.md`.
 
 ---

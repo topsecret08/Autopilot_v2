@@ -18,7 +18,7 @@ menu "Verification / shadow mode"
 
 endmenu
 
-menu "Automatika V0.7 beta"
+menu "Автоматика Автопилот"
 
     config LOOP_VERIFY_ENABLE
         bool "Active loop verification"

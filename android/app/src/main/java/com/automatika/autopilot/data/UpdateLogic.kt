@@ -44,7 +44,7 @@ object UpdateLogic {
         return ReleaseInfo(tag, apkAsset, sumsAsset)
     }
 
-    /** Новее ли тег релиза (v0.9.7) установленной версии (0.9.6). Суффиксы вроде -beta игнорируются. */
+    /** Новее ли тег релиза (v0.9.7) установленной версии (0.9.6). Суффикс тега (например -rc1) игнорируется. */
     fun isNewer(tag: String, current: String): Boolean {
         val a = numbers(tag)
         val b = numbers(current)
