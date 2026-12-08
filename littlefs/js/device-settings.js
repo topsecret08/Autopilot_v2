@@ -1,14 +1,16 @@
 // Automatika PWA — настройки режима, датчиков и исполнителей из дашборда.
 //
 // Открывается кнопкой-шестерёнкой у блока дашборда (data-settings="…"):
+//   mode      — что нужно текущему режиму (docs/design/MODES_DATA_MATRIX.md);
 //   sensors   — роли 1-Wire, резерв, датчики процесса, порог ТСА;
 //   actuators — исполнительные устройства и состояние регулятора;
-//   params    — реестр /api/param;
-//   mode      — что нужно текущему режиму (docs/design/MODES_DATA_MATRIX.md).
+//   params    — реестр /api/param.
+//
+// MODE_DATA — единственный список режимов: из него же дашборд строит плитки,
+// поэтому набор режимов в листе и на дашборде совпадает с /api/hardware.
 //
 // Правила интерфейса: HMI_INTERFACE_RULES.md (цели ≥ 48 px, один акцент,
-// цвет дублируется словом, не глубже двух уровней) и DESIGN_SYSTEM.md
-// (единицы, диапазон и шаг рядом со значением).
+// цвет дублируется словом) и DESIGN_SYSTEM.md (единицы и диапазон рядом).
 //
 // Модуль не импортирует app.js: api/postJson/toast/escapeHtml приходят
 // через init(), как в ux-v3.js.
@@ -39,11 +41,13 @@ const ACTUATOR_DEVS = [
   ['valves', 'Клапаны фракций'],
 ];
 
-// Минимальный набор режима повторяет hw_profile_rules.c, чтобы лист
+// Обязательный набор режима повторяет hw_profile_rules.c, чтобы лист
 // показывал ровно то, по чему прошивка принимает решение о готовности.
-const MODES = [
+// temp/dev — обязательные роли, tempAlt/devAlt — равнозначная замена.
+export const MODE_DATA = [
   {
     id: 'distill', title: 'Дистилляция',
+    svg: '<path d="M16 58h64v12a6 6 0 0 1-6 6H22a6 6 0 0 1-6-6z"/><path d="M24 58c0-16 12-24 24-24s24 8 24 24"/><path d="M48 34V18c0-4 8-6 16-6"/><path d="M64 12v8"/>',
     temp: ['cube'], dev: [],
     functions: [
       'Разгон на полной мощности, затем рабочая',
@@ -56,8 +60,8 @@ const MODES = [
   },
   {
     id: 'rectify', title: 'Ректификация',
-    temp: ['cube', 'column'], dev: ['reflux'],
-    devAlt: ['reflux', 'valves'],
+    svg: '<rect x="36" y="14" width="18" height="56" rx="6"/><path d="M45 14c0-6 12-6 18-10"/><path d="M54 22h14M54 22v6M68 22v8"/><circle cx="72" cy="40" r="6"/><path d="M36 74h18M30 80h30"/>',
+    temp: ['cube', 'column'], dev: ['reflux'], devAlt: ['reflux', 'valves'],
     functions: [
       'Работа на себя и стабилизация колонны',
       'Головы → тело → хвосты',
@@ -69,6 +73,7 @@ const MODES = [
   },
   {
     id: 'nbk', title: 'НБК',
+    svg: '<rect x="38" y="10" width="20" height="60" rx="8"/><path d="M48 70v10M36 80h24"/><path d="M58 22h16v12"/><path d="M24 50h14M24 58h14"/>',
     temp: ['cube', 'column'], dev: ['doser'],
     functions: [
       'Автоподача браги: ΔT, T верха, спиртуозность или давление',
@@ -81,6 +86,7 @@ const MODES = [
   },
   {
     id: 'vacuum', title: 'Вакуумная перегонка',
+    svg: '<path d="M30 14h30v22"/><path d="M28 36h34v38a6 6 0 0 1-6 6H34a6 6 0 0 1-6-6z"/><path d="M22 80h44M42 46h4"/><circle cx="76" cy="62" r="8"/><path d="M68 62h-6"/>',
     temp: ['cube'], dev: ['vacuum', 'vacuum_pump'],
     functions: [
       'Пуск насоса до уставки вакуума',
@@ -93,6 +99,7 @@ const MODES = [
   },
   {
     id: 'double', title: 'Двойная / дробная',
+    svg: '<path d="M22 32h22v20a11 11 0 0 1-22 0z"/><path d="M22 40h22M33 32v-8"/><path d="M58 24h18v26a9 9 0 0 1-18 0z"/><path d="M58 32h18"/><path d="M67 52v12M61 64h12"/>',
     temp: ['cube'], dev: [],
     functions: [
       'До 7 фракций по T или объёму',
@@ -104,6 +111,7 @@ const MODES = [
   },
   {
     id: 'beer', title: 'Пивоварение',
+    svg: '<path d="M34 18h28v12c10 4 12 14 12 26 0 14-6 22-26 22s-26-8-26-22c0-12 2-22 12-26z"/><path d="M34 30h28"/><path d="M48 80v6M40 86h16"/>',
     temp: ['cube'], dev: [],
     functions: [
       'Ступенчатое затирание по шагам',
@@ -116,6 +124,7 @@ const MODES = [
   },
   {
     id: 'pvk', title: 'ПВК',
+    svg: '<rect x="22" y="18" width="52" height="46" rx="6"/><path d="M22 40h52"/><path d="M34 52h28M34 58h20"/><path d="M48 64v12M38 80h20"/>',
     temp: ['jacket'], dev: [],
     functions: [
       'Нагрев рубашки',
@@ -127,6 +136,7 @@ const MODES = [
   },
   {
     id: 'ferment', title: 'Брожение',
+    svg: '<rect x="28" y="26" width="40" height="50" rx="10"/><path d="M28 40h40"/><path d="M48 14v12"/><circle cx="40" cy="54" r="4"/><circle cx="57" cy="65" r="3"/><path d="M38 76h20"/>',
     temp: ['cube'], tempAlt: ['tank'], dev: [],
     functions: [
       'Профиль шагов: температура и дни',
@@ -139,12 +149,14 @@ const MODES = [
   },
 ];
 
-const TAB_TITLES = {
-  mode: 'Режим',
-  sensors: 'Датчики',
-  actuators: 'Исполнители',
-  params: 'Параметры',
+const TABS = {
+  mode: { title: 'Режим', sub: 'Данные и функции режима', save: 'Закрыть', render: renderMode },
+  sensors: { title: 'Датчики', sub: 'Роли датчиков и порог ТСА', save: 'Сохранить', render: renderSensors },
+  actuators: { title: 'Исполнители', sub: 'Состав приводов и регулятор', save: 'Сохранить', render: renderActuators },
+  params: { title: 'Параметры', sub: 'Значения из реестра параметров', save: 'Готово', render: renderParams },
 };
+
+const LABELS = new Map([...TEMP_ROLES, ...SENSOR_DEVS, ...ACTUATOR_DEVS]);
 
 let ctx = null;
 let modal = null;
@@ -164,16 +176,24 @@ function num(value, fallback = -1) {
   return Number.isFinite(n) ? n : fallback;
 }
 
+function labelOf(key) {
+  return LABELS.get(key) || key;
+}
+
+function hasTemp(role) {
+  return num(hw?.temp?.[role], -1) >= 0 || num(hw?.temp_backup?.[role], -1) >= 0;
+}
+
 function deviceOn(key) {
   return !!(hw && hw.devices && hw.devices[key]);
 }
 
 function modeDef(id) {
-  return MODES.find((m) => m.id === id) || MODES[0];
+  return MODE_DATA.find((m) => m.id === id) || MODE_DATA[0];
 }
 
 function modeStatus(id) {
-  const list = (hw && Array.isArray(hw.modes)) ? hw.modes : [];
+  const list = Array.isArray(hw?.modes) ? hw.modes : [];
   return list.find((m) => m && m.id === id) || null;
 }
 
@@ -195,9 +215,9 @@ function ensureModal() {
           <button id="ds-close" class="temp-close" type="button" aria-label="Закрыть">✕</button>
         </div>
         <div class="ds-tabs" role="tablist" aria-label="Разделы настроек">
-          ${Object.entries(TAB_TITLES).map(([id, title]) => `
+          ${Object.entries(TABS).map(([id, tab]) => `
             <button class="ds-tab" type="button" role="tab" data-ds-tab="${id}"
-                    aria-selected="false" aria-controls="ds-body">${title}</button>
+                    aria-selected="false" aria-controls="ds-body">${tab.title}</button>
           `).join('')}
         </div>
         <div id="ds-body" class="ds-body" role="tabpanel" tabindex="-1"></div>
@@ -211,14 +231,9 @@ function ensureModal() {
 
   modal = document.getElementById('device-settings');
 
-  const close = () => {
-    modal.classList.remove('open');
-    modal.setAttribute('aria-hidden', 'true');
-    document.body.classList.remove('modal-open');
-  };
-
   document.getElementById('ds-close')?.addEventListener('click', close);
   document.getElementById('ds-cancel')?.addEventListener('click', close);
+  document.getElementById('ds-save')?.addEventListener('click', save);
   modal.addEventListener('click', (event) => {
     if (event.target === modal) close();
   });
@@ -233,26 +248,17 @@ function ensureModal() {
     });
   });
 
-  document.getElementById('ds-save')?.addEventListener('click', () => {
-    if (activeTab === 'params') {
-      close();
-      return;
-    }
-    saveHardware();
-  });
-
   return modal;
 }
 
 function renderTabs() {
-  if (!modal) return;
   modal.querySelectorAll('[data-ds-tab]').forEach((button) => {
     const selected = button.dataset.dsTab === activeTab;
     button.classList.toggle('active', selected);
     button.setAttribute('aria-selected', selected ? 'true' : 'false');
   });
-  const save = document.getElementById('ds-save');
-  if (save) save.textContent = activeTab === 'params' ? 'Готово' : 'Сохранить';
+  const saveBtn = document.getElementById('ds-save');
+  if (saveBtn) saveBtn.textContent = TABS[activeTab].save;
 }
 
 function selectOptions(count, value) {
@@ -267,26 +273,23 @@ function tempRow(role, label, count) {
   const primary = num(hw?.temp?.[role], -1);
   const backup = num(hw?.temp_backup?.[role], -1);
   const red = hw?.temp_redundancy?.[role] || {};
-  const note = backup >= 0
-    ? `<div class="ds-note">Резерв: ${red.active === 'backup'
-      ? 'активен (основной отказал)' : 'готов'}${red.bias_valid
-      ? `, поправка ${Number(red.bias).toFixed(2)} °C` : ''}</div>`
-    : '';
+  const note = backup < 0
+    ? ''
+    : `<div class="ds-note">Резерв: ${red.active === 'backup' ? 'активен (основной отказал)' : 'готов'}${
+      red.bias_valid ? `, поправка ${Number(red.bias).toFixed(2)} °C` : ''}</div>`;
   return `
     <div class="ds-row">
       <div class="ds-row-title">${esc(label)}</div>
       <div class="ds-selects">
         <label class="ds-field">
           <span>Основной</span>
-          <select class="input" data-ds-temp="${role}"
-                  aria-label="${esc(label)}: основной датчик">
+          <select class="input" data-ds-temp="${role}" aria-label="${esc(label)}: основной датчик">
             ${selectOptions(count, primary)}
           </select>
         </label>
         <label class="ds-field">
           <span>Резерв</span>
-          <select class="input" data-ds-temp-backup="${role}"
-                  aria-label="${esc(label)}: резервный датчик">
+          <select class="input" data-ds-temp-backup="${role}" aria-label="${esc(label)}: резервный датчик">
             ${selectOptions(count, backup)}
           </select>
         </label>
@@ -295,51 +298,56 @@ function tempRow(role, label, count) {
     </div>`;
 }
 
-function checkRow(prefix, key, label, on) {
+function checkRow(key, label, on) {
   return `
     <label class="ds-check">
-      <input type="checkbox" id="${prefix}-${key}"
-             data-ds-dev="${key}" ${on ? 'checked' : ''}>
+      <input type="checkbox" data-ds-dev="${key}" ${on ? 'checked' : ''}>
       <span>${esc(label)}</span>
     </label>`;
 }
 
+function checkRows(list) {
+  return list.map(([key, label]) => checkRow(key, label, deviceOn(key))).join('');
+}
+
+function readinessList(items) {
+  return `<ul class="ds-list">${items.map(([label, ok]) => `
+    <li class="${ok ? 'ds-ok' : 'ds-bad'}">${ok ? '✓' : '—'} ${esc(label)}
+      <span class="ds-word">${ok ? 'есть' : 'нет'}</span></li>`).join('')}</ul>`;
+}
+
 function renderMode() {
-  const def = modeDef(modeId || (hw && hw.modes?.[0]?.id) || 'distill');
+  const def = modeDef(modeId || hw?.modes?.[0]?.id || MODE_DATA[0].id);
   modeId = def.id;
   const status = modeStatus(def.id);
 
-  const hasTemp = (role) => num(hw?.temp?.[role], -1) >= 0 || num(hw?.temp_backup?.[role], -1) >= 0;
-  const needTemps = (def.temp || []).map((role) => {
-    const label = (TEMP_ROLES.find(([key]) => key === role) || [role, role])[1];
-    const ok = hasTemp(role) || (def.tempAlt || []).some(hasTemp);
-    return `<li class="${ok ? 'ds-ok' : 'ds-bad'}">${ok ? '✓' : '—'} Датчик: ${esc(label)} <span class="ds-word">${ok ? 'есть' : 'нет'}</span></li>`;
-  }).join('');
-
-  const needDevs = (def.dev || []).map((key) => {
-    const label = (ACTUATOR_DEVS.find(([k]) => k === key) || SENSOR_DEVS.find(([k]) => k === key) || [key, key])[1];
-    const altOk = (def.devAlt || [key]).some(deviceOn);
-    const ok = def.devAlt ? altOk : deviceOn(key);
-    return `<li class="${ok ? 'ds-ok' : 'ds-bad'}">${ok ? '✓' : '—'} ${esc(label)} <span class="ds-word">${ok ? 'есть' : 'нет'}</span></li>`;
-  }).join('');
+  const tempsOut = (def.temp || []).map((role) => [
+    `Датчик: ${labelOf(role)}`,
+    hasTemp(role) || (def.tempAlt || []).some(hasTemp)
+  ]);
+  const devsOut = (def.dev || []).map((key) => [
+    labelOf(key),
+    (def.devAlt || [key]).some(deviceOn)
+  ]);
 
   const ready = status
-    ? `<div class="ds-status ${status.ready ? 'ds-ok' : 'ds-bad'}">
-         ${status.ready ? '✓ Режим готов к запуску' : `— Не готов: ${esc(status.reason || 'не хватает оборудования')}`}
-       </div>`
+    ? `<div class="ds-status ${status.ready ? 'ds-ok' : 'ds-bad'}">${
+      status.ready
+        ? '✓ Режим готов к запуску'
+        : `— Не готов: ${esc(status.reason || 'не хватает оборудования')}`}</div>`
     : '<div class="ds-note">Готовность режима проверяется по /api/hardware.</div>';
 
   return `
     <label class="ds-field ds-mode-select">
       <span>Режим</span>
       <select class="input" id="ds-mode">
-        ${MODES.map((m) => `<option value="${m.id}"${m.id === def.id ? ' selected' : ''}>${esc(m.title)}</option>`).join('')}
+        ${MODE_DATA.map((m) => `<option value="${m.id}"${m.id === def.id ? ' selected' : ''}>${esc(m.title)}</option>`).join('')}
       </select>
     </label>
     ${ready}
     <div class="ds-block">
       <div class="ds-block-title">Обязательные данные</div>
-      <ul class="ds-list">${needTemps}${needDevs}</ul>
+      ${readinessList([...tempsOut, ...devsOut])}
     </div>
     <div class="ds-block">
       <div class="ds-block-title">Функции режима</div>
@@ -354,19 +362,19 @@ function renderMode() {
 
 function renderSensors() {
   const count = Math.max(0, num(hw?.onewire_count, 0));
-  const rows = TEMP_ROLES.map(([role, label]) => tempRow(role, label, count)).join('');
-  const devs = SENSOR_DEVS.map(([key, label]) => checkRow('ds-sensor', key, label, deviceOn(key))).join('');
   const tsa = Number(cfg?.tsa_threshold_c ?? 55);
 
   return `
     <div class="ds-block">
       <div class="ds-block-title">Датчики температуры (1-Wire)</div>
-      ${count > 0 ? rows : '<div class="ds-note">На шине нет датчиков: проверьте подключение.</div>'}
+      ${count > 0
+        ? TEMP_ROLES.map(([role, label]) => tempRow(role, label, count)).join('')
+        : '<div class="ds-note">На шине нет датчиков: проверьте подключение.</div>'}
       <p class="hint">Основной и резервный не могут быть одним датчиком. Резерв включается при отказе основного.</p>
     </div>
     <div class="ds-block">
       <div class="ds-block-title">Датчики процесса</div>
-      <div class="ds-checks">${devs}</div>
+      <div class="ds-checks">${checkRows(SENSOR_DEVS)}</div>
     </div>
     <div class="ds-block">
       <div class="ds-block-title">ТСА — защита от отсутствия охлаждения</div>
@@ -379,7 +387,6 @@ function renderSensors() {
 }
 
 function renderActuators() {
-  const devs = ACTUATOR_DEVS.map(([key, label]) => checkRow('ds-act', key, label, deviceOn(key))).join('');
   const outDev = Number(cfg?.out_dev ?? -1);
   const outName = outDev === 0 ? 'ШИМ' : outDev === 1 ? 'UART / РМЦ' : outDev === 2 ? 'Аналог 0–5 В' : 'не задан';
   const regReady = cfg?.regulator_ready ? 'готов' : (cfg?.regulator_error || 'не готов');
@@ -387,7 +394,7 @@ function renderActuators() {
   return `
     <div class="ds-block">
       <div class="ds-block-title">Исполнители</div>
-      <div class="ds-checks">${devs}</div>
+      <div class="ds-checks">${checkRows(ACTUATOR_DEVS)}</div>
       <p class="hint">Отключённый привод не участвует в режиме и не блокирует пуск.</p>
     </div>
     <div class="ds-block">
@@ -407,7 +414,7 @@ function renderParams() {
     const decimals = Number.isFinite(Number(p.decimals)) ? Number(p.decimals) : 1;
     const value = Number(p.value);
     const shown = Number.isFinite(value) ? value.toFixed(decimals) : '—';
-    const disabled = p.editable === 0 || p.editable === false;
+    const disabled = !p.editable;
     return `
       <div class="ds-param">
         <div class="ds-param-main">
@@ -422,21 +429,18 @@ function renderParams() {
       </div>`;
   }).join('');
 
-  const locked = paramData?.running
-    ? '<p class="hint">Процесс запущен: параметры с пометкой «только при остановке» недоступны.</p>'
-    : '';
-
   return `
     <div class="ds-block">
       <div class="ds-block-title">Параметры отбора</div>
       ${rows}
-      ${locked}
+      ${paramData?.running ? '<p class="hint">Процесс запущен: параметры с пометкой «только при остановке» недоступны.</p>' : ''}
     </div>`;
 }
 
 function renderBody() {
   if (!modal) return;
   renderTabs();
+
   const body = document.getElementById('ds-body');
   if (!body) return;
 
@@ -445,30 +449,18 @@ function renderBody() {
     return;
   }
 
-  if (activeTab === 'mode') body.innerHTML = renderMode();
-  else if (activeTab === 'sensors') body.innerHTML = renderSensors();
-  else if (activeTab === 'actuators') body.innerHTML = renderActuators();
-  else body.innerHTML = renderParams();
+  const tab = TABS[activeTab];
+  body.innerHTML = tab.render();
 
   const title = document.getElementById('ds-title');
-  if (title) title.textContent = `Настройки · ${TAB_TITLES[activeTab]}`;
+  if (title) title.textContent = `Настройки · ${tab.title}`;
   const sub = document.getElementById('ds-sub');
-  if (sub) {
-    sub.textContent = activeTab === 'mode'
-      ? 'Данные и функции режима'
-      : activeTab === 'params'
-        ? 'Значения из реестра параметров'
-        : 'Роли датчиков и состав приводов';
-  }
+  if (sub) sub.textContent = tab.sub;
 
   body.querySelectorAll('[data-ds-param]').forEach((button) => {
     button.addEventListener('click', () => {
-      if (!ctx || !ctx.editParam) return;
-      const id = button.dataset.dsParam;
-      modal.classList.remove('open');
-      modal.setAttribute('aria-hidden', 'true');
-      document.body.classList.remove('modal-open');
-      ctx.editParam(id);
+      close();
+      ctx?.editParam?.(button.dataset.dsParam);
     });
   });
 
@@ -482,29 +474,27 @@ function renderBody() {
 }
 
 // ------------------------------------------------------------------
-// Данные
+// Данные и сохранение
 // ------------------------------------------------------------------
 async function loadData() {
   if (!ctx) return;
+  hw = null;
+  cfg = null;
+  paramData = null;
+
   const [hwResp, cfgResp, paramResp] = await Promise.allSettled([
     ctx.api('/api/hardware'),
     ctx.api('/api/config'),
     ctx.api('/api/param')
   ]);
 
-  hw = null;
-  cfg = null;
-  paramData = null;
+  const read = async (result) => (
+    result.status === 'fulfilled' && result.value.ok
+      ? result.value.json().catch(() => null)
+      : null
+  );
 
-  if (hwResp.status === 'fulfilled' && hwResp.value.ok) {
-    hw = await hwResp.value.json().catch(() => null);
-  }
-  if (cfgResp.status === 'fulfilled' && cfgResp.value.ok) {
-    cfg = await cfgResp.value.json().catch(() => null);
-  }
-  if (paramResp.status === 'fulfilled' && paramResp.value.ok) {
-    paramData = await paramResp.value.json().catch(() => null);
-  }
+  [hw, cfg, paramData] = await Promise.all([read(hwResp), read(cfgResp), read(paramResp)]);
 }
 
 function selectedValue(selector) {
@@ -512,56 +502,65 @@ function selectedValue(selector) {
   return node ? Number(node.value) : -1;
 }
 
-async function saveHardware() {
-  if (!ctx || !ctx.postJson) return;
+function checkedValue(key) {
+  return !!document.querySelector(`[data-ds-dev="${key}"]`)?.checked;
+}
 
-  // Шлём только то, что есть на активной вкладке: POST /api/hardware меняет
-  // переданные ключи и не трогает остальные, поэтому сохранение исполнителей
-  // не должно затирать карту датчиков (и наоборот).
-  const payload = { devices: {} };
-  const hasTempSelects = !!document.querySelector('[data-ds-temp="cube"]');
-
-  if (hasTempSelects) {
-    payload.temp = {};
-    payload.temp_backup = {};
-    for (const [role] of TEMP_ROLES) {
+// Собираем только поля активной вкладки: POST /api/hardware меняет переданные
+// ключи, поэтому сохранение приводов не должно затирать карту датчиков.
+function collectPayload() {
+  if (activeTab === 'sensors') {
+    const payload = { temp: {}, temp_backup: {}, devices: {} };
+    for (const [role, label] of TEMP_ROLES) {
       const primary = selectedValue(`[data-ds-temp="${role}"]`);
       const backup = selectedValue(`[data-ds-temp-backup="${role}"]`);
-      if (primary >= 0 && backup === primary) {
-        ctx.toast(`Роль «${role}»: основной и резервный — один датчик`);
-        return;
+      if (primary >= 0 && primary === backup) {
+        return { error: `Роль «${label}»: основной и резервный — один датчик` };
       }
       payload.temp[role] = primary;
       payload.temp_backup[role] = backup;
     }
+    for (const [key] of SENSOR_DEVS) payload.devices[key] = checkedValue(key);
+    return { payload };
   }
 
-  for (const [key] of [...SENSOR_DEVS, ...ACTUATOR_DEVS]) {
-    const node = document.querySelector(`[data-ds-dev="${key}"]`);
-    if (node) payload.devices[key] = !!node.checked;
+  if (activeTab === 'actuators') {
+    const devices = {};
+    for (const [key] of ACTUATOR_DEVS) devices[key] = checkedValue(key);
+    return { payload: { devices } };
+  }
+
+  return {}; // режим и параметры сохраняются своими запросами
+}
+
+async function save() {
+  if (!ctx || !ctx.postJson) return;
+
+  const { payload, error } = collectPayload();
+  if (!payload) {
+    if (error) ctx.toast(error);
+    else close();
+    return;
   }
 
   try {
-    const saved = await ctx.postJson('/api/hardware', payload);
-    if (!saved.ok) {
-      ctx.toast(saved.status === 403
+    const response = await ctx.postJson('/api/hardware', payload);
+    if (!response.ok) {
+      ctx.toast(response.status === 403
         ? 'Оборудование нельзя менять во время процесса'
         : 'Не удалось сохранить оборудование');
       return;
     }
 
-    const tsaNode = document.getElementById('ds-tsa');
-    if (tsaNode) {
-      const tsa = Number(tsaNode.value);
-      if (Number.isFinite(tsa) && tsa >= 30 && tsa <= 120) {
-        await ctx.postJson('/api/config', { tsa_threshold_c: tsa });
-      }
+    const tsa = Number(document.getElementById('ds-tsa')?.value);
+    if (activeTab === 'sensors' && Number.isFinite(tsa) && tsa >= 30 && tsa <= 120) {
+      await ctx.postJson('/api/config', { tsa_threshold_c: tsa });
     }
 
-    hw = await saved.json().catch(() => hw);
+    hw = await response.json().catch(() => hw);
     ctx.toast('Оборудование сохранено');
     renderBody();
-    if (ctx.onSaved) ctx.onSaved();
+    ctx.onSaved?.();
   } catch (_) {
     ctx.toast('Не удалось сохранить');
   }
@@ -585,7 +584,7 @@ export function init(context) {
 
 export async function open(tab = 'mode') {
   ensureModal();
-  activeTab = TAB_TITLES[tab] ? tab : 'mode';
+  activeTab = TABS[tab] ? tab : 'mode';
   modal.classList.add('open');
   modal.setAttribute('aria-hidden', 'false');
   document.body.classList.add('modal-open');
@@ -595,11 +594,9 @@ export async function open(tab = 'mode') {
   renderTabs();
 
   await loadData();
-  if (activeTab === 'mode' && hw?.modes?.length) {
-    modeId = hw.modes[0].id;
-  }
+  if (activeTab === 'mode' && hw?.modes?.length) modeId = hw.modes[0].id;
   renderBody();
-  document.getElementById('ds-body')?.focus({ preventScroll: true });
+  body?.focus({ preventScroll: true });
 }
 
 export function close() {
@@ -608,5 +605,3 @@ export function close() {
   modal.setAttribute('aria-hidden', 'true');
   document.body.classList.remove('modal-open');
 }
-
-export const MODE_DATA = MODES;

@@ -126,7 +126,8 @@ def test_mode_tiles_are_always_visible_and_highlight_active(make_page, base_url)
 
     picker = page.locator("#mode-picker")
     assert picker.is_visible()
-    assert page.locator("#mode-picker [data-mode]").count() >= 6
+    # Плитки — тот же набор из 8 режимов, что отдаёт /api/hardware.
+    assert page.locator("#mode-picker [data-mode]").count() == 8
     active = page.locator('#mode-picker [data-mode="rectify"]')
     assert "active" in (active.get_attribute("class") or "")
     assert active.get_attribute("aria-pressed") == "true"
@@ -395,10 +396,15 @@ def test_dashboard_gear_opens_mode_settings(make_page, base_url, api_requests):
     assert "Режим" in page.locator("#ds-title").inner_text()
 
     # Матрица режима: обязательные данные, функции и настройки.
+    # Заголовки блоков выводятся капсом (text-transform), поэтому сравниваем
+    # без учёта регистра.
     body = page.locator("#ds-body")
-    assert "Обязательные данные" in body.inner_text()
-    assert "Функции режима" in body.inner_text()
-    assert "Что настраивается" in body.inner_text()
+    text = body.inner_text().lower()
+    assert "обязательные данные" in text
+    assert "функции режима" in text
+    assert "что настраивается" in text
+    # Список режимов в листе — все 8, как у плиток дашборда.
+    assert page.locator("#ds-mode option").count() == 8
 
     # Переключение на датчики: роли 1-Wire и порог ТСА.
     page.locator('[data-ds-tab="sensors"]').click()
@@ -417,6 +423,14 @@ def test_dashboard_gear_opens_mode_settings(make_page, base_url, api_requests):
     posts = [r for r in api_requests
              if r["path"] == "/api/hardware" and r["method"] == "POST"]
     assert posts, "сохранение исполнителей не отправило POST /api/hardware"
+    # Сохраняется только активная вкладка: карта датчиков не уходит.
+    payload = json.loads(posts[-1]["body"])
+    assert "temp" not in payload
+    assert "temp_backup" not in payload
+    assert set(payload["devices"]) == {
+        "reflux", "cooling", "water_valve", "vacuum_pump",
+        "stirrer", "doser", "valves",
+    }
 
 
 def test_dashboard_gear_saves_sensor_roles(make_page, base_url, api_requests):
@@ -439,3 +453,5 @@ def test_dashboard_gear_saves_sensor_roles(make_page, base_url, api_requests):
     body = json.loads(posts[-1]["body"])
     assert body["temp_backup"]["tank"] == 3
     assert body["temp"]["tank"] == 2
+    # Приводы с вкладки «Исполнители» этим сохранением не трогаются.
+    assert "reflux" not in body["devices"]

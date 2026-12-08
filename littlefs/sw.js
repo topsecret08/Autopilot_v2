@@ -3,7 +3,7 @@
 // Версия кэша привязана к прошивке: при обновлении FW_VERSION меняйте
 // CACHE_NAME, иначе браузер продолжит отдавать старый app shell.
 // API и WebSocket не кэшируются принципиально: это живые данные.
-const CACHE_NAME = 'automatika-v297-4';
+const CACHE_NAME = 'automatika-v297-5';
 const STATIC_ASSETS = [
   '/', '/index.html', '/widget.html',
   '/css/tokens.css', '/css/tokens.generated.css', '/css/components.css', '/css/widget.css',
