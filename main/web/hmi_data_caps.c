@@ -104,21 +104,29 @@ bool hmi_data_caps_parse(const char *json, size_t len, hmi_data_caps_t *out)
     return true;
 }
 
-void hmi_data_caps_to_json(const hmi_data_caps_t *caps, char *buf, size_t max)
+void hmi_data_caps_to_json(const hmi_data_caps_t *caps, int64_t now_ms,
+                           char *buf, size_t max)
 {
     if (!buf || max == 0) return;
     if (!caps || !caps->parsed) {
         snprintf(buf, max, "{\"probed\":false}");
         return;
     }
+    int64_t age_ms = 0;
+    if (caps->probed_at_ms > 0 && now_ms > caps->probed_at_ms) {
+        age_ms = now_ms - caps->probed_at_ms;
+    }
     snprintf(buf, max,
              "{\"probed\":true,\"version\":%d,\"status\":\"%s\","
+             "\"probed_at_ms\":%lld,\"age_ms\":%lld,\"truncated\":%s,"
              "\"hmi_sd_ready\":%s,\"file_read\":%s,\"file_write\":%s,"
              "\"manifest\":%s,\"logs\":%s,\"db_export\":%s,\"db_backup\":%s,"
              "\"bulk_transfer\":%s,\"bulk_import\":%s,"
              "\"write_enabled\":%s,\"auth_required\":%s,"
              "\"free_kb\":%lu,\"total_kb\":%lu}",
              caps->version, caps->status,
+             (long long)caps->probed_at_ms, (long long)age_ms,
+             caps->truncated ? "true" : "false",
              caps->hmi_sd_ready ? "true" : "false",
              caps->file_read ? "true" : "false",
              caps->file_write ? "true" : "false",

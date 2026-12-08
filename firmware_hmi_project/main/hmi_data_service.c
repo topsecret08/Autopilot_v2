@@ -166,10 +166,23 @@ static void hmi_upload_expire(void)
     }
 }
 
+#define HMI_CORS_ALLOW_HEADERS "Authorization, X-API-Key, Content-Type"
+#define HMI_CORS_EXPOSE_HEADERS \
+    "X-HMI-Upload-Id, X-HMI-Next-Offset, X-HMI-Chunk-Max, X-HMI-Complete, " \
+    "X-HMI-File-Size, X-HMI-Offset, X-HMI-Length, X-HMI-Backup-Id, " \
+    "X-HMI-Export-Table, X-HMI-Export-Format"
+
+/* actual-ответ: CORS нужен и на нём, если PWA читает X-HMI-* заголовки. */
+static void cors_actual(httpd_req_t *req)
+{
+    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+    httpd_resp_set_hdr(req, "Access-Control-Expose-Headers", HMI_CORS_EXPOSE_HEADERS);
+}
+
 static esp_err_t send_json(httpd_req_t *req, const char *json)
 {
     httpd_resp_set_type(req, "application/json");
-    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+    cors_actual(req);
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
     return httpd_resp_sendstr(req, json);
 }
@@ -181,7 +194,7 @@ static esp_err_t send_err(httpd_req_t *req, const char *status, const char *code
              "{\"error\":\"%s\",\"code\":\"%s\",\"reason\":\"%s\",\"storage_owner\":\"hmi_tf\"}",
              code, code, reason);
     httpd_resp_set_type(req, "application/json");
-    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+    cors_actual(req);
     httpd_resp_set_status(req, status);
     return httpd_resp_sendstr(req, json);
 }
@@ -1047,7 +1060,7 @@ static esp_err_t h_db_export(httpd_req_t *req)
         httpd_resp_set_hdr(req, "X-HMI-Export-Table", table);
         httpd_resp_set_hdr(req, "X-HMI-Export-Format", "jsonl");
     }
-    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+    cors_actual(req);
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
 
     static char chunk[HMI_DB_CHUNK_MAX + 64];
@@ -1298,6 +1311,25 @@ static const httpd_uri_t s_uri_upload_abort = {
     .handler = h_upload_abort,
 };
 
+/* CORS preflight: браузер спрашивает OPTIONS до PUT/POST с Authorization или
+ * X-API-Key. Аутентификации здесь нет намеренно — иначе preflight всегда 401. */
+static esp_err_t h_cors_preflight(httpd_req_t *req)
+{
+    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+    httpd_resp_set_hdr(req, "Access-Control-Allow-Headers", HMI_CORS_ALLOW_HEADERS);
+    httpd_resp_set_hdr(req, "Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
+    httpd_resp_set_hdr(req, "Access-Control-Expose-Headers", HMI_CORS_EXPOSE_HEADERS);
+    httpd_resp_set_hdr(req, "Access-Control-Max-Age", "600");
+    httpd_resp_set_status(req, "204 No Content");
+    return httpd_resp_send(req, NULL, 0);
+}
+
+static const httpd_uri_t s_uri_preflight = {
+    .uri = "/api/hmi-storage/*",
+    .method = HTTP_OPTIONS,
+    .handler = h_cors_preflight,
+};
+
 static esp_err_t h_wifi(httpd_req_t *req)
 {
     if (!check_auth(req)) {
@@ -1458,6 +1490,7 @@ static void ip_event_handler(void *arg, esp_event_base_t base, int32_t id, void 
             cfg.lru_purge_enable = true;
             cfg.max_uri_handlers = 16;
             if (httpd_start(&s_server, &cfg) == ESP_OK) {
+                httpd_register_uri_handler(s_server, &s_uri_preflight);
                 httpd_register_uri_handler(s_server, &s_uri_status);
                 httpd_register_uri_handler(s_server, &s_uri_manifest);
                 httpd_register_uri_handler(s_server, &s_uri_file);

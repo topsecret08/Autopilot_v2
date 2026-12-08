@@ -1,6 +1,7 @@
 #pragma once
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 /*
  * Разбор ответа HMI data service `GET /status`.
@@ -28,6 +29,10 @@ typedef struct {
     bool auth_required;
     unsigned long free_kb;
     unsigned long total_kb;
+
+    /* Заполняет проба контроллера, а не парсер ответа. */
+    bool truncated;        /* тело обрезано буфером: часть флагов может быть false */
+    int64_t probed_at_ms;  /* когда выполнялась проба, 0 — пробы не было */
 } hmi_data_caps_t;
 
 /* Заполняет out разобранными возможностями. Возвращает false, если тело не
@@ -37,5 +42,6 @@ typedef struct {
 bool hmi_data_caps_parse(const char *json, size_t len, hmi_data_caps_t *out);
 
 /* Компактный JSON для discovery-блока /api/storage/status. Для неразобранного
- * ответа печатает {"probed":false}. */
-void hmi_data_caps_to_json(const hmi_data_caps_t *caps, char *buf, size_t max);
+ * ответа печатает {"probed":false}. now_ms — текущее время для age_ms. */
+void hmi_data_caps_to_json(const hmi_data_caps_t *caps, int64_t now_ms,
+                           char *buf, size_t max);

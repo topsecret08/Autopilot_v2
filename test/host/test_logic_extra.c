@@ -232,10 +232,19 @@ static void test_hmi_data_caps(void) {
     CHECK(caps.auth_required);
     CHECK(caps.free_kb == 1234 && caps.total_kb == 5678);
 
-    char js[512];
-    hmi_data_caps_to_json(&caps, js, sizeof(js));
+    char js[640];
+    hmi_data_caps_to_json(&caps, 1000, js, sizeof(js));
     CHECK(strstr(js, "\"db_export\":true") != NULL);
     CHECK(strstr(js, "\"total_kb\":5678") != NULL);
+    CHECK(strstr(js, "\"truncated\":false") != NULL);
+    CHECK(strstr(js, "\"probed_at_ms\":0") != NULL);
+
+    /* Метаданные пробы живут в том же JSON: возраст и флаг обрезки. */
+    caps.probed_at_ms = 400;
+    caps.truncated = true;
+    hmi_data_caps_to_json(&caps, 1900, js, sizeof(js));
+    CHECK(strstr(js, "\"age_ms\":1500") != NULL);
+    CHECK(strstr(js, "\"truncated\":true") != NULL);
 
     /* чужой сервис и обрезанное тело — не наш ответ */
     const char *other = "{\"service\":\"something_else\"}";
@@ -244,7 +253,7 @@ static void test_hmi_data_caps(void) {
     CHECK(!hmi_data_caps_parse(body, strlen(body) - 1, &caps));
 
     hmi_data_caps_t empty = {0};
-    hmi_data_caps_to_json(&empty, js, sizeof(js));
+    hmi_data_caps_to_json(&empty, 1000, js, sizeof(js));
     CHECK(strcmp(js, "{\"probed\":false}") == 0);
 }
 
