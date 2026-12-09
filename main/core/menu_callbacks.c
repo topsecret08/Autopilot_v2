@@ -9,6 +9,7 @@
 #include "core/sd_content.h"
 #include "core/storage.h"
 #include <sys/stat.h>
+#include <string.h>
 #include "cJSON.h"
 #include "modes/mode_base.h"
 #include "modes/beer_recipe.h"
@@ -231,7 +232,7 @@ void cb_ai_export(void *c) { (void)c;
              "{\"threshold\":%.6f,\"samples\":%u,\"level\":%u}",
              st ? st->threshold : 0.0f,
              (unsigned)anomaly_samples(),
-             st ? st->level : 0);
+             (unsigned)(st ? st->level : 0));
     if (storage_write_file("/sdcard/ai/model.json", buf, strlen(buf)))
         ui_toast("AI экспортирован: /sdcard/ai/model.json");
     else

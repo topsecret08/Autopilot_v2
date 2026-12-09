@@ -2,7 +2,7 @@
 
 Сгенерировано `tools/gen_api_docs.py` из таблиц маршрутов `main/web/web_api.c` и `firmware_hmi_project/main/hmi_data_service.c`.
 
-Всего маршрутов: 133.
+Всего маршрутов: 135.
 
 ## HTTP API контроллера
 
@@ -137,6 +137,8 @@
 | `GET` | `/api/hmi-storage/db/backup/*` | `h_db_backup_get` | ключ |
 | `GET` | `/api/hmi-storage/db/export` | `h_db_export` | ключ |
 | `GET` | `/api/hmi-storage/file` | `h_file` | ключ |
+| `POST` | `/api/hmi-storage/import` | `h_upload_import` | ключ |
+| `POST` | `/api/hmi-storage/import/*` | `h_upload_import` | ключ |
 | `GET` | `/api/hmi-storage/logs` | `h_logs` | ключ |
 | `GET` | `/api/hmi-storage/manifest` | `h_manifest` | ключ |
 | `GET` | `/api/hmi-storage/status` | `h_status` | ключ |
