@@ -1087,11 +1087,6 @@ static uint32_t hmi_crc32_feed(uint32_t crc, const uint8_t *data, size_t len)
     return crc;
 }
 
-static uint32_t hmi_crc32(const uint8_t *data, size_t len)
-{
-    return hmi_crc32_feed(0xFFFFFFFFu, data, len) ^ 0xFFFFFFFFu;
-}
-
 esp_err_t hmi_can_profile_name(int slot, char *out, size_t max)
 {
     if (!out || max == 0) return ESP_ERR_INVALID_ARG;

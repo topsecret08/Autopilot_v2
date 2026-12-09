@@ -431,6 +431,18 @@ static void set_str_if_changed(lv_obj_t *lbl, const char *text)
     lv_label_set_text(lbl, text);
 }
 
+/* Имена стадий proc_stage_t — те же строки, что в контроллере
+ * (state_stage_name), чтобы HMI и контроллер говорили одинаково. */
+static const char *stage_name(uint8_t stg)
+{
+    static const char *n[] = {
+        "Ожидание", "Нагрев", "Стабилизация", "Головы", "Тело",
+        "Хвосты", "Охлаждение", "Готово", "Проверка", "Разгон",
+        "Работа", "Ошибка"
+    };
+    return stg < 12 ? n[stg] : "?";
+}
+
 static void fmt_uptime(uint32_t sec, char *out, size_t len)
 {
     unsigned d = sec / 86400u;
@@ -1011,8 +1023,8 @@ static void dash_apply(screen_ctx_t *c)
         set_text_if_changed(c->lbl[1], "%.0f%% · %lu мл",
                               (double)tm->p, (unsigned long)tm->body);
         if (c->lbl[4])
-            set_text_if_changed(c->lbl[4], "стадия %u · %s",
-                                  (unsigned)tm->stg, up);
+            set_text_if_changed(c->lbl[4], "%s · %s",
+                                  stage_name(tm->stg), up);
         break;
     case 1: { /* ректификация: ΔT — главный показатель качества */
         float dt = finite_or(c->pf_val[4], 0.0f);
@@ -1025,8 +1037,8 @@ static void dash_apply(screen_ctx_t *c)
             lv_color_to32(want))
             lv_obj_set_style_text_color(c->lbl[1], want, 0);
         if (c->lbl[4])
-            set_text_if_changed(c->lbl[4], "%lu мл · стадия %u",
-                                  (unsigned long)tm->body, (unsigned)tm->stg);
+            set_text_if_changed(c->lbl[4], "%lu мл · %s",
+                                  (unsigned long)tm->body, stage_name(tm->stg));
         break;
     }
     case 2: /* пивоварня */
@@ -1035,20 +1047,18 @@ static void dash_apply(screen_ctx_t *c)
         set_text_if_changed(c->lbl[1], "ур. %u%% · %.0f%%",
                               (unsigned)tm->lv, (double)tm->p);
         if (c->lbl[4])
-            set_text_if_changed(c->lbl[4], "%s · стадия %u", up,
-                                  (unsigned)tm->stg);
+            set_text_if_changed(c->lbl[4], "%s · %s", up, stage_name(tm->stg));
         break;
-    case 3: /* ПВК */
+    case 3: /* ПВК: T рубашки, давление PT-506, уровень/мощность */
+        set_text_if_changed(c->lbl[0], link ? "%.1f °C" : "нет данных",
+                              (double)c->pf_val[3]);
         if (link && tm->pt506_bar >= 0 && tm->pt506_bar <= 10)
-            set_text_if_changed(c->lbl[0], "%.1f °C · %.2f бар",
-                                  (double)c->pf_val[3], (double)tm->pt506_bar);
+            set_text_if_changed(c->lbl[1], "%.2f бар", (double)tm->pt506_bar);
         else
-            set_str_if_changed(c->lbl[0], "нет данных PT-506");
-        set_text_if_changed(c->lbl[1], "ур. %u%% · %.0f%%",
-                              (unsigned)tm->lv, (double)tm->p);
+            set_str_if_changed(c->lbl[1], "нет данных");
         if (c->lbl[4])
-            set_text_if_changed(c->lbl[4], "стадия %u · %s",
-                                  (unsigned)tm->stg, up);
+            set_text_if_changed(c->lbl[4], "ур. %u%% · %.0f%%",
+                                  (unsigned)tm->lv, (double)tm->p);
         break;
     case 4: /* НБК */
         set_text_if_changed(c->lbl[0], link ? "%.1f °C" : "нет данных",
@@ -1086,8 +1096,7 @@ static void dash_apply(screen_ctx_t *c)
         set_text_if_changed(c->lbl[1], "ур. %u%% · %.0f%%",
                               (unsigned)tm->lv, (double)tm->p);
         if (c->lbl[4])
-            set_text_if_changed(c->lbl[4], "%s · стадия %u", up,
-                                  (unsigned)tm->stg);
+            set_text_if_changed(c->lbl[4], "%s · %s", up, stage_name(tm->stg));
         break;
     default:
         set_text_if_changed(c->lbl[0], "%.1f / %.1f °C", (double)tc,
@@ -1100,8 +1109,8 @@ static void dash_apply(screen_ctx_t *c)
     set_text_if_changed(c->lbl[2], "МОЩНОСТЬ %u%%", (unsigned)tm->p);
 
     if (c->lbl[3]) {
-        set_text_if_changed(c->lbl[3], "CAN: %s · стадия %u",
-                            link ? "ЕСТЬ" : "НЕТ", (unsigned)tm->stg);
+        set_text_if_changed(c->lbl[3], "CAN: %s · %s",
+                            link ? "ЕСТЬ" : "НЕТ", stage_name(tm->stg));
         lv_color_t want = link ? C_GREEN : C_ORANGE;
         if (lv_color_to32(lv_obj_get_style_text_color(c->lbl[3], 0)) !=
             lv_color_to32(want))
