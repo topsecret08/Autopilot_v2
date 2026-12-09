@@ -10,7 +10,22 @@
 #include <string.h>
 #include <stdlib.h>
 
+// main/ai/nn_pie.c: полносвязный int8-инференс через esp-nn.
+void nn_forward_pie(const int8_t *input, const int8_t *w1, const int8_t *b1,
+                    int8_t *hidden, const int8_t *w2, const int8_t *b2,
+                    int8_t *output, int in_dim, int hid_dim, int out_dim,
+                    float in_scale, float out_scale);
+
 #define TM_HID 12
+
+// int8-шкала nn_pie: 127 == 1.0 для весов и скрытого слоя.
+#define TM_Q_SCALE 127.0f
+// Вход нормализован, поэтому int8 покрывает ±TM_IN_SCALE (штук сигм).
+// За этими пределами значения упираются в насыщение.
+#define TM_IN_SCALE 4.0f
+// Выход регрессии в шкале int8: 127 == TM_OUT_SCALE.
+// Тот же предел, что у метки при обучении (см. tiny_ml_train_step).
+#define TM_OUT_SCALE 3.0f
 
 static int8_t  s_w1[TM_INPUTS * TM_HID];
 static int8_t  s_b1[TM_HID];
@@ -50,18 +65,26 @@ static void normalize(const tm_input_t *in, float *out) {
         out[i] = (raw[i] - s_mean[i]) / (s_std[i] + 1e-5f);
 }
 
+// Квантование входа в int8-шкалу nn_pie: 127 == TM_IN_SCALE, с насыщением.
+static int8_t q8(float v) {
+    float s = v * (TM_Q_SCALE / TM_IN_SCALE);
+    if (s > 127.0f) s = 127.0f;
+    if (s < -127.0f) s = -127.0f;
+    return (int8_t)(s >= 0 ? (s + 0.5f) : (s - 0.5f));
+}
+
+// Инференс идёт через esp-nn (nn_forward_pie).
 static float forward(const float *x) {
-    float h[TM_HID];
-    for (int j = 0; j < TM_HID; j++) {
-        float s = s_b1[j] / 127.0f;
-        for (int i = 0; i < TM_INPUTS; i++)
-            s += x[i] * s_w1[i * TM_HID + j] / 127.0f;
-        h[j] = (s > 0) ? s : 0;
-    }
-    float out = s_b2 / 127.0f;
-    for (int j = 0; j < TM_HID; j++)
-        out += h[j] * s_w2[j] / 127.0f;
-    return out * s_out_std + s_out_mean;
+    int8_t in[TM_INPUTS];
+    int8_t hid[TM_HID];
+    int8_t out = 0;
+
+    for (int i = 0; i < TM_INPUTS; i++) in[i] = q8(x[i]);
+
+    nn_forward_pie(in, s_w1, s_b1, hid, s_w2, &s_b2, &out,
+                   TM_INPUTS, TM_HID, 1, TM_IN_SCALE, TM_OUT_SCALE);
+
+    return (float)out * (TM_OUT_SCALE / TM_Q_SCALE) * s_out_std + s_out_mean;
 }
 
 void tiny_ml_init(void) {
@@ -124,7 +147,7 @@ void tiny_ml_train_step(void) {
     for (int j = 0; j < TM_HID; j++) {
         float s = s_b1[j] / 127.0f;
         for (int i = 0; i < TM_INPUTS; i++)
-            s += x[i] * s_w1[i * TM_HID + j] / 127.0f;
+            s += x[i] * s_w1[j * TM_INPUTS + i] / 127.0f;
         h[j] = (s > 0) ? s : 0;
     }
     float out = s_b2 / 127.0f;
@@ -146,8 +169,8 @@ void tiny_ml_train_step(void) {
         float nb = s_b1[j] / 127.0f - lr * gh;
         s_b1[j] = (int8_t)(fmaxf(-1, fminf(1, nb)) * 127);
         for (int i = 0; i < TM_INPUTS; i++) {
-            float w = s_w1[i * TM_HID + j] / 127.0f - lr * gh * x[i];
-            s_w1[i * TM_HID + j] = (int8_t)(fmaxf(-1, fminf(1, w)) * 127);
+            float w = s_w1[j * TM_INPUTS + i] / 127.0f - lr * gh * x[i];
+            s_w1[j * TM_INPUTS + i] = (int8_t)(fmaxf(-1, fminf(1, w)) * 127);
         }
     }
 }
