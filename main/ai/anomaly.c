@@ -2,6 +2,7 @@
 #include "core/events.h"
 #include "core/state.h"
 #include "core/watchdog.h"
+#include "hal/baro.h"
 #include "web/telegram_notify.h"
 #include "nvs.h"
 #include "esp_timer.h"
@@ -26,19 +27,29 @@ static anomaly_state_t s_state = { .threshold = 0.15f };
 static nvs_handle_t s_nvs;
 static bool s_init = false;
 
-// Шкала каждого входа: 1.0 в нормированных единицах = столько физических.
+// Нормировка входа: (значение - смещение) / шкала.
+// Для датчиков смещение 0, для условий помещения — опорные значения.
+static const float RAW_OFFSET[ANOM_INPUTS] = {
+    0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+    1013.0f,   // атмосферное давление относительно нормального
+    20.0f,     // температура помещения относительно 20 °C
+};
+
 static const float RAW_SCALE[ANOM_INPUTS] = {
     120.0f, 120.0f, 130.0f, 4.0f, 100.0f, 100.0f, 20.0f, 5.0f,
+    10.0f,     // 1.0 = 10 гПа
+    10.0f,     // 1.0 = 10 °C
 };
 
 static const char *const SENSOR_NAME[ANOM_INPUTS] = {
     "куб", "царга", "рубашка", "давление", "мощность", "клапан", "поток", "dT/dt",
+    "атм. давление", "темп. помещения",
 };
 
 // Для каких входов ищем залипание. Мощность и клапан держат значение штатно,
 // dT/dt — вычисляемая величина.
 static const bool SENSOR_STUCK_CHECK[ANOM_INPUTS] = {
-    true, true, true, true, false, false, true, false,
+    true, true, true, true, false, false, true, false, true, true,
 };
 
 // Правила подтверждения и уровней.
@@ -63,8 +74,10 @@ static void raw_values(const anomaly_input_t *in, float *raw) {
     const float v[ANOM_INPUTS] = {
         in->cube_temp, in->column_temp, in->jacket_temp, in->pressure,
         in->power, in->valve_body, in->flow, in->dT_dt,
+        in->baro_hpa, in->ambient_temp,
     };
-    for (int i = 0; i < ANOM_INPUTS; i++) raw[i] = v[i] / RAW_SCALE[i];
+    for (int i = 0; i < ANOM_INPUTS; i++)
+        raw[i] = (v[i] - RAW_OFFSET[i]) / RAW_SCALE[i];
 }
 
 static void normalize(const anomaly_input_t *in, float *out) {
@@ -89,13 +102,22 @@ static void forward(const float *x, float *h, float *y) {
     }
 }
 
+// Царга не может быть заметно горячее точки кипения при текущем
+// атмосферном давлении. Правило действует, пока нет избыточного давления.
+static bool above_boiling(const anomaly_input_t *in) {
+    if (in->baro_hpa < 300.0f || in->baro_hpa > 1200.0f) return false;
+    if (in->pressure >= 0.2f) return false;   // под давлением кипит выше
+    return in->column_temp > baro_boiling_point_c(in->baro_hpa) + 5.0f;
+}
+
 // Причина: сначала жёсткие пределы, потом залипание, потом худший остаток.
 static void set_reason(const anomaly_input_t *in, int stuck, int worst) {
     const char *hard = NULL;
     if (in->cube_temp > 105.0f) hard = "Перегрев куба";
-    else if (in->column_temp > 95.0f) hard = "Перегрев царги";
     else if (in->pressure > 2.5f) hard = "Высокое давление";
     else if (in->flow < 0.3f) hard = "Нет потока";
+    else if (above_boiling(in)) hard = "Царга выше точки кипения";
+    else if (in->column_temp > 95.0f) hard = "Перегрев царги";
 
     if (hard) {
         snprintf(s_state.reason, sizeof(s_state.reason), "%s", hard);
@@ -113,6 +135,7 @@ static void set_reason(const anomaly_input_t *in, int stuck, int worst) {
 // 2 — авария, 1 — предупреждение.
 static uint8_t level_at_trigger(float err, const anomaly_input_t *in) {
     if (in->cube_temp > 105.0f || in->pressure > 2.5f) return 2;
+    if (above_boiling(in)) return 2;
     return (err >= s_state.threshold * ANOM_ALARM_RATIO) ? 2 : 1;
 }
 
@@ -241,7 +264,7 @@ void anomaly_observe(const anomaly_input_t *in) {
         return;
     }
 
-    bool bad = (err > s_state.threshold) || (stuck >= 0);
+    bool bad = (err > s_state.threshold) || (stuck >= 0) || above_boiling(in);
     if (bad) {
         if (s_bad < 255) s_bad++;
         s_good = 0;
@@ -371,6 +394,7 @@ void anomaly_task(void *arg) {
         prev_cube = st->cube_temp;
         prev_us = now_us;
 
+        // Условия помещения: барометр BMP280. Без датчика — нормальные значения.
         anomaly_input_t in = {
             .cube_temp = st->cube_temp,
             .column_temp = st->column_temp,
@@ -380,6 +404,9 @@ void anomaly_task(void *arg) {
             .valve_body = st->valve_body_pct,
             .flow = st->flow_lpm,
             .dT_dt = dtdt,
+            .baro_hpa = baro_get_pressure_hpa(),
+            .ambient_temp = isfinite(baro_get_temperature_c())
+                                ? baro_get_temperature_c() : 20.0f,
         };
         if (st->is_running) anomaly_observe(&in);
 
