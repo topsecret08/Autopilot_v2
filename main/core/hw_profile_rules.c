@@ -54,8 +54,12 @@ void hw_profile_check(const hw_profile_t *p, uint8_t onewire_count,
     case PROCESS_FERMENT:
         if (!cube && !tank) reason = "нужен датчик температуры";
         break;
-    case PROCESS_DISTILL:
     case PROCESS_BEER:
+        // Пивоварня работает от датчика куба или от датчика бака (ЦКТ):
+        // mode_beer.c читает куб, а если его нет — бак.
+        if (!cube && !tank) reason = "нужен датчик куба или бака";
+        break;
+    case PROCESS_DISTILL:
     case PROCESS_DOUBLE:
     case PROCESS_GABRIEL:
         if (!cube) reason = "нужен датчик куба";
