@@ -78,8 +78,8 @@ static esp_err_t load_or_gen_keys(void) {
         /* export public point uncompressed */
         pub[0] = 0x04;
         size_t plen = 32;
-        mbedtls_mpi_write_binary(&s_key.MBEDTLS_PRIVATE(Q).X, pub + 1, plen);
-        mbedtls_mpi_write_binary(&s_key.MBEDTLS_PRIVATE(Q).Y, pub + 1 + 32, plen);
+        mbedtls_mpi_write_binary(&s_key.MBEDTLS_PRIVATE(Q).MBEDTLS_PRIVATE(X), pub + 1, plen);
+        mbedtls_mpi_write_binary(&s_key.MBEDTLS_PRIVATE(Q).MBEDTLS_PRIVATE(Y), pub + 1 + 32, plen);
         nvs_set_blob(h, "vapid_priv", priv, 32);
         nvs_set_blob(h, "vapid_pub", pub, 65);
         nvs_commit(h);
@@ -88,10 +88,10 @@ static esp_err_t load_or_gen_keys(void) {
         mbedtls_ecp_group_load(&s_key.MBEDTLS_PRIVATE(grp), MBEDTLS_ECP_DP_SECP256R1);
         mbedtls_mpi_read_binary(&s_key.MBEDTLS_PRIVATE(d), priv, 32);
         /* load Q */
-        mbedtls_mpi_read_binary(&s_key.MBEDTLS_PRIVATE(Q).X, pub + 1, 32);
-        mbedtls_mpi_read_binary(&s_key.MBEDTLS_PRIVATE(Q).Y, pub + 1 + 32, 32);
-        s_key.MBEDTLS_PRIVATE(Q).Z.p = NULL;
-        mbedtls_mpi_lset(&s_key.MBEDTLS_PRIVATE(Q).Z, 1);
+        mbedtls_mpi_read_binary(&s_key.MBEDTLS_PRIVATE(Q).MBEDTLS_PRIVATE(X), pub + 1, 32);
+        mbedtls_mpi_read_binary(&s_key.MBEDTLS_PRIVATE(Q).MBEDTLS_PRIVATE(Y), pub + 1 + 32, 32);
+        s_key.MBEDTLS_PRIVATE(Q).MBEDTLS_PRIVATE(Z).p = NULL;
+        mbedtls_mpi_lset(&s_key.MBEDTLS_PRIVATE(Q).MBEDTLS_PRIVATE(Z), 1);
     }
     /* reconstruct pub buffer if loaded */
     if (err == ESP_OK) {
@@ -235,7 +235,8 @@ static void send_one(sub_t *s) {
     memset(sig, 0, 64);
     size_t rlen = mbedtls_mpi_size(&r);
     size_t slen = mbedtls_mpi_size(&ss);
-    if (rlen > 32) rlen = 32; if (slen > 32) slen = 32;
+    if (rlen > 32) rlen = 32;
+    if (slen > 32) slen = 32;
     mbedtls_mpi_write_binary(&r, sig + (32 - rlen), rlen);
     mbedtls_mpi_write_binary(&ss, sig + 32 + (32 - slen), slen);
     mbedtls_mpi_free(&r); mbedtls_mpi_free(&ss);
