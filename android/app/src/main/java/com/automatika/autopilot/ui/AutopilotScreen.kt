@@ -851,17 +851,27 @@ private fun BoostSettingsDialog(
 @Composable
 private fun QuickReference(onOpen: (RefTab) -> Unit) {
     HmiSection("Справочник")
+    // Короткие отступы: на узком экране значок и подпись остаются в одной строке кнопки.
+    val tight = PaddingValues(horizontal = 10.dp)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(RefTab.CALC, RefTab.RECIPES).forEach { tab ->
-            OutlinedButton(onClick = { onOpen(tab) }, modifier = Modifier.weight(1f)) {
-                Text("${tab.icon} ${tab.title}")
+            OutlinedButton(
+                onClick = { onOpen(tab) },
+                contentPadding = tight,
+                modifier = Modifier.weight(1f),
+            ) {
+                Text("${tab.icon} ${tab.title}", maxLines = 1)
             }
         }
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(RefTab.HELP, RefTab.DOCS).forEach { tab ->
-            OutlinedButton(onClick = { onOpen(tab) }, modifier = Modifier.weight(1f)) {
-                Text("${tab.icon} ${tab.title}")
+            OutlinedButton(
+                onClick = { onOpen(tab) },
+                contentPadding = tight,
+                modifier = Modifier.weight(1f),
+            ) {
+                Text("${tab.icon} ${tab.title}", maxLines = 1)
             }
         }
     }
