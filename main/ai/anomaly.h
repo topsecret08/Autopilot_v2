@@ -2,7 +2,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define ANOM_INPUTS 8
+#define ANOM_INPUTS 10
 
 typedef struct {
     float cube_temp;
@@ -13,6 +13,9 @@ typedef struct {
     float valve_body;
     float flow;
     float dT_dt;
+    // Условия помещения: атмосферное давление (гПа) и температура у платы (°C).
+    float baro_hpa;
+    float ambient_temp;
 } anomaly_input_t;
 
 typedef struct {
