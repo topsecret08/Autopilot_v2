@@ -23,6 +23,7 @@
 | `test_level_logic.c` | Датчик уровня. |
 | `test_loop_verify.c` | Проверка основного цикла управления. |
 | `test_physics.c` | Тесты. |
+| `test_predictor_counters.c` | Счётчики предсказателей не переполняются после 65 535 наблюдений. |
 | `test_pid_metrics.c` | ПИД-регулирование. |
 | `test_pump_doser.c` | Дозирование и насос. |
 | `test_readback_relay.c` | Тесты. |

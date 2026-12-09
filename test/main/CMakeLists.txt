@@ -35,6 +35,7 @@ idf_component_register(
         "test_readback_relay.c"
         "test_stepper.c"
         "test_hw_profile.c"
+        "test_predictor_counters.c"
         "${PROD_DIR}/hal/temp_filter.c"
         "${PROD_DIR}/hal/sensor_pipeline.c"
         "${PROD_DIR}/control/select_algorithm.c"
@@ -65,6 +66,9 @@ idf_component_register(
         "${PROD_DIR}/hal/sensor_trust.c"
         "${PROD_DIR}/hal/zone_consensus.c"
         "${PROD_DIR}/script/capability.c"
+        "${PROD_DIR}/ai/screen_registry.c"
+        "${PROD_DIR}/ai/page_predictor.c"
+        "${PROD_DIR}/ai/action_predictor.c"
     INCLUDE_DIRS
         "."
         "${PROD_DIR}"
@@ -74,6 +78,7 @@ idf_component_register(
         "${PROD_DIR}/control"
         "${PROD_DIR}/verify"
         "${PROD_DIR}/script"
+        "${PROD_DIR}/ai"
     PRIV_REQUIRES
         unity
         driver
