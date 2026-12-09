@@ -71,27 +71,27 @@ static esp_err_t load_or_gen_keys(void) {
         int rc = mbedtls_ecp_gen_key(MBEDTLS_ECP_DP_SECP256R1, &s_key, rng_cb, NULL);
         if (rc != 0) { nvs_close(h); return ESP_FAIL; }
         /* export private D */
-        size_t dlen = mbedtls_mpi_size(&s_key.d);
+        size_t dlen = mbedtls_mpi_size(&s_key.MBEDTLS_PRIVATE(d));
         if (dlen > 32) dlen = 32;
         memset(priv, 0, 32);
-        mbedtls_mpi_write_binary(&s_key.d, priv + (32 - dlen), dlen);
+        mbedtls_mpi_write_binary(&s_key.MBEDTLS_PRIVATE(d), priv + (32 - dlen), dlen);
         /* export public point uncompressed */
         pub[0] = 0x04;
         size_t plen = 32;
-        mbedtls_mpi_write_binary(&s_key.Q.X, pub + 1, plen);
-        mbedtls_mpi_write_binary(&s_key.Q.Y, pub + 1 + 32, plen);
+        mbedtls_mpi_write_binary(&s_key.MBEDTLS_PRIVATE(Q).X, pub + 1, plen);
+        mbedtls_mpi_write_binary(&s_key.MBEDTLS_PRIVATE(Q).Y, pub + 1 + 32, plen);
         nvs_set_blob(h, "vapid_priv", priv, 32);
         nvs_set_blob(h, "vapid_pub", pub, 65);
         nvs_commit(h);
     } else {
         mbedtls_ecp_keypair_init(&s_key);
-        mbedtls_ecp_group_load(&s_key.grp, MBEDTLS_ECP_DP_SECP256R1);
-        mbedtls_mpi_read_binary(&s_key.d, priv, 32);
+        mbedtls_ecp_group_load(&s_key.MBEDTLS_PRIVATE(grp), MBEDTLS_ECP_DP_SECP256R1);
+        mbedtls_mpi_read_binary(&s_key.MBEDTLS_PRIVATE(d), priv, 32);
         /* load Q */
-        mbedtls_mpi_read_binary(&s_key.Q.X, pub + 1, 32);
-        mbedtls_mpi_read_binary(&s_key.Q.Y, pub + 1 + 32, 32);
-        s_key.Q.Z.p = NULL;
-        mbedtls_mpi_lset(&s_key.Q.Z, 1);
+        mbedtls_mpi_read_binary(&s_key.MBEDTLS_PRIVATE(Q).X, pub + 1, 32);
+        mbedtls_mpi_read_binary(&s_key.MBEDTLS_PRIVATE(Q).Y, pub + 1 + 32, 32);
+        s_key.MBEDTLS_PRIVATE(Q).Z.p = NULL;
+        mbedtls_mpi_lset(&s_key.MBEDTLS_PRIVATE(Q).Z, 1);
     }
     /* reconstruct pub buffer if loaded */
     if (err == ESP_OK) {
@@ -225,7 +225,7 @@ static void send_one(sub_t *s) {
 
     mbedtls_mpi r, ss;
     mbedtls_mpi_init(&r); mbedtls_mpi_init(&ss);
-    int rc = mbedtls_ecdsa_sign(&s_key.grp, &r, &ss, &s_key.d, hash, 32, rng_cb, NULL);
+    int rc = mbedtls_ecdsa_sign(&s_key.MBEDTLS_PRIVATE(grp), &r, &ss, &s_key.MBEDTLS_PRIVATE(d), hash, 32, rng_cb, NULL);
     if (rc != 0) {
         mbedtls_mpi_free(&r); mbedtls_mpi_free(&ss);
         ESP_LOGW(TAG, "sign failed %d", rc);
