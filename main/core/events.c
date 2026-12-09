@@ -1,6 +1,7 @@
 #include "events.h"
 #include "mem_attr.h"
 #include "config.h"
+#include "flash_fs.h"
 #include "storage.h"
 #include "sd_resilience.h"
 #include "esp_timer.h"
@@ -8,8 +9,10 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include <stdarg.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/stat.h>
 
 #define MAX_EVENTS 200
 static LARGE_BSS_ATTR event_t ring[MAX_EVENTS];
@@ -71,15 +74,53 @@ void events_clear(void) {
     xSemaphoreGive(mtx);
 }
 
-void events_export_csv(const char *path) {
+// Журнал для кнопки «Конец работы»: лежит во внутренней flash и
+// переживает перезагрузку. Файл один и перезаписывается целиком.
+#define EVENTS_LOG_DIR   LFS_MOUNT_POINT "/logs"
+#define EVENTS_LOG_FILE  EVENTS_LOG_DIR "/events_finish.csv"
+#define EVENTS_LOG_TMP   EVENTS_LOG_DIR "/events_finish.csv.tmp"
+
+const char *events_log_path(void) { return EVENTS_LOG_FILE; }
+
+int events_save_csv(const char *path) {
+    if (!path || !mtx) return -1;
+
+    xSemaphoreTake(mtx, portMAX_DELAY);
     FILE *f = fopen(path, "w");
-    if (!f) return;
+    if (!f) {
+        xSemaphoreGive(mtx);
+        return -1;
+    }
     fprintf(f, "timestamp_ms,type,message\n");
+    int n = 0;
     for (size_t i = 0; i < ring_count; i++) {
         size_t idx = (ring_head + MAX_EVENTS - ring_count + i) % MAX_EVENTS;
-        fprintf(f, "%lu,%d,%s\n", ring[idx].timestamp_ms, ring[idx].type, ring[idx].msg);
+        fprintf(f, "%lu,%d,%s\n",
+                (unsigned long)ring[idx].timestamp_ms, (int)ring[idx].type,
+                ring[idx].msg);
+        n++;
     }
-    fclose(f);
+    bool ok = (fclose(f) == 0);
+    xSemaphoreGive(mtx);
+    return ok ? n : -1;
+}
+
+int events_save_log(char *out_path, size_t cap) {
+    if (!flash_fs_ready()) return -1;
+    mkdir(EVENTS_LOG_DIR, 0755);   // EEXIST безопасен
+
+    // Пишем во временный файл и переименовываем: оборванная запись не
+    // испортит предыдущий журнал.
+    int n = events_save_csv(EVENTS_LOG_TMP);
+    if (n < 0) return -1;
+    if (rename(EVENTS_LOG_TMP, EVENTS_LOG_FILE) != 0) return -1;
+
+    if (out_path && cap) snprintf(out_path, cap, "%s", EVENTS_LOG_FILE);
+    return n;
+}
+
+void events_export_csv(const char *path) {
+    (void)events_save_csv(path);
 }
 
 const char* events_type_name(event_type_t t) {

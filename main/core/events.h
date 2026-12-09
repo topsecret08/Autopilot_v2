@@ -22,5 +22,12 @@ event_t*    events_get(size_t *count);
 int         events_read_after(size_t *cursor, event_t *out, int max);
 void        events_clear(void);
 void        events_export_csv(const char *path);
+// Записать кольцо событий в CSV. Возвращает число строк или -1.
+int         events_save_csv(const char *path);
+// Сохранить журнал во внутреннюю flash: /lfs/logs/events_finish.csv.
+// Возвращает число событий или -1; путь пишет в out_path.
+int         events_save_log(char *out_path, size_t cap);
+// Путь последнего сохранённого журнала (константа).
+const char* events_log_path(void);
 void        events_task(void *arg);
 const char* events_type_name(event_type_t t);

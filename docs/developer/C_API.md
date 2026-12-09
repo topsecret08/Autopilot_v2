@@ -1,7 +1,7 @@
 # C API
 
 Сгенерировано `tools/gen_api_docs.py` из комментариев в заголовках.
-Всего функций: 215.
+Всего функций: 218.
 
 Не редактируйте вручную: измените комментарий в `.h` и перегенерируйте.
 
@@ -508,6 +508,25 @@ int events_read_after(size_t *cursor, event_t *out, int max);
 ```
 
 Читает события, появившиеся после позиции *cursor, и сдвигает курсор.
+
+```c
+int events_save_csv(const char *path);
+```
+
+Записать кольцо событий в CSV. Возвращает число строк или -1.
+
+```c
+int events_save_log(char *out_path, size_t cap);
+```
+
+Сохранить журнал во внутреннюю flash: /lfs/logs/events_finish.csv.
+Возвращает число событий или -1; путь пишет в out_path.
+
+```c
+const char* events_log_path(void);
+```
+
+Путь последнего сохранённого журнала (константа).
 
 ## `main/core/help_db.h`
 

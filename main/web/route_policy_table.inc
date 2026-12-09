@@ -52,6 +52,7 @@
     { "/api/hmi/access", HTTP_GET, "h_hmi_access", ROUTE_POLICY_KEY, RL_BUCKET_API },
     { "/api/i18n", HTTP_GET, "h_i18n", ROUTE_POLICY_KEY, RL_BUCKET_API },
     { "/api/i18n", HTTP_POST, "h_i18n", ROUTE_POLICY_KEY, RL_BUCKET_API },
+    { "/api/logs/finish", HTTP_GET, "h_log_finish", ROUTE_POLICY_READ, RL_BUCKET_API },
     { "/api/maint/db", HTTP_POST, "h_maint_db", ROUTE_POLICY_KEY, RL_BUCKET_API },
     { "/api/maint/reset", HTTP_POST, "h_maint_reset", ROUTE_POLICY_KEY, RL_BUCKET_API },
     { "/api/menu/toggle", HTTP_POST, "h_menu_toggle", ROUTE_POLICY_KEY, RL_BUCKET_API },

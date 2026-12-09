@@ -24,3 +24,8 @@ void ctrl_finish_poll(void);          // вызывать периодическ
 
 bool ctrl_finish_active(void);
 int  ctrl_finish_left_s(void);        // сколько секунд охлаждения осталось
+
+// Результат сохранения журнала при последнем запуске.
+bool        ctrl_finish_log_saved(void);
+int         ctrl_finish_log_lines(void);
+const char *ctrl_finish_log_path(void);
