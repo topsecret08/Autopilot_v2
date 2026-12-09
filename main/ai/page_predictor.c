@@ -39,6 +39,24 @@ static float  *s_nn_o  = NULL;
 static nvs_handle_t s_nvs;
 static bool s_init = false;
 
+// Буферы модели: сначала PSRAM, затем внутренняя память. Без PSRAM
+// (например, в тестовой сборке) аллокация из PSRAM возвращает NULL.
+static void *buf_calloc(size_t bytes) {
+    void *p = heap_caps_calloc(1, bytes, MALLOC_CAP_SPIRAM);
+    if (!p) p = heap_caps_calloc(1, bytes, MALLOC_CAP_8BIT);
+    return p;
+}
+
+static void buffers_free(void) {
+    free(s_mk);          s_mk = NULL;
+    free(s_nn_w1);       s_nn_w1 = NULL;
+    free(s_nn_b1);       s_nn_b1 = NULL;
+    free(s_nn_w2);       s_nn_w2 = NULL;
+    free(s_nn_b2);       s_nn_b2 = NULL;
+    free(s_nn_h);        s_nn_h = NULL;
+    free(s_nn_o);        s_nn_o = NULL;
+}
+
 // Счётчики next_count[] и total — uint16. Без защиты total переполняется
 // после 65 535 наблюдений одного перехода, и conf = next_count / total
 // делит на ноль. При пределе делим все счётчики слота на 2: отношение
@@ -62,16 +80,25 @@ void predictor_init(void) {
     if (s_init) return;
     s_init = true;
 
-    s_mk = heap_caps_calloc(MK_HASH_SIZE, sizeof(mk_slot_t), MALLOC_CAP_SPIRAM);
-    if (!s_mk) s_mk = heap_caps_calloc(MK_HASH_SIZE, sizeof(mk_slot_t), MALLOC_CAP_8BIT);
-    for (int i = 0; i < MK_HASH_SIZE; i++) s_mk[i].key = 0xFFFFFFFF;
+    s_mk = buf_calloc(MK_HASH_SIZE * sizeof(mk_slot_t));
 
-    s_nn_w1 = heap_caps_malloc(NN_IN * NN_HID, MALLOC_CAP_SPIRAM);
-    s_nn_b1 = heap_caps_calloc(NN_HID, 1, MALLOC_CAP_SPIRAM);
-    s_nn_w2 = heap_caps_malloc(NN_HID * NN_OUT, MALLOC_CAP_SPIRAM);
-    s_nn_b2 = heap_caps_calloc(NN_OUT, 1, MALLOC_CAP_SPIRAM);
-    s_nn_h  = heap_caps_malloc(NN_HID * sizeof(float), MALLOC_CAP_SPIRAM);
-    s_nn_o  = heap_caps_malloc(NN_OUT * sizeof(float), MALLOC_CAP_SPIRAM);
+    s_nn_w1 = buf_calloc(NN_IN * NN_HID);
+    s_nn_b1 = buf_calloc(NN_HID);
+    s_nn_w2 = buf_calloc(NN_HID * NN_OUT);
+    s_nn_b2 = buf_calloc(NN_OUT);
+    s_nn_h  = buf_calloc(NN_HID * sizeof(float));
+    s_nn_o  = buf_calloc(NN_OUT * sizeof(float));
+
+    if (!s_mk || !s_nn_w1 || !s_nn_b1 || !s_nn_w2 || !s_nn_b2 ||
+        !s_nn_h || !s_nn_o) {
+        // Не падаем на NULL: работаем без предсказателя.
+        events_log(EVENT_ERROR, "Predictor init: out of memory");
+        buffers_free();
+        s_init = false;
+        return;
+    }
+
+    for (int i = 0; i < MK_HASH_SIZE; i++) s_mk[i].key = 0xFFFFFFFF;
 
     float sc1 = sqrtf(2.0f / NN_IN);
     for (int i = 0; i < NN_IN * NN_HID; i++)
@@ -91,7 +118,7 @@ void predictor_init(void) {
 void predictor_observe(screen_id_t prev2, screen_id_t prev1, screen_id_t cur) {
     if (cur == SCR_NONE) return;
 
-    if (prev2 != SCR_NONE && prev1 != SCR_NONE) {
+    if (prev2 != SCR_NONE && prev1 != SCR_NONE && s_mk) {
         uint32_t key = ((uint32_t)prev2 << 8) | prev1;
         uint32_t h = mk_hash(key);
         for (int probe = 0; probe < 4; probe++) {
@@ -168,18 +195,20 @@ prediction_t predictor_predict(screen_id_t prev2, screen_id_t prev1) {
         }
     }
 
-    nn_forward(prev2, prev1);
-    for (int k = 0; k < 3; k++) {
-        float best = -1e9f; int best_i = -1;
-        for (int i = 0; i < NN_OUT; i++)
-            if (s_nn_o[i] > best) { best = s_nn_o[i]; best_i = i; }
-        if (best_i < 0) break;
-        if (n_scores < PREDICT_TOP_N * 2) {
-            ids[n_scores] = best_i;
-            scores[n_scores] = best * 0.3f;
-            n_scores++;
+    if (s_nn_w1) {
+        nn_forward(prev2, prev1);
+        for (int k = 0; k < 3; k++) {
+            float best = -1e9f; int best_i = -1;
+            for (int i = 0; i < NN_OUT; i++)
+                if (s_nn_o[i] > best) { best = s_nn_o[i]; best_i = i; }
+            if (best_i < 0) break;
+            if (n_scores < PREDICT_TOP_N * 2) {
+                ids[n_scores] = best_i;
+                scores[n_scores] = best * 0.3f;
+                n_scores++;
+            }
+            s_nn_o[best_i] = -1e9f;
         }
-        s_nn_o[best_i] = -1e9f;
     }
 
     for (int i = 0; i < n_scores; i++)
@@ -204,7 +233,7 @@ prediction_t predictor_predict(screen_id_t prev2, screen_id_t prev1) {
 }
 
 static void nn_train_step(void) {
-    if (s_samples < 10) return;
+    if (!s_nn_w1 || s_samples < 10) return;
 
     int i = rand() % (HISTORY_LEN - 2);
     screen_id_t p2 = s_history[i];
