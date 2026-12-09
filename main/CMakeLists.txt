@@ -122,6 +122,7 @@ idf_component_register(
         esp_sqlite3 espressif__esp_tinyusb
         espressif__onewire_bus espressif__ds18b20
         espressif__lua hayschan__autopid_for_esp_idf joltwallet__littlefs
+        espressif__esp-nn
 )
 
 # Образ littlefs для раздела `assets` (1 МБ, см. partitions.csv).
