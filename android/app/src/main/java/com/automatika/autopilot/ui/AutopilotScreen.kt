@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -322,7 +323,7 @@ fun AutopilotScreen(vm: AutopilotViewModel) {
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError,
                     ),
-                ) { Text("Сохранить и выключить") }
+                ) { Text("Сохранить и стоп") }
             },
             dismissButton = {
                 OutlinedButton(onClick = { finishAsk = false }) { Text("Отмена") }
@@ -748,6 +749,8 @@ private fun PowerCard(ui: UiState, vm: AutopilotViewModel, onBoostSetup: () -> U
                     containerColor = if (boost) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.tertiary,
                     contentColor = if (boost) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onTertiary,
                 ),
+                // Короткие отступы: на узком экране надпись не переносится на вторую строку.
+                contentPadding = PaddingValues(horizontal = 12.dp),
                 modifier = Modifier.weight(1f),
             ) {
                 Text(if (boost) "СТОП РАЗГОНА" else "РАЗГОН")
@@ -808,6 +811,7 @@ private fun BoostSettingsDialog(
                     label = { Text("Мощность разгона, %") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
                     value = stopCube,
@@ -815,6 +819,7 @@ private fun BoostSettingsDialog(
                     label = { Text("Стоп по кубу, °C") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
                     value = stopCol,
@@ -822,6 +827,7 @@ private fun BoostSettingsDialog(
                     label = { Text("Стоп по колонне, °C") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         },
