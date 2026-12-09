@@ -69,6 +69,15 @@ fun MaintenanceCard(kind: MaintKind, vm: AutopilotViewModel) {
         }
     }
 
+    /** Ручное открытие и закрытие клапана отбора: только в сервисном режиме. */
+    fun valve(action: String) = vm.execute { api ->
+        api.postJson(
+            "/api/diag/actuators",
+            JSONObject().put("actuator", "valve").put("action", action),
+        )
+        status = if (action == "open") "Клапан открыт." else "Клапан закрыт."
+    }
+
     fun refreshCalib() = vm.execute { api ->
         calibLines = ControllerParser.calibLines(api.getJson("/api/calib/state"))
         status = if (calibLines.isEmpty()) "Состояние пусто." else ""
@@ -133,7 +142,15 @@ fun MaintenanceCard(kind: MaintKind, vm: AutopilotViewModel) {
                     OutlinedButton(onClick = { refreshCalib() }) { Text("Обновить состояние") }
                 }
                 MaintKind.VALVE_STATE -> {
-                    Text("Только состояние. Открытие клапанов из приложения пока не поддерживается.", style = MaterialTheme.typography.bodySmall)
+                    Text("Клапан отбора: открыть или закрыть. Нужен сервисный режим и ключ API.", style = MaterialTheme.typography.bodySmall)
+                    Button(onClick = {
+                        confirmText = "Открыть клапан отбора на 100%?"
+                        confirmTarget = { valve("open") }
+                    }) { Text("Открыть") }
+                    OutlinedButton(onClick = {
+                        confirmText = "Закрыть клапан отбора?"
+                        confirmTarget = { valve("close") }
+                    }) { Text("Закрыть") }
                     OutlinedButton(onClick = { refreshCalib() }) { Text("Обновить состояние") }
                 }
             }

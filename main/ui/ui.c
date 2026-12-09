@@ -282,6 +282,9 @@ lv_obj_t* ui_make_page(const char *title) {
     lv_obj_t *t = lv_label_create(g_screen);
     lv_label_set_text(t, title);
     ui_style_apply_title(t);
+    /* Длинный заголовок не должен уходить под кнопку «назад» (50 px справа). */
+    lv_obj_set_width(t, LV_PCT(78));
+    lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
     lv_obj_align(t, LV_ALIGN_TOP_LEFT, 12, 8);
 
     lv_obj_t *back = lv_btn_create(g_screen);

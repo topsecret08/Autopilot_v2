@@ -49,6 +49,7 @@
 #include "hal/hal_safety_relay.h"
 #include "esp_timer.h"
 #include "hal/hal_1wire.h"
+#include "hal/hal_i2c.h"
 #include "hal/baro.h"
 #include "hal/pressure_sensor.h"
 #include "modes/mode_base.h"
@@ -3254,6 +3255,29 @@ static esp_err_t h_help_get(httpd_req_t *r) {
     return err;
 }
 
+/* GET /api/diag/i2c — адреса, которые отвечают на шине. */
+static esp_err_t h_diag_i2c(httpd_req_t *r) {
+    if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
+    cJSON *arr = cJSON_CreateArray();
+    if (!arr) return send_err(r, "500 Internal Server Error", "{\"error\":\"memory\"}");
+    for (uint8_t a = 1; a < 127; a++) {
+        if (!hal_i2c_probe(a)) continue;
+        cJSON *o = cJSON_CreateObject();
+        if (!o) continue;
+        char hex[8];
+        snprintf(hex, sizeof(hex), "0x%02X", a);
+        cJSON_AddNumberToObject(o, "addr", a);
+        cJSON_AddStringToObject(o, "addr_hex", hex);
+        cJSON_AddItemToArray(arr, o);
+    }
+    char *json = cJSON_PrintUnformatted(arr);
+    cJSON_Delete(arr);
+    if (!json) return send_err(r, "500 Internal Server Error", "{\"error\":\"memory\"}");
+    esp_err_t err = send_json(r, json);
+    free(json);
+    return err;
+}
+
 static esp_err_t h_diag_sensors(httpd_req_t *r) {
     if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     int64_t now_us = esp_timer_get_time();
@@ -3825,6 +3849,7 @@ void web_api_register(httpd_handle_t srv) {
 { .uri="/api/help",                .method=HTTP_GET,  .handler=h_help_get },
 { .uri="/api/diag/sensors",        .method=HTTP_GET,  .handler=h_diag_sensors },
 { .uri="/api/diag/watchdog",       .method=HTTP_GET,  .handler=h_diag_watchdog },
+{ .uri="/api/diag/i2c",            .method=HTTP_GET,  .handler=h_diag_i2c },
 { .uri="/api/recipe",              .method=HTTP_GET,  .handler=h_recipe_get },
 { .uri="/api/calib/scale/tare",    .method=HTTP_POST, .handler=h_calib_scale_tare },
         { .uri="/api/calib/scale/start",   .method=HTTP_POST, .handler=h_calib_scale_start },

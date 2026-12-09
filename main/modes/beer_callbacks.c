@@ -10,6 +10,12 @@
 static int s_edit_idx = -1;
 static int s_edit_step = -1;
 
+int beer_editor_recipe_idx(void) { return s_edit_idx; }
+
+void beer_editor_select_step(int step) { s_edit_step = step; }
+
+int beer_editor_step_idx(void) { return s_edit_step; }
+
 void cb_beer_edit_recipe(void *ctx) {
     int idx = (int)(intptr_t)ctx;
     s_edit_idx = idx;

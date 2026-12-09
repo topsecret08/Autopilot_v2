@@ -10,9 +10,10 @@
 
 ## Формат QR (пример)
 ```
-https://example.com/releases/v2.2.0/controller/automatika_v2.bin
+https://github.com/topsecret08/automatika_v2/releases/latest
 ```
-Это заглушка: реальную ссылку берите из последнего релиза на GitHub.
+Ссылка ведёт на страницу последнего релиза. Файл `automatika_v2.bin`
+возьмите из списка файлов этого релиза и подставьте его адрес.
 
 ## Применение
 - Быстрая передача ссылки с телефона
