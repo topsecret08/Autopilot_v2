@@ -26,7 +26,7 @@ static bool    s_active = false;
 static int64_t s_until_us = 0;
 static bool    s_log_saved = false;
 static int     s_log_lines = 0;
-static char    s_log_path[64] = "";
+static char    s_log_path[96] = "";
 
 void ctrl_finish_init(void) {
     s_active = false;
@@ -78,7 +78,7 @@ bool ctrl_finish_start(void) {
                st->heads_collected_ml + st->body_collected_ml + st->tails_collected_ml,
                CTRL_FINISH_COOL_S);
 
-    char path[64] = "";
+    char path[96] = "";
     s_log_lines = events_save_log(path, sizeof(path));
     s_log_saved = (s_log_lines >= 0);
     if (s_log_saved) {

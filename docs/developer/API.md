@@ -95,8 +95,8 @@ Rate limit: общий backstop 10 запросов/с, burst 20, плюс от�
 | POST | `/api/stop` | 🔑 | остановка, нагрев снимается |
 | POST | `/api/power` | 🔑 | `{"power":0..100}` — ручной режим; `{"mode":"auto"}` — авто |
 | GET/POST | `/api/boost` | 🔑 | разгон: `{"action":"start"}` или `{"action":"stop"}`; необязательные `power`, `stop_cube_c`, `stop_column_c` меняют настройки |
-| POST | `/api/work/finish` | 🔑 | конец работы: `{"confirm":true}` — стоп, запись журнала в `/lfs/logs/events_finish.csv`, охлаждение и насос флегмы (по поплавку) на 3 минуты. Ответ: `{"ok":true,"cool_s":180,"log_saved":true,"log_path":"/lfs/logs/events_finish.csv","log_lines":N}` |
-| GET | `/api/logs/finish` | 🔑 | скачать журнал, сохранённый кнопкой «Конец работы» (CSV) |
+| POST | `/api/work/finish` | 🔑 | конец работы: `{"confirm":true}` — стоп, запись журнала в новый файл `/lfs/logs/events_finish_<метка>.csv`, охлаждение и насос флегмы (по поплавку) на 3 минуты. Метка — местное время `ГГГГММДД-ЧЧММСС`, при ненастроенных часах `boot<секунды>s`; при совпадении метки добавляется `_2`. Старые журналы не удаляются. Ответ: `{"ok":true,"cool_s":180,"log_saved":true,"log_path":"/lfs/logs/events_finish_20261209-183012.csv","log_lines":N}` |
+| GET | `/api/logs/finish` | 🔑 | скачать последний журнал кнопки «Конец работы» (CSV, имя файла — в `Content-Disposition`) |
 | POST | `/api/safety` | 🔑 | сброс защёлки; `409` с `detail`, если процесс/нагрев/уровень/E-STOP не позволяют |
 | GET | `/api/safety` | 🔑 | `safety`, `estop`, `relay_enabled/closed/forced`, `loop_valid/aggregate/flags/latency` |
 | POST | `/api/estop` | 🔑 | программная фиксация E-STOP |

@@ -25,7 +25,8 @@ void ctrl_finish_poll(void);          // вызывать периодическ
 bool ctrl_finish_active(void);
 int  ctrl_finish_left_s(void);        // сколько секунд охлаждения осталось
 
-// Результат сохранения журнала при последнем запуске.
+// Результат сохранения журнала при последнем запуске. Каждый запуск
+// пишет новый файл /lfs/logs/events_finish_<метка>.csv, старые остаются.
 bool        ctrl_finish_log_saved(void);
 int         ctrl_finish_log_lines(void);
 const char *ctrl_finish_log_path(void);

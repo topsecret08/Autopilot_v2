@@ -431,16 +431,23 @@ static esp_err_t h_work_finish(httpd_req_t *r) {
     return send_json(r, json);
 }
 
-// Скачать журнал, который сохранила кнопка «Конец работы».
+// Скачать последний журнал, который сохранила кнопка «Конец работы».
 static esp_err_t h_log_finish(httpd_req_t *r) {
     if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
-    FILE *f = fopen(events_log_path(), "r");
+    const char *path = events_log_path();
+    if (!path[0]) return send_err(r, "404 Not Found", "{\"error\":\"no saved log\"}");
+
+    FILE *f = fopen(path, "r");
     if (!f) return send_err(r, "404 Not Found", "{\"error\":\"no saved log\"}");
 
+    const char *base = strrchr(path, '/');
+    base = base ? base + 1 : path;
+    char disp[128];
+    snprintf(disp, sizeof(disp), "attachment; filename=\"%s\"", base);
+
     httpd_resp_set_type(r, "text/csv; charset=utf-8");
-    httpd_resp_set_hdr(r, "Content-Disposition",
-                       "attachment; filename=\"events_finish.csv\"");
+    httpd_resp_set_hdr(r, "Content-Disposition", disp);
     httpd_resp_set_hdr(r, "Cache-Control", "no-store");
 
     char buf[256];
