@@ -1,4 +1,5 @@
 #include "storage.h"
+#include "storage_paths.h"
 #include "config.h"
 #include "esp_log.h"
 #include "esp_spiffs.h"
