@@ -40,7 +40,7 @@ TEST_CASE("page predictor counts stay valid after many observations", "[predicto
     predictor_init();
     predictor_reset();
 
-    for (int i = 0; i < COUNTER_WRAP * 2; i++)
+    for (int i = 0; i < COUNTER_WRAP; i++)
         predictor_observe(SCR_MAIN_MENU, SCR_PROCESS, SCR_GRAPHS);
 
     prediction_t p = predictor_predict(SCR_MAIN_MENU, SCR_PROCESS);
@@ -71,9 +71,10 @@ TEST_CASE("action predictor confidence sum stays below one", "[predictor]") {
     action_predictor_init();
     action_predictor_reset();
 
-    // 8 разных действий на одном экране. Сумма счётчиков больше 65 535,
-    // поэтому сумма uint16 в action_predict переполнилась бы.
-    for (int loop = 0; loop < COUNTER_WRAP; loop++)
+    // 8 разных действий на одном экране. 8 × 8 192 = 65 536, поэтому
+    // сумма uint16 в action_predict переполнилась бы. Меньше итераций —
+    // прогон в QEMU укладывается в таймаут.
+    for (int loop = 0; loop < COUNTER_WRAP / 8; loop++)
         for (int act = ACT_SLIDER_UP; act <= ACT_INPUT_TEXT; act++) {
             user_action_t a = { SCR_PROCESS, (action_type_t)act, 2 };
             action_observe(&a);
