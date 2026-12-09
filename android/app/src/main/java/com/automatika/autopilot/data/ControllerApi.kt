@@ -19,6 +19,22 @@ data class ControllerState(
     val elapsedSec: Int,
     /** Живая крепость в струе, % (0 — нет данных/не перегонный режим). */
     val abvStream: Double = 0.0,
+    /** Разгон: второй ТЭН и повышенная мощность до порога по кубу или колонне. */
+    val boostActive: Boolean = false,
+    val boostPower: Double = 0.0,
+    val boostStopCube: Double = 0.0,
+    val boostStopCol: Double = 0.0,
+    /** «Конец работы»: идёт выдержка охлаждения, осталось секунд. */
+    val finishActive: Boolean = false,
+    val finishLeftSec: Int = 0,
+    /** Сторож резкого роста температуры колонны: охлаждение включено. */
+    val coolGuard: Boolean = false,
+    /** Скорость роста температуры куба, °C/мин (по реальному интервалу 1-Wire). */
+    val cubeSlope: Double = 0.0,
+    val cubeRising: Boolean = false,
+    /** Отбор по весам: мл/мин и собрано мл. */
+    val rateMlMin: Double = 0.0,
+    val collectedMl: Double = 0.0,
 )
 
 data class ControllerHealth(val version: String, val uptimeSec: Long)
@@ -145,6 +161,10 @@ interface ControllerApi {
     suspend fun resume()
     /** null — автоматический режим мощности, иначе ручная мощность в процентах. */
     suspend fun setPower(percent: Double?)
+    /** Разгон: action = "start" или "stop". */
+    suspend fun boost(action: String): JSONObject
+    /** «Конец работы»: стоп, журнал в новый файл, охлаждение и насос флегмы 3 минуты. */
+    suspend fun finishWork(): JSONObject
     suspend fun resetSafety()
     suspend fun getJson(path: String): JSONObject
     suspend fun getArray(path: String): JSONArray

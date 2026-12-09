@@ -2,6 +2,7 @@ package com.automatika.autopilot.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -234,7 +235,7 @@ private val CategoryColors = listOf(
 fun categoryColor(category: Int): Color =
     CategoryColors[category.coerceIn(0, CategoryColors.lastIndex)]
 
-/** Плитки главного меню: по три в ряд, как на дисплее. */
+/** Плитки главного меню: по три в ряд, как на панели HMI. Плоские, с тонкой рамкой. */
 @Composable
 fun MenuTiles(items: List<MenuItem>, role: Int, onClick: (MenuItem) -> Unit) {
     items.chunked(3).forEach { row ->
@@ -245,24 +246,24 @@ fun MenuTiles(items: List<MenuItem>, role: Int, onClick: (MenuItem) -> Unit) {
             row.forEach { item ->
                 val available = MenuRules.isAvailable(item, role)
                 val accent = categoryColor(item.colorCategory)
+                val shape = RoundedCornerShape(14.dp)
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .height(108.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(
-                            if (available) androidx.compose.ui.graphics.Brush.verticalGradient(
-                                listOf(accent.copy(alpha = 0.35f), Color(0xFF142231))
-                            ) else androidx.compose.ui.graphics.Brush.verticalGradient(
-                                listOf(Color(0xFF1A2632), Color(0xFF101921))
-                            )
+                        .height(102.dp)
+                        .clip(shape)
+                        .background(if (available) Color(0xFF1A2332) else Color(0xFF151D24))
+                        .border(
+                            1.dp,
+                            if (available) accent.copy(alpha = 0.45f) else Color(0xFF28323B),
+                            shape,
                         )
                         .clickable { onClick(item) }
                         .padding(horizontal = 8.dp, vertical = 10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    Text(item.icon, fontSize = 28.sp)
+                    Text(item.icon, fontSize = 26.sp, color = if (available) accent else Color(0xFF6F828F))
                     Spacer(Modifier.height(6.dp))
                     Text(
                         item.title,

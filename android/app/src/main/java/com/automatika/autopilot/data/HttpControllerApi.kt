@@ -54,6 +54,12 @@ class HttpControllerApi(
         request("POST", "/api/power", body.toString())
     }
 
+    override suspend fun boost(action: String): JSONObject =
+        postJson("/api/boost", JSONObject().put("action", action))
+
+    override suspend fun finishWork(): JSONObject =
+        postJson("/api/work/finish", JSONObject().put("confirm", true))
+
     override suspend fun resetSafety() {
         request("POST", "/api/safety", "{}")
     }
