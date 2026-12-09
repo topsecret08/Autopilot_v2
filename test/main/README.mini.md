@@ -11,6 +11,7 @@
 | `main.c` | Точка входа. |
 | `stubs.c` | Минимальные заглушки для unit-тестов. |
 | `test_alcohol_balance.c` | Расчёт крепости/спирта. |
+| `test_cache_manager.c` | Кэш экранов: таблица не переполняется при 17+ экранах. |
 | `test_capability.c` | Тесты. |
 | `test_control_filters.c` | Тесты. |
 | `test_eq_lock.c` | Тесты. |
