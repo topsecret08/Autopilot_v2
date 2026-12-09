@@ -83,7 +83,7 @@ idf_component_register(
         "web/actuator_test.c" "web/rate_limit.c" "web/route_policy.c" "web/tg_backup.c"
         "web/brewfather.c" "web/calendar.c"
         "web/mqtt_client.c" "web/telegram_bot.c" "web/telegram_commands.c"
-        "web/telegram_notify.c" "web/ws_telemetry.c"
+        "web/telegram_notify.c" "web/web_push.c" "web/ws_telemetry.c"
         "web/remote.c" "web/remote_blynk.c" "web/remote_mqtt.c"
         "web/ws_handler.c" "web/http_handlers.c"
         "web/https_server.c"
