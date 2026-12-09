@@ -338,20 +338,20 @@ static esp_err_t db_json_value(char *out, size_t out_len, sqlite3_stmt *stmt, in
 }
 
 /* Append one text chunk to HTTP chunked response and drain SQLite row text. */
-static esp_err_t db_send_chunk(httpd_req_t *req, char **buf, size_t *used, const char *text)
+static esp_err_t db_send_chunk(httpd_req_t *req, char *buf, size_t *used, const char *text)
 {
     size_t len = strlen(text);
     if (*used + len >= HMI_DB_CHUNK_MAX) {
-        esp_err_t err = httpd_resp_send_chunk(req, *buf, *used);
+        esp_err_t err = httpd_resp_send_chunk(req, buf, *used);
         *used = 0;
         if (err != ESP_OK) return err;
     }
     if (len >= HMI_DB_CHUNK_MAX) {
         return httpd_resp_send_chunk(req, text, HMI_DB_CHUNK_MAX);
     }
-    memcpy(*buf + *used, text, len);
+    memcpy(buf + *used, text, len);
     *used += len;
-    (*buf)[*used] = '\0';
+    buf[*used] = '\0';
     return ESP_OK;
 }
 
@@ -1192,7 +1192,7 @@ static esp_err_t h_db_export(httpd_req_t *req)
             strncat(line, cols[i], sizeof(line) - strlen(line) - 1);
         }
         strncat(line, "\n", sizeof(line) - strlen(line) - 1);
-        err = db_send_chunk(req, &chunk, &used, line);
+        err = db_send_chunk(req, chunk, &used, line);
     }
     while (err == ESP_OK && sqlite3_step(stmt) == SQLITE_ROW) {
         /* 4 KB row buffer kept in .bss: the HTTP task stack is only 8 KB and
@@ -1222,7 +1222,7 @@ static esp_err_t h_db_export(httpd_req_t *req)
         }
         if (err != ESP_OK) break;
         strncat(line, "\n", sizeof(line) - strlen(line) - 1);
-        err = db_send_chunk(req, &chunk, &used, line);
+        err = db_send_chunk(req, chunk, &used, line);
     }
     if (err == ESP_OK && used > 0) err = httpd_resp_send_chunk(req, chunk, used);
     if (err == ESP_OK) err = httpd_resp_send_chunk(req, NULL, 0);

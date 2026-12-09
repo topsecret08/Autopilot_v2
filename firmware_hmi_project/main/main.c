@@ -87,15 +87,15 @@ static void lvgl_flush_cb(lv_disp_drv_t *drv, const lv_area_t *area, lv_color_t 
 static void lvgl_touch_cb(lv_indev_drv_t *drv, lv_indev_data_t *data)
 {
     esp_lcd_touch_handle_t touch = (esp_lcd_touch_handle_t)drv->user_data;
-    uint16_t x[1], y[1];
+    esp_lcd_touch_point_data_t pt[1];
     uint8_t count = 0;
 
     esp_lcd_touch_read_data(touch);
-    bool pressed = esp_lcd_touch_get_coordinates(touch, x, y, NULL, &count, 1);
-    if (pressed && count > 0) {
+    esp_err_t err = esp_lcd_touch_get_data(touch, pt, &count, 1);
+    if (err == ESP_OK && count > 0) {
         data->state = LV_INDEV_STATE_PRESSED;
-        data->point.x = x[0];
-        data->point.y = y[0];
+        data->point.x = pt[0].x;
+        data->point.y = pt[0].y;
     } else {
         data->state = LV_INDEV_STATE_RELEASED;
     }
