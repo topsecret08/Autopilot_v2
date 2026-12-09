@@ -12,6 +12,7 @@
 
 #include "ff.h"
 #include "sqlite3.h"
+#include "cJSON.h"
 
 #include "esp_log.h"
 #include "esp_event.h"
