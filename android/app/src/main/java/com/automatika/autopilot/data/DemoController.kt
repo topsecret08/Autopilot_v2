@@ -20,6 +20,13 @@ class DemoController(
     private var safetyOk = true
     private var mode = ProcessMode.DISTILL.id
     private var manualPower: Double? = null
+    /** Разгон: включён до остановки по порогу или вручную. */
+    private var boostActive = false
+    private var boostPower = BOOST_POWER
+    private var boostStopCube = BOOST_STOP_CUBE
+    private var boostStopCol = BOOST_STOP_COL
+    /** Конец работы: выдержка охлаждения до этой метки времени. */
+    private var finishEndMs: Long? = null
     private val startedAtMs = clock()
 
     private val documents: MutableMap<String, JSONObject> = mutableMapOf(
@@ -50,9 +57,12 @@ class DemoController(
         val column = if (running) max(AMBIENT_C, min(cube - COLUMN_OFFSET_C, COLUMN_MAX_C)) else AMBIENT_C
         val power = when {
             !running -> 0.0
+            boostActive -> boostPower
             manualPower != null -> manualPower!!
             else -> DEMO_AUTO_POWER_PERCENT
         }
+        val finishLeft = finishEndMs?.let { (((it - clock()).coerceAtLeast(0L)) / 1000L).toInt() } ?: 0
+        if (finishEndMs != null && finishLeft <= 0) finishEndMs = null
         return ControllerState(
             cube = cube,
             column = column,
@@ -66,6 +76,14 @@ class DemoController(
             tails = 0.0,
             mode = mode,
             elapsedSec = t.toInt(),
+            boostActive = running && boostActive,
+            boostPower = boostPower,
+            boostStopCube = boostStopCube,
+            boostStopCol = boostStopCol,
+            finishActive = finishLeft > 0,
+            finishLeftSec = finishLeft,
+            cubeRising = running && cube > AMBIENT_C + 5.0,
+            cubeSlope = if (running) CUBE_RATE_PER_SEC * 60.0 else 0.0,
         )
     }
 
@@ -101,6 +119,7 @@ class DemoController(
         accumulatedMs = elapsedMs()
         runStartMs = null
         pausedAtMs = null
+        boostActive = false
     }
 
     override suspend fun pause() {
@@ -128,6 +147,38 @@ class DemoController(
         manualPower = percent
     }
 
+    override suspend fun boost(action: String): JSONObject {
+        when (action) {
+            "start" -> {
+                if (runStartMs == null) throw ControllerException("разгон: сначала запустите процесс")
+                if (!safetyOk) throw ControllerException("авария: сначала сбросьте аварию")
+                boostActive = true
+            }
+            "stop" -> boostActive = false
+            "set" -> Unit
+            else -> throw ControllerException("неизвестное действие разгона: $action")
+        }
+        return boostJson()
+    }
+
+    override suspend fun finishWork(): JSONObject {
+        stop()
+        finishEndMs = clock() + FINISH_COOL_SEC * 1000L
+        return JSONObject()
+            .put("ok", true)
+            .put("cool_s", FINISH_COOL_SEC)
+            .put("log_saved", false)
+            .put("log_path", "")
+            .put("log_lines", 0)
+    }
+
+    private fun boostJson(): JSONObject = JSONObject()
+        .put("boost", boostActive)
+        .put("power", boostPower)
+        .put("stop_cube_c", boostStopCube)
+        .put("stop_column_c", boostStopCol)
+        .put("reason", "")
+
     override suspend fun resetSafety() {
         if (runStartMs != null) throw ControllerException("сначала остановите процесс")
         safetyOk = true
@@ -148,6 +199,12 @@ class DemoController(
 
     override suspend fun postJson(path: String, body: JSONObject): JSONObject {
         if (path == "/api/menu/toggle") return JSONObject().put("ok", true)
+        if (path == PATH_BOOST) {
+            boostPower = body.optDouble("power", boostPower)
+            boostStopCube = body.optDouble("stop_cube_c", boostStopCube)
+            boostStopCol = body.optDouble("stop_column_c", boostStopCol)
+            return boost(body.optString("action", "set"))
+        }
         val doc = documents[path] ?: throw ControllerException("демо: запись в $path не поддерживается")
         val keys = body.keys()
         while (keys.hasNext()) {
@@ -168,6 +225,7 @@ class DemoController(
         const val PATH_CONTROL = "/api/control"
         const val PATH_HARDWARE = "/api/hardware"
         const val PATH_EVENTS = "/api/events"
+        const val PATH_BOOST = "/api/boost"
 
         const val AMBIENT_C = 21.0
         const val CUBE_MAX_C = 96.0
@@ -175,6 +233,10 @@ class DemoController(
         const val COLUMN_OFFSET_C = 18.0
         const val COLUMN_MAX_C = 80.0
         const val DEMO_AUTO_POWER_PERCENT = 40.0
+        const val BOOST_POWER = 85.0
+        const val BOOST_STOP_CUBE = 70.0
+        const val BOOST_STOP_COL = 80.0
+        const val FINISH_COOL_SEC = 180
         const val HEADS_RATE_PER_SEC = 0.2
         const val HEADS_MAX_ML = 120.0
         const val BODY_START_SEC = 300.0
