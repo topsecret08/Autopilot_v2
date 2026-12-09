@@ -354,6 +354,7 @@ void ctrl_safety_task(void *arg) {
             if (hw_temp_available(HW_TEMP_COLUMN))
                 (void)hw_temp_read_compensated(HW_TEMP_COLUMN, p_hpa);
             abv_update(cube, p_hpa);
+            state_get()->abv_estimate_valid = abv_get_estimate_valid();
         }
 
         vTaskDelay(pdMS_TO_TICKS(SAFETY_PERIOD_MS));

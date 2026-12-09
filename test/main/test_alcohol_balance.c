@@ -34,6 +34,27 @@ TEST_CASE("alcohol balance conserves mass", "[verify]") {
     TEST_ASSERT_TRUE(left >= 0.0f);
 }
 
+TEST_CASE("alcohol balance flags lost cube sensor", "[verify]") {
+    s_state.is_running = true;
+    s_state.is_paused = false;
+    s_state.body_rate_ml_min = 60.0f;
+
+    alcohol_init_t init;
+    abv_defaults(&init);
+    abv_init(&init);
+
+    abv_update(90.0f, 1013.25f);   // первый вызов только запоминает время
+    vTaskDelay(pdMS_TO_TICKS(50));
+    abv_update(90.0f, 1013.25f);
+    TEST_ASSERT_TRUE(abv_get_estimate_valid());
+
+    abv_update(-127.0f, 1013.25f);   // куб пропал с шины
+    TEST_ASSERT_FALSE(abv_get_estimate_valid());
+
+    abv_update(90.0f, 1013.25f);     // датчик вернулся
+    TEST_ASSERT_TRUE(abv_get_estimate_valid());
+}
+
 TEST_CASE("alcohol balance rejects disconnected temperature", "[verify]") {
     alcohol_init_t init;
     abv_defaults(&init);

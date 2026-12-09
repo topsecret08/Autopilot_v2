@@ -46,6 +46,10 @@ float abv_get_start_volume_ml(void);
 float abv_get_start_abv_percent(void);
 float abv_get_boiling_point_c(void);
 
+// Достоверность оценки: false — показание куба невалидно (датчик пропал),
+// остаток спирта не обновляется.
+bool  abv_get_estimate_valid(void);
+
 // Парциальное давление насыщенного пара этанола, Па (T в °C).
 float abv_ethanol_vapor_pressure(float t_c);
 // Парциальное давление насыщенного пара воды, Па.
