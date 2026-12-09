@@ -117,6 +117,7 @@
 #include "web/calendar.h"
 #include "web/remote.h"
 #include "web/telegram_notify.h"
+#include "web/web_push.h"
 #include "web/ws_telemetry.h"
 #include "web/tg_backup.h"
 #include "level/level_sensor.h"
@@ -243,6 +244,9 @@ void app_main(void) {
     // 5. Очередь асинхронных уведомлений Telegram (ядро 0).
     if (telegram_notify_init() != ESP_OK) {
         ESP_LOGW(TAG, "telegram notify queue unavailable");
+    }
+    if (web_push_init() != ESP_OK) {
+        ESP_LOGW(TAG, "web push init failed");
     }
 
     // Аппаратные ошибки не должны валить всю прошивку: без датчика или

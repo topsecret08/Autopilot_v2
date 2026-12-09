@@ -1,5 +1,6 @@
 #include "telegram_notify.h"
 #include "config.h"
+#include "web_push.h"
 
 #include "core/events.h"
 #include "core/watchdog.h"
@@ -50,6 +51,7 @@ bool telegram_notify_alert(const char *level, const char *message) {
     char buf[192];
     snprintf(buf, sizeof(buf), "%s: %s", level ? level : "ИНФО",
              message ? message : "");
+    web_push_send(level ? level : "Automatika", message ? message : "", false);
     return telegram_notify(buf);
 }
 
