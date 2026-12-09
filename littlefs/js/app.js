@@ -94,6 +94,8 @@ const state = {
   boostStopCube: 70,
   boostStopCol: 80,
   coolGuard: false,
+  finishActive: false,
+  finishLeft: 0,
   scaleG: NaN,
   mode: 'distill',
   online: false,
@@ -658,6 +660,8 @@ async function pollState() {
       ? true : !!data.abv_est_valid;
     if (typeof data.boost_active !== 'undefined') state.boostActive = !!data.boost_active;
     if (typeof data.cool_guard !== 'undefined') state.coolGuard = !!data.cool_guard;
+    if (typeof data.finish_active !== 'undefined') state.finishActive = !!data.finish_active;
+    if (typeof data.finish_left_s !== 'undefined') state.finishLeft = Number(data.finish_left_s);
     if (typeof data.boost_power !== 'undefined') state.boostPower = Number(data.boost_power);
     if (typeof data.boost_stop_cube !== 'undefined') state.boostStopCube = Number(data.boost_stop_cube);
     if (typeof data.boost_stop_col !== 'undefined') state.boostStopCol = Number(data.boost_stop_col);
@@ -941,7 +945,7 @@ function renderDashboard() {
         </div>
         <div class="slider-scale"><span>0</span><span>100 %</span></div>
         <button class="btn btn-primary btn-block mt-8" type="button" id="power-auto">АВТО</button>
-        <button class="btn btn-secondary btn-block mt-8" type="button" id="boost-btn">РАЗГОН</button>
+        <button class="btn btn-secondary btn-compact mt-8" type="button" id="boost-btn">РАЗГОН</button>
         <p id="boost-hint" class="hint mt-8">Мощность разгона и пороги — в настройках параметров.</p>
         <p id="power-hint" class="hint mt-8 hidden"></p>
       </div>
@@ -1058,6 +1062,9 @@ function renderDashboard() {
         <button class="btn btn-secondary" type="button" data-action="pause">Пауза</button>
         <button class="btn btn-danger" type="button" data-action="stop">Стоп</button>
       </div>
+      <div class="btn-row mt-8">
+        <button class="btn btn-secondary btn-block" type="button" id="finish-btn">Конец работы</button>
+      </div>
       <div class="btn-row mt-8" id="minimize-row" hidden>
         <button class="btn btn-secondary btn-block" type="button" id="minimize-btn">
           Свернуть (процесс продолжит работу)
@@ -1150,6 +1157,30 @@ function renderDashboard() {
       toast(action === 'start'
         ? 'Разгон недоступен: нужен запущенный процесс и исправные защиты'
         : 'Не удалось выключить разгон');
+    }
+  });
+
+  // Конец работы: подтверждение, затем стоп, сохранение логов и
+  // выдержка охлаждения с насосом флегмы по поплавку.
+  $('#finish-btn')?.addEventListener('click', async () => {
+    if (commandsBlocked()) return;
+    const ok = await ux.confirmAction(
+      'Конец работы',
+      'Сохранить логи, выключить всё, кроме охлаждения и насоса флегмы. ' +
+        'Охлаждение останется включённым на 3 минуты.',
+      { okText: 'Завершить', danger: true });
+    if (!ok) return;   // «Отмена» просто закрывает окно
+    try {
+      const response = await postJson('/api/work/finish', { confirm: true });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || String(response.status));
+      state.finishActive = true;
+      state.finishLeft = Number(data.cool_s || 180);
+      toast('Работа завершена: охлаждение 3 минуты');
+      pollState();
+    } catch (_) {
+      haptic('error');
+      toast('Не удалось завершить работу: проверьте защиты');
     }
   });
 
@@ -1314,6 +1345,14 @@ function renderLiveValues() {
 
   const minimizeRow = $('#minimize-row');
   if (minimizeRow) minimizeRow.hidden = !state.running;
+
+  const finishBtn = $('#finish-btn');
+  if (finishBtn) {
+    finishBtn.disabled = !!state.finishActive;
+    finishBtn.textContent = state.finishActive
+      ? `Охлаждение после конца работы: ${Math.max(0, Math.round(state.finishLeft))} с`
+      : 'Конец работы';
+  }
 }
 
 function updateStatusOnly() {
