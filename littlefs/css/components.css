@@ -122,6 +122,13 @@
   color: var(--text-secondary);
   margin-top: 2px;
 }
+/* Остаток спирта и пометка о недостоверной оценке в одну строку. */
+.ethanol-line {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+}
 .card-row-value {
   font-size: 17px;
   font-weight: 600;
@@ -181,6 +188,7 @@
 .badge-done  { background: var(--green); color: var(--ds-color-on-accent); }
 .badge-idle  { background: rgba(120, 120, 128, 0.16); color: var(--text-secondary); }
 .badge-blue  { background: var(--accent); color: var(--ds-color-on-accent); }
+.badge-warn  { background: var(--orange); color: var(--ds-color-on-warning); }
 
 /* Индикатор клапана: красный — закрыт, зелёный — открыт. */
 .indicator {

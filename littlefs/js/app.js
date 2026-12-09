@@ -88,6 +88,7 @@ const state = {
   actionsBlocked: false,
   actionsBlockReason: '',
   abv: 0,
+  abvValid: true,
   scaleG: NaN,
   mode: 'distill',
   online: false,
@@ -647,6 +648,9 @@ async function pollState() {
     if (typeof data.actions_blocked !== 'undefined') state.actionsBlocked = !!data.actions_blocked;
     if (typeof data.actions_block_reason !== 'undefined') state.actionsBlockReason = String(data.actions_block_reason || '');
     if (typeof data.mb_abv !== 'undefined') state.abv = Number(data.mb_abv);
+    // Контроллер без поля считается достоверным: ложных пометок не будет.
+    state.abvValid = typeof data.abv_est_valid === 'undefined'
+      ? true : !!data.abv_est_valid;
     if (typeof data.scale_g !== 'undefined') state.scaleG = Number(data.scale_g);
     if (typeof data.overflow_latched !== 'undefined') {
       state.overflow = !!data.overflow_latched;
@@ -990,7 +994,10 @@ function renderDashboard() {
         </div>
         <div class="card-row">
           <span class="card-row-title">Остаток спирта</span>
-          <span id="p-ethanol" class="card-row-value">—</span>
+          <span class="ethanol-line">
+            <span id="p-ethanol" class="card-row-value">—</span>
+            <span id="p-ethanol-warn" class="badge badge-warn hidden" role="status">оценка недостоверна</span>
+          </span>
         </div>
       </div>
     </section>
@@ -1224,6 +1231,8 @@ function renderLiveValues() {
     badge.className = 'badge badge-' + fraction.key;
   }
 
+  renderAbvValidity();
+
   const slider = $('#power-slider');
   const sliderLabel = $('#power-slider-value');
   if (slider && !powerDragging) {
@@ -1280,6 +1289,14 @@ function updateStatusOnly() {
   setStatus(state.online);
 }
 
+// Пометка у остатка спирта: датчик куба пропал, расчёт заморожен.
+// В ректификации процесс при этом идёт по колонне.
+function renderAbvValidity() {
+  const warn = $('#p-ethanol-warn');
+  if (!warn) return;
+  warn.classList.toggle('hidden', !(state.running && !state.abvValid));
+}
+
 function renderSelectionValues() {
   const enabled = selectionState.enabled;
   const stage = $('#sel-stage');
@@ -1331,6 +1348,7 @@ function renderSelectionValues() {
       ? `${Math.round(selectionState.ethanolMl)} мл · ${Math.round(selectionState.ethanolPercent)}%`
       : '—';
   }
+  renderAbvValidity();
 
   renderParamValues();
 }
