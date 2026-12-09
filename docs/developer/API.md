@@ -95,7 +95,8 @@ Rate limit: общий backstop 10 запросов/с, burst 20, плюс от�
 | POST | `/api/stop` | 🔑 | остановка, нагрев снимается |
 | POST | `/api/power` | 🔑 | `{"power":0..100}` — ручной режим; `{"mode":"auto"}` — авто |
 | GET/POST | `/api/boost` | 🔑 | разгон: `{"action":"start"}` или `{"action":"stop"}`; необязательные `power`, `stop_cube_c`, `stop_column_c` меняют настройки |
-| POST | `/api/work/finish` | 🔑 | конец работы: `{"confirm":true}` — стоп, сохранение логов, охлаждение и насос флегмы (по поплавку) на 3 минуты |
+| POST | `/api/work/finish` | 🔑 | конец работы: `{"confirm":true}` — стоп, запись журнала в `/lfs/logs/events_finish.csv`, охлаждение и насос флегмы (по поплавку) на 3 минуты. Ответ: `{"ok":true,"cool_s":180,"log_saved":true,"log_path":"/lfs/logs/events_finish.csv","log_lines":N}` |
+| GET | `/api/logs/finish` | 🔑 | скачать журнал, сохранённый кнопкой «Конец работы» (CSV) |
 | POST | `/api/safety` | 🔑 | сброс защёлки; `409` с `detail`, если процесс/нагрев/уровень/E-STOP не позволяют |
 | GET | `/api/safety` | 🔑 | `safety`, `estop`, `relay_enabled/closed/forced`, `loop_valid/aggregate/flags/latency` |
 | POST | `/api/estop` | 🔑 | программная фиксация E-STOP |
