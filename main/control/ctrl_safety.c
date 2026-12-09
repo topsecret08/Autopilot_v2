@@ -6,6 +6,7 @@
 #include "ctrl_phlegm_pump.h"
 #include "ctrl_boost.h"
 #include "ctrl_cool_guard.h"
+#include "ctrl_finish.h"
 #include "alcohol_balance.h"
 #include "core/control_config.h"
 #include "core/estop.h"
@@ -300,6 +301,7 @@ void ctrl_safety_task(void *arg) {
         ctrl_phlegm_pump_poll();
         ctrl_boost_poll();
         ctrl_cool_guard_poll((float)SAFETY_PERIOD_MS / 1000.0f);
+        ctrl_finish_poll();
         if (level_enabled && level_is_required_fault()) {
             bool was_heating = ctrl_heater_get_percent() > 0.0f;
             ctrl_heater_force_off();

@@ -349,6 +349,13 @@
   padding: 0 var(--space-12);
 }
 .btn-block { width: 100%; }
+/* Узкая кнопка: занимает только свою ширину, не всю строку. */
+.btn-compact {
+  width: auto;
+  align-self: flex-start;
+  padding: var(--space-8) var(--space-16);
+  font-size: 0.85rem;
+}
 .wifi-network + .wifi-network { margin-top: var(--space-8); }
 .btn-row {
   display: flex;

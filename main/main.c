@@ -71,6 +71,7 @@
 #include "control/ctrl_heater.h"
 #include "control/ctrl_boost.h"
 #include "control/ctrl_cool_guard.h"
+#include "control/ctrl_finish.h"
 #include "control/ctrl_dose.h"
 #include "control/ctrl_stepper.h"
 #include "control/ctrl_valves.h"
@@ -311,6 +312,7 @@ void app_main(void) {
     ctrl_phlegm_pump_init();
     ctrl_boost_init();
     ctrl_cool_guard_init();
+    ctrl_finish_init();
     fsel_init();
     verify_config_init();
     alcohol_init_t abv_cfg;

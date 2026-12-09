@@ -55,6 +55,7 @@
 #include "modes/beer_presets.h"
 #include "control/ctrl_heater.h"
 #include "control/ctrl_boost.h"
+#include "control/ctrl_finish.h"
 #include "control/ctrl_safety.h"
 #include "control/ctrl_overflow.h"
 #include "control/ctrl_dose.h"
@@ -222,7 +223,7 @@ static esp_err_t h_state(httpd_req_t *r) {
     float slope = cube_idx >= 0 ? hal_1wire_slope(cube_idx) : 0.0f;
     int rising = cube_idx >= 0 ? (hal_1wire_rising(cube_idx) ? 1 : 0) : 0;
 
-    char json[2560];
+    char json[3072];
     snprintf(json, sizeof(json),
         "{\"type\":%d,\"stage\":%d,\"cube\":%.2f,\"col\":%.2f,"
         "\"power\":%.1f,\"power_auto\":%.1f,\"power_manual\":%d,"
@@ -247,6 +248,7 @@ static esp_err_t h_state(httpd_req_t *r) {
         "\"vol_guard\":%d,\"vol_no_flow\":%d,\"vol_overflow\":%d,\"overflow_latched\":%d,"
         "\"energy_anomaly\":%d,\"pred_heat\":%d,"
         "\"boost_active\":%d,\"cool_guard\":%d,"
+        "\"finish_active\":%d,\"finish_left_s\":%d,"
         "\"boost_power\":%.0f,\"boost_stop_cube\":%.1f,\"boost_stop_col\":%.1f,"
         "\"mpc_target\":%.2f,\"mpc_pred\":%.2f,\"mpc_power\":%.1f,"
         "\"conf_cube\":%.2f,\"conf_col\":%.2f,\"conf_pres\":%.2f,\"conf_scale\":%.2f,"
@@ -290,6 +292,7 @@ static esp_err_t h_state(httpd_req_t *r) {
         s->overflow_latched ? 1 : 0,
         s->energy_anomaly_active ? 1 : 0, s->predictive_heat_active ? 1 : 0,
         s->boost_active ? 1 : 0, s->cool_guard_active ? 1 : 0,
+        s->finish_active ? 1 : 0, (int)s->finish_left_s,
         (double)control_config_get_boost_power_pct(),
         (double)control_config_get_boost_stop_cube_c(),
         (double)control_config_get_boost_stop_column_c(),
@@ -391,6 +394,36 @@ static esp_err_t h_stop(httpd_req_t *r) {
     state_get()->is_paused = false;
     events_log(EVENT_INFO, "Web: stop");
     return send_json(r, "{\"status\":\"ok\"}");
+}
+
+// Конец работы: стоп, логи и выдержка охлаждения с насосом флегмы.
+static esp_err_t h_work_finish(httpd_req_t *r) {
+    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
+
+    char body[96];
+    int n = recv_body(r, body, sizeof(body));
+    bool confirmed = false;
+    if (n > 0) {
+        cJSON *root = cJSON_Parse(body);
+        if (root) {
+            const cJSON *c = cJSON_GetObjectItemCaseSensitive(root, "confirm");
+            confirmed = cJSON_IsTrue(c);
+            cJSON_Delete(root);
+        }
+    }
+    if (!confirmed) {
+        return send_err(r, "400 Bad Request",
+                        "{\"ok\":false,\"error\":\"confirmation_required\"}");
+    }
+    if (!ctrl_finish_start()) {
+        return send_err(r, "409 Conflict",
+                        "{\"ok\":false,\"error\":\"safety lock active\"}");
+    }
+
+    char json[128];
+    snprintf(json, sizeof(json),
+             "{\"ok\":true,\"cool_s\":%d}", CTRL_FINISH_COOL_S);
+    return send_json(r, json);
 }
 
 static esp_err_t h_pause(httpd_req_t *r) {
@@ -3669,6 +3702,7 @@ void web_api_register(httpd_handle_t srv) {
 { .uri="/api/beer",     .method=HTTP_POST, .handler=h_beer },
         { .uri="/api/boost",   .method=HTTP_GET,  .handler=h_boost },
         { .uri="/api/boost",   .method=HTTP_POST, .handler=h_boost },
+        { .uri="/api/work/finish", .method=HTTP_POST, .handler=h_work_finish },
         { .uri="/api/estop",    .method=HTTP_POST, .handler=h_estop },
         { .uri="/api/control",  .method=HTTP_GET,  .handler=h_control },
         { .uri="/api/control",  .method=HTTP_POST, .handler=h_control },

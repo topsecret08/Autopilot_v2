@@ -74,6 +74,8 @@ typedef struct {
     bool  predictive_heat_active;
     bool  boost_active;          // разгон: 2-й ТЭН и мощность разгона
     bool  cool_guard_active;     // резкий рост колонны: охлаждение включено
+    bool  finish_active;         // конец работы: идёт выдержка охлаждения
+    uint8_t finish_left_s;       // сколько секунд выдержки осталось
     float mpc_target_c;
     float mpc_predicted_c;
     float mpc_power_pct;

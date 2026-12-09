@@ -1,7 +1,7 @@
 # C API
 
 Сгенерировано `tools/gen_api_docs.py` из комментариев в заголовках.
-Всего функций: 213.
+Всего функций: 215.
 
 Не редактируйте вручную: измените комментарий в `.h` и перегенерируйте.
 
@@ -71,10 +71,13 @@ float abv_water_vapor_pressure(float t_c);
 ## `main/control/column_rise.h`
 
 ```c
-bool column_rise_tick(column_rise_t *g, float t_c, float dt_s);
+bool column_rise_sample(column_rise_t *g, float t_c, int64_t sample_us, int64_t now_us);
 ```
 
-t_c — текущая температура, dt_s — шаг вызова. Возвращает новое состояние.
+t_c       — текущая температура (кэш датчика);
+sample_us — время нового показания датчика (hw_temp_last_update_us), 0 = нет данных;
+now_us    — текущее время.
+Возвращает новое состояние сторожа.
 
 ## `main/control/ctrl_dose.h`
 
@@ -104,6 +107,21 @@ void ctrl_dose_process(float rate_ml_min, float dt, int valve_idx);
 Вызывается из mode_task: непрерывный отбор и учёт объёма.
 - в режиме насоса дозирует порции n = rate·dt;
 - в режиме клапана задаёт долю открытия и добавляет rate·dt/60 к объёму.
+
+## `main/control/ctrl_finish.h`
+
+```c
+bool ctrl_finish_start(void);
+```
+
+Остановить процесс и включить выдержку охлаждения. false = запрещено
+(E-STOP, bench-режим).
+
+```c
+void ctrl_finish_cancel(void);
+```
+
+Отменить выдержку (новый запуск процесса). Выходы не трогает.
 
 ## `main/control/ctrl_pid.h`
 
