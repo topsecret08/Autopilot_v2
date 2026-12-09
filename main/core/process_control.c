@@ -55,8 +55,10 @@ bool process_control_hw_ready(process_type_t type, char *reason, size_t reason_l
     }
 
     // Датчик куба на шине может быть, но не отвечать (обрыв, -127). Такое показание
-    // нельзя использовать для нагрева. PVK и брожение без куба не работают с этим датчиком.
-    if (hw_temp_available(HW_TEMP_CUBE) && type != PROCESS_PVK && type != PROCESS_FERMENT) {
+    // нельзя использовать для нагрева. PVK, брожение и ректификация не требуют
+    // куба: в ректификации главный датчик — колонна.
+    if (hw_temp_available(HW_TEMP_CUBE) && type != PROCESS_PVK &&
+        type != PROCESS_FERMENT && type != PROCESS_RECTIFY) {
         float t = hw_temp_read_fast(HW_TEMP_CUBE);
         if (!isfinite(t) || t < -55.0f || t > 125.0f) {
             snprintf(reason, reason_len, "Датчик куба не отвечает (основной и резервный)");

@@ -33,8 +33,9 @@ void hw_profile_check(const hw_profile_t *p, uint8_t onewire_count,
     const char *reason = NULL;
     switch (type) {
     case PROCESS_RECTIFY:
-        if (!cube) reason = "нужен датчик куба";
-        else if (!column) reason = "нужен датчик колонны";
+        // В ректификации главный датчик — колонна. Куб нужен только для
+        // расчёта остатка спирта, поэтому он не обязателен.
+        if (!column) reason = "нужен датчик колонны";
         else if (!reflux && !valves) reason = "нужен reflux или клапаны";
         break;
     case PROCESS_NBK:

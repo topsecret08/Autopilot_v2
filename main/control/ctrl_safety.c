@@ -49,6 +49,7 @@ static bool s_run_done_notified = false;
 static bool s_dry_run_latched = false;
 static bool s_level_fault_latched = false;
 static bool s_was_running = false;
+static bool s_cube_lost_logged = false;
 static char s_reset_error[64] = "";
 
 // Роль считается настроенной, даже если датчик пропал с шины: потеря
@@ -73,6 +74,7 @@ void ctrl_safety_init(void) {
     s_dry_run_latched = false;
     s_level_fault_latched = false;
     s_was_running = false;
+    s_cube_lost_logged = false;
     s_reset_error[0] = '\0';
 }
 
@@ -234,10 +236,20 @@ void ctrl_safety_task(void *arg) {
         // обязана давать валидное показание даже если датчик исчез с шины
         // (иначе hw_temp_available() становится false и проверка обходится).
         // Отключённая в профиле колонна не должна давать аварию.
-        if (running && temp_role_configured(HW_TEMP_CUBE) &&
-            (!isfinite(cube) || cube <= -50.0f || cube > 125.0f)) {
+        // В ректификации главный датчик — колонна, поэтому потеря куба не
+        // авария: процесс идёт дальше, замирает только расчёт спирта.
+        bool cube_lost = temp_role_configured(HW_TEMP_CUBE) &&
+                         (!isfinite(cube) || cube <= -50.0f || cube > 125.0f);
+        if (running && cube_lost && state_get()->type != PROCESS_RECTIFY) {
             ctrl_safety_trigger("SENSOR_LOST_CUBE");
         }
+        if (running && cube_lost && state_get()->type == PROCESS_RECTIFY &&
+            !s_cube_lost_logged) {
+            s_cube_lost_logged = true;
+            events_log(EVENT_WARNING,
+                       "CUBE sensor lost in rectify: ABV estimate frozen");
+        }
+        if (!cube_lost) s_cube_lost_logged = false;
         if (running && temp_role_configured(HW_TEMP_COLUMN) &&
             (!isfinite(col) || col <= -50.0f || col > 125.0f)) {
             ctrl_safety_trigger("SENSOR_LOST_COLUMN");
