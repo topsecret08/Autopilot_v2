@@ -20,6 +20,16 @@ endmenu
 
 menu "Автоматика Автопилот"
 
+    config CONTROLLER_SD_ENABLE
+        bool "Local SD card on controller (no HMI panel)"
+        default n
+        help
+            Включает монтирование локальной SD-карты на контроллере по SPI
+            (пины PIN_SD_* из config.h). Нужно, если не используется
+            внешняя HMI-панель с TF-картой. По умолчанию выключено:
+            контроллер работает как IO/CAN-узел, хранилище на HMI TF.
+            При включении /sdcard/... пути становятся доступными.
+
     config LOOP_VERIFY_ENABLE
         bool "Active loop verification"
         default y
