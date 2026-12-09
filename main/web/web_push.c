@@ -90,7 +90,7 @@ static esp_err_t load_or_gen_keys(void) {
         /* load Q */
         mbedtls_mpi_read_binary(&s_key.MBEDTLS_PRIVATE(Q).MBEDTLS_PRIVATE(X), pub + 1, 32);
         mbedtls_mpi_read_binary(&s_key.MBEDTLS_PRIVATE(Q).MBEDTLS_PRIVATE(Y), pub + 1 + 32, 32);
-        s_key.MBEDTLS_PRIVATE(Q).MBEDTLS_PRIVATE(Z).p = NULL;
+        s_key.MBEDTLS_PRIVATE(Q).MBEDTLS_PRIVATE(Z).MBEDTLS_PRIVATE(p) = NULL;
         mbedtls_mpi_lset(&s_key.MBEDTLS_PRIVATE(Q).MBEDTLS_PRIVATE(Z), 1);
     }
     /* reconstruct pub buffer if loaded */
