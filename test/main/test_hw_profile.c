@@ -53,6 +53,20 @@ TEST_CASE("hw profile rectify needs column", "[hw]") {
     TEST_ASSERT_NOT_EQUAL(0, strlen(st.reason));
 }
 
+TEST_CASE("hw profile rectify runs without cube sensor", "[hw]") {
+    hw_profile_t p = base_profile();
+    hw_mode_status_t st;
+
+    // В ректификации главный датчик — колонна, куб не обязателен.
+    p.temp[HW_TEMP_CUBE] = -1;
+    hw_profile_check(&p, 4, PROCESS_RECTIFY, &st);
+    TEST_ASSERT_TRUE(st.ready);
+
+    p.temp[HW_TEMP_COLUMN] = -1;
+    hw_profile_check(&p, 4, PROCESS_RECTIFY, &st);
+    TEST_ASSERT_FALSE(st.ready);
+}
+
 TEST_CASE("hw profile optional devices do not block", "[hw]") {
     hw_profile_t p = base_profile();
     p.devices = 0;

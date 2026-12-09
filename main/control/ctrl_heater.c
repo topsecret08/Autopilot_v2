@@ -54,10 +54,16 @@ static bool temp_reading_ok(float t) {
 // Нагрев без валидного технологического датчика недопустим: при потере
 // DS18B20 мощность обязана сниматься, а не оставаться на последней уставке.
 static bool heater_temp_ok(void) {
+    process_type_t type = state_get()->type;
+    // В ректификации главный датчик — колонна: потеря куба нагрев не снимает,
+    // она портит только расчёт остатка спирта.
+    if (type == PROCESS_RECTIFY) {
+        return hw_temp_available(HW_TEMP_COLUMN) &&
+               temp_reading_ok(hw_temp_read_fast(HW_TEMP_COLUMN));
+    }
     if (hw_temp_available(HW_TEMP_CUBE))
         return temp_reading_ok(hw_temp_read_fast(HW_TEMP_CUBE));
 
-    process_type_t type = state_get()->type;
     if (type == PROCESS_FERMENT && hw_temp_available(HW_TEMP_TANK))
         return temp_reading_ok(hw_temp_read_fast(HW_TEMP_TANK));
     if (type == PROCESS_PVK) {

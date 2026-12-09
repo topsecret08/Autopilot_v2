@@ -51,6 +51,8 @@ static flood_detector_t s_flood_det;
 #define FLOOD_PRESSURE    0.20f   // бар над атмосферой
 #define FLOOD_DROP_T      1.5f
 #define FLOOD_HOLD_SEC    45.0f
+// Без датчика куба прогрев колонны — единственный признак выхода на режим.
+#define RECTIFY_COLUMN_HEATUP_T 60.0f
 
 static proc_stage_t r_init(void) {
     s_stage = ST_PRECHECK;
@@ -171,6 +173,11 @@ static proc_stage_t r_update(float dt) {
         return ST_ERROR;
     }
 
+    // Куб в ректификации не главный датчик: если он пропал, стадии и EQ_LOCK
+    // ведутся по колонне, а расчёт остатка спирта замирает.
+    bool cube_ok = cube > -50.0f && cube < 125.0f;
+    float cube_guard = cube_ok ? cube : col;
+
     float p_hpa = baro_get_pressure_hpa();
     bool has_pres = hw_has_device(HW_DEV_PRESSURE);
     float p_bar = has_pres ? column_pressure_bar() : 0.0f;
@@ -178,7 +185,8 @@ static proc_stage_t r_update(float dt) {
     bool has_valves = hw_has_device(HW_DEV_VALVES);
     bool has_cooling = hw_has_device(HW_DEV_COOLING_PUMP);
 
-    ctrl_forecast_update(cube, dt);
+    // Без куба прогноз по его температуре теряет смысл: не портим историю.
+    if (cube_ok) ctrl_forecast_update(cube, dt);
     process_state_t *st = state_get();
     st->cube_temp = cube;
     st->column_temp = col;
@@ -218,7 +226,7 @@ static proc_stage_t r_update(float dt) {
 
     case ST_HEATUP:
         mode_heater_set(80.0f);
-        if (cube > 70.0f) {
+        if (cube_ok ? cube > 70.0f : col >= RECTIFY_COLUMN_HEATUP_T) {
             s_stage = ST_STABILIZE;
             s_stab_time = 0;
         }
@@ -236,7 +244,7 @@ static proc_stage_t r_update(float dt) {
                 eq_lock_engage(&s_eq, ctrl_heater_get_percent(), 3600, now);
             }
             eq_lock_input_t eq_in = {
-                .cube_c = cube,
+                .cube_c = cube_guard,
                 .column_c = col,
                 .body_valve_closed = true,
                 .safety_ok = ctrl_safety_ok() && !estop_actions_blocked(),
@@ -286,7 +294,7 @@ static proc_stage_t r_update(float dt) {
             eq_lock_engage(&s_eq, ctrl_heater_get_percent(), 3600, now);
         }
         eq_lock_input_t eq_in = {
-            .cube_c = cube, .column_c = col,
+            .cube_c = cube_guard, .column_c = col,
             .body_valve_closed = true,
             .safety_ok = ctrl_safety_ok() && !estop_actions_blocked(),
         };
@@ -351,7 +359,7 @@ static proc_stage_t r_update(float dt) {
             eq_lock_engage(&s_eq, ctrl_heater_get_percent(), 3600, now);
         }
         eq_lock_input_t eq_in = {
-            .cube_c = cube, .column_c = col,
+            .cube_c = cube_guard, .column_c = col,
             .body_valve_closed = false,
             .safety_ok = ctrl_safety_ok() && !estop_actions_blocked(),
         };

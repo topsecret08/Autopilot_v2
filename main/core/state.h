@@ -86,6 +86,7 @@ typedef struct {
     float mass_balance_abv_pct;
     float mass_balance_alcohol_ml;
     float mass_balance_loss_pct;
+    bool  abv_estimate_valid;   // false = датчик куба пропал, оценка спирта заморожена
     float quality_score;        // 0..100 heuristic
     uint32_t quality_warnings;
 } process_state_t;
