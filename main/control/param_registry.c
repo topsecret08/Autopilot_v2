@@ -47,6 +47,15 @@ static void  p_power_set(float v) { (void)safety_gate_submit("web_power", v); }
 static float p_setpoint_get(void) { return state_get()->target_cube_t; }
 static void  p_setpoint_set(float v) { state_get()->target_cube_t = v; }
 
+static float p_boost_power_get(void) { return control_config_get_boost_power_pct(); }
+static void  p_boost_power_set(float v) { (void)control_config_set_boost_power_pct(v); }
+
+static float p_boost_tcube_get(void) { return control_config_get_boost_stop_cube_c(); }
+static void  p_boost_tcube_set(float v) { (void)control_config_set_boost_stop_cube_c(v); }
+
+static float p_boost_tcol_get(void) { return control_config_get_boost_stop_column_c(); }
+static void  p_boost_tcol_set(float v) { (void)control_config_set_boost_stop_column_c(v); }
+
 /* step всегда равен 10^-decimals: последний разряд отображаемого значения.
  * decimals — канонический источник для REST, LCD, PWA и HMI. */
 static const param_def_t s_params[PARAM_COUNT] = {
@@ -61,6 +70,9 @@ static const param_def_t s_params[PARAM_COUNT] = {
     [PARAM_REFLUX]     = { "reflux",      "Флегмовое число",     ":1", 0.0f,  10.0f,  0.1f,  true,  p_reflux_get,      p_reflux_set,      1 },
     [PARAM_POWER]      = { "power",       "Мощность",            "%",  0.0f,  100.0f, 1.0f,  true,  p_power_get,       p_power_set,       0 },
     [PARAM_SETPOINT]   = { "setpoint",    "Уставка",             "°C", 30.0f, 100.0f, 0.1f,  false, p_setpoint_get,    p_setpoint_set,    1 },
+    [PARAM_BOOST_POWER]    = { "boost_power",     "Мощность разгона", "%",  1.0f,  100.0f, 1.0f, true, p_boost_power_get,  p_boost_power_set,  0 },
+    [PARAM_BOOST_STOP_CUBE]= { "boost_stop_cube", "Разгон: T куба",   "°C", 0.0f,  120.0f, 0.1f, true, p_boost_tcube_get,  p_boost_tcube_set,  1 },
+    [PARAM_BOOST_STOP_COLUMN] = { "boost_stop_column", "Разгон: T колонны", "°C", 0.0f, 120.0f, 0.1f, true, p_boost_tcol_get, p_boost_tcol_set, 1 },
 };
 
 static const struct {

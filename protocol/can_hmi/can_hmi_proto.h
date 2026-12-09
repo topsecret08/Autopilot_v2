@@ -88,6 +88,9 @@
  * 2/3/4 клапаны головы/тело/хвосты, 5 мешалка GPA3, 6 насос охлаждения GPA4,
  * 7 насос флегмы GPA5, 8 дозатор, 9 резерв GPA7. */
 #define CAN_HMI_CMD_ACTUATOR_TEST       0x28u
+/* Разгон: p0 = 1 старт, 0 стоп. Мощность и пороги — параметры
+ * boost_power / boost_stop_cube / boost_stop_column. */
+#define CAN_HMI_CMD_BOOST               0x29u
 
 /* SET_PARAM p0: param id, p1-p2: int16 value_x100 LE */
 #define CAN_HMI_PARAM_T_FIX         0x01u
