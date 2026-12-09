@@ -58,20 +58,40 @@ static inline uint32_t mk_hash(uint32_t key) {
     return key & (MK_HASH_SIZE - 1);
 }
 
+// PSRAM есть не на всех платах (и её нет в QEMU). Без запасного
+// выделения во внутренней RAM указатели оставались NULL, и инициализация
+// писала по нулевому адресу.
+static void *psram_malloc(size_t size) {
+    void *p = heap_caps_malloc(size, MALLOC_CAP_SPIRAM);
+    return p ? p : heap_caps_malloc(size, MALLOC_CAP_8BIT);
+}
+
+static void *psram_calloc(size_t n, size_t size) {
+    void *p = heap_caps_calloc(n, size, MALLOC_CAP_SPIRAM);
+    return p ? p : heap_caps_calloc(n, size, MALLOC_CAP_8BIT);
+}
+
 void predictor_init(void) {
     if (s_init) return;
     s_init = true;
 
-    s_mk = heap_caps_calloc(MK_HASH_SIZE, sizeof(mk_slot_t), MALLOC_CAP_SPIRAM);
-    if (!s_mk) s_mk = heap_caps_calloc(MK_HASH_SIZE, sizeof(mk_slot_t), MALLOC_CAP_8BIT);
+    s_mk = psram_calloc(MK_HASH_SIZE, sizeof(mk_slot_t));
+    if (!s_mk) {
+        events_log(EVENT_ERROR, "Predictor: нет памяти под таблицу");
+        return;
+    }
     for (int i = 0; i < MK_HASH_SIZE; i++) s_mk[i].key = 0xFFFFFFFF;
 
-    s_nn_w1 = heap_caps_malloc(NN_IN * NN_HID, MALLOC_CAP_SPIRAM);
-    s_nn_b1 = heap_caps_calloc(NN_HID, 1, MALLOC_CAP_SPIRAM);
-    s_nn_w2 = heap_caps_malloc(NN_HID * NN_OUT, MALLOC_CAP_SPIRAM);
-    s_nn_b2 = heap_caps_calloc(NN_OUT, 1, MALLOC_CAP_SPIRAM);
-    s_nn_h  = heap_caps_malloc(NN_HID * sizeof(float), MALLOC_CAP_SPIRAM);
-    s_nn_o  = heap_caps_malloc(NN_OUT * sizeof(float), MALLOC_CAP_SPIRAM);
+    s_nn_w1 = psram_malloc(NN_IN * NN_HID);
+    s_nn_b1 = psram_calloc(NN_HID, 1);
+    s_nn_w2 = psram_malloc(NN_HID * NN_OUT);
+    s_nn_b2 = psram_calloc(NN_OUT, 1);
+    s_nn_h  = psram_malloc(NN_HID * sizeof(float));
+    s_nn_o  = psram_malloc(NN_OUT * sizeof(float));
+    if (!s_nn_w1 || !s_nn_b1 || !s_nn_w2 || !s_nn_b2 || !s_nn_h || !s_nn_o) {
+        events_log(EVENT_ERROR, "Predictor: нет памяти под нейросеть");
+        return;
+    }
 
     float sc1 = sqrtf(2.0f / NN_IN);
     for (int i = 0; i < NN_IN * NN_HID; i++)
@@ -89,7 +109,7 @@ void predictor_init(void) {
 }
 
 void predictor_observe(screen_id_t prev2, screen_id_t prev1, screen_id_t cur) {
-    if (cur == SCR_NONE) return;
+    if (cur == SCR_NONE || !s_mk) return;
 
     if (prev2 != SCR_NONE && prev1 != SCR_NONE) {
         uint32_t key = ((uint32_t)prev2 << 8) | prev1;
@@ -168,7 +188,7 @@ prediction_t predictor_predict(screen_id_t prev2, screen_id_t prev1) {
         }
     }
 
-    nn_forward(prev2, prev1);
+    if (s_nn_w1) nn_forward(prev2, prev1);
     for (int k = 0; k < 3; k++) {
         float best = -1e9f; int best_i = -1;
         for (int i = 0; i < NN_OUT; i++)
@@ -204,7 +224,7 @@ prediction_t predictor_predict(screen_id_t prev2, screen_id_t prev1) {
 }
 
 static void nn_train_step(void) {
-    if (s_samples < 10) return;
+    if (!s_nn_w1 || s_samples < 10) return;
 
     int i = rand() % (HISTORY_LEN - 2);
     screen_id_t p2 = s_history[i];
