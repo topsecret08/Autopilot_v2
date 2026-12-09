@@ -94,6 +94,9 @@ jobs:
       - name: Generated design tokens are up to date
         run: python tools/gen_design_tokens.py --check
 
+      - name: Generated HMI screen tree page is up to date
+        run: python tools/gen_screen_tree_html.py --check
+
       - name: SBOM smoke run
         run: |
           python tools/gen_release_metadata.py \
