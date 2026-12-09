@@ -33,13 +33,13 @@ lua_block_editor/
 Актуальная сборка one-file exe (v1.2.0) опубликована как релиз:
 
 ```text
-https://github.com/topsecret08/automatika_v2/releases/tag/lua-block-editor-v1.2.0
+https://github.com/topsecret08/automatika_v2/releases/latest
 ```
 
 Прямая ссылка на файл:
 
 ```text
-https://github.com/topsecret08/automatika_v2/releases/download/lua-block-editor-v1.2.0/LuaBlockEditor-v1.2.0.exe
+https://github.com/topsecret08/automatika_v2/releases/latest
 ```
 
 SHA256:

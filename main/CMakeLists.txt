@@ -40,7 +40,7 @@ idf_component_register(
         "hal/hal_sd.c" "hal/hal_hx711.c" "hal/hal_usb.c"
         "hal/baro.c" "hal/pressure_sensor.c"
         "hal/pressure_xgzp6897d.c" "hal/pressure_pt506.c" "hal/zmpt_rms.c"
-        "control/ctrl_safety.c" "control/ctrl_overflow.c" "control/ctrl_phlegm_pump.c" "control/ctrl_pid.c" "control/autopid_glue.cpp"
+        "control/ctrl_safety.c" "control/ctrl_overflow.c" "control/ctrl_phlegm_pump.c" "control/ctrl_boost.c" "control/ctrl_cool_guard.c" "control/ctrl_finish.c" "control/boost_logic.c" "control/column_rise.c" "control/ctrl_pid.c" "control/autopid_glue.cpp"
         "control/ctrl_heater.c" "control/ctrl_dose.c" "control/ctrl_stepper.c" "control/pump_doser.c"
         "control/ctrl_valves.c" "control/ctrl_valve_control.c"
         "control/ctrl_forecast.c" "control/valve_calibration.c"
@@ -79,11 +79,11 @@ idf_component_register(
         "ui/ui_headless.c"
         "db/db_manager.c" "db/db_logger.c" "db/db_psram_alloc.c"
         "db/db_migrations.c" "db/db_export.c" "db/db_import.c" "db/db_queries.c"
-        "web/web_server.c" "web/web_api.c" "web/web_alice.c" "web/api_auth.c"
+        "web/web_server.c" "web/web_api.c" "web/hmi_data_caps.c" "web/web_alice.c" "web/api_auth.c"
         "web/actuator_test.c" "web/rate_limit.c" "web/route_policy.c" "web/tg_backup.c"
         "web/brewfather.c" "web/calendar.c"
         "web/mqtt_client.c" "web/telegram_bot.c" "web/telegram_commands.c"
-        "web/telegram_notify.c" "web/ws_telemetry.c"
+        "web/telegram_notify.c" "web/web_push.c" "web/ws_telemetry.c"
         "web/remote.c" "web/remote_blynk.c" "web/remote_mqtt.c"
         "web/ws_handler.c" "web/http_handlers.c"
         "web/https_server.c"
@@ -122,6 +122,7 @@ idf_component_register(
         esp_sqlite3 espressif__esp_tinyusb
         espressif__onewire_bus espressif__ds18b20
         espressif__lua hayschan__autopid_for_esp_idf joltwallet__littlefs
+        espressif__esp-nn
 )
 
 # Образ littlefs для раздела `assets` (1 МБ, см. partitions.csv).

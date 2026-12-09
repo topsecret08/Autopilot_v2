@@ -22,6 +22,11 @@ void ctrl_heater_force_off(void);
 
 bool ctrl_heater_trend_cut_active(void);
 
+/* Разгон: жёсткая уставка мощности поверх режима и ручного значения.
+ * hold=false возвращает управление режиму (или ручной уставке). */
+void ctrl_heater_boost_hold(bool hold, float pct);
+bool ctrl_heater_boost_active(void);
+
 /* Переполнение приёмной ёмкости: до сброса мощность ограничивается
  * (−10 % в колонных режимах, 0 % в прямом перегоне). */
 void ctrl_heater_overflow_hold(bool hold);

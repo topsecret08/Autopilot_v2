@@ -40,6 +40,9 @@ static float            s_ana_max = REG_ANALOG_MAX_PCT;
 static bool             s_ssvr_sqrt = REG_SSVR_POWER_SQRT ? true : false;
 static bool             s_adaptive_pid = false;
 static float            s_tsa_threshold_c = 55.0f;
+static float            s_boost_power_pct = 50.0f;
+static float            s_boost_stop_cube_c = 70.0f;
+static float            s_boost_stop_column_c = 80.0f;
 
 // ---------------------------------------------------------------------
 
@@ -125,6 +128,16 @@ static void load(void) {
     if (nvs_get_i32(s_nvs, "tsa_thr", &i32) == ESP_OK &&
         i32 >= 300 && i32 <= 1200)
         s_tsa_threshold_c = (float)i32 / 10.0f;
+
+    if (nvs_get_i32(s_nvs, "boost_pwr", &i32) == ESP_OK &&
+        i32 >= 10 && i32 <= 1000)
+        s_boost_power_pct = (float)i32 / 10.0f;
+    if (nvs_get_i32(s_nvs, "boost_tcube", &i32) == ESP_OK &&
+        i32 >= 0 && i32 <= 1200)
+        s_boost_stop_cube_c = (float)i32 / 10.0f;
+    if (nvs_get_i32(s_nvs, "boost_tcol", &i32) == ESP_OK &&
+        i32 >= 0 && i32 <= 1200)
+        s_boost_stop_column_c = (float)i32 / 10.0f;
 
     u32 = 0;
     if (nvs_get_u32(s_nvs, "reg_baud", &u32) == ESP_OK &&
@@ -613,6 +626,72 @@ float control_config_get_tsa_threshold_c(void) {
     float v = s_tsa_threshold_c;
     unlock();
     return v;
+}
+
+float control_config_get_boost_power_pct(void) {
+    lock();
+    float v = s_boost_power_pct;
+    unlock();
+    return v;
+}
+
+esp_err_t control_config_set_boost_power_pct(float pct) {
+    if (!s_ready || !isfinite(pct) || pct < 1.0f || pct > 100.0f)
+        return ESP_ERR_INVALID_ARG;
+
+    lock();
+    s_boost_power_pct = pct;
+    int32_t ix = (int32_t)lroundf(pct * 10.0f);
+    esp_err_t err = nvs_set_i32(s_nvs, "boost_pwr", ix);
+    if (err == ESP_OK) err = nvs_commit(s_nvs);
+    unlock();
+
+    ESP_LOGI(TAG, "Boost power: %.1f %%", pct);
+    return err;
+}
+
+float control_config_get_boost_stop_cube_c(void) {
+    lock();
+    float v = s_boost_stop_cube_c;
+    unlock();
+    return v;
+}
+
+esp_err_t control_config_set_boost_stop_cube_c(float c) {
+    if (!s_ready || !isfinite(c) || c < 0.0f || c > 120.0f)
+        return ESP_ERR_INVALID_ARG;
+
+    lock();
+    s_boost_stop_cube_c = c;
+    int32_t ix = (int32_t)lroundf(c * 10.0f);
+    esp_err_t err = nvs_set_i32(s_nvs, "boost_tcube", ix);
+    if (err == ESP_OK) err = nvs_commit(s_nvs);
+    unlock();
+
+    ESP_LOGI(TAG, "Boost stop cube: %.1f C", c);
+    return err;
+}
+
+float control_config_get_boost_stop_column_c(void) {
+    lock();
+    float v = s_boost_stop_column_c;
+    unlock();
+    return v;
+}
+
+esp_err_t control_config_set_boost_stop_column_c(float c) {
+    if (!s_ready || !isfinite(c) || c < 0.0f || c > 120.0f)
+        return ESP_ERR_INVALID_ARG;
+
+    lock();
+    s_boost_stop_column_c = c;
+    int32_t ix = (int32_t)lroundf(c * 10.0f);
+    esp_err_t err = nvs_set_i32(s_nvs, "boost_tcol", ix);
+    if (err == ESP_OK) err = nvs_commit(s_nvs);
+    unlock();
+
+    ESP_LOGI(TAG, "Boost stop column: %.1f C", c);
+    return err;
 }
 
 esp_err_t control_config_set_tsa_threshold_c(float c) {

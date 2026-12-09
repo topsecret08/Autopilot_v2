@@ -161,15 +161,26 @@ object HmiMenu {
         else -> MenuType.SCREEN
     }
 
-    private fun hmiAction(id: String): String = when (id) {
-        "mode_distillation", "work_distillation", "dash_distillation" -> "cb_start_distill"
-        "mode_rectification", "work_rectification", "dash_rectification" -> "cb_start_rectify"
-        "mode_beer", "work_beer", "dash_beer" -> "cb_start_beer"
-        "mode_pvk", "work_pvk", "dash_pvk" -> "cb_start_pvk"
-        "mode_nbk", "work_nbk", "dash_nbk" -> "cb_start_nbk"
-        "mode_vacuum", "work_vacuum", "dash_vacuum" -> "cb_start_vacuum"
-        "mode_double", "work_double", "dash_double" -> "cb_start_double"
-        "mode_fermentation", "work_fermentation", "dash_fermentation" -> "cb_start_ferment"
+    private fun hmiAction(id: String): String = when {
+        // Графики режимов: экран графиков приложения.
+        id.startsWith("charts_") -> "cb_graph"
+        else -> when (id) {
+        "mode_distillation", "dash_distillation" -> "cb_start_distill"
+        "mode_rectification", "dash_rectification" -> "cb_start_rectify"
+        "mode_beer", "dash_beer" -> "cb_start_beer"
+        "mode_pvk", "dash_pvk" -> "cb_start_pvk"
+        "mode_nbk", "dash_nbk" -> "cb_start_nbk"
+        "mode_vacuum", "dash_vacuum" -> "cb_start_vacuum"
+        "mode_double", "dash_double" -> "cb_start_double"
+        "mode_fermentation", "dash_fermentation" -> "cb_start_ferment"
+        "journal" -> "cb_graph_history"
+        "equipment" -> "cb_settings_hw"
+        // Настройка режима: параметры и пределы лежат в конфигурации контроллера.
+        "params", "limits" -> "cb_settings_gen"
+        // Аварии: сброс защиты, как пункт «Сброс аварии» дисплея.
+        "alarms" -> "cb_safety_reset"
+        // Отчёт и экспорт: выгрузка базы контроллера в JSON.
+        "report" -> "cb_db_export"
         "calc_strength" -> "cb_calc_abv"
         "calc_temp" -> "cb_calc_tmp"
         "calc_flow" -> "cb_calc_out"
@@ -181,12 +192,17 @@ object HmiMenu {
         "diag_ai_status", "diag_ai_predict", "diag_ai_log", "diag_ai_update" -> "cb_ai_status"
         "sys_api_endpoints", "sys_api_token", "sys_api_rate", "sys_api_clients" -> "cb_settings_gen"
         "sys_update_check", "sys_update_hmi", "sys_update_ctrl", "sys_update_rollback" -> "cb_fota_status"
-        "sys_io_backup", "sys_io_restore", "sys_io_factory" -> "cb_settings_exp"
+        "sys_io_backup" -> "cb_db_export"
+        "sys_io_restore", "sys_io_factory" -> "cb_settings_gen"
         "prep_prof_list", "prep_prof_new", "prep_prof_copy", "prep_prof_delete" -> "cb_recipes_beer"
         "prep_check_sensors", "prep_check_actuators", "prep_check_links" -> "cb_diag_over"
         "diag_test_temp", "diag_test_adc", "diag_test_gpio", "diag_test_relay" -> "cb_diag_ds"
+        "diag_test_sensors" -> "cb_diag_ds"
+        "diag_test_actuators" -> "cb_valve_calib_show"
+        "diag_test_result" -> "cb_diag_over"
         "diag_act_manual", "diag_act_relay", "diag_act_pwm" -> "cb_diag_over"
         else -> ""
+        }
     }
 
     private fun hmiHelpId(id: String): String = when {
@@ -205,10 +221,11 @@ object HmiMenu {
     }
 
     private fun hmiCategory(id: String): Int = when {
-        id == "modes" || id.startsWith("mode_") || id.startsWith("settings_") || id.startsWith("work_") ||
-            id.startsWith("params_") || id.startsWith("recipes_") || id.startsWith("equipment_") ||
-            id.startsWith("limits_") || id.startsWith("recipe_") || id.startsWith("dash_") ||
-            id.startsWith("charts_") || id.startsWith("journal_") || id.startsWith("alarms_") || id.startsWith("report_") -> 0
+        id == "modes" || id.startsWith("mode_") || id == "settings" || id.startsWith("settings_") ||
+            id.startsWith("params_") || id == "params" || id.startsWith("recipes_") ||
+            id.startsWith("equipment_") || id == "equipment" || id.startsWith("limits_") || id == "limits" ||
+            id.startsWith("recipe_") || id.startsWith("dash_") || id.startsWith("charts_") ||
+            id.startsWith("journal") || id.startsWith("alarms") || id.startsWith("report") -> 0
         id == "preparation" || id.startsWith("prep_") -> 5
         id == "diagnostics" || id.startsWith("diag_") -> 6
         id == "system" || id.startsWith("sys_") -> 6
@@ -239,7 +256,7 @@ object HmiMenu {
         "calculators" -> "🧮"
         else -> when {
             id.startsWith("settings_") -> "⚙"
-            id.startsWith("work_") || id.startsWith("dash_") -> "▶"
+            id.startsWith("dash_") -> "▶"
             id.startsWith("charts_") -> "📈"
             id.startsWith("journal_") || id.startsWith("diag_journal") -> "📋"
             id.startsWith("alarms_") -> "🚨"

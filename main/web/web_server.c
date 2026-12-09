@@ -1,5 +1,6 @@
 #include "web_server.h"
 #include "web_api.h"
+#include "web_push.h"
 #include "web_alice.h"
 #include "actuator_test.h"
 #include "rate_limit.h"
@@ -472,6 +473,7 @@ static void register_api(httpd_handle_t srv) {
     // Все обработчики /api/* проверяют X-API-Key и rate limit внутри себя;
     // actuator_test_register() дополнительно требует сервисный режим.
     web_api_register(srv);
+    web_push_register(srv);
     web_alice_register(srv);
     actuator_test_register(srv);
 }

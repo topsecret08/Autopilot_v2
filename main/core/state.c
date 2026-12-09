@@ -83,6 +83,7 @@ bool state_load(void) {
     tmp.overflow_latched = false;
     tmp.energy_anomaly_active = false;
     tmp.predictive_heat_active = false;
+    tmp.abv_estimate_valid = false;
 
     state_lock();
     s = tmp;

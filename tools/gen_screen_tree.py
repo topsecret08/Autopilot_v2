@@ -47,6 +47,13 @@ def build_doc(data: dict) -> str:
     add("> `firmware_hmi/ui_tree/menu_tree.json` — источника истины для HMI.")
     add("> Не редактировать вручную.")
     add("")
+    add("Интерактивная версия дерева: [`HMI_SCREEN_TREE.html`](HMI_SCREEN_TREE.html).")
+    add("В ней можно выбрать экран и оставить комментарий, есть поиск и выгрузка в")
+    add("Markdown. Файл собирает `python tools/gen_screen_tree_html.py`; CI проверяет")
+    add("его командой `python3 tools/gen_screen_tree_html.py --check`.")
+    add("")
+    add("Чтобы открыть страницу, скачайте файл и откройте его в браузере. Сеть не нужна.")
+    add("")
     menus = sum(1 for s in data["screens"] if kids(s["id"]))
     leaves = len(data["screens"]) - menus
     add(f"- Разрешение: **{meta['resolution']}**, LVGL: **{meta['lvgl']}**")

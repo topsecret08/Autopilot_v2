@@ -1,7 +1,9 @@
 package com.automatika.autopilot
 
 import com.automatika.autopilot.data.ProcessMode
+import com.automatika.autopilot.ui.DiagKind
 import com.automatika.autopilot.ui.HmiMenu
+import com.automatika.autopilot.ui.MaintKind
 import com.automatika.autopilot.ui.MenuActions
 import com.automatika.autopilot.ui.MenuItem
 import com.automatika.autopilot.ui.MenuOutcome
@@ -35,6 +37,11 @@ class MenuTreeTest {
 
     private fun byId(id: String): MenuItem? = allItems().firstOrNull { it.id == id }
 
+    private val modeIds = listOf(
+        "mode_distillation", "mode_rectification", "mode_beer", "mode_pvk",
+        "mode_nbk", "mode_vacuum", "mode_double", "mode_fermentation",
+    )
+
     @Test
     fun rootHasHmiSections() {
         val ids = root.map { it.id }
@@ -48,14 +55,10 @@ class MenuTreeTest {
 
     @Test
     fun hasAllEightModes() {
-        val modes = byId("modes")?.children?.map { it.id } ?: emptyList()
-        assertEquals(
-            listOf(
-                "mode_distillation", "mode_rectification", "mode_beer", "mode_pvk",
-                "mode_nbk", "mode_vacuum", "mode_double", "mode_fermentation",
-            ),
-            modes,
-        )
+        val modes = byId("modes")?.children ?: emptyList()
+        // Восемь режимов идут первыми, далее общие экраны раздела.
+        assertEquals(modeIds, modes.map { it.id }.filter { it.startsWith("mode_") })
+        assertEquals(listOf("settings", "alarms", "journal", "report"), modes.drop(modeIds.size).map { it.id })
     }
 
     @Test
@@ -73,11 +76,16 @@ class MenuTreeTest {
         expected.forEach { (id, mode) ->
             val item = byId(id)
             assertNotNull("Missing $id", item)
-            val work = byId(id.replace("mode_", "work_"))
-            assertNotNull("Missing work screen for $id", work)
-            // work screens are HMI submenus; action is mapped and resolvable as start
-            val leaf = work!!.copy(type = MenuType.SCREEN, children = emptyList())
-            assertEquals(MenuOutcome.Start(mode), MenuActions.resolve(leaf))
+            assertEquals("$id должен быть подменю", MenuType.SUBMENU, item!!.type)
+            assertEquals(listOf(id.replace("mode_", "dash_"), id.replace("mode_", "charts_")), item.children.map { it.id })
+            // Дашборд режима — лист с действием запуска.
+            val dash = byId(id.replace("mode_", "dash_"))
+            assertNotNull("Missing dashboard for $id", dash)
+            assertEquals(MenuOutcome.Start(mode), MenuActions.resolve(dash!!))
+            // Графики режима открывают экран графиков.
+            val charts = byId(id.replace("mode_", "charts_"))
+            assertNotNull("Missing charts for $id", charts)
+            assertEquals(MenuOutcome.Graph, MenuActions.resolve(charts!!))
         }
     }
 
@@ -86,15 +94,16 @@ class MenuTreeTest {
         // help
         assertNotNull(byId("help"))
         assertTrue((byId("help")?.children?.size ?: 0) >= 1)
-        // settings branches exist under modes
-        assertNotNull(byId("settings_distillation"))
-        assertNotNull(byId("settings_rectification"))
-        assertNotNull(byId("settings_beer"))
-        assertNotNull(byId("settings_pvk"))
-        assertNotNull(byId("settings_nbk"))
-        assertNotNull(byId("settings_vacuum"))
-        assertNotNull(byId("settings_double"))
-        assertNotNull(byId("settings_fermentation"))
+        // единая настройка режима вместо settings_<режим>
+        val settings = byId("settings")
+        assertNotNull(settings)
+        assertEquals(MenuType.SUBMENU, settings!!.type)
+        assertEquals(
+            listOf("params", "equipment", "limits", "recipe_load", "recipe_save", "recipe_io"),
+            settings.children.map { it.id },
+        )
+        // equipment общий для настройки и диагностики
+        assertNotNull(byId("equipment"))
         // preparation/diagnostics/system branches
         assertTrue((byId("preparation")?.children?.size ?: 0) >= 1)
         assertTrue((byId("diagnostics")?.children?.size ?: 0) >= 1)
@@ -109,6 +118,36 @@ class MenuTreeTest {
         val hmiIds = HmiMenu.allScreens().map { it.id }.filter { it != "main" }.toSet()
         val missing = hmiIds - ids
         assertTrue("Missing HMI screens in APK tree: $missing", missing.isEmpty())
+    }
+
+    @Test
+    fun leafActionsOpenAppScreens() {
+        // Листья с пустым действием получают экран приложения, где аналог есть.
+        val expected = mapOf(
+            "params" to MenuOutcome.Editor("/api/config", "Параметры процесса"),
+            "limits" to MenuOutcome.Editor("/api/config", "Пределы и безопасность"),
+            "alarms" to MenuOutcome.ResetAlarm,
+            "report" to MenuOutcome.Maintenance(MaintKind.DB_EXPORT),
+            "diag_test_sensors" to MenuOutcome.Diag(DiagKind.SENSORS),
+            "diag_test_actuators" to MenuOutcome.Maintenance(MaintKind.VALVE_STATE),
+            "diag_test_result" to MenuOutcome.Diag(DiagKind.OVERVIEW),
+        )
+        expected.forEach { (id, outcome) ->
+            val item = byId(id)
+            assertNotNull("Missing $id", item)
+            assertEquals("$id: ${item!!.action}", outcome, MenuActions.resolve(item))
+        }
+    }
+
+    @Test
+    fun everyLeafActionIsKnownToApp() {
+        // Непустое действие обязано открывать экран приложения, а не "только на дисплее".
+        val unknown = allItems()
+            .filter { it.type != MenuType.SUBMENU }
+            .filter { it.action.isNotBlank() }
+            .filter { MenuActions.resolve(it) == MenuOutcome.OnDeviceOnly }
+            .map { "${it.id} -> ${it.action}" }
+        assertTrue("Неизвестные действия: $unknown", unknown.isEmpty())
     }
 
     @Test

@@ -126,7 +126,8 @@ def test_mode_tiles_are_always_visible_and_highlight_active(make_page, base_url)
 
     picker = page.locator("#mode-picker")
     assert picker.is_visible()
-    assert page.locator("#mode-picker [data-mode]").count() >= 6
+    # Плитки — тот же набор из 8 режимов, что отдаёт /api/hardware.
+    assert page.locator("#mode-picker [data-mode]").count() == 8
     active = page.locator('#mode-picker [data-mode="rectify"]')
     assert "active" in (active.get_attribute("class") or "")
     assert active.get_attribute("aria-pressed") == "true"
@@ -234,6 +235,72 @@ def test_health_shows_hmi_storage_capability(make_page, base_url, api_requests):
     assert "Bulk-передача: доступна" in text
     assert any(r["path"] == "/api/storage/status" for r in api_requests)
 
+    # data_service.hmi_capabilities из ответа контроллера виден в UI.
+    assert "Сервис HMI: v2 · available · TF готова" in text
+    assert "HMI файлы: чтение — да, запись — нет" in text
+    assert "HMI БД: export — да, backup — нет" in text
+    assert "HMI bulk: transfer — да, import — нет" in text
+    assert "HMI TF: свободно 3.0 ГБ из 29.9 ГБ" in text
+    assert "Проба: 1 с назад" in text
+    assert "ответ обрезан" not in text
+
+    # Действия выводятся из флагов: экспорт есть, запись на HMI выключена.
+    assert not page.get_by_role("button", name="История HMI").is_disabled()
+    assert not page.get_by_role("button", name="CSV истории").is_disabled()
+    assert page.get_by_role("button", name="Загрузить рецепт").is_disabled()
+
+
+def test_health_disables_actions_when_capability_missing(make_page, base_url):
+    page = make_page(storage_status={
+        "data_service": {
+            "status": "available",
+            "reason": "ok",
+            "transport": "wifi_http",
+            "base_url": "http://192.168.1.51:8080",
+            "hmi_capabilities": {
+                "probed": True,
+                "version": 2,
+                "status": "available",
+                "hmi_sd_ready": True,
+                "file_read": True,
+                "file_write": False,
+                "db_export": False,
+                "db_backup": False,
+                "bulk_transfer": False,
+                "write_enabled": False,
+                "auth_required": True,
+                "age_ms": 500,
+            },
+        },
+    })
+    page.goto(base_url + "/?page=health")
+
+    page.wait_for_selector("#storage-status .card-row")
+    text = page.locator("#storage-status").inner_text()
+    assert "HMI БД: export — нет, backup — нет" in text
+    assert page.get_by_role("button", name="История HMI").is_disabled()
+    assert page.get_by_role("button", name="CSV истории").is_disabled()
+    assert page.get_by_role("button", name="Загрузить рецепт").is_disabled()
+
+
+def test_health_marks_capabilities_unprobed(make_page, base_url):
+    page = make_page(storage_status={
+        "data_service": {
+            "status": "configured",
+            "reason": "endpoint_configured_not_probed",
+            "transport": "wifi_http",
+            "base_url": "http://192.168.1.51:8080",
+            "hmi_capabilities": {"probed": False},
+        },
+    })
+    page.goto(base_url + "/?page=health")
+
+    page.wait_for_selector("#storage-status .card-row")
+    text = page.locator("#storage-status").inner_text()
+    assert "Сервис HMI: endpoint задан, возможности не получены" in text
+    assert "HMI БД:" not in text
+    assert page.get_by_role("button", name="История HMI").is_disabled()
+
 
 def test_health_shows_degraded_storage_reason(make_page, base_url):
     page = make_page(storage_status={
@@ -317,3 +384,74 @@ def test_generated_design_tokens_are_served(base_url, context):
     generated = context.request.get(base_url + "/css/tokens.generated.css")
     assert generated.ok
     assert "--ds-color-accent" in generated.text()
+
+
+def test_dashboard_gear_opens_mode_settings(make_page, base_url, api_requests):
+    page = make_page(api_key="E2E-KEY-123")
+    page.goto(base_url + "/?page=dashboard")
+    page.wait_for_selector('#mode-picker [data-settings="mode"]')
+
+    page.locator('#mode-picker [data-settings="mode"]').click()
+    page.wait_for_selector('#device-settings.open')
+    assert "Режим" in page.locator("#ds-title").inner_text()
+
+    # Матрица режима: обязательные данные, функции и настройки.
+    # Заголовки блоков выводятся капсом (text-transform), поэтому сравниваем
+    # без учёта регистра.
+    body = page.locator("#ds-body")
+    text = body.inner_text().lower()
+    assert "обязательные данные" in text
+    assert "функции режима" in text
+    assert "что настраивается" in text
+    # Список режимов в листе — все 8, как у плиток дашборда.
+    assert page.locator("#ds-mode option").count() == 8
+
+    # Переключение на датчики: роли 1-Wire и порог ТСА.
+    page.locator('[data-ds-tab="sensors"]').click()
+    assert page.locator('[data-ds-temp="cube"]').count() == 1
+    assert page.locator("#ds-tsa").is_visible()
+
+    # Исполнители: чекбоксы приводов из фикстуры.
+    page.locator('[data-ds-tab="actuators"]').click()
+    assert page.locator('[data-ds-dev="reflux"]').is_checked()
+    assert not page.locator('[data-ds-dev="vacuum_pump"]').is_checked()
+
+    page.locator('[data-ds-dev="vacuum_pump"]').check()
+    page.locator("#ds-save").click()
+    page.wait_for_timeout(300)
+
+    posts = [r for r in api_requests
+             if r["path"] == "/api/hardware" and r["method"] == "POST"]
+    assert posts, "сохранение исполнителей не отправило POST /api/hardware"
+    # Сохраняется только активная вкладка: карта датчиков не уходит.
+    payload = json.loads(posts[-1]["body"])
+    assert "temp" not in payload
+    assert "temp_backup" not in payload
+    assert set(payload["devices"]) == {
+        "reflux", "cooling", "water_valve", "vacuum_pump",
+        "stirrer", "doser", "valves",
+    }
+
+
+def test_dashboard_gear_saves_sensor_roles(make_page, base_url, api_requests):
+    page = make_page(api_key="E2E-KEY-123")
+    page.goto(base_url + "/?page=dashboard")
+    page.wait_for_selector('#mode-picker [data-settings="mode"]')
+
+    page.locator('#mode-picker [data-settings="mode"]').click()
+    page.wait_for_selector('#device-settings.open')
+    page.locator('[data-ds-tab="sensors"]').click()
+
+    page.select_option('[data-ds-temp="tank"]', "2")
+    page.select_option('[data-ds-temp-backup="tank"]', "3")
+    page.locator("#ds-save").click()
+    page.wait_for_timeout(300)
+
+    posts = [r for r in api_requests
+             if r["path"] == "/api/hardware" and r["method"] == "POST"]
+    assert posts, "сохранение датчиков не отправило POST /api/hardware"
+    body = json.loads(posts[-1]["body"])
+    assert body["temp_backup"]["tank"] == 3
+    assert body["temp"]["tank"] == 2
+    # Приводы с вкладки «Исполнители» этим сохранением не трогаются.
+    assert "reflux" not in body["devices"]

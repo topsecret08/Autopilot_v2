@@ -25,8 +25,15 @@ import {
   storageStatusLabel,
   storageStatusLines
 } from './storage-status.js';
+import {
+  fetchHmiAccess,
+  fetchTable,
+  fetchTableCsv,
+  uploadFile
+} from './hmi-service.js';
 import * as ux from './ux.js';
 import * as uxV3 from './ux-v3.js';
+import * as deviceSettings from './device-settings.js';
 import './qr.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -81,6 +88,14 @@ const state = {
   actionsBlocked: false,
   actionsBlockReason: '',
   abv: 0,
+  abvValid: true,
+  boostActive: false,
+  boostPower: 50,
+  boostStopCube: 70,
+  boostStopCol: 80,
+  coolGuard: false,
+  finishActive: false,
+  finishLeft: 0,
   scaleG: NaN,
   mode: 'distill',
   online: false,
@@ -310,6 +325,33 @@ async function postJson(path, body) {
 }
 
 // Хранилище: capabilities приходят с контроллера, а не из локальных догадок.
+
+// Ключ сервиса HMI живёт только в памяти вкладки: в localStorage его не пишем.
+let hmiAccess = null;
+
+async function ensureHmiAccess(force = false) {
+  if (hmiAccess && !force) return hmiAccess;
+  hmiAccess = await fetchHmiAccess({ apiKey: apiKey() });
+  return hmiAccess;
+}
+
+function hmiErrorText(err) {
+  const code = err && err.code ? err.code : 'ошибка';
+  return `HMI: ${code}`;
+}
+
+function addActionButton(parent, label, onClick, enabled, hint) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'btn btn-small';
+  btn.textContent = label;
+  btn.disabled = !enabled;
+  if (hint) btn.title = hint;
+  if (enabled) btn.addEventListener('click', onClick);
+  parent.appendChild(btn);
+  return btn;
+}
+
 function renderStorageStatusBlock() {
   const node = $('#storage-status');
   if (!node) return;
@@ -323,18 +365,120 @@ function renderStorageStatusBlock() {
     row.appendChild(title);
     node.appendChild(row);
   }
+
+  // Действия выводим из capability-флагов, а не из догадок.
+  const caps = (storageInfo && storageInfo.hmiCapabilities) || {};
+  const actions = document.createElement('div');
+  actions.className = 'card-row';
+  addActionButton(actions, 'Проверить', () => loadStorageStatus(true), true,
+    'Повторная проба сервиса HMI (без TTL)');
+  addActionButton(actions, 'История HMI', () => loadHmiHistory(), !!caps.dbExport,
+    caps.dbExport ? '' : 'HMI не отдаёт экспорт БД');
+  addActionButton(actions, 'CSV истории', () => downloadHmiCsv(), !!caps.dbExport,
+    caps.dbExport ? '' : 'HMI не отдаёт экспорт БД');
+  addActionButton(actions, 'Загрузить рецепт', () => pickHmiFile(),
+    !!(caps.writeEnabled && caps.fileWrite),
+    caps.writeEnabled && caps.fileWrite ? '' : 'Запись на HMI выключена');
+  node.appendChild(actions);
 }
 
-async function loadStorageStatus() {
+async function loadStorageStatus(force = false) {
   if (isSetupLocal()) return;
   try {
-    const response = await api('/api/storage/status');
+    const path = force ? '/api/storage/status?refresh=1' : '/api/storage/status';
+    const response = await api(path);
     if (!response.ok) throw new Error(String(response.status));
     storageInfo = parseStorageStatus(await response.json());
   } catch (_) {
     storageInfo = null;
   }
   renderStorageStatusBlock();
+}
+
+function historyColumns(rows) {
+  const preferred = ['id', 'started_ms', 'type', 'body_ml', 'duration_sec'];
+  const first = rows[0] || {};
+  const cols = preferred.filter((key) => key in first);
+  if (cols.length) return cols;
+  return Object.keys(first).slice(0, 3);
+}
+
+function renderHmiHistory(rows) {
+  const block = $('#hmi-history');
+  if (!block) return;
+  block.textContent = '';
+  if (!rows.length) {
+    block.innerHTML = '<div class="empty">История пуста</div>';
+    return;
+  }
+  const cols = historyColumns(rows);
+  for (const row of rows.slice(0, 20)) {
+    const line = cols.map((key) => `${key}: ${row[key] ?? '—'}`).join(' · ');
+    const el = document.createElement('div');
+    el.className = 'card-row';
+    const title = document.createElement('span');
+    title.className = 'card-row-title';
+    title.textContent = line;
+    el.appendChild(title);
+    block.appendChild(el);
+  }
+  if (rows.length > 20) {
+    const more = document.createElement('div');
+    more.className = 'card-row';
+    more.textContent = `показано 20 из ${rows.length}`;
+    block.appendChild(more);
+  }
+}
+
+async function loadHmiHistory() {
+  const block = $('#hmi-history');
+  if (block) block.innerHTML = '<div class="empty">Загрузка…</div>';
+  try {
+    const access = await ensureHmiAccess();
+    renderHmiHistory(await fetchTable(access, 'processes'));
+  } catch (err) {
+    if (block) block.innerHTML = `<div class="empty">${hmiErrorText(err)}</div>`;
+  }
+}
+
+async function downloadHmiCsv() {
+  try {
+    const access = await ensureHmiAccess();
+    const csv = await fetchTableCsv(access, 'processes');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'hmi-processes.csv';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    toast('CSV истории скачан');
+  } catch (err) {
+    toast(hmiErrorText(err));
+  }
+}
+
+function pickHmiFile() {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = '.json,.csv,.txt,.md';
+  input.addEventListener('change', async () => {
+    const file = input.files && input.files[0];
+    if (!file) return;
+    if (file.size > 1024 * 1024) {
+      toast('Файл больше 1 МБ');
+      return;
+    }
+    try {
+      const access = await ensureHmiAccess();
+      await uploadFile(access, file, { domain: 'recipes' });
+      toast(`Загружено на HMI: ${file.name}`);
+    } catch (err) {
+      toast(hmiErrorText(err));
+    }
+  });
+  input.click();
 }
 
 // ------------------------------------------------------------------
@@ -511,6 +655,16 @@ async function pollState() {
     if (typeof data.actions_blocked !== 'undefined') state.actionsBlocked = !!data.actions_blocked;
     if (typeof data.actions_block_reason !== 'undefined') state.actionsBlockReason = String(data.actions_block_reason || '');
     if (typeof data.mb_abv !== 'undefined') state.abv = Number(data.mb_abv);
+    // Контроллер без поля считается достоверным: ложных пометок не будет.
+    state.abvValid = typeof data.abv_est_valid === 'undefined'
+      ? true : !!data.abv_est_valid;
+    if (typeof data.boost_active !== 'undefined') state.boostActive = !!data.boost_active;
+    if (typeof data.cool_guard !== 'undefined') state.coolGuard = !!data.cool_guard;
+    if (typeof data.finish_active !== 'undefined') state.finishActive = !!data.finish_active;
+    if (typeof data.finish_left_s !== 'undefined') state.finishLeft = Number(data.finish_left_s);
+    if (typeof data.boost_power !== 'undefined') state.boostPower = Number(data.boost_power);
+    if (typeof data.boost_stop_cube !== 'undefined') state.boostStopCube = Number(data.boost_stop_cube);
+    if (typeof data.boost_stop_col !== 'undefined') state.boostStopCol = Number(data.boost_stop_col);
     if (typeof data.scale_g !== 'undefined') state.scaleG = Number(data.scale_g);
     if (typeof data.overflow_latched !== 'undefined') {
       state.overflow = !!data.overflow_latched;
@@ -714,6 +868,8 @@ function currentGroup() {
 // ------------------------------------------------------------------
 // Dashboard
 // ------------------------------------------------------------------
+const gearButton = (target, label) => `<button class="btn btn-icon gear-btn" type="button" data-settings="${target}" aria-label="${label}" title="${label}">⚙</button>`;
+
 function renderDashboard() {
   const app = $('#app');
   if (!app) return;
@@ -762,7 +918,10 @@ function renderDashboard() {
     </section>
 
     <section class="section" id="sensor-section" hidden>
-      <div class="section-title">Датчики</div>
+      <div class="section-head">
+        <div class="section-title">Датчики</div>
+        ${gearButton('sensors', 'Настройки датчиков')}
+      </div>
       <div id="sensor-tiles" class="kpi-grid"></div>
     </section>
 
@@ -770,7 +929,10 @@ function renderDashboard() {
       <div class="card power-card">
         <div class="power-head">
           <span class="power-title">Мощность нагрева</span>
-          <span id="power-mode" class="mode-badge">Авто</span>
+          <span class="power-head-end">
+            <span id="power-mode" class="mode-badge">Авто</span>
+            ${gearButton('actuators', 'Настройки исполнителей')}
+          </span>
         </div>
         <div class="power-main">
           <span id="power-value" class="power-value">0</span><span class="power-unit">%</span>
@@ -783,6 +945,8 @@ function renderDashboard() {
         </div>
         <div class="slider-scale"><span>0</span><span>100 %</span></div>
         <button class="btn btn-primary btn-block mt-8" type="button" id="power-auto">АВТО</button>
+        <button class="btn btn-secondary btn-compact mt-8" type="button" id="boost-btn">РАЗГОН</button>
+        <p id="boost-hint" class="hint mt-8">Мощность разгона и пороги — в настройках параметров.</p>
         <p id="power-hint" class="hint mt-8 hidden"></p>
       </div>
     </section>
@@ -846,7 +1010,10 @@ function renderDashboard() {
         </div>
         <div class="card-row">
           <span class="card-row-title">Остаток спирта</span>
-          <span id="p-ethanol" class="card-row-value">—</span>
+          <span class="ethanol-line">
+            <span id="p-ethanol" class="card-row-value">—</span>
+            <span id="p-ethanol-warn" class="badge badge-warn hidden" role="status">оценка недостоверна</span>
+          </span>
         </div>
       </div>
     </section>
@@ -869,7 +1036,10 @@ function renderDashboard() {
     </section>
 
     <section class="section" id="mode-picker">
-      <div class="section-title">Режим работы</div>
+      <div class="section-head">
+        <div class="section-title">Режим работы</div>
+        ${gearButton('mode', 'Настройки режима')}
+      </div>
       <p class="hint mb-8" id="mode-status">Текущий режим: —</p>
       <div class="mode-grid">
         ${MODE_TILES.map((m) => `<button class="mode-tile" type="button" data-mode="${m.id}" aria-pressed="false"><span class="mode-icon" aria-hidden="true"><svg viewBox="0 0 96 96" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">${m.svg}</svg></span><span>${m.title}</span></button>`).join('')}
@@ -891,6 +1061,9 @@ function renderDashboard() {
         <button class="btn btn-primary" type="button" id="start-btn">Старт</button>
         <button class="btn btn-secondary" type="button" data-action="pause">Пауза</button>
         <button class="btn btn-danger" type="button" data-action="stop">Стоп</button>
+      </div>
+      <div class="btn-row mt-8">
+        <button class="btn btn-secondary btn-block" type="button" id="finish-btn">Конец работы</button>
       </div>
       <div class="btn-row mt-8" id="minimize-row" hidden>
         <button class="btn btn-secondary btn-block" type="button" id="minimize-btn">
@@ -968,6 +1141,52 @@ function renderDashboard() {
       input.dispatchEvent(new Event('change'));
     });
   }
+
+  $('#boost-btn')?.addEventListener('click', async () => {
+    if (commandsBlocked()) return;
+    const action = state.boostActive ? 'stop' : 'start';
+    try {
+      const response = await postJson('/api/boost', { action });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || String(response.status));
+      state.boostActive = Boolean(data.boost);
+      toast(state.boostActive ? 'Разгон включён' : 'Разгон выключен');
+      pollState();
+    } catch (_) {
+      haptic('error');
+      toast(action === 'start'
+        ? 'Разгон недоступен: нужен запущенный процесс и исправные защиты'
+        : 'Не удалось выключить разгон');
+    }
+  });
+
+  // Конец работы: подтверждение, затем стоп, сохранение логов и
+  // выдержка охлаждения с насосом флегмы по поплавку.
+  $('#finish-btn')?.addEventListener('click', async () => {
+    if (commandsBlocked()) return;
+    const ok = await ux.confirmAction(
+      'Конец работы',
+      'Сохранить журнал в файл на контроллере и выключить всё, кроме ' +
+        'охлаждения и насоса флегмы. Охлаждение останется включённым на 3 минуты.',
+      { okText: 'Завершить', danger: true });
+    if (!ok) return;   // «Отмена» просто закрывает окно
+    try {
+      const response = await postJson('/api/work/finish', { confirm: true });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || String(response.status));
+      state.finishActive = true;
+      state.finishLeft = Number(data.cool_s || 180);
+      if (data.log_saved) {
+        toast(`Журнал сохранён: ${Number(data.log_lines || 0)} записей в ${data.log_path}`);
+      } else {
+        toast('Журнал не сохранён: внутренняя flash недоступна');
+      }
+      pollState();
+    } catch (_) {
+      haptic('error');
+      toast('Не удалось завершить работу: проверьте защиты');
+    }
+  });
 
   $('#power-auto')?.addEventListener('click', async () => {
     if (commandsBlocked()) return;
@@ -1077,6 +1296,9 @@ function renderLiveValues() {
     badge.className = 'badge badge-' + fraction.key;
   }
 
+  renderAbvValidity();
+  renderBoost();
+
   const slider = $('#power-slider');
   const sliderLabel = $('#power-slider-value');
   if (slider && !powerDragging) {
@@ -1127,10 +1349,43 @@ function renderLiveValues() {
 
   const minimizeRow = $('#minimize-row');
   if (minimizeRow) minimizeRow.hidden = !state.running;
+
+  const finishBtn = $('#finish-btn');
+  if (finishBtn) {
+    finishBtn.disabled = !!state.finishActive;
+    finishBtn.textContent = state.finishActive
+      ? `Охлаждение после конца работы: ${Math.max(0, Math.round(state.finishLeft))} с`
+      : 'Конец работы';
+  }
 }
 
 function updateStatusOnly() {
   setStatus(state.online);
+}
+
+// Кнопка разгона: 2-й ТЭН и мощность разгона до порога по кубу/колонне.
+function renderBoost() {
+  const btn = $('#boost-btn');
+  const hint = $('#boost-hint');
+  if (btn) {
+    btn.textContent = state.boostActive ? 'ОСТАНОВИТЬ РАЗГОН' : 'РАЗГОН';
+    btn.classList.toggle('btn-danger', state.boostActive);
+    btn.classList.toggle('btn-secondary', !state.boostActive);
+    btn.disabled = !state.running && !state.boostActive;
+  }
+  if (hint) {
+    const cube = state.boostStopCube > 0 ? `${state.boostStopCube.toFixed(1)} °C` : 'выкл.';
+    const col = state.boostStopCol > 0 ? `${state.boostStopCol.toFixed(1)} °C` : 'выкл.';
+    hint.textContent = `Разгон ${Math.round(state.boostPower)} % · стоп по кубу ${cube}, по колонне ${col}.`;
+  }
+}
+
+// Пометка у остатка спирта: датчик куба пропал, расчёт заморожен.
+// В ректификации процесс при этом идёт по колонне.
+function renderAbvValidity() {
+  const warn = $('#p-ethanol-warn');
+  if (!warn) return;
+  warn.classList.toggle('hidden', !(state.running && !state.abvValid));
 }
 
 function renderSelectionValues() {
@@ -1184,6 +1439,7 @@ function renderSelectionValues() {
       ? `${Math.round(selectionState.ethanolMl)} мл · ${Math.round(selectionState.ethanolPercent)}%`
       : '—';
   }
+  renderAbvValidity();
 
   renderParamValues();
 }
@@ -1962,14 +2218,9 @@ function drawChart() {
 // Действия
 // ------------------------------------------------------------------
 // Режимы для выбора на главном экране. Пиктограммы: docs/design/mode-icons.
-const MODE_TILES = [
-  { id: 'rectify', title: 'Ректификация', svg: '<rect x="36" y="14" width="18" height="56" rx="6"/><path d="M45 14c0-6 12-6 18-10"/><path d="M54 22h14M54 22v6M68 22v8"/><circle cx="72" cy="40" r="6"/><path d="M36 74h18M30 80h30"/>' },
-  { id: 'distill', title: 'Дистилляция', svg: '<path d="M16 58h64v12a6 6 0 0 1-6 6H22a6 6 0 0 1-6-6z"/><path d="M24 58c0-16 12-24 24-24s24 8 24 24"/><path d="M48 34V18c0-4 8-6 16-6"/><path d="M64 12v8"/>' },
-  { id: 'beer', title: 'Пивоварение', svg: '<path d="M34 18h28v12c10 4 12 14 12 26 0 14-6 22-26 22s-26-8-26-22c0-12 2-22 12-26z"/><path d="M34 30h28"/><path d="M48 80v6M40 86h16"/>' },
-  { id: 'pvk', title: 'ПВК', svg: '<rect x="22" y="18" width="52" height="46" rx="6"/><path d="M22 40h52"/><path d="M34 52h28M34 58h20"/><path d="M48 64v12M38 80h20"/>' },
-  { id: 'nbk', title: 'НБК', svg: '<rect x="38" y="10" width="20" height="60" rx="8"/><path d="M48 70v10M36 80h24"/><path d="M58 22h16v12"/><path d="M24 50h14M24 58h14"/>' },
-  { id: 'vacuum', title: 'Вакуумная перегонка', svg: '<path d="M30 14h30v22"/><path d="M28 36h34v38a6 6 0 0 1-6 6H34a6 6 0 0 1-6-6z"/><path d="M22 80h44M42 46h4"/><circle cx="76" cy="62" r="8"/><path d="M68 62h-6"/>' },
-];
+// Плитки строим из каталога режимов листа настроек (device-settings.js):
+// один список на дашборд и на лист, совпадающий с /api/hardware.
+const MODE_TILES = deviceSettings.MODE_DATA.map(({ id, title, svg }) => ({ id, title, svg }));
 
 async function runAction(action, payload = {}) {
   const endpoints = {
@@ -3319,6 +3570,10 @@ async function renderHealth() {
       <div id="storage-status" class="card"><div class="empty">Загрузка…</div></div>
     </section>
     <section class="section">
+      <div class="section-title">История HMI</div>
+      <div id="hmi-history" class="card"><div class="empty">Нажмите «История HMI» в блоке хранилища</div></div>
+    </section>
+    <section class="section">
       <div class="section-title">Контуры / Watchdog</div>
       <div id="contours-list" class="card"><div class="empty">Загрузка…</div></div>
     </section>
@@ -4104,6 +4359,14 @@ async function init() {
     pollState,
     promptApiKey,
     ux
+  });
+  deviceSettings.init({
+    api,
+    postJson,
+    toast,
+    escapeHtml,
+    editParam: openParamEditor,
+    onSaved: () => { loadHardwareProfile(); }
   });
   window.addEventListener('pagehide', saveTempHistory);
   document.addEventListener('visibilitychange', () => {

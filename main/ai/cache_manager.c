@@ -89,26 +89,33 @@ void cache_snapshot_invalidate(screen_id_t scr) {
     }
 }
 
-void cache_evict_until(size_t needed_bytes) {
-    while (s_used_bytes + needed_bytes > s_max_bytes && s_heavy_count > 0) {
-        int victim = -1;
-        uint32_t worst = 0;
-        for (int i = 0; i < s_heavy_count; i++) {
-            uint32_t age = now_ms() - s_heavy[i].last_used_ms;
-            uint32_t score = age / (s_heavy[i].priority + 1);
-            if (victim == -1 || score > worst) {
-                worst = score;
-                victim = i;
-            }
+// Освобождает одну запись с худшим счётом (старость / приоритет).
+// Вызывается и по нехватке байт, и по заполнению таблицы: иначе при 17-м
+// экране запись шла бы в s_heavy[HEAVY_MAX] за границу массива.
+static void cache_evict_one(void) {
+    if (s_heavy_count <= 0) return;
+    int victim = 0;
+    uint32_t worst = 0;
+    uint32_t now = now_ms();
+    for (int i = 0; i < s_heavy_count; i++) {
+        uint32_t age = now - s_heavy[i].last_used_ms;
+        uint32_t score = age / (s_heavy[i].priority + 1);
+        if (i == 0 || score > worst) {
+            worst = score;
+            victim = i;
         }
-        if (victim < 0) break;
-        events_log(EVENT_INFO, "Cache evict: %s (%u B)",
-                   screen_name(s_heavy[victim].screen),
-                   (unsigned)s_heavy[victim].size);
-        free(s_heavy[victim].data);
-        s_used_bytes -= s_heavy[victim].size;
-        s_heavy[victim] = s_heavy[--s_heavy_count];
     }
+    events_log(EVENT_INFO, "Cache evict: %s (%u B)",
+               screen_name(s_heavy[victim].screen),
+               (unsigned)s_heavy[victim].size);
+    free(s_heavy[victim].data);
+    s_used_bytes -= s_heavy[victim].size;
+    s_heavy[victim] = s_heavy[--s_heavy_count];
+}
+
+void cache_evict_until(size_t needed_bytes) {
+    while (s_used_bytes + needed_bytes > s_max_bytes && s_heavy_count > 0)
+        cache_evict_one();
 }
 
 void* cache_get(screen_id_t scr, size_t *size) {
@@ -142,7 +149,7 @@ bool cache_put(screen_id_t scr, void *data, size_t size, uint8_t priority) {
     }
     cache_evict_until(size);
     if (s_used_bytes + size > s_max_bytes) return false;
-    if (s_heavy_count >= HEAVY_MAX) cache_evict_until(1);
+    while (s_heavy_count >= HEAVY_MAX) cache_evict_one();
     heavy_entry_t *e = &s_heavy[s_heavy_count++];
     e->screen = scr;
     e->data = data;

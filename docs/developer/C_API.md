@@ -1,7 +1,7 @@
 # C API
 
 Сгенерировано `tools/gen_api_docs.py` из комментариев в заголовках.
-Всего функций: 208.
+Всего функций: 218.
 
 Не редактируйте вручную: измените комментарий в `.h` и перегенерируйте.
 
@@ -50,6 +50,13 @@ float abv_update(float t_cube_c, float pressure_hpa);
 Обновить по T куба (°C) и P_абс (hPa). Возвращает остаток этанола, мл.
 
 ```c
+bool abv_get_estimate_valid(void);
+```
+
+Достоверность оценки: false — показание куба невалидно (датчик пропал),
+остаток спирта не обновляется.
+
+```c
 float abv_ethanol_vapor_pressure(float t_c);
 ```
 
@@ -60,6 +67,17 @@ float abv_water_vapor_pressure(float t_c);
 ```
 
 Парциальное давление насыщенного пара воды, Па.
+
+## `main/control/column_rise.h`
+
+```c
+bool column_rise_sample(column_rise_t *g, float t_c, int64_t sample_us, int64_t now_us);
+```
+
+t_c       — текущая температура (кэш датчика);
+sample_us — время нового показания датчика (hw_temp_last_update_us), 0 = нет данных;
+now_us    — текущее время.
+Возвращает новое состояние сторожа.
 
 ## `main/control/ctrl_dose.h`
 
@@ -89,6 +107,21 @@ void ctrl_dose_process(float rate_ml_min, float dt, int valve_idx);
 Вызывается из mode_task: непрерывный отбор и учёт объёма.
 - в режиме насоса дозирует порции n = rate·dt;
 - в режиме клапана задаёт долю открытия и добавляет rate·dt/60 к объёму.
+
+## `main/control/ctrl_finish.h`
+
+```c
+bool ctrl_finish_start(void);
+```
+
+Остановить процесс и включить выдержку охлаждения. false = запрещено
+(E-STOP, bench-режим).
+
+```c
+void ctrl_finish_cancel(void);
+```
+
+Отменить выдержку (новый запуск процесса). Выходы не трогает.
 
 ## `main/control/ctrl_pid.h`
 
@@ -413,6 +446,14 @@ float control_config_get_tsa_threshold_c(void);
 Порог температуры TSA: если TSA включён в hw_profile и температура >= порога,
 нагрев отключается (защита от отсутствия потока воды/охлаждения).
 
+```c
+float control_config_get_boost_power_pct(void);
+```
+
+--- Разгон ----------------------------------------------------------
+Мощность основного ТЭНа на разгоне и пороги отключения по температуре
+куба и колонны (первое достижение). Порог 0 — не проверять датчик.
+
 ## `main/core/estop.h`
 
 ```c
@@ -467,6 +508,28 @@ int events_read_after(size_t *cursor, event_t *out, int max);
 ```
 
 Читает события, появившиеся после позиции *cursor, и сдвигает курсор.
+
+```c
+int events_save_csv(const char *path);
+```
+
+Записать кольцо событий в CSV. Возвращает число строк или -1.
+
+```c
+int events_save_log(char *out_path, size_t cap);
+```
+
+Сохранить журнал во внутреннюю flash: /lfs/logs/events_finish_<метка>.csv.
+Метка — местное время ГГГГММДД-ЧЧММСС, а при ненастроенных часах —
+boot<секунды>s. Каждый вызов создаёт новый файл, старые остаются.
+Возвращает число событий или -1; путь пишет в out_path.
+
+```c
+const char* events_log_path(void);
+```
+
+Путь последнего сохранённого журнала: из памяти или с диска.
+Пустая строка, если журналов нет.
 
 ## `main/core/help_db.h`
 
@@ -769,6 +832,15 @@ uint32_t wd_max_stale_ms(void);
 Наибольшее «зависание» любой зарегистрированной задачи, мс
 (используется health-check и автоподтверждением OTA).
 
+## `main/db/db_manager.h`
+
+```c
+bool db_import_csv(const char *path);
+```
+
+Контроллер не владеет БД (она на HMI TF), поэтому импорт невозможен:
+функция логирует отказ и возвращает false.
+
 ## `main/hal/baro.h`
 
 ```c
@@ -992,6 +1064,12 @@ esp_err_t wifi_reserve_send(const uint8_t *payload, size_t payload_len);
 ```
 
 Отправить один кадр (payload) подключённому HMI. Возвращает ESP_OK при успехе.
+
+```c
+bool wifi_reserve_client_connected(void);
+```
+
+true, если HMI сейчас подключена по Wi-Fi (можно слать телеметрию).
 
 ## `main/ota/ota_guard.h`
 

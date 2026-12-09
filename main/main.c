@@ -69,6 +69,9 @@
 #include "control/fraction_periodic.h"
 #include "control/alcohol_balance.h"
 #include "control/ctrl_heater.h"
+#include "control/ctrl_boost.h"
+#include "control/ctrl_cool_guard.h"
+#include "control/ctrl_finish.h"
 #include "control/ctrl_dose.h"
 #include "control/ctrl_stepper.h"
 #include "control/ctrl_valves.h"
@@ -114,6 +117,7 @@
 #include "web/calendar.h"
 #include "web/remote.h"
 #include "web/telegram_notify.h"
+#include "web/web_push.h"
 #include "web/ws_telemetry.h"
 #include "web/tg_backup.h"
 #include "level/level_sensor.h"
@@ -150,7 +154,7 @@ void vApplicationIdleHook(void) {
 #endif
 }
 
-// Порядок инициализации (V0.9 beta):
+// Порядок инициализации (V0.9):
 //   nvs_flash_init → nvs_migration_run → control_config_init → ota_manager_init
 //   → event_log/health → estop_init → level_sensor_init → lua_engine_init
 //   → telegram_notify_init → ... → web_start() (регистрация HTTP/WS)
@@ -241,6 +245,9 @@ void app_main(void) {
     if (telegram_notify_init() != ESP_OK) {
         ESP_LOGW(TAG, "telegram notify queue unavailable");
     }
+    if (web_push_init() != ESP_OK) {
+        ESP_LOGW(TAG, "web push init failed");
+    }
 
     // Аппаратные ошибки не должны валить всю прошивку: без датчика или
     // дисплея устройство остаётся доступным по Wi-Fi и сообщает об ошибке.
@@ -307,6 +314,9 @@ void app_main(void) {
 
     ctrl_safety_init();
     ctrl_phlegm_pump_init();
+    ctrl_boost_init();
+    ctrl_cool_guard_init();
+    ctrl_finish_init();
     fsel_init();
     verify_config_init();
     alcohol_init_t abv_cfg;

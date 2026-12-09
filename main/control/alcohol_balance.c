@@ -43,6 +43,7 @@ static float    s_abv_now;
 static float    s_boiling_c;
 static int64_t  s_last_us;
 static bool     s_ready;
+static bool     s_estimate_valid;
 
 static int64_t now_us(void) { return esp_timer_get_time(); }
 
@@ -201,6 +202,7 @@ void abv_init(const alcohol_init_t *init) {
     s_boiling_c = 100.0f;
     s_last_us = 0;
     s_ready = true;
+    s_estimate_valid = true;
 
     ESP_LOGI(TAG, "init: %.0f мл, %.1f %%, этанол %.0f мл",
              s_init.volume_start_ml, s_init.abv_start_percent, s_ethanol_ml);
@@ -218,6 +220,12 @@ bool abv_ready(void) { return s_ready; }
 
 float abv_update(float t_cube_c, float pressure_hpa) {
     if (!s_ready) abv_init(NULL);
+
+    // -127 °C/NAN/выход за диапазон — нет ответа от датчика куба. Без него
+    // расчёт остатка спирта замирает, поэтому флаг снимается: API и HMI
+    // показывают, что оценка недостоверна.
+    bool cube_ok = isfinite(t_cube_c) && t_cube_c > -50.0f && t_cube_c < 125.0f;
+    s_estimate_valid = cube_ok;
     if (!isfinite(t_cube_c)) t_cube_c = 0.0f;
     if (!isfinite(pressure_hpa) || pressure_hpa < 300.0f ||
         pressure_hpa > 1200.0f) {
@@ -306,6 +314,8 @@ float abv_get_remaining_percent(void) {
 
 float abv_get_ethanol_g(void) { return s_ethanol_ml * s_init.ethanol_density; }
 float abv_get_current_abv_percent(void) { return s_abv_now; }
+
+bool abv_get_estimate_valid(void) { return s_estimate_valid; }
 float abv_get_start_volume_ml(void) { return s_init.volume_start_ml; }
 float abv_get_start_abv_percent(void) { return s_init.abv_start_percent; }
 float abv_get_boiling_point_c(void) { return s_boiling_c; }

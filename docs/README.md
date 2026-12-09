@@ -1,4 +1,4 @@
-# Документация Automatika
+# Документация «Автоматика Автопилот»
 
 Документация разделена на три уровня. Начинайте с того, который совпадает
 с вашей ролью; каждый раздел самодостаточен.
@@ -22,6 +22,8 @@
 - [TROUBLESHOOTING.md](service/TROUBLESHOOTING.md) — дерево диагностики.
 - [API.md](developer/API.md) — реальные эндпоинты прошивки.
 - [BUILD.md](developer/BUILD.md) — `idf.py build`, тесты, littlefs-образ.
+- [HMI_INTERFACE_RULES.md](design/HMI_INTERFACE_RULES.md) — правила интерфейса
+  HMI 800×480 и [наброски экранов](design/hmi_sketches.html).
 - [LVGL9_MIGRATION.md](developer/LVGL9_MIGRATION.md) — проверенные версии
   LVGL/esp_lvgl_port и план перехода с LVGL 8.
 - [CONNECTIONS_ALL.md](hardware/CONNECTIONS_ALL.md) — полная сводная схема подключения всех модулей.
@@ -33,6 +35,9 @@
 - [HMI_SD_VALIDATION.md](developer/HMI_SD_VALIDATION.md) — чеклист валидации миграции SD → HMI TF на железе.
 - [PRODUCTION_MODULES.md](PRODUCTION_MODULES.md) — обзор production-модулей
   прошивки и отличий от исходного ТЗ.
+- [MODES_FLOWCHARTS.md](developer/MODES_FLOWCHARTS.md) — подробные блок-схемы
+  всех режимов процесса: дистилляция, ректификация, пивоварня, ПВК, НБК,
+  вакуум, двойная перегонка и брожение.
 - [INDEPENDENT_WATCHDOG.md](hardware/INDEPENDENT_WATCHDOG.md) — аппаратная
   защита нагрева от зависания МК (эталонная схема, испытания).
 - [THIRD_PARTY_NOTICES.md](legal/THIRD_PARTY_NOTICES.md) — сторонние компоненты

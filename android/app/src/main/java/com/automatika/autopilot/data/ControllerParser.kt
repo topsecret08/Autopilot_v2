@@ -20,6 +20,17 @@ object ControllerParser {
         mode = json.optString("mode", ""),
         elapsedSec = json.optInt("elapsed", 0),
         abvStream = json.optDouble("abv_stream", 0.0),
+        boostActive = json.optInt("boost_active", 0) != 0,
+        boostPower = json.optDouble("boost_power", 0.0),
+        boostStopCube = json.optDouble("boost_stop_cube", 0.0),
+        boostStopCol = json.optDouble("boost_stop_col", 0.0),
+        finishActive = json.optInt("finish_active", 0) != 0,
+        finishLeftSec = json.optInt("finish_left_s", 0),
+        coolGuard = json.optInt("cool_guard", 0) != 0,
+        cubeSlope = json.optDouble("slope0", 0.0),
+        cubeRising = json.optInt("rising0", 0) != 0,
+        rateMlMin = json.optDouble("scale_flow", 0.0),
+        collectedMl = json.optDouble("scale_collected_ml", 0.0),
     )
 
     /** /api/events отдаёт массив {ts_ms, type, name, msg}; выводим "имя  текст". */

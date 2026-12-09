@@ -19,6 +19,11 @@ dependencies:
   hayschan/autopid_for_esp_idf: "^1.0.2"
   joltwallet/littlefs: "~1.14.8"
 
+  # esp-nn: int8-ядра с PIE/SIMD для ESP32-S3 (main/ai/nn_pie.c).
+  # IDF >= 5.1, своих зависимостей нет. Флаг CONFIG_NN_OPTIMIZED включён
+  # по умолчанию, поэтому на esp32s3 берутся ассемблерные ядра.
+  espressif/esp-nn: "^1.6.0"
+
 # V0.5 alfa: дополнительные компоненты НЕ добавлялись намеренно.
 #   * BMP280          — собственный драйвер main/hal/baro.c (I2C, Bosch);
 #   * mDNS            — собственный responder main/net/mdns_service.c;
@@ -27,3 +32,4 @@ dependencies:
 # перечисленные модули слишком просты, чтобы тянуть внешние зависимости.
 # wifi_provisioning и esp_https_ota входят в ESP-IDF и объявлены в
 # main/CMakeLists.txt (REQUIRES), а не здесь.
+# Исключение — esp-nn: готовых int8-ядер с PIE в ESP-IDF нет.

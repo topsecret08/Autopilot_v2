@@ -4,6 +4,9 @@
 #include "ctrl_dose.h"
 #include "ctrl_stepper.h"
 #include "ctrl_phlegm_pump.h"
+#include "ctrl_boost.h"
+#include "ctrl_cool_guard.h"
+#include "ctrl_finish.h"
 #include "alcohol_balance.h"
 #include "core/control_config.h"
 #include "core/estop.h"
@@ -49,6 +52,7 @@ static bool s_run_done_notified = false;
 static bool s_dry_run_latched = false;
 static bool s_level_fault_latched = false;
 static bool s_was_running = false;
+static bool s_cube_lost_logged = false;
 static char s_reset_error[64] = "";
 
 // Роль считается настроенной, даже если датчик пропал с шины: потеря
@@ -73,6 +77,7 @@ void ctrl_safety_init(void) {
     s_dry_run_latched = false;
     s_level_fault_latched = false;
     s_was_running = false;
+    s_cube_lost_logged = false;
     s_reset_error[0] = '\0';
 }
 
@@ -234,10 +239,20 @@ void ctrl_safety_task(void *arg) {
         // обязана давать валидное показание даже если датчик исчез с шины
         // (иначе hw_temp_available() становится false и проверка обходится).
         // Отключённая в профиле колонна не должна давать аварию.
-        if (running && temp_role_configured(HW_TEMP_CUBE) &&
-            (!isfinite(cube) || cube <= -50.0f || cube > 125.0f)) {
+        // В ректификации главный датчик — колонна, поэтому потеря куба не
+        // авария: процесс идёт дальше, замирает только расчёт спирта.
+        bool cube_lost = temp_role_configured(HW_TEMP_CUBE) &&
+                         (!isfinite(cube) || cube <= -50.0f || cube > 125.0f);
+        if (running && cube_lost && state_get()->type != PROCESS_RECTIFY) {
             ctrl_safety_trigger("SENSOR_LOST_CUBE");
         }
+        if (running && cube_lost && state_get()->type == PROCESS_RECTIFY &&
+            !s_cube_lost_logged) {
+            s_cube_lost_logged = true;
+            events_log(EVENT_WARNING,
+                       "CUBE sensor lost in rectify: ABV estimate frozen");
+        }
+        if (!cube_lost) s_cube_lost_logged = false;
         if (running && temp_role_configured(HW_TEMP_COLUMN) &&
             (!isfinite(col) || col <= -50.0f || col > 125.0f)) {
             ctrl_safety_trigger("SENSOR_LOST_COLUMN");
@@ -284,6 +299,9 @@ void ctrl_safety_task(void *arg) {
         bool level_enabled = hw_has_device(HW_DEV_LEVEL);
         if (level_enabled) level_sensor_poll();
         ctrl_phlegm_pump_poll();
+        ctrl_boost_poll();
+        ctrl_cool_guard_poll((float)SAFETY_PERIOD_MS / 1000.0f);
+        ctrl_finish_poll();
         if (level_enabled && level_is_required_fault()) {
             bool was_heating = ctrl_heater_get_percent() > 0.0f;
             ctrl_heater_force_off();
@@ -342,6 +360,7 @@ void ctrl_safety_task(void *arg) {
             if (hw_temp_available(HW_TEMP_COLUMN))
                 (void)hw_temp_read_compensated(HW_TEMP_COLUMN, p_hpa);
             abv_update(cube, p_hpa);
+            state_get()->abv_estimate_valid = abv_get_estimate_valid();
         }
 
         vTaskDelay(pdMS_TO_TICKS(SAFETY_PERIOD_MS));

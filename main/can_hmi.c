@@ -23,6 +23,7 @@
 #include "control/ctrl_valves.h"
 #include "hal/hal_mcp23017.h"
 #include "control/ctrl_heater.h"
+#include "control/ctrl_boost.h"
 #include "control/ctrl_safety.h"
 #include "control/ctrl_overflow.h"
 #include "control/safety_gate.h"
@@ -34,6 +35,7 @@
 #include "control/ctrl_pid.h"
 #include "net/wifi_reserve.h"
 #include "net/wifi_cfg_store.h"
+#include "wifi_hmi/wifi_hmi_proto.h"
 #include "ota/ota_hmi.h"
 #include "ota/ota_manager.h"
 #include "core/storage.h"
@@ -69,6 +71,14 @@ static const char *TAG = "CAN_HMI";
 
 static bool s_ready;
 static volatile uint32_t s_last_cmd_ms;
+
+/* Last command ACK. The panel repeats a command over the reserve link when its
+ * CAN ACK is lost, and a duplicate frame must be acknowledged without running
+ * the command a second time (start/stop, actuator test, power would act twice). */
+static bool s_cmd_ack_valid;
+static uint8_t s_cmd_ack_seq;
+static uint8_t s_cmd_ack[8];
+static bool s_in_cmd;
 
 static const struct { const char *id; process_type_t type; } HMI_MODES[] = {
     {"distill", PROCESS_DISTILL}, {"rectify", PROCESS_RECTIFY},
@@ -118,7 +128,19 @@ static esp_err_t can_send(uint32_t id, const uint8_t data[8])
     return twai_transmit(&msg, pdMS_TO_TICKS(50));
 }
 
-static bool s_cmd_from_wifi;
+/* Mirror one CAN frame into the Wi-Fi reserve link, tagged with its CAN
+ * identifier. Both links run at the same time: losing CAN does not stop the
+ * panel while Wi-Fi is up, and a Wi-Fi drop leaves CAN untouched. */
+static void wifi_send_frame(uint32_t id, const uint8_t d[8])
+{
+    if (!wifi_reserve_client_connected()) return;
+    uint8_t f[WIFI_HMI_TAGGED_FRAME_LEN];
+    f[0] = WIFI_HMI_TAG_CAN;
+    f[1] = (uint8_t)(id & 0xFFu);
+    f[2] = (uint8_t)((id >> 8) & 0xFFu);
+    memcpy(&f[3], d, 8);
+    (void)wifi_reserve_send(f, sizeof(f));
+}
 
 static void send_ack(uint8_t seq, uint8_t kind, bool ok, uint8_t err, const uint8_t data4[4])
 {
@@ -126,12 +148,22 @@ static void send_ack(uint8_t seq, uint8_t kind, bool ok, uint8_t err, const uint
     if (data4) memcpy(a.data, data4, 4);
     uint8_t d[8];
     if (can_hmi_pack_ack(d, &a)) {
+        if (s_in_cmd) {
+            memcpy(s_cmd_ack, d, 8);
+            s_cmd_ack_seq = seq;
+            s_cmd_ack_valid = true;
+        }
         can_send(CAN_HMI_ID_ACK, d);
-        if (s_cmd_from_wifi) wifi_reserve_send(d, sizeof(d));
+        /* ACKs go out on both links as well, so a command that arrived over
+         * Wi-Fi is acknowledged even while the CAN bus is down. */
+        wifi_send_frame(CAN_HMI_ID_ACK, d);
     }
 }
 
-static void send_telemetry_snapshot(uint8_t seq)
+/* via_wifi: an answer to a poll that arrived over the reserve link goes back
+ * over the same link, so each side sends one snapshot per poll and neither
+ * channel depends on the other being alive. */
+static void send_telemetry_snapshot(uint8_t seq, bool via_wifi)
 {
     process_state_t s;
     state_snapshot(&s);
@@ -218,19 +250,28 @@ static void send_telemetry_snapshot(uint8_t seq)
     };
 
     uint8_t d[8];
-    if (can_hmi_pack_tlm_a(d, &a)) can_send(CAN_HMI_ID_TLM_A, d);
-    if (can_hmi_pack_tlm_b(d, &b)) can_send(CAN_HMI_ID_TLM_B, d);
-    if (can_hmi_pack_tlm_c(d, &c)) can_send(CAN_HMI_ID_TLM_C, d);
-    if (can_hmi_pack_tlm_d(d, &td)) can_send(CAN_HMI_ID_TLM_D, d);
-    if (can_hmi_pack_tlm_e(d, &e)) can_send(CAN_HMI_ID_TLM_E, d);
-    if (can_hmi_pack_tlm_f(d, &f)) can_send(CAN_HMI_ID_TLM_F, d);
-    if (can_hmi_pack_tlm_g(d, &g)) can_send(CAN_HMI_ID_TLM_G, d);
+    if (can_hmi_pack_tlm_a(d, &a)) { if (via_wifi) wifi_send_frame(CAN_HMI_ID_TLM_A, d); else can_send(CAN_HMI_ID_TLM_A, d); }
+    if (can_hmi_pack_tlm_b(d, &b)) { if (via_wifi) wifi_send_frame(CAN_HMI_ID_TLM_B, d); else can_send(CAN_HMI_ID_TLM_B, d); }
+    if (can_hmi_pack_tlm_c(d, &c)) { if (via_wifi) wifi_send_frame(CAN_HMI_ID_TLM_C, d); else can_send(CAN_HMI_ID_TLM_C, d); }
+    if (can_hmi_pack_tlm_d(d, &td)) { if (via_wifi) wifi_send_frame(CAN_HMI_ID_TLM_D, d); else can_send(CAN_HMI_ID_TLM_D, d); }
+    if (can_hmi_pack_tlm_e(d, &e)) { if (via_wifi) wifi_send_frame(CAN_HMI_ID_TLM_E, d); else can_send(CAN_HMI_ID_TLM_E, d); }
+    if (can_hmi_pack_tlm_f(d, &f)) { if (via_wifi) wifi_send_frame(CAN_HMI_ID_TLM_F, d); else can_send(CAN_HMI_ID_TLM_F, d); }
+    if (can_hmi_pack_tlm_g(d, &g)) { if (via_wifi) wifi_send_frame(CAN_HMI_ID_TLM_G, d); else can_send(CAN_HMI_ID_TLM_G, d); }
 
     uint8_t meta[4] = {0};
     uint16_t heap_kb = (uint16_t)(esp_get_free_heap_size() / 1024u);
     can_hmi_put_u16(&meta[0], heap_kb);
     can_hmi_put_u16(&meta[2], (uint16_t)(elapsed32 & 0xFFFFu));
-    send_ack(seq, CAN_HMI_ACK_SNAPSHOT, true, CAN_HMI_ERR_OK, meta);
+    if (via_wifi) {
+        /* send_ack() would also push the ACK onto CAN; answer the poll on the
+         * link it came from instead. */
+        can_hmi_ack_t ack = { .seq = seq, .kind = CAN_HMI_ACK_SNAPSHOT,
+                              .ok = 1, .err_code = CAN_HMI_ERR_OK };
+        memcpy(ack.data, meta, 4);
+        if (can_hmi_pack_ack(d, &ack)) wifi_send_frame(CAN_HMI_ID_ACK, d);
+    } else {
+        send_ack(seq, CAN_HMI_ACK_SNAPSHOT, true, CAN_HMI_ERR_OK, meta);
+    }
 }
 
 /* Chunked rename state (up to 31 chars, 5 bytes per CAN frame). */
@@ -879,12 +920,42 @@ static void handle_cmd(const can_hmi_cmd_t *cmd)
         }
         break;
     }
+    case CAN_HMI_CMD_BOOST: {
+        if (cmd->p0 & 0x01u) {
+            esp_err_t e = ctrl_boost_start();
+            ok = (e == ESP_OK);
+            err = ok ? CAN_HMI_ERR_OK
+                     : (estop_actions_blocked() ? CAN_HMI_ERR_ESTOP : CAN_HMI_ERR_GATE);
+        } else {
+            ctrl_boost_stop("hmi");
+            ok = true; err = CAN_HMI_ERR_OK;
+        }
+        break;
+    }
     default:
         err = CAN_HMI_ERR_UNKNOWN;
         break;
     }
 
     send_ack(cmd->seq, CAN_HMI_ACK_ACK, ok, err, NULL);
+}
+
+/* Entry point for every command frame from either link. A frame whose seq
+ * matches the last executed command is a retry: replay its ACK instead of
+ * executing it again. */
+static void handle_cmd_once(const can_hmi_cmd_t *cmd)
+{
+    if (s_cmd_ack_valid && cmd->seq == s_cmd_ack_seq) {
+        ESP_LOGW(TAG, "duplicate cmd seq=%u, replaying ACK", (unsigned)cmd->seq);
+        can_send(CAN_HMI_ID_ACK, s_cmd_ack);
+        wifi_send_frame(CAN_HMI_ID_ACK, s_cmd_ack);
+        return;
+    }
+
+    s_cmd_ack_valid = false;
+    s_in_cmd = true;
+    handle_cmd(cmd);
+    s_in_cmd = false;
 }
 
 static size_t s_log_cursor;
@@ -897,7 +968,15 @@ static bool s_recipe_active;
 static uint8_t s_recipe_last_apply = CAN_HMI_RECIPE_APPLY_NONE;
 static uint8_t s_recipe_last_err = CAN_HMI_ERR_OK;
 
-static void send_log_response(uint8_t seq, uint8_t acked)
+/* Log frames go to the link the request came from, so a panel that only has
+ * Wi-Fi still receives its event log. */
+static void send_log_frame(const uint8_t d[8], bool via_wifi)
+{
+    if (via_wifi) wifi_send_frame(CAN_HMI_ID_LOG, d);
+    else can_send(CAN_HMI_ID_LOG, d);
+}
+
+static void send_log_response(uint8_t seq, uint8_t acked, bool via_wifi)
 {
     if (acked > 0 && acked <= s_log_pending) {
         s_log_cursor += acked;
@@ -921,7 +1000,7 @@ static void send_log_response(uint8_t seq, uint8_t acked)
         logf.flags = CAN_HMI_LOG_F_START;
         can_hmi_put_u32(logf.data, ev[i].timestamp_ms);
         uint8_t d[8];
-        if (can_hmi_pack_log(d, &logf)) can_send(CAN_HMI_ID_LOG, d);
+        if (can_hmi_pack_log(d, &logf)) send_log_frame(d, via_wifi);
 
         const char *msg = ev[i].msg;
         size_t len = strnlen(msg, sizeof(ev[i].msg));
@@ -930,7 +1009,7 @@ static void send_log_response(uint8_t seq, uint8_t acked)
             memset(&logf, 0, sizeof(logf));
             logf.seq = seq; logf.rec = (uint8_t)i; logf.type = (uint8_t)ev[i].type;
             logf.flags = CAN_HMI_LOG_F_END;
-            if (can_hmi_pack_log(d, &logf)) can_send(CAN_HMI_ID_LOG, d);
+            if (can_hmi_pack_log(d, &logf)) send_log_frame(d, via_wifi);
         } else {
             while (off < len) {
                 memset(&logf, 0, sizeof(logf));
@@ -940,13 +1019,21 @@ static void send_log_response(uint8_t seq, uint8_t acked)
                 memcpy(logf.data, msg + off, chunk);
                 off += chunk;
                 if (off >= len) logf.flags |= CAN_HMI_LOG_F_END;
-                if (can_hmi_pack_log(d, &logf)) can_send(CAN_HMI_ID_LOG, d);
+                if (can_hmi_pack_log(d, &logf)) send_log_frame(d, via_wifi);
             }
         }
         sent_events++;
     }
     uint8_t ack_data[4] = { sent_events, (uint8_t)(n >= 2 ? 1 : 0), 0, 0 };
-    send_ack(seq, CAN_HMI_ACK_LOG_END, true, CAN_HMI_ERR_OK, ack_data);
+    if (via_wifi) {
+        can_hmi_ack_t ack = { .seq = seq, .kind = CAN_HMI_ACK_LOG_END,
+                              .ok = 1, .err_code = CAN_HMI_ERR_OK };
+        memcpy(ack.data, ack_data, 4);
+        uint8_t d[8];
+        if (can_hmi_pack_ack(d, &ack)) wifi_send_frame(CAN_HMI_ID_ACK, d);
+    } else {
+        send_ack(seq, CAN_HMI_ACK_LOG_END, true, CAN_HMI_ERR_OK, ack_data);
+    }
 }
 
 static void handle_recipe_chunk(const uint8_t d[8], uint8_t dlc)
@@ -1142,11 +1229,11 @@ static void can_hmi_task(void *arg)
 
         if (msg.identifier == CAN_HMI_ID_POLL) {
             uint8_t seq = msg.data[0];
-            send_telemetry_snapshot(seq);
+            send_telemetry_snapshot(seq, false);
         } else if (msg.identifier == CAN_HMI_ID_LOG_POLL) {
             uint8_t seq = msg.data[0];
             uint8_t acked = (msg.data_length_code >= 2) ? msg.data[1] : 0;
-            send_log_response(seq, acked);
+            send_log_response(seq, acked, false);
         } else if (msg.identifier == CAN_HMI_ID_RECIPE) {
             uint8_t d[8] = {0};
             uint8_t dlc = msg.data_length_code < 8 ? msg.data_length_code : 8;
@@ -1156,7 +1243,7 @@ static void can_hmi_task(void *arg)
             can_hmi_cmd_t cmd;
             uint8_t d[8] = {0};
             memcpy(d, msg.data, msg.data_length_code < 8 ? msg.data_length_code : 8);
-            if (can_hmi_unpack_cmd(d, &cmd)) handle_cmd(&cmd);
+            if (can_hmi_unpack_cmd(d, &cmd)) handle_cmd_once(&cmd);
         }
     }
 }
@@ -1230,13 +1317,21 @@ uint32_t can_hmi_last_cmd_age_ms(void)
 
 void can_hmi_handle_wifi_frame(const uint8_t *payload, size_t len)
 {
-    if (!payload || len < 8) return;
+    if (!payload) return;
+    /* Tagged poll from the panel: answer it here, the CAN side is independent. */
+    if (len == WIFI_HMI_POLL_LEN && payload[0] == WIFI_HMI_TAG_POLL) {
+        send_telemetry_snapshot(payload[1], true);
+        return;
+    }
+    if (len == WIFI_HMI_LOG_POLL_LEN && payload[0] == WIFI_HMI_TAG_LOG_POLL) {
+        send_log_response(payload[1], payload[2], true);
+        return;
+    }
+    if (len < 8) return;
     can_hmi_cmd_t cmd;
     if (!can_hmi_unpack_cmd(payload, &cmd)) return;
     s_last_cmd_ms = (uint32_t)(esp_timer_get_time() / 1000ULL);
-    s_cmd_from_wifi = true;
-    handle_cmd(&cmd);
-    s_cmd_from_wifi = false;
+    handle_cmd_once(&cmd);
 }
 
 /* Рецепт одним Wi-Fi кадром: разбиваем на 5-байтовые CAN-чанки. */

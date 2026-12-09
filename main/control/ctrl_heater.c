@@ -32,6 +32,8 @@ static volatile float s_manual_pct = 0.0f;
 static volatile bool  s_manual = false;
 static volatile bool  s_trend_cut = false;
 static volatile bool  s_overflow_hold = false;
+static volatile bool  s_boost = false;
+static volatile float s_boost_pct = 0.0f;
 static SemaphoreHandle_t s_mtx = NULL;
 
 static void lock(void) {
@@ -54,10 +56,16 @@ static bool temp_reading_ok(float t) {
 // Нагрев без валидного технологического датчика недопустим: при потере
 // DS18B20 мощность обязана сниматься, а не оставаться на последней уставке.
 static bool heater_temp_ok(void) {
+    process_type_t type = state_get()->type;
+    // В ректификации главный датчик — колонна: потеря куба нагрев не снимает,
+    // она портит только расчёт остатка спирта.
+    if (type == PROCESS_RECTIFY) {
+        return hw_temp_available(HW_TEMP_COLUMN) &&
+               temp_reading_ok(hw_temp_read_fast(HW_TEMP_COLUMN));
+    }
     if (hw_temp_available(HW_TEMP_CUBE))
         return temp_reading_ok(hw_temp_read_fast(HW_TEMP_CUBE));
 
-    process_type_t type = state_get()->type;
     if (type == PROCESS_FERMENT && hw_temp_available(HW_TEMP_TANK))
         return temp_reading_ok(hw_temp_read_fast(HW_TEMP_TANK));
     if (type == PROCESS_PVK) {
@@ -136,6 +144,8 @@ static float power_compensate_pct(float pct) {
 
 // Применение мощности с компенсацией просадки/аномалий ZMPT. Вызывать под mutex.
 static esp_err_t heater_apply(float pct) {
+    // Разгон задаёт мощность поверх режима и ручной уставки.
+    if (s_boost) pct = s_boost_pct;
     pct = clamp_power(pct);
 
     if (s_overflow_hold)
@@ -213,6 +223,8 @@ void ctrl_heater_init(void) {
     s_auto_pct = 0.0f;
     s_manual_pct = 0.0f;
     s_manual = false;
+    s_boost = false;
+    s_boost_pct = 0.0f;
 
     hal_dac_init();
     hal_dac_set_percent(0);
@@ -247,6 +259,7 @@ esp_err_t ctrl_heater_manual_set(float pct) {
         return ESP_ERR_INVALID_STATE;
 
     lock();
+    s_boost = false;      // ручная мощность отменяет разгон
     s_manual_pct = pct;
     s_manual = true;
     esp_err_t err = heater_apply(pct);
@@ -268,6 +281,8 @@ void ctrl_heater_set_auto(void) {
 
 void ctrl_heater_force_off(void) {
     lock();
+    s_boost = false;
+    s_boost_pct = 0.0f;
     s_manual = false;
     s_manual_pct = 0.0f;
     s_auto_pct = 0.0f;
@@ -297,6 +312,17 @@ bool ctrl_heater_manual_active(void) { return s_manual; }
 float ctrl_heater_get_percent(void) { return s_pct; }
 float ctrl_heater_get_auto_percent(void) { return s_auto_pct; }
 bool ctrl_heater_trend_cut_active(void) { return s_trend_cut; }
+
+void ctrl_heater_boost_hold(bool hold, float pct) {
+    lock();
+    s_boost = hold;
+    s_boost_pct = hold ? clamp_power(pct) : 0.0f;
+    (void)heater_apply(hold ? s_boost_pct
+                            : (s_manual ? s_manual_pct : s_auto_pct));
+    unlock();
+}
+
+bool ctrl_heater_boost_active(void) { return s_boost; }
 
 bool ctrl_heater_service_set(float pct) {
     lock();

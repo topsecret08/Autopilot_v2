@@ -12,6 +12,7 @@
 
 #include "ff.h"
 #include "sqlite3.h"
+#include "cJSON.h"
 
 #include "esp_log.h"
 #include "esp_event.h"
@@ -166,10 +167,23 @@ static void hmi_upload_expire(void)
     }
 }
 
+#define HMI_CORS_ALLOW_HEADERS "Authorization, X-API-Key, Content-Type"
+#define HMI_CORS_EXPOSE_HEADERS \
+    "X-HMI-Upload-Id, X-HMI-Next-Offset, X-HMI-Chunk-Max, X-HMI-Complete, " \
+    "X-HMI-File-Size, X-HMI-Offset, X-HMI-Length, X-HMI-Backup-Id, " \
+    "X-HMI-Export-Table, X-HMI-Export-Format"
+
+/* actual-ответ: CORS нужен и на нём, если PWA читает X-HMI-* заголовки. */
+static void cors_actual(httpd_req_t *req)
+{
+    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+    httpd_resp_set_hdr(req, "Access-Control-Expose-Headers", HMI_CORS_EXPOSE_HEADERS);
+}
+
 static esp_err_t send_json(httpd_req_t *req, const char *json)
 {
     httpd_resp_set_type(req, "application/json");
-    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+    cors_actual(req);
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
     return httpd_resp_sendstr(req, json);
 }
@@ -181,7 +195,7 @@ static esp_err_t send_err(httpd_req_t *req, const char *status, const char *code
              "{\"error\":\"%s\",\"code\":\"%s\",\"reason\":\"%s\",\"storage_owner\":\"hmi_tf\"}",
              code, code, reason);
     httpd_resp_set_type(req, "application/json");
-    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+    cors_actual(req);
     httpd_resp_set_status(req, status);
     return httpd_resp_sendstr(req, json);
 }
@@ -851,6 +865,123 @@ static esp_err_t h_upload_commit(httpd_req_t *req)
 }
 
 /* DELETE /api/hmi-storage/upload/<id> — discard a staged file. */
+
+/* POST /api/hmi-storage/import[/<id>] — publish a staged upload with overwrite.
+ * Used for full content/DB import: unlike commit, an existing target is replaced.
+ * For DB targets the staged file is validated as SQLite before replacement and
+ * the previous DB is copied to history/backups. */
+static esp_err_t h_upload_import(httpd_req_t *req)
+{
+    if (!check_auth(req)) {
+        return send_err(req, "401 Unauthorized", "hmi_data_service_unauthorized", "missing_or_invalid_auth");
+    }
+    if (!s_write_enabled || !s_auth_required || s_api_key[0] == '\0') {
+        return send_err(req, "403 Forbidden", "write_not_enabled", "bulk_write_opt_in_required");
+    }
+    if (!hmi_storage_sd_ready()) {
+        return send_err(req, "503 Service Unavailable", "bulk_transfer_unavailable", "hmi_tf_not_ready");
+    }
+    hmi_upload_expire();
+
+    const char *id_ptr = req->uri + strlen("/api/hmi-storage/import");
+    if (*id_ptr == '/') id_ptr++;
+    char id[HMI_UPLOAD_ID_LEN + 1] = {0};
+    if (*id_ptr) {
+        snprintf(id, sizeof(id), "%s", id_ptr);
+    } else {
+        char body[128];
+        int n = 0;
+        if (req->content_len > 0 && req->content_len < (int)sizeof(body)) {
+            n = httpd_req_recv(req, body, req->content_len);
+            if (n > 0) body[n] = '\0';
+            else body[0] = '\0';
+        } else {
+            body[0] = '\0';
+        }
+        cJSON *root = cJSON_Parse(body);
+        if (root) {
+            const char *v = NULL;
+            cJSON *iv = cJSON_GetObjectItemCaseSensitive(root, "id");
+            if (cJSON_IsString(iv)) v = iv->valuestring;
+            if (v) snprintf(id, sizeof(id), "%s", v);
+            cJSON_Delete(root);
+        }
+    }
+    if (!hmi_upload_id_allowed(id)) {
+        return send_err(req, "400 Bad Request", "bad_request", "import_id_required");
+    }
+
+    hmi_upload_t *u = hmi_upload_find(id);
+    if (!u) {
+        return send_err(req, "404 Not Found", "upload_not_found", "upload_session_unknown");
+    }
+    if (u->written != u->expected) {
+        return send_err(req, "409 Conflict", "upload_incomplete", "upload_not_complete");
+    }
+
+    bool is_db = (strcmp(u->path, HMI_DB_PATH) == 0);
+    if (is_db) {
+        sqlite3 *db = NULL;
+        (void)sqlite3_initialize();
+        if (sqlite3_open_v2(u->tmp, &db, SQLITE_OPEN_READONLY, NULL) != SQLITE_OK) {
+            if (db) sqlite3_close(db);
+            return send_err(req, "400 Bad Request", "import_invalid_db", "staged_file_not_sqlite");
+        }
+        sqlite3_stmt *stmt = NULL;
+        char result[32] = {0};
+        if (sqlite3_prepare_v2(db, "PRAGMA integrity_check", -1, &stmt, NULL) == SQLITE_OK &&
+            sqlite3_step(stmt) == SQLITE_ROW) {
+            const unsigned char *txt = sqlite3_column_text(stmt, 0);
+            if (txt) snprintf(result, sizeof(result), "%s", (const char *)txt);
+        }
+        if (stmt) sqlite3_finalize(stmt);
+        sqlite3_close(db);
+        if (strcmp(result, "ok") != 0) {
+            return send_err(req, "400 Bad Request", "import_invalid_db", "integrity_check_failed");
+        }
+        /* Backup previous DB before replacement. */
+        if (hmi_db_available()) {
+            mkdir(HMI_DB_BACKUP_DIR, 0777);
+            char bid[32];
+            snprintf(bid, sizeof(bid), "import-%llu", (unsigned long long)(esp_timer_get_time() / 1000ULL));
+            char bpath[256];
+            snprintf(bpath, sizeof(bpath), "%s/%s.db", HMI_DB_BACKUP_DIR, bid);
+            FILE *src = fopen(HMI_DB_PATH, "rb");
+            FILE *dst = src ? fopen(bpath, "wb") : NULL;
+            if (src && dst) {
+                char buf[1024];
+                size_t r;
+                while ((r = fread(buf, 1, sizeof(buf), src)) > 0) fwrite(buf, 1, r, dst);
+            }
+            if (src) fclose(src);
+            if (dst) fclose(dst);
+        }
+    }
+
+    fclose(u->f);
+    u->f = NULL;
+    char domain[32], rel[160];
+    snprintf(domain, sizeof(domain), "%s", u->domain);
+    snprintf(rel, sizeof(rel), "%s", u->rel);
+    size_t size = u->expected;
+
+    unlink(u->path);
+    if (rename(u->tmp, u->path) != 0) {
+        audit_upload("import_commit", domain, rel, size, "publish_failed");
+        hmi_upload_close(u, true);
+        return send_err(req, "500 Internal Server Error", "hmi_data_service_error", "import_commit_failed");
+    }
+    hmi_upload_close(u, false);
+    hmi_data_store_refresh_manifest();
+    audit_upload("import_commit", domain, rel, size, "ok");
+
+    char resp[320];
+    snprintf(resp, sizeof(resp),
+             "{\"ok\":true,\"path\":\"%s/%s\",\"size\":%u,\"imported\":true,\"storage_owner\":\"hmi_tf\"}",
+             domain, rel, (unsigned)size);
+    return send_json(req, resp);
+}
+
 static esp_err_t h_upload_abort(httpd_req_t *req)
 {
     if (!check_auth(req)) {
@@ -1047,7 +1178,7 @@ static esp_err_t h_db_export(httpd_req_t *req)
         httpd_resp_set_hdr(req, "X-HMI-Export-Table", table);
         httpd_resp_set_hdr(req, "X-HMI-Export-Format", "jsonl");
     }
-    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+    cors_actual(req);
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
 
     static char chunk[HMI_DB_CHUNK_MAX + 64];
@@ -1298,6 +1429,36 @@ static const httpd_uri_t s_uri_upload_abort = {
     .handler = h_upload_abort,
 };
 
+static const httpd_uri_t s_uri_upload_import = {
+    .uri = "/api/hmi-storage/import",
+    .method = HTTP_POST,
+    .handler = h_upload_import,
+};
+static const httpd_uri_t s_uri_upload_import_wildcard = {
+    .uri = "/api/hmi-storage/import/*",
+    .method = HTTP_POST,
+    .handler = h_upload_import,
+};
+
+/* CORS preflight: браузер спрашивает OPTIONS до PUT/POST с Authorization или
+ * X-API-Key. Аутентификации здесь нет намеренно — иначе preflight всегда 401. */
+static esp_err_t h_cors_preflight(httpd_req_t *req)
+{
+    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+    httpd_resp_set_hdr(req, "Access-Control-Allow-Headers", HMI_CORS_ALLOW_HEADERS);
+    httpd_resp_set_hdr(req, "Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
+    httpd_resp_set_hdr(req, "Access-Control-Expose-Headers", HMI_CORS_EXPOSE_HEADERS);
+    httpd_resp_set_hdr(req, "Access-Control-Max-Age", "600");
+    httpd_resp_set_status(req, "204 No Content");
+    return httpd_resp_send(req, NULL, 0);
+}
+
+static const httpd_uri_t s_uri_preflight = {
+    .uri = "/api/hmi-storage/*",
+    .method = HTTP_OPTIONS,
+    .handler = h_cors_preflight,
+};
+
 static esp_err_t h_wifi(httpd_req_t *req)
 {
     if (!check_auth(req)) {
@@ -1456,8 +1617,9 @@ static void ip_event_handler(void *arg, esp_event_base_t base, int32_t id, void 
             cfg.stack_size = 8192;
             cfg.uri_match_fn = httpd_uri_match_wildcard;
             cfg.lru_purge_enable = true;
-            cfg.max_uri_handlers = 16;
+            cfg.max_uri_handlers = 24;
             if (httpd_start(&s_server, &cfg) == ESP_OK) {
+                httpd_register_uri_handler(s_server, &s_uri_preflight);
                 httpd_register_uri_handler(s_server, &s_uri_status);
                 httpd_register_uri_handler(s_server, &s_uri_manifest);
                 httpd_register_uri_handler(s_server, &s_uri_file);
@@ -1469,6 +1631,8 @@ static void ip_event_handler(void *arg, esp_event_base_t base, int32_t id, void 
                 httpd_register_uri_handler(s_server, &s_uri_upload_chunk);
                 httpd_register_uri_handler(s_server, &s_uri_upload_commit);
                 httpd_register_uri_handler(s_server, &s_uri_upload_abort);
+                httpd_register_uri_handler(s_server, &s_uri_upload_import);
+                httpd_register_uri_handler(s_server, &s_uri_upload_import_wildcard);
                 httpd_register_uri_handler(s_server, &s_uri_wifi);
                 httpd_register_uri_handler(s_server, &s_uri_wifi_cfg);
                 ESP_LOGI(TAG, "HMI data service started on port 80");

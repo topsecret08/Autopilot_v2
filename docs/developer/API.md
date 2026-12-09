@@ -58,6 +58,14 @@ Rate limit: общий backstop 10 запросов/с, burst 20, плюс от�
  "slope0":0.12,"rising0":1}
 ```
 
+`abv_est_valid`: `1` — расчёт остатка спирта идёт; `0` — датчик куба
+недоступен, оценка заморожена (в ректификации процесс при этом идёт
+по колонне).
+
+`boost_active`: разгон включён (2-й ТЭН и мощность разгона);
+`boost_power`, `boost_stop_cube`, `boost_stop_col` — настройки разгона;
+`cool_guard` — сторож резкого роста колонны включил охлаждение.
+
 `GET /api/health`:
 
 ```json
@@ -86,6 +94,9 @@ Rate limit: общий backstop 10 запросов/с, burst 20, плюс от�
 | POST | `/api/pause` | 🔑 | пауза |
 | POST | `/api/stop` | 🔑 | остановка, нагрев снимается |
 | POST | `/api/power` | 🔑 | `{"power":0..100}` — ручной режим; `{"mode":"auto"}` — авто |
+| GET/POST | `/api/boost` | 🔑 | разгон: `{"action":"start"}` или `{"action":"stop"}`; необязательные `power`, `stop_cube_c`, `stop_column_c` меняют настройки |
+| POST | `/api/work/finish` | 🔑 | конец работы: `{"confirm":true}` — стоп, запись журнала в новый файл `/lfs/logs/events_finish_<метка>.csv`, охлаждение и насос флегмы (по поплавку) на 3 минуты. Метка — местное время `ГГГГММДД-ЧЧММСС`, при ненастроенных часах `boot<секунды>s`; при совпадении метки добавляется `_2`. Старые журналы не удаляются. Ответ: `{"ok":true,"cool_s":180,"log_saved":true,"log_path":"/lfs/logs/events_finish_20261209-183012.csv","log_lines":N}` |
+| GET | `/api/logs/finish` | 🔑 | скачать последний журнал кнопки «Конец работы» (CSV, имя файла — в `Content-Disposition`) |
 | POST | `/api/safety` | 🔑 | сброс защёлки; `409` с `detail`, если процесс/нагрев/уровень/E-STOP не позволяют |
 | GET | `/api/safety` | 🔑 | `safety`, `estop`, `relay_enabled/closed/forced`, `loop_valid/aggregate/flags/latency` |
 | POST | `/api/estop` | 🔑 | программная фиксация E-STOP |
@@ -540,11 +551,12 @@ UART подключается только через оптронную раз�
     "owner": "hmi_tf",
     "transport": "none",
     "status": "unavailable",
-    "reason": "hmi_data_service_not_implemented",
+    "reason": "hmi_data_service_not_configured",
     "can_control_ready": true,
     "can_last_cmd_age_ms": 1234,
     "base_url": null,
     "auth": {"type": "none", "required": false},
+    "hmi_capabilities": {"probed": false},
     "version": 1
   }
 }
@@ -556,12 +568,19 @@ UART подключается только через оптронную раз�
 - `hmi_can_control` — CAN control-plane контроллера инициализирован.
 - `hmi_data_service`/`data_service.status` — состояние сервиса данных HMI: `unavailable` (не задан endpoint или недоступен), `configured` (endpoint задан, проба ещё не прошла), `available`, `degraded` (некорректный ответ).
 - `hmi_data_service_transport` — транспорт (`wifi_http|none`); CAN для bulk не используется.
-- `bulk_transfer` — `unavailable|unknown|available`; `unknown` означает, что endpoint задан, но доступность ещё не подтверждена пробой.
-- `data_service` — discovery-блок (additive); legacy top-level поля сохраняются. `reason` — машинно-читаемая причина (`endpoint_configured_not_probed`, `hmi_data_service_unreachable`, `hmi_data_service_unauthorized`, `hmi_data_service_bad_response`, `ok`). `auth` — объект `{"type":"none|bearer","required":bool}`; клиенты принимают и legacy-строку для совместимости. `base_url` служит только для discovery/статуса: он не владелец хранилища и не канал прошивки контроллера. Если `hmi_data_service_base_url` настроен, контроллер выполняет короткий HTTP probe `GET <base_url>/status` (800 мс, TTL 15 с) без следования редиректам. `can_last_cmd_age_ms` — возраст последней CAN-команды HMI или `null`, если команд не было.
+- `bulk_transfer` — `unavailable|unknown|available`; `unknown` означает, что endpoint задан, но доступность ещё не подтверждена пробой. После успешной пробы значение берётся из `capabilities.bulk_transfer` сервиса HMI.
+- `data_service` — discovery-блок (additive); legacy top-level поля сохраняются. `reason` — машинно-читаемая причина (`endpoint_configured_not_probed`, `hmi_data_service_not_configured` (ранее `hmi_data_service_not_implemented`), `hmi_data_service_unreachable`, `hmi_data_service_unauthorized`, `hmi_data_service_bad_response`, `ok`). `hmi_capabilities` — возможности сервиса HMI из последней успешной пробы: `probed`, `version`, `status`, `hmi_sd_ready`, `file_read`, `file_write`, `manifest`, `logs`, `db_export`, `db_backup`, `bulk_transfer`, `bulk_import`, `write_enabled`, `auth_required`, `free_kb`, `total_kb`, `probed_at_ms`, `age_ms`, `truncated`; при отсутствии пробы — `{"probed":false}`. `age_ms` — возраст пробы, `truncated` — тело ответа HMI не поместилось в буфер пробы (часть флагов может быть неполной). `auth` — объект `{"type":"none|bearer","required":bool}`; клиенты принимают и legacy-строку для совместимости. `base_url` служит только для discovery/статуса: он не владелец хранилища и не канал прошивки контроллера. Если `hmi_data_service_base_url` настроен, контроллер выполняет короткий HTTP probe `GET <base_url>/status` (800 мс, TTL 15 с) без следования редиректам. `can_last_cmd_age_ms` — возраст последней CAN-команды HMI или `null`, если команд не было.
 
 Настройка endpoint (controller-side bridge, additive):
 - `GET /api/config` включает `hmi_data_service_base_url`.
 - `POST /api/control` принимает `hmi_data_service_base_url` (строка `http(s)://...` или `""` для очистки), сохраняет в NVS.
+- `GET /api/storage/status?refresh=1` обходит TTL пробы (15 с): используйте после смены endpoint или ключа, чтобы UI сразу увидел новое состояние.
+
+### `GET /api/hmi/access`
+
+Выдаёт аутентифицированному клиенту (`X-API-Key` как у остальных `/api/*`) адрес и ключ сервиса HMI, чтобы PWA обращалась к HMI напрямую — bulk-байты по-прежнему не идут через контроллер. Ответ: `{"base_url":"http://...","api_key":"...","auth_required":true,"storage_owner":"hmi_tf","note":"..."}`; ключ опускается, если на HMI он не задан. Ответ с `Cache-Control: no-store`, клиент обязан держать ключ только в памяти и не писать его в localStorage. Если endpoint не настроен — `409 Conflict` с `code=hmi_data_service_not_configured`.
+
+CORS: HMI data service отвечает на `OPTIONS /api/hmi-storage/*` с `Allow-Headers: Authorization, X-API-Key, Content-Type`, `Allow-Methods: GET, POST, PUT, DELETE, OPTIONS` и `Expose-Headers` для `X-HMI-*`; без этого браузер не пропускает прямые запросы PWA.
 
 ### HMI data service: read-only DB export/backup
 

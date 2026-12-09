@@ -2,13 +2,18 @@ package com.automatika.autopilot.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -234,50 +239,60 @@ private val CategoryColors = listOf(
 fun categoryColor(category: Int): Color =
     CategoryColors[category.coerceIn(0, CategoryColors.lastIndex)]
 
-/** Плитки главного меню: по три в ряд, как на дисплее. */
+/** Плитки главного меню: по три в ряд, как на панели HMI. Плоские, с тонкой рамкой. */
 @Composable
 fun MenuTiles(items: List<MenuItem>, role: Int, onClick: (MenuItem) -> Unit) {
-    items.chunked(3).forEach { row ->
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            row.forEach { item ->
-                val available = MenuRules.isAvailable(item, role)
-                val accent = categoryColor(item.colorCategory)
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(108.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(
-                            if (available) androidx.compose.ui.graphics.Brush.verticalGradient(
-                                listOf(accent.copy(alpha = 0.35f), Color(0xFF142231))
-                            ) else androidx.compose.ui.graphics.Brush.verticalGradient(
-                                listOf(Color(0xFF1A2632), Color(0xFF101921))
+    // На узком экране три плитки в ряд не дают места подписи: «ДИАГНОСТИКА» ломается по буквам.
+    BoxWithConstraints {
+        val perRow = if (maxWidth < 360.dp) 2 else 3
+        items.chunked(perRow).forEach { row ->
+            Row(
+                Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                row.forEach { item ->
+                    val available = MenuRules.isAvailable(item, role)
+                    val accent = categoryColor(item.colorCategory)
+                    val shape = RoundedCornerShape(14.dp)
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .heightIn(min = 102.dp)
+                            .clip(shape)
+                            .background(if (available) Color(0xFF1A2332) else Color(0xFF151D24))
+                            .border(
+                                1.dp,
+                                if (available) accent.copy(alpha = 0.45f) else Color(0xFF28323B),
+                                shape,
                             )
+                            .clickable { onClick(item) }
+                            .padding(horizontal = 8.dp, vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Text(item.icon, fontSize = 26.sp, color = if (available) accent else Color(0xFF6F828F))
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            item.title,
+                            color = if (available) Color(0xFFEAF2F7) else Color(0xFF7F93A3),
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 2,
                         )
-                        .clickable { onClick(item) }
-                        .padding(horizontal = 8.dp, vertical = 10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Text(item.icon, fontSize = 28.sp)
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        item.title,
-                        color = if (available) Color(0xFFEAF2F7) else Color(0xFF7F93A3),
-                        fontWeight = FontWeight.SemiBold,
-                        textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 2,
-                    )
-                    if (!available) {
-                        Text("Роль: ${Roles.name(item.requiredRole)}", color = Color(0xFF9FB6C6), style = MaterialTheme.typography.labelSmall)
+                        if (!available) {
+                            Text(
+                                "Роль: ${Roles.name(item.requiredRole)}",
+                                color = Color(0xFF9FB6C6),
+                                textAlign = TextAlign.Center,
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
                     }
                 }
+                repeat(perRow - row.size) { Spacer(Modifier.weight(1f)) }
             }
-            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
         }
     }
 }

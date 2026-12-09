@@ -808,16 +808,22 @@ static void main_mode_card(lv_obj_t *parent)
     }
 }
 
-/* B5: доска 8 режимов со статусом и «Продолжить». */
-static char s_mode_cell[9][48];
-static const char *s_mode_map[12];
-static int s_mode_target[9];
+/* B5: доска 8 режимов со статусом, сетка 4x2. */
+static char s_mode_cell[8][48];
+static int s_mode_target[8];
+/* Ряд кончает отдельная ячейка "\n"; перевод строки внутри ячейки
+ * (имя + статус) на сетку не влияет. */
+static const char *s_mode_map[10] = {
+    s_mode_cell[0], s_mode_cell[1], s_mode_cell[2], s_mode_cell[3], "\n",
+    s_mode_cell[4], s_mode_cell[5], s_mode_cell[6], s_mode_cell[7], NULL,
+};
 
 static void on_modes_matrix(lv_event_t *e)
 {
     lv_obj_t *m = lv_event_get_target(e);
+    /* Индекс кнопки, а не ячейки карты: ячейка "\n" кнопкой не считается. */
     uint16_t sel = lv_btnmatrix_get_selected_btn(m);
-    if (sel < 9 && s_mode_target[sel] >= 0)
+    if (sel < 8)
         ui_nav_show((ui_target_t){ UI_TARGET_GEN,
                                    (uint16_t)s_mode_target[sel] });
 }
@@ -828,9 +834,11 @@ static lv_obj_t *create_modes_board(ui_gen_screen_t id)
     screen_ctx_t *c = ctx_create(id, "ДОСКА РЕЖИМОВ", &body);
     if (!c) return NULL;
 
+    /* Порядок — как в /api/hardware: distill, rectify, beer, nbk, pvk,
+     * vacuum, double, ferment. */
     static const struct { int mode; const char *sfx; } modes[8] = {
         { 0, "distillation" }, { 1, "rectification" }, { 2, "beer" },
-        { 3, "pvk" }, { 4, "nbk" }, { 5, "vacuum" },
+        { 4, "nbk" }, { 3, "pvk" }, { 5, "vacuum" },
         { 6, "double" }, { 8, "fermentation" },
     };
     const hmi_telemetry_t *tm = hmi_telemetry_get();
@@ -842,7 +850,7 @@ static lv_obj_t *create_modes_board(ui_gen_screen_t id)
         else if (modes[i].mode == active && tm->run)
             st = tm->pause ? "пауза" : "работает";
         else if (modes[i].mode == active)
-            st = "выбран · продолжить";
+            st = "продолжить";
         snprintf(s_mode_cell[i], sizeof(s_mode_cell[i]), "%s\n%s",
                  mode_name(modes[i].mode), st);
         char sid[40];
@@ -850,21 +858,6 @@ static lv_obj_t *create_modes_board(ui_gen_screen_t id)
         s_mode_target[i] = ui_gen_find(sid);
         if (s_mode_target[i] < 0) s_mode_target[i] = UI_GEN_MODES;
     }
-    s_mode_cell[8][0] = '\0';
-    s_mode_target[8] = -1;
-    s_mode_map[0] = s_mode_cell[0];
-    s_mode_map[1] = s_mode_cell[1];
-    s_mode_map[2] = s_mode_cell[2];
-    s_mode_map[3] = "\n";
-    s_mode_map[4] = s_mode_cell[3];
-    s_mode_map[5] = s_mode_cell[4];
-    s_mode_map[6] = s_mode_cell[5];
-    s_mode_map[7] = "\n";
-    s_mode_map[8] = s_mode_cell[6];
-    s_mode_map[9] = s_mode_cell[7];
-    s_mode_map[10] = s_mode_cell[8];
-    s_mode_map[11] = NULL;
-
     lv_obj_t *m = lv_btnmatrix_create(body);
     lv_obj_set_width(m, LV_PCT(100));
     lv_obj_set_flex_grow(m, 1);
@@ -887,7 +880,6 @@ static lv_obj_t *create_modes_board(ui_gen_screen_t id)
     lv_obj_set_style_shadow_opa(m, LV_OPA_70, LV_PART_ITEMS | LV_STATE_CHECKED);
     lv_btnmatrix_set_btn_ctrl_all(m, LV_BTNMATRIX_CTRL_CHECKABLE);
     lv_btnmatrix_set_one_checked(m, true);
-    lv_btnmatrix_set_btn_ctrl(m, 8, LV_BTNMATRIX_CTRL_DISABLED);
     for (int i = 0; i < 8; i++)
         if (modes[i].mode == active)
             lv_btnmatrix_set_btn_ctrl(m, i, LV_BTNMATRIX_CTRL_CHECKED);

@@ -2,7 +2,7 @@
 
 Сгенерировано `tools/gen_api_docs.py` из таблиц маршрутов `main/web/web_api.c` и `firmware_hmi_project/main/hmi_data_service.c`.
 
-Всего маршрутов: 126.
+Всего маршрутов: 135.
 
 ## HTTP API контроллера
 
@@ -18,6 +18,8 @@
 | `POST` | `/api/backup/telegram` | `h_backup_telegram` | ключ |
 | `GET` | `/api/beer` | `h_beer` | ключ |
 | `POST` | `/api/beer` | `h_beer` | ключ |
+| `GET` | `/api/boost` | `h_boost` | ключ |
+| `POST` | `/api/boost` | `h_boost` | ключ |
 | `POST` | `/api/brewfather` | `h_brewfather` | ключ |
 | `POST` | `/api/calendar` | `h_calendar` | ключ |
 | `GET` | `/api/calib/pump` | `h_calib_pump_get` | ключ |
@@ -38,6 +40,7 @@
 | `POST` | `/api/config/import` | `h_config_import` | ключ |
 | `GET` | `/api/control` | `h_control` | ключ |
 | `POST` | `/api/control` | `h_control` | ключ |
+| `GET` | `/api/diag/i2c` | `h_diag_i2c` | ключ |
 | `GET` | `/api/diag/sensors` | `h_diag_sensors` | ключ |
 | `GET` | `/api/diag/watchdog` | `h_diag_watchdog` | ключ |
 | `POST` | `/api/dose` | `h_dose` | ключ |
@@ -49,8 +52,10 @@
 | `GET` | `/api/health` | `h_health` | — |
 | `GET` | `/api/help` | `h_help_get` | ключ |
 | `GET` | `/api/history/processes` | `h_history_processes` | ключ |
+| `GET` | `/api/hmi/access` | `h_hmi_access` | ключ |
 | `GET` | `/api/i18n` | `h_i18n` | ключ |
 | `POST` | `/api/i18n` | `h_i18n` | ключ |
+| `GET` | `/api/logs/finish` | `h_log_finish` | ключ |
 | `POST` | `/api/maint/db` | `h_maint_db` | ключ |
 | `POST` | `/api/maint/reset` | `h_maint_reset` | ключ |
 | `POST` | `/api/menu/toggle` | `h_menu_toggle` | ключ |
@@ -119,6 +124,7 @@
 | `GET` | `/api/wifi/scan` | `h_wifi_scan_get` | setup AP / ключ |
 | `POST` | `/api/wifi/scan` | `h_wifi_scan_post` | setup AP / ключ |
 | `GET` | `/api/wifi/status` | `h_wifi_status` | setup AP / ключ |
+| `POST` | `/api/work/finish` | `h_work_finish` | ключ |
 | `GET` | `/api/ws-token` | `h_ws_token` | ключ |
 | `GET` | `/ws` | `h_ws` | — |
 
@@ -126,10 +132,13 @@
 
 | Метод | Путь | Обработчик | Авторизация |
 |---|---|---|---|
+| `OPTIONS` | `/api/hmi-storage/*` | `h_cors_preflight` | — |
 | `POST` | `/api/hmi-storage/db/backup` | `h_db_backup_create` | ключ |
 | `GET` | `/api/hmi-storage/db/backup/*` | `h_db_backup_get` | ключ |
 | `GET` | `/api/hmi-storage/db/export` | `h_db_export` | ключ |
 | `GET` | `/api/hmi-storage/file` | `h_file` | ключ |
+| `POST` | `/api/hmi-storage/import` | `h_upload_import` | ключ |
+| `POST` | `/api/hmi-storage/import/*` | `h_upload_import` | ключ |
 | `GET` | `/api/hmi-storage/logs` | `h_logs` | ключ |
 | `GET` | `/api/hmi-storage/manifest` | `h_manifest` | ключ |
 | `GET` | `/api/hmi-storage/status` | `h_status` | ключ |

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 '''
-generate_sdcard.py — создаёт полную SD-карту Automatika V2.2.0
+generate_sdcard.py — создаёт полную SD-карту «Автоматика Автопилот»
 Запуск: python generate_sdcard.py
 '''
 
@@ -364,7 +364,7 @@ CALCS = {
 # ============================================================
 LANG = {
     "ru.json": {
-        "app_title": "Automatika V2.2.0",
+        "app_title": "Автоматика Автопилот",
         "menu": {
             "modes": "Режимы работы", "monitoring": "Мониторинг",
             "recipes": "Рецепты", "calcs": "Калькуляторы",
@@ -379,7 +379,7 @@ LANG = {
         }
     },
     "en.json": {
-        "app_title": "Automatika V2.2.0",
+        "app_title": "Автоматика Автопилот",
         "menu": {
             "modes": "Modes", "monitoring": "Monitoring",
             "recipes": "Recipes", "calcs": "Calculators",
@@ -394,7 +394,7 @@ LANG = {
         }
     },
     "de.json": {
-        "app_title": "Automatika V2.2.0",
+        "app_title": "Автоматика Автопилот",
         "menu": {
             "modes": "Betriebsarten", "monitoring": "Überwachung",
             "recipes": "Rezepte", "calcs": "Rechner",
@@ -497,10 +497,10 @@ READMES = {
 }
 
 ROOT_README = (
-    "SD-карта Automatika V2.2.0 (FAT32)\n"
+    "SD-карта «Автоматика Автопилот» (FAT32)\n"
     "=================================\n"
-    "Контроллер: V2.2.0 (v2.2.0-ctrl1)\n"
-    "HMI-панель: 2.2.0-hmi7 (v2.2.0-hmi7)\n"
+    "Контроллер: V2.2.0 (v2.2.0)\n"
+    "HMI-панель: 2.2.0 (v2.2.0)\n"
     "Протокол CAN HMI: 2.2.0\n\n"
     "help/       — 100 статей справки\n"
     "recipes/    — рецепты: beer, spirits, mash\n"
@@ -522,7 +522,7 @@ ROOT_README = (
 # ГЛАВНЫЙ БЛОК
 # ============================================================
 def main():
-    print("SD-карта Automatika V2.2.0")
+    print("SD-карта «Автоматика Автопилот»")
     print()
 
     print("Справка:")

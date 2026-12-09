@@ -2,7 +2,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define ANOM_INPUTS 8
+#define ANOM_INPUTS 10
 
 typedef struct {
     float cube_temp;
@@ -13,6 +13,9 @@ typedef struct {
     float valve_body;
     float flow;
     float dT_dt;
+    // Условия помещения: атмосферное давление (гПа) и температура у платы (°C).
+    float baro_hpa;
+    float ambient_temp;
 } anomaly_input_t;
 
 typedef struct {
@@ -22,6 +25,11 @@ typedef struct {
     uint32_t since_ms;
     uint8_t severity;
     char  reason[64];
+    // Расширение: причина по датчику, уровень и подтверждение.
+    uint8_t level;                       // 0 — нет, 1 — предупреждение, 2 — авария
+    int8_t  worst_sensor;                // вход с наибольшим остатком
+    float   residual[ANOM_INPUTS];       // остаток восстановления по каждому входу
+    uint8_t bad_count;                   // плохих замеров подряд
 } anomaly_state_t;
 
 void  anomaly_init(void);

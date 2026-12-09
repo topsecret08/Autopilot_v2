@@ -72,6 +72,10 @@ typedef struct {
     bool  overflow_latched;
     bool  energy_anomaly_active;
     bool  predictive_heat_active;
+    bool  boost_active;          // разгон: 2-й ТЭН и мощность разгона
+    bool  cool_guard_active;     // резкий рост колонны: охлаждение включено
+    bool  finish_active;         // конец работы: идёт выдержка охлаждения
+    uint8_t finish_left_s;       // сколько секунд выдержки осталось
     float mpc_target_c;
     float mpc_predicted_c;
     float mpc_power_pct;
@@ -86,6 +90,7 @@ typedef struct {
     float mass_balance_abv_pct;
     float mass_balance_alcohol_ml;
     float mass_balance_loss_pct;
+    bool  abv_estimate_valid;   // false = датчик куба пропал, оценка спирта заморожена
     float quality_score;        // 0..100 heuristic
     uint32_t quality_warnings;
 } process_state_t;

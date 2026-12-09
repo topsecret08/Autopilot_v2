@@ -104,6 +104,45 @@ class AutopilotViewModel(
     fun setPower(percent: Double?) = execute { it.setPower(percent) }
     fun resetSafety() = execute { it.resetSafety() }
 
+    /** Разгон: старт и ручная остановка. Работает только во время процесса. */
+    fun boostStart() = execute {
+        it.boost("start")
+        notify("Разгон включён.")
+    }
+
+    fun boostStop() = execute {
+        it.boost("stop")
+        notify("Разгон выключен.")
+    }
+
+    /** Конец работы: стоп, журнал в новый файл, охлаждение и насос флегмы 3 минуты. */
+    fun finishWork() = execute {
+        val result = it.finishWork()
+        val path = result.optString("log_path", "")
+        val saved = result.optBoolean("log_saved", false)
+        val cool = result.optInt("cool_s", 180)
+        notify(
+            when {
+                saved && path.isNotBlank() -> "Журнал сохранён: $path"
+                path.isNotBlank() -> "Журнал не сохранён. Файл: $path"
+                else -> "Журнал не сохранён."
+            } + " Охлаждение и насос флегмы: $cool с.",
+        )
+    }
+
+    /** Новые параметры разгона: мощность и пороги остановки. */
+    fun saveBoostSettings(power: Double, stopCube: Double, stopCol: Double) = execute {
+        it.postJson(
+            "/api/boost",
+            org.json.JSONObject()
+                .put("action", "set")
+                .put("power", power)
+                .put("stop_cube_c", stopCube)
+                .put("stop_column_c", stopCol),
+        )
+        notify("Настройки разгона сохранены.")
+    }
+
     /**
      * Выполняет произвольное действие с активным контроллером (живым или демо)
      * и обновляет состояние. Используется и для команд, и для чтения/записи настроек.
@@ -116,10 +155,9 @@ class AutopilotViewModel(
             } else {
                 demo
             }
-            _ui.update { it.copy(busy = true) }
+            _ui.update { it.copy(busy = true, message = "") }
             try {
                 action(api)
-                _ui.update { it.copy(message = "") }
             } catch (e: Exception) {
                 _ui.update { it.copy(message = "Не выполнено: ${e.message}") }
             } finally {
@@ -146,7 +184,7 @@ class AutopilotViewModel(
         val settings = _ui.value.settings
         if (settings.forceDemo) {
             failures = 0
-            showDemo("Демо-режим включён в настройках. Данные симулированы.")
+            showDemo("Данные симулированы.")
             return
         }
         try {
@@ -158,7 +196,7 @@ class AutopilotViewModel(
         } catch (e: Exception) {
             failures++
             if (failures >= FAILURES_BEFORE_DEMO) {
-                showDemo("Контроллер не подключён (${e.message ?: "нет связи"}). Показан демо-режим.")
+                showDemo("Нет связи с контроллером. Данные симулированы.")
             } else {
                 _ui.update { it.copy(message = "Нет связи с контроллером, повторяем…") }
             }

@@ -1,4 +1,5 @@
 #include "web_api.h"
+#include "hmi_data_caps.h"
 #include "api_auth.h"
 #include "actuator_test.h"
 #include "rate_limit.h"
@@ -48,11 +49,14 @@
 #include "hal/hal_safety_relay.h"
 #include "esp_timer.h"
 #include "hal/hal_1wire.h"
+#include "hal/hal_i2c.h"
 #include "hal/baro.h"
 #include "hal/pressure_sensor.h"
 #include "modes/mode_base.h"
 #include "modes/beer_presets.h"
 #include "control/ctrl_heater.h"
+#include "control/ctrl_boost.h"
+#include "control/ctrl_finish.h"
 #include "control/ctrl_safety.h"
 #include "control/ctrl_overflow.h"
 #include "control/ctrl_dose.h"
@@ -220,7 +224,7 @@ static esp_err_t h_state(httpd_req_t *r) {
     float slope = cube_idx >= 0 ? hal_1wire_slope(cube_idx) : 0.0f;
     int rising = cube_idx >= 0 ? (hal_1wire_rising(cube_idx) ? 1 : 0) : 0;
 
-    char json[2560];
+    char json[3072];
     snprintf(json, sizeof(json),
         "{\"type\":%d,\"stage\":%d,\"cube\":%.2f,\"col\":%.2f,"
         "\"power\":%.1f,\"power_auto\":%.1f,\"power_manual\":%d,"
@@ -244,9 +248,13 @@ static esp_err_t h_state(httpd_req_t *r) {
         "\"flood\":%d,\"eq_lock\":%d,\"eq_phase\":%u,"
         "\"vol_guard\":%d,\"vol_no_flow\":%d,\"vol_overflow\":%d,\"overflow_latched\":%d,"
         "\"energy_anomaly\":%d,\"pred_heat\":%d,"
+        "\"boost_active\":%d,\"cool_guard\":%d,"
+        "\"finish_active\":%d,\"finish_left_s\":%d,"
+        "\"boost_power\":%.0f,\"boost_stop_cube\":%.1f,\"boost_stop_col\":%.1f,"
         "\"mpc_target\":%.2f,\"mpc_pred\":%.2f,\"mpc_power\":%.1f,"
         "\"conf_cube\":%.2f,\"conf_col\":%.2f,\"conf_pres\":%.2f,\"conf_scale\":%.2f,"
         "\"mb_abv\":%.2f,\"mb_alcohol_ml\":%.1f,\"mb_loss_pct\":%.2f,"
+        "\"abv_est_valid\":%d,"
         "\"quality\":%.1f,\"quality_warn\":%u,"
         "\"sd_ready\":%s,\"storage_owner\":\"hmi_tf\",\"storage_migrated_to_hmi\":true}",
         (int)s->type, (int)s->stage, s->cube_temp, s->column_temp,
@@ -284,11 +292,17 @@ static esp_err_t h_state(httpd_req_t *r) {
         s->volume_guard_active ? 1 : 0, s->volume_no_flow ? 1 : 0, s->volume_overflow ? 1 : 0,
         s->overflow_latched ? 1 : 0,
         s->energy_anomaly_active ? 1 : 0, s->predictive_heat_active ? 1 : 0,
+        s->boost_active ? 1 : 0, s->cool_guard_active ? 1 : 0,
+        s->finish_active ? 1 : 0, (int)s->finish_left_s,
+        (double)control_config_get_boost_power_pct(),
+        (double)control_config_get_boost_stop_cube_c(),
+        (double)control_config_get_boost_stop_column_c(),
         (double)s->mpc_target_c, (double)s->mpc_predicted_c, (double)s->mpc_power_pct,
         (double)s->fusion_cube_conf, (double)s->fusion_column_conf,
         (double)s->fusion_pressure_conf, (double)s->fusion_scale_conf,
         (double)s->mass_balance_abv_pct, (double)s->mass_balance_alcohol_ml,
         (double)s->mass_balance_loss_pct,
+        s->abv_estimate_valid ? 1 : 0,
         (double)s->quality_score, (unsigned)s->quality_warnings,
         storage_sd_ready() ? "true" : "false");
     return send_json(r, json);
@@ -383,6 +397,72 @@ static esp_err_t h_stop(httpd_req_t *r) {
     return send_json(r, "{\"status\":\"ok\"}");
 }
 
+// Конец работы: стоп, логи и выдержка охлаждения с насосом флегмы.
+static esp_err_t h_work_finish(httpd_req_t *r) {
+    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
+
+    char body[96];
+    int n = recv_body(r, body, sizeof(body));
+    bool confirmed = false;
+    if (n > 0) {
+        cJSON *root = cJSON_Parse(body);
+        if (root) {
+            const cJSON *c = cJSON_GetObjectItemCaseSensitive(root, "confirm");
+            confirmed = cJSON_IsTrue(c);
+            cJSON_Delete(root);
+        }
+    }
+    if (!confirmed) {
+        return send_err(r, "400 Bad Request",
+                        "{\"ok\":false,\"error\":\"confirmation_required\"}");
+    }
+    if (!ctrl_finish_start()) {
+        return send_err(r, "409 Conflict",
+                        "{\"ok\":false,\"error\":\"safety lock active\"}");
+    }
+
+    char json[224];
+    snprintf(json, sizeof(json),
+             "{\"ok\":true,\"cool_s\":%d,\"log_saved\":%s,"
+             "\"log_path\":\"%s\",\"log_lines\":%d}",
+             CTRL_FINISH_COOL_S,
+             ctrl_finish_log_saved() ? "true" : "false",
+             ctrl_finish_log_saved() ? ctrl_finish_log_path() : "",
+             ctrl_finish_log_lines());
+    return send_json(r, json);
+}
+
+// Скачать последний журнал, который сохранила кнопка «Конец работы».
+static esp_err_t h_log_finish(httpd_req_t *r) {
+    if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
+
+    const char *path = events_log_path();
+    if (!path[0]) return send_err(r, "404 Not Found", "{\"error\":\"no saved log\"}");
+
+    FILE *f = fopen(path, "r");
+    if (!f) return send_err(r, "404 Not Found", "{\"error\":\"no saved log\"}");
+
+    const char *base = strrchr(path, '/');
+    base = base ? base + 1 : path;
+    char disp[128];
+    snprintf(disp, sizeof(disp), "attachment; filename=\"%s\"", base);
+
+    httpd_resp_set_type(r, "text/csv; charset=utf-8");
+    httpd_resp_set_hdr(r, "Content-Disposition", disp);
+    httpd_resp_set_hdr(r, "Cache-Control", "no-store");
+
+    char buf[256];
+    size_t rd = 0;
+    esp_err_t err = ESP_OK;
+    while ((rd = fread(buf, 1, sizeof(buf), f)) > 0) {
+        err = httpd_resp_send_chunk(r, buf, rd);
+        if (err != ESP_OK) break;
+    }
+    fclose(f);
+    if (err == ESP_OK) err = httpd_resp_send_chunk(r, NULL, 0);
+    return err;
+}
+
 static esp_err_t h_pause(httpd_req_t *r) {
     if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     if (!state_get()->is_running) {
@@ -462,6 +542,60 @@ static esp_err_t h_power(httpd_req_t *r) {
              (double)regulator_get_analog_max_pct(),
              regulator_get_ssvr_power_sqrt() ? 1 : 0,
              regulator_last_error());
+    return send_json(r, out);
+}
+
+// Разгон: старт/стоп и настройки мощности и порогов.
+static esp_err_t h_boost(httpd_req_t *r) {
+    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
+
+    if (r->method == HTTP_POST) {
+        char body[192];
+        int n = recv_body(r, body, sizeof(body));
+        if (n <= 0)
+            return send_err(r, "400 Bad Request", "{\"error\":\"empty body\"}");
+
+        cJSON *root = cJSON_Parse(body);
+        if (!root)
+            return send_err(r, "400 Bad Request", "{\"error\":\"bad json\"}");
+
+        const cJSON *v;
+        if (cJSON_IsNumber((v = cJSON_GetObjectItemCaseSensitive(root, "power"))))
+            (void)control_config_set_boost_power_pct((float)v->valuedouble);
+        if (cJSON_IsNumber((v = cJSON_GetObjectItemCaseSensitive(root, "stop_cube_c"))))
+            (void)control_config_set_boost_stop_cube_c((float)v->valuedouble);
+        if (cJSON_IsNumber((v = cJSON_GetObjectItemCaseSensitive(root, "stop_column_c"))))
+            (void)control_config_set_boost_stop_column_c((float)v->valuedouble);
+
+        const cJSON *a = cJSON_GetObjectItemCaseSensitive(root, "action");
+        const char *action = cJSON_IsString(a) ? a->valuestring : "";
+        if (strcmp(action, "start") == 0) {
+            esp_err_t err = ctrl_boost_start();
+            if (err == ESP_ERR_INVALID_STATE) {
+                cJSON_Delete(root);
+                return send_err(r, "409 Conflict",
+                                "{\"error\":\"boost needs a running process and safety ok\"}");
+            }
+            events_log(EVENT_USER_ACTION, "Web: boost start");
+        } else if (strcmp(action, "stop") == 0) {
+            ctrl_boost_stop("web");
+            events_log(EVENT_USER_ACTION, "Web: boost stop");
+        } else if (strcmp(action, "set") != 0) {
+            cJSON_Delete(root);
+            return send_err(r, "400 Bad Request", "{\"error\":\"action\"}");
+        }
+        cJSON_Delete(root);
+    }
+
+    char out[256];
+    snprintf(out, sizeof(out),
+             "{\"boost\":%d,\"power\":%.1f,\"stop_cube_c\":%.1f,"
+             "\"stop_column_c\":%.1f,\"reason\":\"%s\"}",
+             ctrl_boost_active() ? 1 : 0,
+             (double)control_config_get_boost_power_pct(),
+             (double)control_config_get_boost_stop_cube_c(),
+             (double)control_config_get_boost_stop_column_c(),
+             ctrl_boost_stop_reason());
     return send_json(r, out);
 }
 
@@ -2430,6 +2564,10 @@ static esp_err_t h_ai_status(httpd_req_t *r) {
         cJSON_AddBoolToObject(an, "is_anomaly", a->is_anomaly);
         cJSON_AddNumberToObject(an, "since_ms", (double)a->since_ms);
         cJSON_AddNumberToObject(an, "severity", a->severity);
+        cJSON_AddNumberToObject(an, "level", a->level);
+        cJSON_AddStringToObject(an, "reason", a->reason);
+        cJSON_AddNumberToObject(an, "worst_sensor", a->worst_sensor);
+        cJSON_AddNumberToObject(an, "bad_count", a->bad_count);
     }
     cJSON_AddNumberToObject(an, "samples", (double)anomaly_samples());
 
@@ -2735,15 +2873,23 @@ typedef struct {
     char reason[48];
     int64_t checked_us;
     bool ok;
+    hmi_data_caps_t caps;
 } hmi_ds_probe_cache_t;
 
 static hmi_ds_probe_cache_t s_hmi_ds_probe = {0};
 
-static void hmi_data_service_probe(const char *base_url, const char *api_key, const char **status, const char **reason, bool *available)
+/* Короткий GET <base_url>/status: подтверждаем доступность сервиса и забираем
+ * его возможности (db_export, bulk_transfer, границы записи). Результат
+ * кэшируется на PROBE_TTL_US, чтобы /api/storage/status не ходил в сеть на
+ * каждый запрос. */
+static void hmi_data_service_probe(const char *base_url, const char *api_key, bool force,
+                                   hmi_data_caps_t *caps,
+                                   const char **status, const char **reason, bool *available)
 {
+    if (caps) memset(caps, 0, sizeof(*caps));
     if (!base_url || !base_url[0]) {
         if (status) *status = "unavailable";
-        if (reason) *reason = "hmi_data_service_not_implemented";
+        if (reason) *reason = "hmi_data_service_not_configured";
         if (available) *available = false;
         return;
     }
@@ -2752,13 +2898,15 @@ static void hmi_data_service_probe(const char *base_url, const char *api_key, co
     const int64_t now = esp_timer_get_time();
     static char s_cached_key[128] = {0};
     const char *key = api_key ? api_key : "";
-    if (s_hmi_ds_probe.base_url[0] &&
+    if (!force &&
+        s_hmi_ds_probe.base_url[0] &&
         strcmp(s_hmi_ds_probe.base_url, base_url) == 0 &&
         strcmp(s_cached_key, key) == 0 &&
         (now - s_hmi_ds_probe.checked_us) < PROBE_TTL_US) {
         *status = s_hmi_ds_probe.status;
         *reason = s_hmi_ds_probe.reason;
         *available = s_hmi_ds_probe.ok;
+        if (caps) *caps = s_hmi_ds_probe.caps;
         return;
     }
 
@@ -2772,6 +2920,8 @@ static void hmi_data_service_probe(const char *base_url, const char *api_key, co
     };
     esp_http_client_handle_t c = esp_http_client_init(&cfg);
     bool ok = false;
+    bool truncated = false;
+    hmi_data_caps_t parsed = {0};
     const char *st = "configured";
     const char *rsn = "endpoint_configured_not_probed";
     if (c) {
@@ -2784,12 +2934,20 @@ static void hmi_data_service_probe(const char *base_url, const char *api_key, co
         if (err == ESP_OK) {
             (void)esp_http_client_fetch_headers(c);
             int code = esp_http_client_get_status_code(c);
-            char buf[256];
-            int n = esp_http_client_read_response(c, buf, sizeof(buf) - 1);
-            if (n < 0) n = 0;
-            buf[n] = '\0';
+            /* /status HMI включает ещё write/wifi/controller; 1 КБ хватает на
+             * capabilities с запасом, а факт обрезки виден в ответе. */
+            char buf[1024];
+            size_t used = 0;
+            while (used + 1 < sizeof(buf)) {
+                int n = esp_http_client_read(c, buf + used, (int)(sizeof(buf) - 1 - used));
+                if (n <= 0) break;
+                used += (size_t)n;
+            }
+            truncated = (used + 1 >= sizeof(buf));
+            buf[used] = '\0';
             esp_http_client_close(c);
-            if (code == 200 && strstr(buf, "\"service\":\"hmi_data_service\"")) {
+            const bool got_caps = hmi_data_caps_parse(buf, used, &parsed);
+            if (code == 200 && got_caps) {
                 ok = true;
                 st = "available";
                 rsn = "ok";
@@ -2813,15 +2971,52 @@ static void hmi_data_service_probe(const char *base_url, const char *api_key, co
         rsn = "hmi_data_service_unreachable";
     }
 
+    if (parsed.parsed) {
+        parsed.truncated = truncated;
+        parsed.probed_at_ms = now / 1000;
+        if (caps) *caps = parsed;
+    }
     snprintf(s_hmi_ds_probe.base_url, sizeof(s_hmi_ds_probe.base_url), "%s", base_url);
     snprintf(s_hmi_ds_probe.status, sizeof(s_hmi_ds_probe.status), "%s", st);
     snprintf(s_hmi_ds_probe.reason, sizeof(s_hmi_ds_probe.reason), "%s", rsn);
     snprintf(s_cached_key, sizeof(s_cached_key), "%s", key);
     s_hmi_ds_probe.checked_us = now;
     s_hmi_ds_probe.ok = ok;
+    s_hmi_ds_probe.caps = (caps && caps->parsed) ? *caps : (hmi_data_caps_t){0};
     *status = s_hmi_ds_probe.status;
     *reason = s_hmi_ds_probe.reason;
     *available = s_hmi_ds_probe.ok;
+}
+
+/* GET /api/hmi/access — адрес и ключ сервиса HMI для аутентифицированного
+ * клиента. Bulk-байты не идут через контроллер: PWA обращается к HMI напрямую
+ * и держит ключ только в памяти (ответ не кэшируется). */
+static esp_err_t h_hmi_access(httpd_req_t *r) {
+    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
+    char base_url[HMI_DATA_SERVICE_BASE_URL_MAX] = {0};
+    control_config_get_hmi_data_service_base_url(base_url, sizeof(base_url));
+    if (!base_url[0]) {
+        return send_err(r, "409 Conflict",
+            "{\"error\":\"hmi_data_service_not_configured\",\"code\":\"hmi_data_service_not_configured\","
+            "\"reason\":\"hmi_data_service_not_configured\",\"storage_owner\":\"hmi_tf\"}");
+    }
+    char api_key[API_KEY_LEN] = {0};
+    control_config_get_hmi_data_service_api_key(api_key, sizeof(api_key));
+    events_log(EVENT_USER_ACTION, "Web: HMI data service access handed out");
+    cJSON *out = cJSON_CreateObject();
+    if (!out) return send_err(r, "500 Internal Server Error", "{\"error\":\"memory\"}");
+    cJSON_AddStringToObject(out, "base_url", base_url);
+    cJSON_AddBoolToObject(out, "auth_required", api_key[0] != '\0');
+    if (api_key[0]) cJSON_AddStringToObject(out, "api_key", api_key);
+    cJSON_AddStringToObject(out, "storage_owner", "hmi_tf");
+    cJSON_AddStringToObject(out, "note", "Use X-API-Key against HMI; keep it in memory only");
+    char *json = cJSON_PrintUnformatted(out);
+    cJSON_Delete(out);
+    if (!json) return send_err(r, "500 Internal Server Error", "{\"error\":\"memory\"}");
+    httpd_resp_set_hdr(r, "Cache-Control", "no-store");
+    esp_err_t err = send_json(r, json);
+    free(json);
+    return err;
 }
 
 static esp_err_t h_storage_status(httpd_req_t *r) {
@@ -2838,15 +3033,30 @@ static esp_err_t h_storage_status(httpd_req_t *r) {
     const char *hmi_data_service = hmi_ds_configured ? "configured" : "unavailable";
     const char *hmi_data_transport = hmi_ds_configured ? "wifi_http" : "none";
     const char *hmi_data_status = hmi_ds_configured ? "configured" : "unavailable";
-    const char *hmi_data_reason = hmi_ds_configured ? "endpoint_configured_not_probed" : "hmi_data_service_not_implemented";
+    const char *hmi_data_reason = hmi_ds_configured ? "endpoint_configured_not_probed" : "hmi_data_service_not_configured";
     const char *bulk_transfer = hmi_ds_configured ? "unknown" : "unavailable";
     bool hmi_ds_available = false;
+    hmi_data_caps_t hmi_caps = {0};
     char hmi_ds_api_key[API_KEY_LEN] = {0};
     control_config_get_hmi_data_service_api_key(hmi_ds_api_key, sizeof(hmi_ds_api_key));
+    /* ?refresh=1 обходит кэш пробы: после смены endpoint/ключа UI не должен
+     * ждать TTL 15 с. */
+    bool force_probe = false;
+    char query[64] = {0};
+    if (httpd_req_get_url_query_str(r, query, sizeof(query)) == ESP_OK) {
+        char val[8] = {0};
+        if (httpd_query_key_value(query, "refresh", val, sizeof(val)) == ESP_OK &&
+            val[0] != '\0' && val[0] != '0') {
+            force_probe = true;
+        }
+    }
     if (hmi_ds_configured) {
-        hmi_data_service_probe(hmi_ds_base_url, hmi_ds_api_key, &hmi_data_status, &hmi_data_reason, &hmi_ds_available);
+        hmi_data_service_probe(hmi_ds_base_url, hmi_ds_api_key, force_probe, &hmi_caps,
+                               &hmi_data_status, &hmi_data_reason, &hmi_ds_available);
         hmi_data_service = hmi_ds_available ? "available" : hmi_data_service;
-        bulk_transfer = hmi_ds_available ? "available" : "unavailable";
+        if (hmi_caps.parsed) {
+            bulk_transfer = hmi_caps.bulk_transfer ? "available" : "unavailable";
+        }
     }
     char age_buf[24];
     if (hmi_can_seen) snprintf(age_buf, sizeof(age_buf), "%lu", (unsigned long)hmi_can_age_ms);
@@ -2863,7 +3073,12 @@ static esp_err_t h_storage_status(httpd_req_t *r) {
              "{\"type\":\"%s\",\"required\":%s}",
              hmi_ds_auth_cfg ? "bearer" : "none",
              hmi_ds_auth_cfg ? "true" : "false");
-    char json[1536];
+    /* Возможности сервиса HMI из последней пробы: клиенту достаточно
+     * одного запроса к контроллеру, чтобы понять, что умеет HMI. */
+    char caps_obj[512];
+    hmi_data_caps_to_json(&hmi_caps, (int64_t)(esp_timer_get_time() / 1000),
+                          caps_obj, sizeof(caps_obj));
+    char json[2048];
     snprintf(json, sizeof(json),
         "{"
         "\"storage_owner\":\"hmi_tf\","
@@ -2895,6 +3110,7 @@ static esp_err_t h_storage_status(httpd_req_t *r) {
           "\"can_last_cmd_age_ms\":%s,"
           "\"base_url\":%s,"
           "\"auth\":%s,"
+          "\"hmi_capabilities\":%s,"
           "\"version\":1"
         "},"
         "\"note\":\"Controller local SD/DB disabled; HMI TF owns content/logs/history. CAN is control-plane only; bulk file/DB transfer requires HMI data service.\""
@@ -2915,7 +3131,8 @@ static esp_err_t h_storage_status(httpd_req_t *r) {
         hmi_can_ready ? "true" : "false",
         age_buf,
         base_url_json,
-        auth_obj);
+        auth_obj,
+        caps_obj);
     return send_json(r, json);
 }
 
@@ -3036,6 +3253,29 @@ static esp_err_t h_help_get(httpd_req_t *r) {
     cJSON_AddStringToObject(o, "content_md", content);
     char *json = cJSON_PrintUnformatted(o);
     cJSON_Delete(o);
+    if (!json) return send_err(r, "500 Internal Server Error", "{\"error\":\"memory\"}");
+    esp_err_t err = send_json(r, json);
+    free(json);
+    return err;
+}
+
+/* GET /api/diag/i2c — адреса, которые отвечают на шине. */
+static esp_err_t h_diag_i2c(httpd_req_t *r) {
+    if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
+    cJSON *arr = cJSON_CreateArray();
+    if (!arr) return send_err(r, "500 Internal Server Error", "{\"error\":\"memory\"}");
+    for (uint8_t a = 1; a < 127; a++) {
+        if (!hal_i2c_probe(a)) continue;
+        cJSON *o = cJSON_CreateObject();
+        if (!o) continue;
+        char hex[8];
+        snprintf(hex, sizeof(hex), "0x%02X", a);
+        cJSON_AddNumberToObject(o, "addr", a);
+        cJSON_AddStringToObject(o, "addr_hex", hex);
+        cJSON_AddItemToArray(arr, o);
+    }
+    char *json = cJSON_PrintUnformatted(arr);
+    cJSON_Delete(arr);
     if (!json) return send_err(r, "500 Internal Server Error", "{\"error\":\"memory\"}");
     esp_err_t err = send_json(r, json);
     free(json);
@@ -3524,6 +3764,10 @@ void web_api_register(httpd_handle_t srv) {
 { .uri="/api/hardware", .method=HTTP_POST, .handler=h_hardware },
 { .uri="/api/beer",     .method=HTTP_GET,  .handler=h_beer },
 { .uri="/api/beer",     .method=HTTP_POST, .handler=h_beer },
+        { .uri="/api/boost",   .method=HTTP_GET,  .handler=h_boost },
+        { .uri="/api/boost",   .method=HTTP_POST, .handler=h_boost },
+        { .uri="/api/work/finish", .method=HTTP_POST, .handler=h_work_finish },
+        { .uri="/api/logs/finish", .method=HTTP_GET,  .handler=h_log_finish },
         { .uri="/api/estop",    .method=HTTP_POST, .handler=h_estop },
         { .uri="/api/control",  .method=HTTP_GET,  .handler=h_control },
         { .uri="/api/control",  .method=HTTP_POST, .handler=h_control },
@@ -3548,7 +3792,7 @@ void web_api_register(httpd_handle_t srv) {
         }
     }
 
-    // Новые эндпоинты V0.9 beta: health, журнал, managed OTA, бэкап, ключи,
+    // Новые эндпоинты V0.9: health, журнал, managed OTA, бэкап, ключи,
     // телеметрия (WS), конфигурация.
     httpd_uri_t extra[] = {
         { .uri="/api/health",              .method=HTTP_GET,  .handler=h_health },
@@ -3600,6 +3844,7 @@ void web_api_register(httpd_handle_t srv) {
 { .uri="/api/history/processes",   .method=HTTP_GET,  .handler=h_history_processes },
 { .uri="/api/ai/status",           .method=HTTP_GET,  .handler=h_ai_status },
 { .uri="/api/maint/reset",         .method=HTTP_POST, .handler=h_maint_reset },
+{ .uri="/api/hmi/access",         .method=HTTP_GET,  .handler=h_hmi_access },
 { .uri="/api/maint/db",            .method=HTTP_POST, .handler=h_maint_db },
 { .uri="/api/usb/status",          .method=HTTP_GET,  .handler=h_usb_status },
 { .uri="/api/calib/state",         .method=HTTP_GET,  .handler=h_calib_state },
@@ -3608,6 +3853,7 @@ void web_api_register(httpd_handle_t srv) {
 { .uri="/api/help",                .method=HTTP_GET,  .handler=h_help_get },
 { .uri="/api/diag/sensors",        .method=HTTP_GET,  .handler=h_diag_sensors },
 { .uri="/api/diag/watchdog",       .method=HTTP_GET,  .handler=h_diag_watchdog },
+{ .uri="/api/diag/i2c",            .method=HTTP_GET,  .handler=h_diag_i2c },
 { .uri="/api/recipe",              .method=HTTP_GET,  .handler=h_recipe_get },
 { .uri="/api/calib/scale/tare",    .method=HTTP_POST, .handler=h_calib_scale_tare },
         { .uri="/api/calib/scale/start",   .method=HTTP_POST, .handler=h_calib_scale_start },

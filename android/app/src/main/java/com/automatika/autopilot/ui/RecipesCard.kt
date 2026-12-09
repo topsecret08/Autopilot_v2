@@ -5,6 +5,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -150,6 +152,7 @@ fun RecipesCard(category: String, title: String) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RecipeDetails(recipe: RecipeDetail, onBack: () -> Unit) {
     var factor by remember(recipe.id) { mutableFloatStateOf(1f) }
@@ -190,10 +193,10 @@ private fun RecipeDetails(recipe: RecipeDetail, onBack: () -> Unit) {
     Text("Ингредиенты", style = MaterialTheme.typography.labelLarge)
     Text(ingredients, style = MaterialTheme.typography.bodyMedium)
 
-    Row(
+    FlowRow(
         Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text("Пересчёт:", style = MaterialTheme.typography.bodyMedium)
         OutlinedButton(onClick = { factor = (factor - 0.5f).coerceAtLeast(0.5f) }) { Text("−") }
