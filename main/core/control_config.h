@@ -118,6 +118,16 @@ esp_err_t       control_config_set_adaptive_pid(bool on);
 float           control_config_get_tsa_threshold_c(void);
 esp_err_t       control_config_set_tsa_threshold_c(float c);
 
+// --- Разгон ----------------------------------------------------------
+// Мощность основного ТЭНа на разгоне и пороги отключения по температуре
+// куба и колонны (первое достижение). Порог 0 — не проверять датчик.
+float           control_config_get_boost_power_pct(void);
+esp_err_t       control_config_set_boost_power_pct(float pct);
+float           control_config_get_boost_stop_cube_c(void);
+esp_err_t       control_config_set_boost_stop_cube_c(float c);
+float           control_config_get_boost_stop_column_c(void);
+esp_err_t       control_config_set_boost_stop_column_c(float c);
+
 // --- HMI data service discovery (SD/HMI migration) -------------------
 // Base URL for HMI TF data service (Wi-Fi HTTP primary). Empty = not configured.
 #define HMI_DATA_SERVICE_BASE_URL_MAX 128

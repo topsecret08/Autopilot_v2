@@ -54,6 +54,7 @@
 #include "modes/mode_base.h"
 #include "modes/beer_presets.h"
 #include "control/ctrl_heater.h"
+#include "control/ctrl_boost.h"
 #include "control/ctrl_safety.h"
 #include "control/ctrl_overflow.h"
 #include "control/ctrl_dose.h"
@@ -245,6 +246,8 @@ static esp_err_t h_state(httpd_req_t *r) {
         "\"flood\":%d,\"eq_lock\":%d,\"eq_phase\":%u,"
         "\"vol_guard\":%d,\"vol_no_flow\":%d,\"vol_overflow\":%d,\"overflow_latched\":%d,"
         "\"energy_anomaly\":%d,\"pred_heat\":%d,"
+        "\"boost_active\":%d,\"cool_guard\":%d,"
+        "\"boost_power\":%.0f,\"boost_stop_cube\":%.1f,\"boost_stop_col\":%.1f,"
         "\"mpc_target\":%.2f,\"mpc_pred\":%.2f,\"mpc_power\":%.1f,"
         "\"conf_cube\":%.2f,\"conf_col\":%.2f,\"conf_pres\":%.2f,\"conf_scale\":%.2f,"
         "\"mb_abv\":%.2f,\"mb_alcohol_ml\":%.1f,\"mb_loss_pct\":%.2f,"
@@ -286,6 +289,10 @@ static esp_err_t h_state(httpd_req_t *r) {
         s->volume_guard_active ? 1 : 0, s->volume_no_flow ? 1 : 0, s->volume_overflow ? 1 : 0,
         s->overflow_latched ? 1 : 0,
         s->energy_anomaly_active ? 1 : 0, s->predictive_heat_active ? 1 : 0,
+        s->boost_active ? 1 : 0, s->cool_guard_active ? 1 : 0,
+        (double)control_config_get_boost_power_pct(),
+        (double)control_config_get_boost_stop_cube_c(),
+        (double)control_config_get_boost_stop_column_c(),
         (double)s->mpc_target_c, (double)s->mpc_predicted_c, (double)s->mpc_power_pct,
         (double)s->fusion_cube_conf, (double)s->fusion_column_conf,
         (double)s->fusion_pressure_conf, (double)s->fusion_scale_conf,
@@ -465,6 +472,60 @@ static esp_err_t h_power(httpd_req_t *r) {
              (double)regulator_get_analog_max_pct(),
              regulator_get_ssvr_power_sqrt() ? 1 : 0,
              regulator_last_error());
+    return send_json(r, out);
+}
+
+// Разгон: старт/стоп и настройки мощности и порогов.
+static esp_err_t h_boost(httpd_req_t *r) {
+    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
+
+    if (r->method == HTTP_POST) {
+        char body[192];
+        int n = recv_body(r, body, sizeof(body));
+        if (n <= 0)
+            return send_err(r, "400 Bad Request", "{\"error\":\"empty body\"}");
+
+        cJSON *root = cJSON_Parse(body);
+        if (!root)
+            return send_err(r, "400 Bad Request", "{\"error\":\"bad json\"}");
+
+        const cJSON *v;
+        if (cJSON_IsNumber((v = cJSON_GetObjectItemCaseSensitive(root, "power"))))
+            (void)control_config_set_boost_power_pct((float)v->valuedouble);
+        if (cJSON_IsNumber((v = cJSON_GetObjectItemCaseSensitive(root, "stop_cube_c"))))
+            (void)control_config_set_boost_stop_cube_c((float)v->valuedouble);
+        if (cJSON_IsNumber((v = cJSON_GetObjectItemCaseSensitive(root, "stop_column_c"))))
+            (void)control_config_set_boost_stop_column_c((float)v->valuedouble);
+
+        const cJSON *a = cJSON_GetObjectItemCaseSensitive(root, "action");
+        const char *action = cJSON_IsString(a) ? a->valuestring : "";
+        if (strcmp(action, "start") == 0) {
+            esp_err_t err = ctrl_boost_start();
+            if (err == ESP_ERR_INVALID_STATE) {
+                cJSON_Delete(root);
+                return send_err(r, "409 Conflict",
+                                "{\"error\":\"boost needs a running process and safety ok\"}");
+            }
+            events_log(EVENT_USER_ACTION, "Web: boost start");
+        } else if (strcmp(action, "stop") == 0) {
+            ctrl_boost_stop("web");
+            events_log(EVENT_USER_ACTION, "Web: boost stop");
+        } else if (strcmp(action, "set") != 0) {
+            cJSON_Delete(root);
+            return send_err(r, "400 Bad Request", "{\"error\":\"action\"}");
+        }
+        cJSON_Delete(root);
+    }
+
+    char out[256];
+    snprintf(out, sizeof(out),
+             "{\"boost\":%d,\"power\":%.1f,\"stop_cube_c\":%.1f,"
+             "\"stop_column_c\":%.1f,\"reason\":\"%s\"}",
+             ctrl_boost_active() ? 1 : 0,
+             (double)control_config_get_boost_power_pct(),
+             (double)control_config_get_boost_stop_cube_c(),
+             (double)control_config_get_boost_stop_column_c(),
+             ctrl_boost_stop_reason());
     return send_json(r, out);
 }
 
@@ -3606,6 +3667,8 @@ void web_api_register(httpd_handle_t srv) {
 { .uri="/api/hardware", .method=HTTP_POST, .handler=h_hardware },
 { .uri="/api/beer",     .method=HTTP_GET,  .handler=h_beer },
 { .uri="/api/beer",     .method=HTTP_POST, .handler=h_beer },
+        { .uri="/api/boost",   .method=HTTP_GET,  .handler=h_boost },
+        { .uri="/api/boost",   .method=HTTP_POST, .handler=h_boost },
         { .uri="/api/estop",    .method=HTTP_POST, .handler=h_estop },
         { .uri="/api/control",  .method=HTTP_GET,  .handler=h_control },
         { .uri="/api/control",  .method=HTTP_POST, .handler=h_control },

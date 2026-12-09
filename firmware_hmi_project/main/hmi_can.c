@@ -129,6 +129,11 @@ static bool parse_cmd_json(const char *json, can_hmi_cmd_t *out)
             out->p0 = 0x00;
             can_hmi_put_u16(&out->p1, x10);
         } else ok = false;
+    } else if (strcmp(cmd, "boost") == 0) {
+        out->cmd = CAN_HMI_CMD_BOOST;
+        const cJSON *a = cJSON_GetObjectItemCaseSensitive(root, "action");
+        const char *action = cJSON_IsString(a) ? a->valuestring : "";
+        out->p0 = (strcmp(action, "stop") == 0) ? 0x00 : 0x01;
     } else if (strcmp(cmd, "safety_reset") == 0) {
         out->cmd = CAN_HMI_CMD_SAFETY_RESET;
     } else if (strcmp(cmd, "ping") == 0) {

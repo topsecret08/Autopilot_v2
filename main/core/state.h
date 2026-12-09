@@ -72,6 +72,8 @@ typedef struct {
     bool  overflow_latched;
     bool  energy_anomaly_active;
     bool  predictive_heat_active;
+    bool  boost_active;          // разгон: 2-й ТЭН и мощность разгона
+    bool  cool_guard_active;     // резкий рост колонны: охлаждение включено
     float mpc_target_c;
     float mpc_predicted_c;
     float mpc_power_pct;

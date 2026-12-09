@@ -23,6 +23,7 @@
 #include "control/ctrl_valves.h"
 #include "hal/hal_mcp23017.h"
 #include "control/ctrl_heater.h"
+#include "control/ctrl_boost.h"
 #include "control/ctrl_safety.h"
 #include "control/ctrl_overflow.h"
 #include "control/safety_gate.h"
@@ -915,6 +916,18 @@ static void handle_cmd(const can_hmi_cmd_t *cmd)
             err = CAN_HMI_ERR_BUSY;
         } else {
             act_test_start(ch, ms);
+            ok = true; err = CAN_HMI_ERR_OK;
+        }
+        break;
+    }
+    case CAN_HMI_CMD_BOOST: {
+        if (cmd->p0 & 0x01u) {
+            esp_err_t e = ctrl_boost_start();
+            ok = (e == ESP_OK);
+            err = ok ? CAN_HMI_ERR_OK
+                     : (estop_actions_blocked() ? CAN_HMI_ERR_ESTOP : CAN_HMI_ERR_GATE);
+        } else {
+            ctrl_boost_stop("hmi");
             ok = true; err = CAN_HMI_ERR_OK;
         }
         break;

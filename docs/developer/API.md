@@ -62,6 +62,10 @@ Rate limit: общий backstop 10 запросов/с, burst 20, плюс от�
 недоступен, оценка заморожена (в ректификации процесс при этом идёт
 по колонне).
 
+`boost_active`: разгон включён (2-й ТЭН и мощность разгона);
+`boost_power`, `boost_stop_cube`, `boost_stop_col` — настройки разгона;
+`cool_guard` — сторож резкого роста колонны включил охлаждение.
+
 `GET /api/health`:
 
 ```json
@@ -90,6 +94,7 @@ Rate limit: общий backstop 10 запросов/с, burst 20, плюс от�
 | POST | `/api/pause` | 🔑 | пауза |
 | POST | `/api/stop` | 🔑 | остановка, нагрев снимается |
 | POST | `/api/power` | 🔑 | `{"power":0..100}` — ручной режим; `{"mode":"auto"}` — авто |
+| GET/POST | `/api/boost` | 🔑 | разгон: `{"action":"start"}` или `{"action":"stop"}`; необязательные `power`, `stop_cube_c`, `stop_column_c` меняют настройки |
 | POST | `/api/safety` | 🔑 | сброс защёлки; `409` с `detail`, если процесс/нагрев/уровень/E-STOP не позволяют |
 | GET | `/api/safety` | 🔑 | `safety`, `estop`, `relay_enabled/closed/forced`, `loop_valid/aggregate/flags/latency` |
 | POST | `/api/estop` | 🔑 | программная фиксация E-STOP |

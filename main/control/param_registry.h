@@ -27,6 +27,9 @@ typedef enum {
     PARAM_REFLUX,
     PARAM_POWER,
     PARAM_SETPOINT,
+    PARAM_BOOST_POWER,
+    PARAM_BOOST_STOP_CUBE,
+    PARAM_BOOST_STOP_COLUMN,
     PARAM_COUNT
 } param_id_t;
 

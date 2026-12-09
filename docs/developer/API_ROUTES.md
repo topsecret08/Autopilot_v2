@@ -2,7 +2,7 @@
 
 Сгенерировано `tools/gen_api_docs.py` из таблиц маршрутов `main/web/web_api.c` и `firmware_hmi_project/main/hmi_data_service.c`.
 
-Всего маршрутов: 128.
+Всего маршрутов: 130.
 
 ## HTTP API контроллера
 
@@ -18,6 +18,8 @@
 | `POST` | `/api/backup/telegram` | `h_backup_telegram` | ключ |
 | `GET` | `/api/beer` | `h_beer` | ключ |
 | `POST` | `/api/beer` | `h_beer` | ключ |
+| `GET` | `/api/boost` | `h_boost` | ключ |
+| `POST` | `/api/boost` | `h_boost` | ключ |
 | `POST` | `/api/brewfather` | `h_brewfather` | ключ |
 | `POST` | `/api/calendar` | `h_calendar` | ключ |
 | `GET` | `/api/calib/pump` | `h_calib_pump_get` | ключ |
