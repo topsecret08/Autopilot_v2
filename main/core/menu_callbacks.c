@@ -8,6 +8,8 @@
 #include "core/recipes_db.h"
 #include "core/sd_content.h"
 #include "core/storage.h"
+#include <sys/stat.h>
+#include "cJSON.h"
 #include "modes/mode_base.h"
 #include "modes/beer_recipe.h"
 #ifdef CONFIG_HMI_EXTERNAL_UI
@@ -220,8 +222,35 @@ void cb_ai_status(void *c)        { (void)c; ui_ai_stats(); }
 void cb_ai_train(void *c)         { (void)c;
     ui_toast("Обучение AI недоступно в headless");
 }
-void cb_ai_export(void *c)        { (void)c; ui_toast("Экспорт AI недоступен"); }
-void cb_ai_import(void *c)        { (void)c; ui_toast("Импорт AI недоступен"); }
+void cb_ai_export(void *c) { (void)c;
+    if (!storage_sd_ready()) { ui_toast("Нужна SD-карта контроллера"); return; }
+    mkdir("/sdcard/ai", 0777);
+    anomaly_state_t *st = anomaly_get();
+    char buf[256];
+    snprintf(buf, sizeof(buf),
+             "{\"threshold\":%.6f,\"samples\":%u,\"level\":%u}",
+             st ? st->threshold : 0.0f,
+             (unsigned)anomaly_samples(),
+             st ? st->level : 0);
+    if (storage_write_file("/sdcard/ai/model.json", buf, strlen(buf)))
+        ui_toast("AI экспортирован: /sdcard/ai/model.json");
+    else
+        ui_toast("Ошибка экспорта AI");
+}
+
+void cb_ai_import(void *c) { (void)c;
+    if (!storage_sd_ready()) { ui_toast("Нужна SD-карта контроллера"); return; }
+    char buf[256];
+    size_t n = storage_read_file("/sdcard/ai/model.json", buf, sizeof(buf) - 1);
+    if (n == 0) { ui_toast("Файл модели не найден"); return; }
+    buf[n] = '\0';
+    cJSON *root = cJSON_Parse(buf);
+    if (!root) { ui_toast("Ошибка файла модели"); return; }
+    const cJSON *t = cJSON_GetObjectItemCaseSensitive(root, "threshold");
+    if (cJSON_IsNumber(t)) anomaly_set_threshold((float)t->valuedouble);
+    cJSON_Delete(root);
+    ui_toast("AI импортирован");
+}
 void cb_ai_reset(void *c)         { (void)c;
     action_predictor_reset();
     anomaly_reset_model();
