@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -875,6 +877,7 @@ private fun AppPage(ui: UiState, vm: AutopilotViewModel) {
     EventsSection(vm)
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RoleCard(settings: Settings, onRole: (Int) -> Unit) {
     HmiCard {
@@ -884,7 +887,10 @@ private fun RoleCard(settings: Settings, onRole: (Int) -> Unit) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
             listOf(Roles.OPERATOR, Roles.ENGINEER, Roles.ADMIN).forEach { role ->
                 if (settings.role == role) {
                     Button(onClick = { onRole(role) }) { Text(Roles.name(role)) }
