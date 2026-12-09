@@ -13,7 +13,7 @@
 | `nn_pie.c` | Исходный код C. |
 | `page_predictor.c`, `page_predictor.h` | Прогнозирование. |
 | `screen_registry.c`, `screen_registry.h` | Исходный код C. |
-| `screen_serialize.c` | Заглушка: восстановление состояния экрана из сериализованных данных |
+| `screen_serialize.c` | Сериализация телеметрии экрана и её восстановление из кэша |
 | `tinyml_predict.c`, `tinyml_predict.h` | Прогнозирование. |
 | `ui_preloader.c`, `ui_preloader.h` | Исходный код C. |
 

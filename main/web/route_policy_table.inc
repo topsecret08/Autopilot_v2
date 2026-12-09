@@ -35,6 +35,7 @@
     { "/api/control", HTTP_GET, "h_control", ROUTE_POLICY_KEY, RL_BUCKET_API },
     { "/api/control", HTTP_POST, "h_control", ROUTE_POLICY_KEY, RL_BUCKET_API },
     { "/api/diag/actuators", HTTP_POST, "h_diag_actuators", ROUTE_POLICY_SERVICE, RL_BUCKET_CONFIG },
+    { "/api/diag/i2c", HTTP_GET, "h_diag_i2c", ROUTE_POLICY_READ, RL_BUCKET_API },
     { "/api/diag/safety", HTTP_GET, "h_diag_safety", ROUTE_POLICY_KEY, RL_BUCKET_API },
     { "/api/diag/sensors", HTTP_GET, "h_diag_sensors", ROUTE_POLICY_READ, RL_BUCKET_API },
     { "/api/diag/service", HTTP_POST, "h_diag_service", ROUTE_POLICY_KEY, RL_BUCKET_CONFIG },
