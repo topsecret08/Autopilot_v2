@@ -39,6 +39,18 @@ static float  *s_nn_o  = NULL;
 static nvs_handle_t s_nvs;
 static bool s_init = false;
 
+// Счётчики next_count[] и total — uint16. Без защиты total переполняется
+// после 65 535 наблюдений одного перехода, и conf = next_count / total
+// делит на ноль. При пределе делим все счётчики слота на 2: отношение
+// сохраняется, total остаётся больше нуля, переполнения нет.
+#define MK_COUNT_MAX ((uint16_t)0xFFFF)
+
+static void mk_decay(mk_slot_t *s) {
+    for (int i = 0; i < MK_TOP_K; i++)
+        s->next_count[i] = (uint16_t)(s->next_count[i] / 2);
+    s->total = (uint16_t)(s->total / 2);
+}
+
 static inline uint32_t mk_hash(uint32_t key) {
     key ^= key >> 16;
     key *= 0x7feb352d;
@@ -90,6 +102,7 @@ void predictor_observe(screen_id_t prev2, screen_id_t prev1, screen_id_t cur) {
                     memset(s->next_count, 0, sizeof(s->next_count));
                     memset(s->next_id, 0, sizeof(s->next_id));
                 }
+                if (s->total >= MK_COUNT_MAX) mk_decay(s);
                 for (int i = 0; i < MK_TOP_K; i++) {
                     if (s->next_count[i] == 0) {
                         s->next_id[i] = cur;
@@ -143,7 +156,7 @@ prediction_t predictor_predict(screen_id_t prev2, screen_id_t prev1) {
             if (s->key == 0xFFFFFFFF) break;
             if (s->key != key) continue;
             for (int i = 0; i < MK_TOP_K; i++) {
-                if (s->next_count[i] == 0) break;
+                if (s->next_count[i] == 0 || s->total == 0) break;
                 float conf = (float)s->next_count[i] / s->total;
                 if (n_scores < PREDICT_TOP_N * 2) {
                     ids[n_scores] = s->next_id[i];

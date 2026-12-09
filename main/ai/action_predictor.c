@@ -14,11 +14,21 @@ typedef struct {
 } ap_slot_t;
 
 #define AP_SIZE 2048
+
+// count — uint16, он переполняется после 65 535 повторов одного действия.
+// При пределе делим счётчики всех слотов на 2: отношения сохраняются,
+// сумма в action_predict не выходит за разумные пределы.
+#define AP_COUNT_MAX ((uint16_t)0xFFFF)
 static ap_slot_t *s_slots = NULL;
 static nvs_handle_t s_nvs;
 static uint32_t s_total = 0, s_hits = 0;
 static user_action_t s_history[8];
 static int s_hist_idx = 0;
+
+static void ap_decay_all(void) {
+    for (int i = 0; i < AP_SIZE; i++)
+        s_slots[i].count = (uint16_t)(s_slots[i].count / 2);
+}
 
 static inline uint32_t ap_hash(uint32_t k) {
     k ^= k >> 16; k *= 0x7feb352d;
@@ -44,6 +54,7 @@ void action_observe(const user_action_t *a) {
         ap_slot_t *s = &s_slots[(h + probe) & (AP_SIZE - 1)];
         if (s->key == 0 || s->key == key) {
             if (s->key == 0) s->key = key;
+            if (s->count >= AP_COUNT_MAX) ap_decay_all();
             s->count++;
             break;
         }
@@ -77,7 +88,7 @@ action_prediction_t action_predict(screen_id_t cur) {
                 action_type_t ta = found_a[i]; found_a[i] = found_a[j]; found_a[j] = ta;
             }
 
-    uint16_t total = 0;
+    uint32_t total = 0;   // сумма 8 счётчиков uint16 не влезает в uint16
     for (int i = 0; i < n; i++) total += found_c[i];
     for (int i = 0; i < 3 && i < n; i++) {
         p.top[i].screen = cur;
