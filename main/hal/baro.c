@@ -3,6 +3,7 @@
 #include "config.h"
 
 #include "core/events.h"
+#include "core/state.h"
 #include "core/watchdog.h"
 #include "core/boil_table.h"
 #include "core/antoine.h"
@@ -266,6 +267,9 @@ void baro_task(void *arg) {
             }
         } else {
             fails = 0;
+            // Температура у платы — единственный источник ambient_temp в состоянии.
+            process_state_t *st = state_get();
+            if (st && isfinite(s_temperature_c)) st->ambient_temp = s_temperature_c;
         }
         vTaskDelay(pdMS_TO_TICKS(BARO_POLL_MS));
     }
