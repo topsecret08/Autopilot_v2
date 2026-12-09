@@ -14,6 +14,7 @@ extern void cb_beer_start_recipe(void*);
 extern void cb_beer_del_step(void*);
 extern int  beer_editor_recipe_idx(void);
 extern void beer_editor_select_step(int step);
+extern int  beer_editor_step_idx(void);
 
 static void cb_new_beer_recipe(lv_event_t *e) {
     (void)e;
@@ -98,7 +99,6 @@ void ui_beer_editor_steps(int recipe_idx) {
 
 /* Редактор этапа: поле выбирается нажатием на строку, кнопки «−»/«+»
  * меняют значение выбранного поля. Сохранение идёт сразу в файл рецепта. */
-static int s_step = -1;
 static int s_field = 0; /* 0 — температура, 1 — длительность */
 
 static void step_page(void);
@@ -110,8 +110,9 @@ static void cb_step_select(void *ctx) {
 
 static void cb_step_adjust(void *ctx) {
     beer_recipe_t *r = beer_recipe_get(beer_editor_recipe_idx());
-    if (!r || s_step < 0 || s_step >= r->step_count) return;
-    beer_step_t *st = &r->steps[s_step];
+    int step = beer_editor_step_idx();
+    if (!r || step < 0 || step >= r->step_count) return;
+    beer_step_t *st = &r->steps[step];
     int delta = (int)(intptr_t)ctx;
 
     if (s_field == 0) {
@@ -147,11 +148,12 @@ static void cb_step_del(void *ctx) {
 
 static void step_page(void) {
     beer_recipe_t *r = beer_recipe_get(beer_editor_recipe_idx());
-    if (!r || s_step < 0 || s_step >= r->step_count) return;
-    beer_step_t *st = &r->steps[s_step];
+    int step = beer_editor_step_idx();
+    if (!r || step < 0 || step >= r->step_count) return;
+    beer_step_t *st = &r->steps[step];
 
     char title[64];
-    snprintf(title, sizeof(title), "Этап %d из %d", s_step + 1, r->step_count);
+    snprintf(title, sizeof(title), "Этап %d из %d", step + 1, r->step_count);
     lv_obj_t *c = ui_make_page(title);
 
     lv_obj_t *l = lv_label_create(c);

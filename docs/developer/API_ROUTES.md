@@ -2,7 +2,7 @@
 
 Сгенерировано `tools/gen_api_docs.py` из таблиц маршрутов `main/web/web_api.c` и `firmware_hmi_project/main/hmi_data_service.c`.
 
-Всего маршрутов: 132.
+Всего маршрутов: 133.
 
 ## HTTP API контроллера
 
@@ -40,6 +40,7 @@
 | `POST` | `/api/config/import` | `h_config_import` | ключ |
 | `GET` | `/api/control` | `h_control` | ключ |
 | `POST` | `/api/control` | `h_control` | ключ |
+| `GET` | `/api/diag/i2c` | `h_diag_i2c` | ключ |
 | `GET` | `/api/diag/sensors` | `h_diag_sensors` | ключ |
 | `GET` | `/api/diag/watchdog` | `h_diag_watchdog` | ключ |
 | `POST` | `/api/dose` | `h_dose` | ключ |
