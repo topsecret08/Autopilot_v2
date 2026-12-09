@@ -112,7 +112,7 @@ export const MODE_DATA = [
   {
     id: 'beer', title: 'Пивоварение',
     svg: '<path d="M34 18h28v12c10 4 12 14 12 26 0 14-6 22-26 22s-26-8-26-22c0-12 2-22 12-26z"/><path d="M34 30h28"/><path d="M48 80v6M40 86h16"/>',
-    temp: ['cube'], dev: [],
+    temp: ['cube'], tempAlt: ['tank'], dev: [],
     functions: [
       'Ступенчатое затирание по шагам',
       'Mash-out и кипячение 60–90 мин',
