@@ -14,7 +14,7 @@
 | `page_predictor.c`, `page_predictor.h` | Прогнозирование. |
 | `screen_registry.c`, `screen_registry.h` | Исходный код C. |
 | `screen_serialize.c` | Сериализация телеметрии экрана и её восстановление из кэша |
-| `tinyml_predict.c`, `tinyml_predict.h` | Прогнозирование. |
+| `tinyml_predict.c`, `tinyml_predict.h` | Прогноз остатка времени: онлайн-обучение и int8-инференс через `nn_pie` (esp-nn). |
 | `ui_preloader.c`, `ui_preloader.h` | Исходный код C. |
 
 > Описания составлены по именам файлов и первым комментариям.
