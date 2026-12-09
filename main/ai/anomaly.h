@@ -22,6 +22,11 @@ typedef struct {
     uint32_t since_ms;
     uint8_t severity;
     char  reason[64];
+    // Расширение: причина по датчику, уровень и подтверждение.
+    uint8_t level;                       // 0 — нет, 1 — предупреждение, 2 — авария
+    int8_t  worst_sensor;                // вход с наибольшим остатком
+    float   residual[ANOM_INPUTS];       // остаток восстановления по каждому входу
+    uint8_t bad_count;                   // плохих замеров подряд
 } anomaly_state_t;
 
 void  anomaly_init(void);

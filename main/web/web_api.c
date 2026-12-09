@@ -2564,6 +2564,10 @@ static esp_err_t h_ai_status(httpd_req_t *r) {
         cJSON_AddBoolToObject(an, "is_anomaly", a->is_anomaly);
         cJSON_AddNumberToObject(an, "since_ms", (double)a->since_ms);
         cJSON_AddNumberToObject(an, "severity", a->severity);
+        cJSON_AddNumberToObject(an, "level", a->level);
+        cJSON_AddStringToObject(an, "reason", a->reason);
+        cJSON_AddNumberToObject(an, "worst_sensor", a->worst_sensor);
+        cJSON_AddNumberToObject(an, "bad_count", a->bad_count);
     }
     cJSON_AddNumberToObject(an, "samples", (double)anomaly_samples());
 
