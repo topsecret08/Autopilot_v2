@@ -2,7 +2,7 @@
 
 Сгенерировано `tools/gen_api_docs.py` из таблиц маршрутов `main/web/web_api.c` и `firmware_hmi_project/main/hmi_data_service.c`.
 
-Всего маршрутов: 130.
+Всего маршрутов: 131.
 
 ## HTTP API контроллера
 
@@ -122,6 +122,7 @@
 | `GET` | `/api/wifi/scan` | `h_wifi_scan_get` | setup AP / ключ |
 | `POST` | `/api/wifi/scan` | `h_wifi_scan_post` | setup AP / ключ |
 | `GET` | `/api/wifi/status` | `h_wifi_status` | setup AP / ключ |
+| `POST` | `/api/work/finish` | `h_work_finish` | ключ |
 | `GET` | `/api/ws-token` | `h_ws_token` | ключ |
 | `GET` | `/ws` | `h_ws` | — |
 
