@@ -1,5 +1,6 @@
 #pragma once
 #include "esp_err.h"
+#include "esp_http_server.h"
 #include <stdbool.h>
 
 esp_err_t web_push_init(void);
