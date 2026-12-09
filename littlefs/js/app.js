@@ -1166,8 +1166,8 @@ function renderDashboard() {
     if (commandsBlocked()) return;
     const ok = await ux.confirmAction(
       'Конец работы',
-      'Сохранить логи, выключить всё, кроме охлаждения и насоса флегмы. ' +
-        'Охлаждение останется включённым на 3 минуты.',
+      'Сохранить журнал в файл на контроллере и выключить всё, кроме ' +
+        'охлаждения и насоса флегмы. Охлаждение останется включённым на 3 минуты.',
       { okText: 'Завершить', danger: true });
     if (!ok) return;   // «Отмена» просто закрывает окно
     try {
@@ -1176,7 +1176,11 @@ function renderDashboard() {
       if (!response.ok) throw new Error(data.error || String(response.status));
       state.finishActive = true;
       state.finishLeft = Number(data.cool_s || 180);
-      toast('Работа завершена: охлаждение 3 минуты');
+      if (data.log_saved) {
+        toast(`Журнал сохранён: ${Number(data.log_lines || 0)} записей в ${data.log_path}`);
+      } else {
+        toast('Журнал не сохранён: внутренняя flash недоступна');
+      }
       pollState();
     } catch (_) {
       haptic('error');

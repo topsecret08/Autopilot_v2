@@ -420,10 +420,46 @@ static esp_err_t h_work_finish(httpd_req_t *r) {
                         "{\"ok\":false,\"error\":\"safety lock active\"}");
     }
 
-    char json[128];
+    char json[224];
     snprintf(json, sizeof(json),
-             "{\"ok\":true,\"cool_s\":%d}", CTRL_FINISH_COOL_S);
+             "{\"ok\":true,\"cool_s\":%d,\"log_saved\":%s,"
+             "\"log_path\":\"%s\",\"log_lines\":%d}",
+             CTRL_FINISH_COOL_S,
+             ctrl_finish_log_saved() ? "true" : "false",
+             ctrl_finish_log_saved() ? ctrl_finish_log_path() : "",
+             ctrl_finish_log_lines());
     return send_json(r, json);
+}
+
+// Скачать последний журнал, который сохранила кнопка «Конец работы».
+static esp_err_t h_log_finish(httpd_req_t *r) {
+    if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
+
+    const char *path = events_log_path();
+    if (!path[0]) return send_err(r, "404 Not Found", "{\"error\":\"no saved log\"}");
+
+    FILE *f = fopen(path, "r");
+    if (!f) return send_err(r, "404 Not Found", "{\"error\":\"no saved log\"}");
+
+    const char *base = strrchr(path, '/');
+    base = base ? base + 1 : path;
+    char disp[128];
+    snprintf(disp, sizeof(disp), "attachment; filename=\"%s\"", base);
+
+    httpd_resp_set_type(r, "text/csv; charset=utf-8");
+    httpd_resp_set_hdr(r, "Content-Disposition", disp);
+    httpd_resp_set_hdr(r, "Cache-Control", "no-store");
+
+    char buf[256];
+    size_t rd = 0;
+    esp_err_t err = ESP_OK;
+    while ((rd = fread(buf, 1, sizeof(buf), f)) > 0) {
+        err = httpd_resp_send_chunk(r, buf, rd);
+        if (err != ESP_OK) break;
+    }
+    fclose(f);
+    if (err == ESP_OK) err = httpd_resp_send_chunk(r, NULL, 0);
+    return err;
 }
 
 static esp_err_t h_pause(httpd_req_t *r) {
@@ -3703,6 +3739,7 @@ void web_api_register(httpd_handle_t srv) {
         { .uri="/api/boost",   .method=HTTP_GET,  .handler=h_boost },
         { .uri="/api/boost",   .method=HTTP_POST, .handler=h_boost },
         { .uri="/api/work/finish", .method=HTTP_POST, .handler=h_work_finish },
+        { .uri="/api/logs/finish", .method=HTTP_GET,  .handler=h_log_finish },
         { .uri="/api/estop",    .method=HTTP_POST, .handler=h_estop },
         { .uri="/api/control",  .method=HTTP_GET,  .handler=h_control },
         { .uri="/api/control",  .method=HTTP_POST, .handler=h_control },

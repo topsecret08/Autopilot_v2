@@ -18,14 +18,22 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 
+#include <stdio.h>
+
 static const char *TAG = "FINISH";
 
 static bool    s_active = false;
 static int64_t s_until_us = 0;
+static bool    s_log_saved = false;
+static int     s_log_lines = 0;
+static char    s_log_path[96] = "";
 
 void ctrl_finish_init(void) {
     s_active = false;
     s_until_us = 0;
+    s_log_saved = false;
+    s_log_lines = 0;
+    s_log_path[0] = '\0';
     process_state_t *st = state_get();
     st->finish_active = false;
     st->finish_left_s = 0;
@@ -63,12 +71,24 @@ bool ctrl_finish_start(void) {
     ctrl_phlegm_pump_force_off();   // дальше насос ведёт поплавок
     cooling_on();
 
-    // 3. Логи: итоговая запись в журнал и снимок сессии.
+    // 3. Логи: итоговая запись, запись журнала в файл, снимок сессии.
     events_log(EVENT_USER_ACTION,
                "WORK FINISH: %.1f C cube, %.1f C column, %.0f ml; cooling + phlegm for %d s",
                cube, col,
                st->heads_collected_ml + st->body_collected_ml + st->tails_collected_ml,
                CTRL_FINISH_COOL_S);
+
+    char path[96] = "";
+    s_log_lines = events_save_log(path, sizeof(path));
+    s_log_saved = (s_log_lines >= 0);
+    if (s_log_saved) {
+        snprintf(s_log_path, sizeof(s_log_path), "%s", path);
+        events_log(EVENT_INFO, "Log saved: %s (%d events)", s_log_path, s_log_lines);
+    } else {
+        s_log_lines = 0;
+        s_log_path[0] = '\0';
+        events_log(EVENT_WARNING, "Log save failed: internal flash not mounted");
+    }
     session_save_now();
 
     s_until_us = esp_timer_get_time() + (int64_t)CTRL_FINISH_COOL_S * 1000000LL;
@@ -128,6 +148,10 @@ void ctrl_finish_poll(void) {
 }
 
 bool ctrl_finish_active(void) { return s_active; }
+
+bool ctrl_finish_log_saved(void) { return s_log_saved; }
+int  ctrl_finish_log_lines(void) { return s_log_lines; }
+const char *ctrl_finish_log_path(void) { return s_log_path; }
 
 int ctrl_finish_left_s(void) {
     if (!s_active) return 0;

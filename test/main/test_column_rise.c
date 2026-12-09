@@ -25,10 +25,9 @@ static void rig_start(rig_t *r) {
 // получает кэш. dtemp — прирост температуры за интервал.
 static bool new_sample(rig_t *r, float dtemp, float interval_s) {
     int64_t prev_us = r->us;
-    bool active = false;
     for (int i = 1; i < (int)(interval_s * POLL_HZ); i++) {
         int64_t now = prev_us + US(interval_s * (float)i / POLL_HZ);
-        active = column_rise_sample(&r->g, r->t, prev_us, now);
+        (void)column_rise_sample(&r->g, r->t, prev_us, now);
     }
     r->t += dtemp;
     r->us = prev_us + US(interval_s);
