@@ -69,6 +69,8 @@
 #include "control/fraction_periodic.h"
 #include "control/alcohol_balance.h"
 #include "control/ctrl_heater.h"
+#include "control/ctrl_boost.h"
+#include "control/ctrl_cool_guard.h"
 #include "control/ctrl_dose.h"
 #include "control/ctrl_stepper.h"
 #include "control/ctrl_valves.h"
@@ -307,6 +309,8 @@ void app_main(void) {
 
     ctrl_safety_init();
     ctrl_phlegm_pump_init();
+    ctrl_boost_init();
+    ctrl_cool_guard_init();
     fsel_init();
     verify_config_init();
     alcohol_init_t abv_cfg;

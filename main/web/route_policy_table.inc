@@ -12,6 +12,8 @@
     { "/api/backup/telegram", HTTP_POST, "h_backup_telegram", ROUTE_POLICY_KEY, RL_BUCKET_OTA },
     { "/api/beer", HTTP_GET, "h_beer", ROUTE_POLICY_KEY, RL_BUCKET_API },
     { "/api/beer", HTTP_POST, "h_beer", ROUTE_POLICY_KEY, RL_BUCKET_API },
+    { "/api/boost", HTTP_GET, "h_boost", ROUTE_POLICY_KEY, RL_BUCKET_API },
+    { "/api/boost", HTTP_POST, "h_boost", ROUTE_POLICY_KEY, RL_BUCKET_API },
     { "/api/brewfather", HTTP_POST, "h_brewfather", ROUTE_POLICY_KEY, RL_BUCKET_API },
     { "/api/calendar", HTTP_POST, "h_calendar", ROUTE_POLICY_KEY, RL_BUCKET_API },
     { "/api/calib/pump", HTTP_GET, "h_calib_pump_get", ROUTE_POLICY_READ, RL_BUCKET_API },

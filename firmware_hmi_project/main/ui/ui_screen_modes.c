@@ -6,6 +6,7 @@
 
 #include "ui_screen_modes.h"
 
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 
@@ -125,6 +126,20 @@ static void on_nav_click(lv_event_t *e)
     ui_nav_show((ui_target_t){ UI_TARGET_GEN, (uint16_t)screen });
 }
 
+/* Разгон: старт включает 2-й ТЭН и мощность разгона, стоп — снимает.
+ * Пороги и мощность задаются параметрами контроллера. */
+static void on_boost_click(lv_event_t *e)
+{
+    bool start = (bool)(intptr_t)lv_event_get_user_data(e);
+    const char *cmd = start ? "{\"cmd\":\"boost\",\"action\":\"start\"}"
+                            : "{\"cmd\":\"boost\",\"action\":\"stop\"}";
+    esp_err_t err = hmi_can_enqueue_cmd(cmd);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "boost cmd rejected by CAN queue: %s",
+                 esp_err_to_name(err));
+    }
+}
+
 static void on_back_click(lv_event_t *e)
 {
     (void)e;
@@ -188,6 +203,15 @@ lv_obj_t *ui_screen_modes_create(lv_event_cb_t on_select)
                                   (void *)(intptr_t)nav[i].screen);
         lv_obj_set_height(b, 46);
     }
+
+    lv_obj_t *boost_row = make_row(grid);
+    lv_obj_set_height(boost_row, 46);
+    lv_obj_t *boost_on = make_button(boost_row, "РАЗГОН", "2-й ТЭН · мощность",
+                                     on_boost_click, (void *)(intptr_t)1);
+    lv_obj_set_height(boost_on, 46);
+    lv_obj_t *boost_off = make_button(boost_row, "СТОП РАЗГОНА", "снять 2-й ТЭН",
+                                      on_boost_click, (void *)(intptr_t)0);
+    lv_obj_set_height(boost_off, 46);
 
     lv_obj_t *back_row = make_row(grid);
     lv_obj_set_height(back_row, 44);

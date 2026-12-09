@@ -89,6 +89,11 @@ const state = {
   actionsBlockReason: '',
   abv: 0,
   abvValid: true,
+  boostActive: false,
+  boostPower: 50,
+  boostStopCube: 70,
+  boostStopCol: 80,
+  coolGuard: false,
   scaleG: NaN,
   mode: 'distill',
   online: false,
@@ -651,6 +656,11 @@ async function pollState() {
     // Контроллер без поля считается достоверным: ложных пометок не будет.
     state.abvValid = typeof data.abv_est_valid === 'undefined'
       ? true : !!data.abv_est_valid;
+    if (typeof data.boost_active !== 'undefined') state.boostActive = !!data.boost_active;
+    if (typeof data.cool_guard !== 'undefined') state.coolGuard = !!data.cool_guard;
+    if (typeof data.boost_power !== 'undefined') state.boostPower = Number(data.boost_power);
+    if (typeof data.boost_stop_cube !== 'undefined') state.boostStopCube = Number(data.boost_stop_cube);
+    if (typeof data.boost_stop_col !== 'undefined') state.boostStopCol = Number(data.boost_stop_col);
     if (typeof data.scale_g !== 'undefined') state.scaleG = Number(data.scale_g);
     if (typeof data.overflow_latched !== 'undefined') {
       state.overflow = !!data.overflow_latched;
@@ -931,6 +941,8 @@ function renderDashboard() {
         </div>
         <div class="slider-scale"><span>0</span><span>100 %</span></div>
         <button class="btn btn-primary btn-block mt-8" type="button" id="power-auto">АВТО</button>
+        <button class="btn btn-secondary btn-block mt-8" type="button" id="boost-btn">РАЗГОН</button>
+        <p id="boost-hint" class="hint mt-8">Мощность разгона и пороги — в настройках параметров.</p>
         <p id="power-hint" class="hint mt-8 hidden"></p>
       </div>
     </section>
@@ -1123,6 +1135,24 @@ function renderDashboard() {
     });
   }
 
+  $('#boost-btn')?.addEventListener('click', async () => {
+    if (commandsBlocked()) return;
+    const action = state.boostActive ? 'stop' : 'start';
+    try {
+      const response = await postJson('/api/boost', { action });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || String(response.status));
+      state.boostActive = Boolean(data.boost);
+      toast(state.boostActive ? 'Разгон включён' : 'Разгон выключен');
+      pollState();
+    } catch (_) {
+      haptic('error');
+      toast(action === 'start'
+        ? 'Разгон недоступен: нужен запущенный процесс и исправные защиты'
+        : 'Не удалось выключить разгон');
+    }
+  });
+
   $('#power-auto')?.addEventListener('click', async () => {
     if (commandsBlocked()) return;
     try {
@@ -1232,6 +1262,7 @@ function renderLiveValues() {
   }
 
   renderAbvValidity();
+  renderBoost();
 
   const slider = $('#power-slider');
   const sliderLabel = $('#power-slider-value');
@@ -1287,6 +1318,23 @@ function renderLiveValues() {
 
 function updateStatusOnly() {
   setStatus(state.online);
+}
+
+// Кнопка разгона: 2-й ТЭН и мощность разгона до порога по кубу/колонне.
+function renderBoost() {
+  const btn = $('#boost-btn');
+  const hint = $('#boost-hint');
+  if (btn) {
+    btn.textContent = state.boostActive ? 'ОСТАНОВИТЬ РАЗГОН' : 'РАЗГОН';
+    btn.classList.toggle('btn-danger', state.boostActive);
+    btn.classList.toggle('btn-secondary', !state.boostActive);
+    btn.disabled = !state.running && !state.boostActive;
+  }
+  if (hint) {
+    const cube = state.boostStopCube > 0 ? `${state.boostStopCube.toFixed(1)} °C` : 'выкл.';
+    const col = state.boostStopCol > 0 ? `${state.boostStopCol.toFixed(1)} °C` : 'выкл.';
+    hint.textContent = `Разгон ${Math.round(state.boostPower)} % · стоп по кубу ${cube}, по колонне ${col}.`;
+  }
 }
 
 // Пометка у остатка спирта: датчик куба пропал, расчёт заморожен.
