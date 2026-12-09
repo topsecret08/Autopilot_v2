@@ -67,14 +67,13 @@ CONFIG_LV_ATTRIBUTE_FAST_MEM_USE_IRAM=y
 # CONFIG_LV_COLOR_SCREEN_TRANSP is not set
 # CONFIG_LV_USE_LOG is not set
 # CONFIG_LV_USE_PERF_MONITOR is not set
-# CONFIG_LV_USE_FPS_MONITOR is not set
+# Demos are not needed
 
 # Widgets used by our screens
 CONFIG_LV_USE_FLEX=y
 CONFIG_LV_USE_LABEL=y
 CONFIG_LV_USE_CHART=y
 CONFIG_LV_USE_BAR=y
-CONFIG_LV_USE_OBJ=y
 
 # Built-in Montserrat fonts are kept ONLY for LV_SYMBOL_* glyphs.
 # All Cyrillic text uses generated cyr_XX fonts from main/ui/fonts/.

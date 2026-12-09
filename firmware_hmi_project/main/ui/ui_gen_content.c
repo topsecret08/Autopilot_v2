@@ -1057,17 +1057,16 @@ static void dash_apply(screen_ctx_t *c)
         if (c->lbl[4])
             set_text_if_changed(c->lbl[4], "%s · %s", up, stage_name(tm->stg));
         break;
-    case 3: /* ПВК */
+    case 3: /* ПВК: T рубашки, давление PT-506, уровень/мощность */
+        set_text_if_changed(c->lbl[0], link ? "%.1f °C" : "нет данных",
+                              (double)c->pf_val[3]);
         if (link && tm->pt506_bar >= 0 && tm->pt506_bar <= 10)
-            set_text_if_changed(c->lbl[0], "%.1f °C · %.2f бар",
-                                  (double)c->pf_val[3], (double)tm->pt506_bar);
+            set_text_if_changed(c->lbl[1], "%.2f бар", (double)tm->pt506_bar);
         else
-            set_str_if_changed(c->lbl[0], "нет данных PT-506");
-        set_text_if_changed(c->lbl[1], "ур. %u%% · %.0f%%",
-                              (unsigned)tm->lv, (double)tm->p);
+            set_str_if_changed(c->lbl[1], "нет данных");
         if (c->lbl[4])
-            set_text_if_changed(c->lbl[4], "%s · %s",
-                                  stage_name(tm->stg), up);
+            set_text_if_changed(c->lbl[4], "ур. %u%% · %.0f%%",
+                                  (unsigned)tm->lv, (double)tm->p);
         break;
     case 4: /* НБК */
         set_text_if_changed(c->lbl[0], link ? "%.1f °C" : "нет данных",

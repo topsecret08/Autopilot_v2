@@ -58,6 +58,15 @@ idf_component_register(
 
 target_compile_definitions(${COMPONENT_LIB} PRIVATE LV_LVGL_H_INCLUDE_SIMPLE)
 
+# Сгенерированные кириллические шрифты содержат в комментариях примеры глифов
+# U+202D/U+202E — GCC ругается [-Wbidi-chars]. Файлы генерируемые, данные
+# проверенные, поэтому для них предупреждение отключаем.
+set_source_files_properties(
+    "ui/fonts/cyr_12.c" "ui/fonts/cyr_14.c" "ui/fonts/cyr_16.c"
+    "ui/fonts/cyr_18.c" "ui/fonts/cyr_20.c" "ui/fonts/cyr_24.c"
+    "ui/fonts/cyr_28.c" "ui/fonts/cyr_32.c"
+    PROPERTIES COMPILE_OPTIONS "-Wno-bidi-chars")
+
 idf_build_get_property(build_components BUILD_COMPONENTS)
 if("lvgl" IN_LIST build_components)
     idf_component_get_property(lvgl_lib lvgl COMPONENT_LIB)
