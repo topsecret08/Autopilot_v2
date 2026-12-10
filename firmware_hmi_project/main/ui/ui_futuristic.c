@@ -136,11 +136,15 @@ lv_obj_t *ui_fut_panel(lv_obj_t *parent)
 {
     ensure_colors();
     lv_obj_t *p = lv_obj_create(parent);
-    lv_obj_set_style_radius(p, UI_CARD_R, 0);
+    /* «Стекло» из макета: вертикальный градиент и светлая обводка.
+     * Настоящий blur LVGL не умеет — имитируем цветом. */
+    lv_obj_set_style_radius(p, 14, 0);
     lv_obj_set_style_bg_color(p, c_glass, 0);
+    lv_obj_set_style_bg_grad_color(p, c_glass2, 0);
+    lv_obj_set_style_bg_grad_dir(p, LV_GRAD_DIR_VER, 0);
     lv_obj_set_style_bg_opa(p, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(p, 1, 0);
-    lv_obj_set_style_border_color(p, lv_color_hex(UI_HMI_BORDER), 0);
+    lv_obj_set_style_border_color(p, lv_color_hex(UI_HMI_PANEL_BORDER), 0);
     lv_obj_set_style_pad_all(p, 10, 0);
     lv_obj_clear_flag(p, LV_OBJ_FLAG_SCROLLABLE);
     return p;
@@ -149,12 +153,11 @@ lv_obj_t *ui_fut_panel(lv_obj_t *parent)
 lv_obj_t *ui_fut_panel_active(lv_obj_t *parent)
 {
     lv_obj_t *p = ui_fut_panel(parent);
-    lv_obj_set_style_bg_color(p, c_glass2, 0);
     lv_obj_set_style_border_color(p, c_cyan, 0);
     lv_obj_set_style_border_width(p, 2, 0);
-    /* Активное состояние: синяя рамка + лёгкое свечение 0 0 10px #1E90FF */
+    /* Активное состояние из макета: циановая рамка + свечение. */
     lv_obj_set_style_shadow_color(p, c_cyan, 0);
-    lv_obj_set_style_shadow_width(p, 10, 0);
+    lv_obj_set_style_shadow_width(p, 16, 0);
     lv_obj_set_style_shadow_spread(p, 1, 0);
     lv_obj_set_style_shadow_opa(p, LV_OPA_80, 0);
     return p;
@@ -164,21 +167,51 @@ lv_obj_t *ui_fut_stage_pill(lv_obj_t *parent, const char *text)
 {
     ensure_colors();
     lv_obj_t *p = lv_obj_create(parent);
-    lv_obj_set_height(p, 38);
-    lv_obj_set_width(p, 168);
+    /* Pill этапа из макета: синий градиент, светлая обводка, радиус 999. */
+    lv_obj_set_height(p, 34);
+    lv_obj_set_width(p, 140);
     lv_obj_set_style_radius(p, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_bg_color(p, lv_color_hex(UI_HMI_PANEL_BG), 0);
-    lv_obj_set_style_border_color(p, lv_color_hex(UI_HMI_PANEL_BORDER), 0);
-    lv_obj_set_style_border_width(p, 2, 0);
+    lv_obj_set_style_bg_grad_color(p, c_glass2, 0);
+    lv_obj_set_style_bg_grad_dir(p, LV_GRAD_DIR_VER, 0);
+    lv_obj_set_style_border_color(p, lv_color_hex(UI_NEON_CYAN), 0);
+    lv_obj_set_style_border_opa(p, LV_OPA_60, 0);
+    lv_obj_set_style_border_width(p, 1, 0);
     lv_obj_set_style_pad_all(p, 0, 0);
-    lv_obj_set_style_pad_left(p, 18, 0);
-    lv_obj_set_style_pad_right(p, 18, 0);
     lv_obj_clear_flag(p, LV_OBJ_FLAG_SCROLLABLE);
 
-    lv_obj_t *l = ui_fut_label(p, text, &cyr_18,
+    lv_obj_t *l = ui_fut_label(p, text, &cyr_16,
                                lv_color_hex(UI_ON_ACCENT_CONTAINER));
+    lv_obj_set_width(l, LV_PCT(100));
+    lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
     lv_obj_center(l);
     return p;
+}
+
+/* Иконка шапки. boxed — квадрат 26x26 с обводкой (? и fx, как .ovico
+ * в макете); иначе — просто символ (Wi-Fi, °C). */
+static lv_obj_t *header_icon(lv_obj_t *parent, const char *glyph,
+                             const lv_font_t *font, bool boxed,
+                             lv_event_cb_t cb, void *ud)
+{
+    lv_obj_t *box = lv_obj_create(parent);
+    lv_obj_set_size(box, boxed ? 26 : 24, boxed ? 26 : 24);
+    lv_obj_set_style_bg_opa(box, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_radius(box, 6, 0);
+    lv_obj_set_style_pad_all(box, 0, 0);
+    lv_obj_set_style_border_width(box, boxed ? 1 : 0, 0);
+    lv_obj_set_style_border_color(box, lv_color_hex(UI_NEON_CYAN), 0);
+    lv_obj_set_style_border_opa(box, LV_OPA_70, 0);
+    lv_obj_clear_flag(box, LV_OBJ_FLAG_SCROLLABLE);
+
+    lv_obj_t *l = ui_fut_label(box, glyph, font, lv_color_hex(UI_NEON_CYAN));
+    lv_obj_center(l);
+    if (cb) {
+        lv_obj_add_flag(box, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_event_cb(box, cb, LV_EVENT_CLICKED, ud);
+    }
+    return box;
 }
 
 lv_obj_t *ui_fut_header(lv_obj_t *parent, const char *title,
@@ -189,31 +222,41 @@ lv_obj_t *ui_fut_header(lv_obj_t *parent, const char *title,
     lv_obj_set_width(h, LV_PCT(100));
     lv_obj_set_height(h, 72);
     lv_obj_set_flex_flow(h, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(h, LV_FLEX_ALIGN_SPACE_BETWEEN,
+    /* START, а не SPACE_BETWEEN: при SPACE_BETWEEN flex_grow заголовка
+     * игнорируется и блоки наезжают друг на друга. */
+    lv_obj_set_flex_align(h, LV_FLEX_ALIGN_START,
                           LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_all(h, 12, 0);
+    lv_obj_set_style_pad_ver(h, 8, 0);
+    lv_obj_set_style_pad_hor(h, 16, 0);
 
     lv_obj_t *left = lv_obj_create(h);
+    lv_obj_set_size(left, 120, LV_PCT(100));
     lv_obj_set_style_bg_opa(left, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(left, 0, 0);
     lv_obj_set_style_pad_all(left, 0, 0);
+    lv_obj_set_style_pad_gap(left, 10, 0);
     lv_obj_clear_flag(left, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_scrollbar_mode(left, LV_SCROLLBAR_MODE_OFF);
     lv_obj_set_flex_flow(left, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(left, LV_FLEX_ALIGN_START,
                           LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    s_status_dot = ui_fut_dot(left, c_green, 12);
-    s_status_lbl = ui_fut_label(left, "ОСТАНОВ", &cyr_18, c_white);
+    s_status_dot = ui_fut_dot(left, c_green, 13);
+    s_status_lbl = ui_fut_label(left, "ГОТОВ", &cyr_18, c_white);
     /* Заголовок ограничен по ширине: длинные названия («Безопасность /
      * E-STOP») больше не выдавливают правый блок за границу экрана. */
-    lv_obj_t *title_lbl = ui_fut_label(h, title, &cyr_28, c_white);
-    lv_obj_set_flex_grow(title_lbl, 1);
+    lv_obj_t *title_lbl = ui_fut_label(h, title, &cyr_24, c_white);
+    /* Ширина фиксирована под место между блоками: flex_grow в этой шапке
+     * не растягивал подпись, и длинные заголовки резались многоточием. */
+    lv_obj_set_width(title_lbl, 236);
+    lv_obj_set_height(title_lbl, 30);
     lv_label_set_long_mode(title_lbl, LV_LABEL_LONG_DOT);
     lv_obj_set_style_text_align(title_lbl, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_set_style_pad_left(title_lbl, 12, 0);
-    lv_obj_set_style_pad_right(title_lbl, 12, 0);
+    lv_obj_set_style_pad_left(title_lbl, 4, 0);
+    lv_obj_set_style_pad_right(title_lbl, 4, 0);
 
     lv_obj_t *right = lv_obj_create(h);
+    /* Ширина фиксирована: при SIZE_CONTENT flex сжимал pill и часы в 0. */
+    lv_obj_set_size(right, 372, LV_PCT(100));
     lv_obj_set_style_bg_opa(right, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(right, 0, 0);
     lv_obj_set_style_pad_all(right, 0, 0);
@@ -222,33 +265,36 @@ lv_obj_t *ui_fut_header(lv_obj_t *parent, const char *title,
     lv_obj_set_flex_flow(right, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(right, LV_FLEX_ALIGN_END,
                           LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_gap(right, 16, 0);
-    ui_fut_stage_pill(right, stage ? stage : "ЭТАП: ТЕЛО");
-    s_clock = ui_fut_label(right, "--:--:--",
-                           &cyr_18, c_white);
+    lv_obj_set_style_pad_gap(right, 4, 0);
+
+    /* Порядок как в макете: pill этапа → часы → аварии → ? → fx → Wi-Fi → °C */
+    ui_fut_stage_pill(right, stage && stage[0] ? stage : "ЭТАП: ТЕЛО");
+    s_clock = ui_fut_label(right, "--:--:--", &cyr_18, c_white);
+    /* Ширина под "ЧЧ:ММ:СС" в cyr_18: иначе часы переносятся на две строки. */
+    lv_obj_set_width(s_clock, 84);
+    lv_label_set_long_mode(s_clock, LV_LABEL_LONG_CLIP);
+    lv_obj_set_style_text_align(s_clock, LV_TEXT_ALIGN_CENTER, 0);
     ui_fut_clock_tick();
 
-    /* Глобальные иконки: аварии, справка и калькуляторы — на каждом экране */
-    s_alarm_lbl = ui_fut_label(right, LV_SYMBOL_WARNING,
-                               &lv_font_montserrat_18, c_muted);
-    lv_obj_add_flag(s_alarm_lbl, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(s_alarm_lbl, alarm_click_cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *alarm = header_icon(right, LV_SYMBOL_WARNING,
+                                  &lv_font_montserrat_16, false,
+                                  alarm_click_cb, NULL);
+    s_alarm_lbl = lv_obj_get_child(alarm, 0);
 
-    lv_obj_t *help = ui_fut_label(right, "?", &cyr_18, c_cyan);
-    lv_obj_add_flag(help, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(help, overlay_event_cb, LV_EVENT_CLICKED,
-                        UI_FUT_OVERLAY_HELP);
+    header_icon(right, "?", &cyr_16, true, overlay_event_cb,
+                UI_FUT_OVERLAY_HELP);
+    header_icon(right, "fx", &cyr_16, true, overlay_event_cb,
+                UI_FUT_OVERLAY_CALC);
+    header_icon(right, LV_SYMBOL_WIFI, &lv_font_montserrat_16, false,
+                wifi_click_cb, NULL);
 
-    lv_obj_t *calc = ui_fut_label(right, "fx", &cyr_18, c_cyan);
-    lv_obj_add_flag(calc, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(calc, overlay_event_cb, LV_EVENT_CLICKED,
-                        UI_FUT_OVERLAY_CALC);
-
-    ui_fut_label(right, LV_SYMBOL_WIFI, &lv_font_montserrat_18, c_cyan);
-    lv_obj_t *wifi = lv_obj_get_child(right, lv_obj_get_child_cnt(right) - 1);
-    lv_obj_add_flag(wifi, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(wifi, wifi_click_cb, LV_EVENT_CLICKED, NULL);
-    ui_fut_label(right, "°C", &cyr_18, c_cyan);
+    /* Термометр в макете — иконка; символьного шрифта нет, оставляем °C. */
+    lv_obj_t *temp = ui_fut_label(right, "°C", &cyr_16, c_cyan);
+    lv_obj_set_width(temp, 22);
+    lv_label_set_long_mode(temp, LV_LABEL_LONG_CLIP);
+    lv_obj_set_style_text_align(temp, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_add_flag(temp, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(temp, wifi_click_cb, LV_EVENT_CLICKED, NULL);
 
     return h;
 }
@@ -259,7 +305,7 @@ lv_obj_t *ui_fut_menu_button(lv_obj_t *parent, const char *icon,
 {
     ensure_colors();
     lv_obj_t *b = active ? ui_fut_panel_active(parent) : ui_fut_panel(parent);
-    lv_obj_set_height(b, 140);
+    /* Карточка меню из макета (.mbtn): иконка 56 px, текст, шеврон. */
     lv_obj_set_flex_flow(b, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(b, LV_FLEX_ALIGN_START,
                           LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -270,10 +316,61 @@ lv_obj_t *ui_fut_menu_button(lv_obj_t *parent, const char *icon,
         lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
     }
 
-    /* Крупная иконка без квадратной рамки */
-    lv_obj_t *ic = ui_fut_label(b, icon, &lv_font_montserrat_32,
+    lv_obj_t *ic = lv_obj_create(b);
+    lv_obj_set_size(ic, 56, LV_PCT(100));
+    lv_obj_set_style_bg_opa(ic, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(ic, 0, 0);
+    lv_obj_set_style_pad_all(ic, 0, 0);
+    lv_obj_clear_flag(ic, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_t *il = ui_fut_label(ic, icon, &lv_font_montserrat_32,
                                 lv_color_hex(UI_HMI_TEXT_SECONDARY));
-    lv_obj_set_width(ic, 64);
+    lv_obj_center(il);
+
+    lv_obj_t *txt = lv_obj_create(b);
+    lv_obj_set_flex_grow(txt, 1);
+    lv_obj_set_height(txt, LV_PCT(100));
+    lv_obj_set_style_bg_opa(txt, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(txt, 0, 0);
+    lv_obj_set_style_pad_all(txt, 0, 0);
+    lv_obj_set_style_pad_gap(txt, 8, 0);
+    lv_obj_set_flex_flow(txt, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(txt, LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    lv_obj_clear_flag(txt, LV_OBJ_FLAG_SCROLLABLE);
+
+    lv_obj_t *t = ui_fut_label(txt, title, &cyr_28, c_white);
+    lv_obj_set_width(t, LV_PCT(100));
+    lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
+
+    lv_obj_t *s = ui_fut_label(txt, subtitle, &cyr_16, c_muted);
+    lv_obj_set_width(s, LV_PCT(100));
+    lv_label_set_long_mode(s, LV_LABEL_LONG_DOT);
+
+    ui_fut_label(b, LV_SYMBOL_RIGHT, &lv_font_montserrat_24,
+                 lv_color_hex(UI_HMI_TEXT_SECONDARY));
+    return b;
+}
+
+lv_obj_t *ui_fut_tile_ex(lv_obj_t *parent, const char *icon, const char *title,
+                         const char *subtitle, const char *value, bool active,
+                         lv_event_cb_t cb, void *user_data)
+{
+    ensure_colors();
+    lv_obj_t *b = active ? ui_fut_panel_active(parent) : ui_fut_panel(parent);
+    /* Плитка из макета (.tile): иконка 32 px слева, три строки справа. */
+    lv_obj_set_flex_flow(b, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(b, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_all(b, 8, 0);
+    lv_obj_set_style_pad_gap(b, 6, 0);
+    if (cb) {
+        lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, user_data);
+        lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
+    }
+
+    /* Иконка 26 px, чтобы длинное имя режима влезало в одну строку. */
+    lv_obj_t *ic = ui_fut_label(b, icon, &lv_font_montserrat_20, c_cyan);
+    lv_obj_set_width(ic, 26);
     lv_obj_set_style_text_align(ic, LV_TEXT_ALIGN_CENTER, 0);
 
     lv_obj_t *txt = lv_obj_create(b);
@@ -282,14 +379,29 @@ lv_obj_t *ui_fut_menu_button(lv_obj_t *parent, const char *icon,
     lv_obj_set_style_bg_opa(txt, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(txt, 0, 0);
     lv_obj_set_style_pad_all(txt, 0, 0);
-    lv_obj_set_style_pad_gap(txt, 10, 0);
+    lv_obj_set_style_pad_gap(txt, 4, 0);
     lv_obj_set_flex_flow(txt, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(txt, LV_FLEX_ALIGN_CENTER,
                           LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-    ui_fut_label(txt, title, &cyr_24, c_white);
-    ui_fut_label(txt, subtitle, &cyr_16, c_muted);
+    lv_obj_clear_flag(txt, LV_OBJ_FLAG_SCROLLABLE);
 
-    ui_fut_label(b, LV_SYMBOL_RIGHT, &lv_font_montserrat_28, c_white);
+    lv_obj_t *t = ui_fut_label(txt, title, &cyr_16, c_white);
+    lv_obj_set_width(t, LV_PCT(100));
+    /* Одна строка с многоточием: иначе длинное имя рвётся по буквам. */
+    lv_obj_set_height(t, 22);
+    lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
+
+    if (subtitle && subtitle[0]) {
+        lv_obj_t *s = ui_fut_label(txt, subtitle, &cyr_12, c_muted);
+        lv_obj_set_width(s, LV_PCT(100));
+        lv_label_set_long_mode(s, LV_LABEL_LONG_DOT);
+    }
+    if (value && value[0]) {
+        lv_obj_t *v = ui_fut_label(txt, value, &cyr_14, c_yellow);
+        lv_obj_set_width(v, LV_PCT(100));
+        lv_label_set_long_mode(v, LV_LABEL_LONG_DOT);
+    }
+
     return b;
 }
 
@@ -297,32 +409,8 @@ lv_obj_t *ui_fut_tile(lv_obj_t *parent, const char *icon, const char *title,
                       const char *subtitle, bool active,
                       lv_event_cb_t cb, void *user_data)
 {
-    ensure_colors();
-    lv_obj_t *b = active ? ui_fut_panel_active(parent) : ui_fut_panel(parent);
-    lv_obj_set_flex_flow(b, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(b, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER,
-                          LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_all(b, 8, 0);
-    lv_obj_set_style_pad_gap(b, 4, 0);
-    if (cb) {
-        lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, user_data);
-        lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
-    }
-
-    lv_obj_t *ic = ui_fut_label(b, icon, &lv_font_montserrat_32, c_cyan);
-
-    lv_obj_t *t = ui_fut_label(b, title, &cyr_24, c_white);
-    lv_obj_set_width(t, LV_PCT(100));
-    lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0);
-    lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
-
-    lv_obj_t *s = ui_fut_label(b, subtitle, &cyr_14, c_muted);
-    lv_obj_set_width(s, LV_PCT(100));
-    lv_obj_set_style_text_align(s, LV_TEXT_ALIGN_CENTER, 0);
-    lv_label_set_long_mode(s, LV_LABEL_LONG_DOT);
-
-    (void)ic;
-    return b;
+    return ui_fut_tile_ex(parent, icon, title, subtitle, NULL, active, cb,
+                          user_data);
 }
 
 void ui_fut_clock_set_epoch(uint32_t epoch)

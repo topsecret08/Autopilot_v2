@@ -98,7 +98,14 @@ CONFIG_LV_FONT_DEFAULT_MONTSERRAT_14=y
 # ranges (256 glyphs max) but keeps headroom if they grow.
 # Note: CONFIG_LV_FONT_ANTIALIAS does not exist in LVGL 8.x - antialiasing is
 # implied by the font's bpp (4 for cyr_XX).
-CONFIG_LV_FONT_FMT_TXT_LARGE=y
+# Кириллические шрифты cyr_* в main/ui/fonts сгенерированы с 16-битным
+# list_length (tools/gen_fonts.sh). При LARGE=y структура cmap в LVGL шире
+# исходных данных, глифы не находятся и весь текст экранов не рисуется.
+CONFIG_LV_FONT_FMT_TXT_LARGE=n
+
+# Без этого флага собственный printf LVGL печатает «f» вместо чисел:
+# все значения с %f (%.1f, %.*f) в подписях экранов пропадают.
+CONFIG_LV_SPRINTF_USE_FLOAT=y
 
 # Demos are not needed
 # CONFIG_LV_USE_DEMO_WIDGETS is not set

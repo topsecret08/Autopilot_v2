@@ -60,6 +60,9 @@
 #define UI_GLASS        DT_COLOR_HMI_SURFACE
 #define UI_GLASS_ALT    DT_COLOR_HMI_SURFACE_ALT
 
+/* Верхний оттенок фонового градиента экрана (HTML-макет). */
+#define UI_HMI_BG_TOP            0x0A1D38
+
 /* Дополнительные роли из design/tokens.json (HMI LVGL) */
 #define UI_ON_ACCENT_CONTAINER   DT_COLOR_ON_ACCENT_CONTAINER
 #define UI_DANGER_SOFT           DT_COLOR_DANGER_SOFT_SOLID
