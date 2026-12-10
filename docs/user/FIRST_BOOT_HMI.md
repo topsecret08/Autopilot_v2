@@ -5,7 +5,7 @@
 ## 0. До включения
 
 - [ ] Прошивка HMI собрана: `cd firmware_hmi_project && idf.py build`.
-- [ ] Прошивка контроллера собрана с актуальным CAN HMI v2.2.0.
+- [ ] Прошивка контроллера собрана с актуальным CAN HMI v2.3.0.
 - [ ] В `sdkconfig.defaults`: ESP32-S3 N16R8, PSRAM, RGB 800×480, LVGL.
 - [ ] Кириллические `cyr_12…cyr_32` есть в `main/ui/fonts/`.
 - [ ] CAN подключён: HMI `GPIO19 TX / GPIO20 RX` (onboard TJA1051) ↔ контроллер `GPIO17 TX / GPIO18 RX` (TJA1051).

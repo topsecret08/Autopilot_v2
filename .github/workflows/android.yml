@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Тег релиза, в который прикрепить APK (например v2.2.0). Пусто — только artifact."
+        description: "Тег релиза, в который прикрепить APK (например v2.3.0). Пусто — только artifact."
         required: false
         default: ""
 

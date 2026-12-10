@@ -1,4 +1,4 @@
-plugins {
+﻿plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -12,8 +12,8 @@ android {
         applicationId = "com.automatika.autopilot"
         minSdk = 26
         targetSdk = 35
-        versionCode = 14
-        versionName = "2.2.0"
+        versionCode = 15
+        versionName = "2.3.0"
     }
 
     buildFeatures {
@@ -62,3 +62,4 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
 }
+
