@@ -18,8 +18,20 @@ const app = {
   layerFilter: '',
   undo: [],
   redo: [],
+  undoTimes: [],
+  redoTimes: [],
   dirty: false,
+  fav: new Set(),
+  recent: [],
+  collapsed: new Set(),
+  selGroup: null,
 };
+const APP_FAV = 'hmi.parts.fav.v1';
+const APP_RECENT = 'hmi.parts.recent.v1';
+try {
+  app.fav = new Set(JSON.parse(localStorage.getItem(APP_FAV) || '[]'));
+  app.recent = JSON.parse(localStorage.getItem(APP_RECENT) || '[]');
+} catch (e) { /* ignore */ }
 
 let appReady = false;
 let appSaveTimer = null;
@@ -47,14 +59,18 @@ function appNewDoc(name) {
 function appPush() {
   if (!app.doc) return;
   app.undo.push(JSON.stringify(app.doc));
-  if (app.undo.length > 80) app.undo.shift();
+  app.undoTimes.push(Date.now());
+  if (app.undo.length > 80) { app.undo.shift(); app.undoTimes.shift(); }
   app.redo.length = 0;
+  app.redoTimes.length = 0;
   app.dirty = true;
 }
 
 function appUndo() {
   if (!app.undo.length) return;
   app.redo.push(JSON.stringify(app.doc));
+  app.redoTimes.push(Date.now());
+  app.undoTimes.pop();
   app.doc = JSON.parse(app.undo.pop());
   $('appName').value = app.doc.name || 'my_apparatus';
   app.sel = null; app.selKind = null; app.pipeStart = null;
@@ -64,6 +80,8 @@ function appUndo() {
 function appRedo() {
   if (!app.redo.length) return;
   app.undo.push(JSON.stringify(app.doc));
+  app.undoTimes.push(Date.now());
+  app.redoTimes.pop();
   app.doc = JSON.parse(app.redo.pop());
   $('appName').value = app.doc.name || 'my_apparatus';
   app.sel = null; app.selKind = null; app.pipeStart = null;
@@ -79,6 +97,7 @@ function appSetDoc(doc) {
   app.doc.parts = Array.isArray(app.doc.parts) ? app.doc.parts : [];
   app.doc.pipes = Array.isArray(app.doc.pipes) ? app.doc.pipes : [];
   app.undo.length = 0; app.redo.length = 0;
+  app.undoTimes.length = 0; app.redoTimes.length = 0;
   app.sel = null; app.selKind = null; app.pipeStart = null;
   app.tool = 'select';
   $('appName').value = app.doc.name || 'my_apparatus';
@@ -219,6 +238,18 @@ function renderLibrary() {
   all.textContent = 'Все · ' + (app.library.parts || []).length;
   all.onclick = () => { app.cat = 'all'; renderLibrary(); };
   cats.appendChild(all);
+  const fav = document.createElement('button');
+  fav.className = 'cat-chip' + (app.cat === 'fav' ? ' active' : '');
+  fav.textContent = '★ Избранное · ' + app.fav.size;
+  fav.onclick = () => { app.cat = 'fav'; renderLibrary(); };
+  cats.appendChild(fav);
+  if (app.recent.length) {
+    const rec = document.createElement('button');
+    rec.className = 'cat-chip' + (app.cat === 'recent' ? ' active' : '');
+    rec.textContent = 'Недавние';
+    rec.onclick = () => { app.cat = 'recent'; renderLibrary(); };
+    cats.appendChild(rec);
+  }
   for (const c of app.library.categories || []) {
     const b = document.createElement('button');
     b.className = 'cat-chip' + (app.cat === c.id ? ' active' : '');
@@ -227,9 +258,12 @@ function renderLibrary() {
     cats.appendChild(b);
   }
   const q = app.search.toLowerCase();
-  const list = (app.library.parts || []).filter(p =>
-    (app.cat === 'all' || p.cat === app.cat) &&
-    (!q || (p.label || '').toLowerCase().includes(q)));
+  let pool = (app.library.parts || []).slice();
+  if (app.cat === 'fav') pool = pool.filter(p => app.fav.has(p.id));
+  else if (app.cat === 'recent') {
+    pool = app.recent.map(id => pool.find(p => p.id === id)).filter(Boolean);
+  } else if (app.cat !== 'all') pool = pool.filter(p => p.cat === app.cat);
+  const list = pool.filter(p => !q || (p.label || '').toLowerCase().includes(q));
   for (const p of list) {
     const b = document.createElement('button');
     b.className = 'app-part-card';
@@ -237,12 +271,18 @@ function renderLibrary() {
       ' — клик: добавить, двойной клик: заменить выбранную';
     b.innerHTML = '<img loading="lazy" src="/api/part?thumb=1&id=' +
       encodeURIComponent(p.id) + '" alt="">' +
-      '<span>' + esc(p.label) + '</span>';
+      '<span>' + esc(p.label) + '</span>' +
+      '<em class="star" title="В избранное">' + (app.fav.has(p.id) ? '★' : '☆') + '</em>';
     b.draggable = true;
     b.ondragstart = (ev) => {
       appPartDragId = p.id;
       ev.dataTransfer.effectAllowed = 'copy';
       ev.dataTransfer.setData('text/plain', p.id);
+    };
+    b.querySelector('.star').onclick = (ev) => {
+      ev.stopPropagation();
+      toggleFav(p.id);
+      renderLibrary();
     };
     let clickTimer = null;
     b.onclick = () => {
@@ -257,6 +297,16 @@ function renderLibrary() {
     grid.appendChild(b);
   }
   if (!list.length) grid.innerHTML = '<div class="hint-small">Ничего не найдено</div>';
+}
+
+function toggleFav(id) {
+  if (app.fav.has(id)) app.fav.delete(id); else app.fav.add(id);
+  try { localStorage.setItem(APP_FAV, JSON.stringify([...app.fav])); } catch (e) { /* ignore */ }
+}
+
+function rememberPart(id) {
+  app.recent = [id, ...app.recent.filter(x => x !== id)].slice(0, 12);
+  try { localStorage.setItem(APP_RECENT, JSON.stringify(app.recent)); } catch (e) { /* ignore */ }
 }
 
 async function importParts() {
@@ -319,10 +369,11 @@ function addPartAt(partId, at) {
     id: 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
     partId, label: meta.label,
     x: spot.x, y: spot.y, w, h, rot: 0, opacity: 100,
-    flipX: false, flipY: false,
+    flipX: false, flipY: false, hidden: false,
   };
   app.doc.parts.push(p);
   app.sel = p.id; app.selKind = 'part';
+  rememberPart(partId);
   renderApp();
   return p;
 }
@@ -343,6 +394,7 @@ function replaceSelectedPart(partId) {
 function selectApp(kind, id) {
   app.selKind = kind;
   app.sel = id;
+  if (kind === 'part') app.selGroup = null;
   renderApp();
 }
 
@@ -387,6 +439,8 @@ function renderAppCanvasOnly() {
   cv.classList.toggle('pipe-mode', app.tool === 'pipe');
 
   for (const pipe of appPipes()) {
+    const pa = appPartById(pipe.from.part), pb = appPartById(pipe.to.part);
+    if ((pa && pa.hidden) || (pb && pb.hidden)) continue;
     const d = pipePathD(pipe);
     if (!d) continue;
     const hit = document.createElementNS('http://www.w3.org/2000/svg', 'path');
@@ -418,6 +472,7 @@ function renderAppCanvasOnly() {
   }
 
   for (const p of appParts()) {
+    if (p.hidden) continue;
     const el = document.createElement('div');
     el.className = 'app-part' + (app.selKind === 'part' && app.sel === p.id ? ' selected' : '');
     el.dataset.id = p.id;
@@ -513,70 +568,124 @@ let appLayerDragId = null;
 function renderAppLayers() {
   const ul = $('appLayers');
   ul.innerHTML = '';
-  const rows = [];
-  appParts().forEach((p, i) => rows.push({ kind: 'part', id: p.id, title: p.label,
-    sub: 'P' + (i + 1) }));
-  appPipes().forEach((p, i) => rows.push({ kind: 'pipe', id: p.id,
-    title: 'Труба ' + (i + 1), sub: 'T' }));
   const flt = (app.layerFilter || '').trim().toLowerCase();
-  const shown = flt ? rows.filter(r => r.title.toLowerCase().includes(flt)) : rows;
-  rows.length = 0;
-  rows.push(...shown);
-  rows.reverse();
-  for (const r of rows) {
-    const li = document.createElement('li');
-    li.className = (app.sel === r.id ? 'active ' : '');
-    li.innerHTML = '<span class="t">' + r.sub + '</span>' +
-      '<span class="n">' + esc(r.title) + '</span>';
-    li.onclick = () => selectApp(r.kind, r.id);
-    li.oncontextmenu = (ev) => {
-      ev.preventDefault();
-      selectApp(r.kind, r.id);
-      if (r.kind === 'part') {
-        const p = appPartById(r.id);
-        showCtxMenu(ev.clientX, ev.clientY, [
-          { label: 'Копия', action: duplicateAppPart },
-          { label: 'Отразить ↔', action: () => { appPush(); p.flipX = !p.flipX; renderApp(); } },
-          { label: 'Отразить ↕', action: () => { appPush(); p.flipY = !p.flipY; renderApp(); } },
-          { label: 'Выше', action: () => moveAppPart(p, +1) },
-          { label: 'Ниже', action: () => moveAppPart(p, -1) },
-          { sep: true },
-          { label: 'Удалить', danger: true, action: deleteAppSelection },
-        ]);
-      } else {
-        showCtxMenu(ev.clientX, ev.clientY, [
-          { label: 'Удалить трубу', danger: true, action: deleteAppSelection },
-        ]);
-      }
-    };
-    if (r.kind === 'part') {
-      li.draggable = true;
-      li.title = 'Перетащите, чтобы изменить порядок';
-      li.ondragstart = (ev) => {
-        appLayerDragId = r.id;
-        ev.dataTransfer.effectAllowed = 'move';
-        ev.dataTransfer.setData('text/plain', r.id);
-      };
-      li.ondragover = (ev) => { ev.preventDefault(); li.classList.add('drop'); };
-      li.ondragleave = () => li.classList.remove('drop');
-      li.ondrop = (ev) => {
-        ev.preventDefault();
-        li.classList.remove('drop');
-        const id = appLayerDragId || ev.dataTransfer.getData('text/plain');
-        if (id && id !== r.id) {
-          const box = li.getBoundingClientRect();
-          const rows = [...ul.children];
-          const fromRow = rows.findIndex(x => x.dataset.id === id);
-          const toRow = rows.indexOf(li);
-          let above = ev.clientY < box.top + box.height / 2;
-          if (Math.abs(ev.clientY - (box.top + box.height / 2)) < 3)
-            above = fromRow > toRow;
-          reorderAppPart(id, r.id, above);
+  const parts = appParts().slice().reverse().filter(p =>
+    !flt || (p.label || '').toLowerCase().includes(flt) ||
+    (p.group || '').toLowerCase().includes(flt));
+  const groups = new Map();
+  const order = [];
+  for (const p of parts) {
+    const g = p.group || '';
+    if (!groups.has(g)) { groups.set(g, []); order.push(g); }
+    groups.get(g).push(p);
+  }
+  for (const g of order) {
+    const list = groups.get(g);
+    if (g) {
+      const collapsed = app.collapsed.has(g) && !flt;
+      const hdr = document.createElement('li');
+      hdr.className = 'group-row' + (app.selGroup === g ? ' active' : '');
+      hdr.innerHTML = '<span class="arrow">' + (collapsed ? '▸' : '▾') + '</span>' +
+        '<span class="n">' + esc(g) + '</span><span class="cnt">' + list.length + '</span>';
+      hdr.onclick = (ev) => {
+        if (ev.target.classList.contains('arrow')) {
+          if (app.collapsed.has(g)) app.collapsed.delete(g);
+          else app.collapsed.add(g);
+          renderAppLayers();
+          return;
         }
+        app.selGroup = g;
+        app.sel = list[0] ? list[0].id : null;
+        app.selKind = 'part';
+        renderApp();
       };
+      hdr.ondragover = (ev) => { ev.preventDefault(); hdr.classList.add('drop'); };
+      hdr.ondragleave = () => hdr.classList.remove('drop');
+      hdr.ondrop = (ev) => {
+        ev.preventDefault(); hdr.classList.remove('drop');
+        const id = appLayerDragId || ev.dataTransfer.getData('text/plain');
+        if (id) assignAppGroup(id, g);
+      };
+      ul.appendChild(hdr);
+      if (collapsed) continue;
     }
+    for (const p of list) ul.appendChild(appLayerRow(p));
+  }
+  for (let i = appPipes().length - 1; i >= 0; i--) {
+    const p = appPipes()[i];
+    const title = 'Труба ' + (i + 1);
+    if (flt && !title.toLowerCase().includes(flt)) continue;
+    const li = document.createElement('li');
+    li.className = app.sel === p.id ? 'active ' : '';
+    li.innerHTML = '<span class="t">T</span><span class="n">' + esc(title) + '</span>';
+    li.onclick = () => selectApp('pipe', p.id);
+    li.oncontextmenu = (ev) => {
+      ev.preventDefault(); selectApp('pipe', p.id);
+      showCtxMenu(ev.clientX, ev.clientY, [
+        { label: 'Удалить трубу', danger: true, action: deleteAppSelection },
+      ]);
+    };
     ul.appendChild(li);
   }
+}
+
+function appLayerRow(p) {
+  const li = document.createElement('li');
+  li.className = (app.sel === p.id ? 'active ' : '');
+  li.dataset.id = p.id;
+  li.draggable = true;
+  li.title = 'Перетащите, чтобы изменить порядок';
+  li.innerHTML = '<span class="t">P</span><span class="n">' + esc(p.label || '') +
+    '</span><span class="eye" title="Показать/скрыть">' +
+    (p.hidden ? '○' : '●') + '</span>';
+  li.onclick = () => { app.selGroup = null; selectApp('part', p.id); };
+  li.querySelector('.eye').onclick = (ev) => {
+    ev.stopPropagation();
+    p.hidden = !p.hidden;
+    renderApp();
+  };
+  li.oncontextmenu = (ev) => {
+    ev.preventDefault();
+    selectApp('part', p.id);
+    showCtxMenu(ev.clientX, ev.clientY, [
+      { label: 'Копия', action: duplicateAppPart },
+      { label: 'Отразить ↔', action: () => { appPush(); p.flipX = !p.flipX; renderApp(); } },
+      { label: 'Отразить ↕', action: () => { appPush(); p.flipY = !p.flipY; renderApp(); } },
+      { label: 'Выше', action: () => moveAppPart(p, +1) },
+      { label: 'Ниже', action: () => moveAppPart(p, -1) },
+      { sep: true },
+      { label: 'Удалить', danger: true, action: deleteAppSelection },
+    ]);
+  };
+  li.ondragstart = (ev) => {
+    appLayerDragId = p.id;
+    ev.dataTransfer.effectAllowed = 'move';
+    ev.dataTransfer.setData('text/plain', p.id);
+  };
+  li.ondragover = (ev) => { ev.preventDefault(); li.classList.add('drop'); };
+  li.ondragleave = () => li.classList.remove('drop');
+  li.ondrop = (ev) => {
+    ev.preventDefault(); li.classList.remove('drop');
+    const id = appLayerDragId || ev.dataTransfer.getData('text/plain');
+    if (!id || id === p.id) return;
+    const box = li.getBoundingClientRect();
+    const rows = [...document.querySelectorAll('#appLayers li[data-id]')];
+    const fromRow = rows.findIndex(x => x.dataset.id === id);
+    const toRow = rows.findIndex(x => x.dataset.id === p.id);
+    let above = ev.clientY < box.top + box.height / 2;
+    if (Math.abs(ev.clientY - (box.top + box.height / 2)) < 3)
+      above = fromRow > toRow;
+    reorderAppPart(id, p.id, above);
+  };
+  return li;
+}
+
+function assignAppGroup(id, g) {
+  const p = appPartById(id);
+  if (!p) return;
+  appPush();
+  p.group = g;
+  renderApp();
 }
 
 function reorderAppPart(id, targetId, above) {
@@ -623,7 +732,9 @@ function startMove(e, p) {
     renderAppCanvasOnly();
   }
   $('appCanvas').classList.add('dragging');
-  appDrag = { mode: 'move', p, sx: e.clientX, sy: e.clientY, ox: p.x, oy: p.y };
+  const items = (p.group ? app.doc.parts.filter(x => x.group === p.group) : [p])
+    .map(x => ({ p: x, ox: x.x, oy: x.y }));
+  appDrag = { mode: 'move', p, items, sx: e.clientX, sy: e.clientY, ox: p.x, oy: p.y };
   window.addEventListener('pointermove', appDragMove);
   window.addEventListener('pointerup', appDragEnd, { once: true });
 }
@@ -660,8 +771,12 @@ function appDragMove(e) {
   const dy = (e.clientY - appDrag.sy) / app.zoom;
   const p = appDrag.p;
   if (appDrag.mode === 'move') {
-    p.x = Math.round((appDrag.ox + dx) / 5) * 5;
-    p.y = Math.round((appDrag.oy + dy) / 5) * 5;
+    const dx = (e.clientX - appDrag.sx) / app.zoom;
+    const dy = (e.clientY - appDrag.sy) / app.zoom;
+    for (const it of appDrag.items) {
+      it.p.x = Math.round((it.ox + dx) / 5) * 5;
+      it.p.y = Math.round((it.oy + dy) / 5) * 5;
+    }
   } else if (appDrag.mode === 'rotate') {
     const pt = appPoint(e);
     let deg = Math.atan2(pt.y - appDrag.cy, pt.x - appDrag.cx) * 180 / Math.PI -
@@ -764,6 +879,9 @@ function renderAppInspector() {
     const g = group('Деталь');
     g.appendChild(row('Название', inpText(part.label || '', v => {
       part.label = v; renderAppLayers(); snapshotAppSoon();
+    })));
+    g.appendChild(row('Подсборка', inpText(part.group || '', v => {
+      part.group = v; renderAppLayers(); snapshotAppSoon();
     })));
     const pos = document.createElement('div');
     pos.className = 'row';
@@ -1004,6 +1122,7 @@ async function flattenBlob() {
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   for (const pipe of appPipes()) {
+    if (appPartById(pipe.from.part)?.hidden || appPartById(pipe.to.part)?.hidden) continue;
     const pts = pipePoints(pipe);
     if (!pts.length) continue;
     ctx.strokeStyle = pipe.color || '#9AA7B8';
@@ -1026,6 +1145,7 @@ async function flattenBlob() {
     }
   }
   for (const p of appParts()) {
+    if (p.hidden) continue;
     let img;
     try { img = await partImage(p.partId); } catch (e) { continue; }
     ctx.save();
@@ -1070,6 +1190,7 @@ async function insertAppGroup() {
     const groupName = 'apparatus_' + sanitizeName(app.doc.name || 'apparatus');
     const used = new Map();
     for (const p of appParts()) {
+      if (p.hidden) continue;
       let img;
       try { img = await partImage(p.partId); } catch (e) { continue; }
       let base = used.get(p.partId + (p.flipX || p.flipY ? '|flip' : ''));
@@ -1096,6 +1217,7 @@ async function insertAppGroup() {
       });
     }
     for (const pipe of appPipes()) {
+      if (appPartById(pipe.from.part)?.hidden || appPartById(pipe.to.part)?.hidden) continue;
       const blob = await pipeBlob(pipe);
       if (!blob) continue;
       const img = await loadImage(URL.createObjectURL(blob));
@@ -1191,6 +1313,7 @@ function initApparatus() {
   $('appSave').onclick = saveApp;
   $('appUndo').onclick = appUndo;
   $('appRedo').onclick = appRedo;
+  $('appHistory').onclick = showHistory;
   $('appOpen').onclick = () => { $('appOpenModal').hidden = false; loadApparatusList(); };
   $('appOpenClose').onclick = () => { $('appOpenModal').hidden = true; };
   $('appImport').onclick = importParts;

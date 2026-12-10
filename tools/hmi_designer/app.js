@@ -148,7 +148,12 @@ const state = {
   layerFilter: '',
   styleClip: null,
   customGuides: [],
+  recentColors: [],
+  lastColorInput: null,
 };
+try {
+  state.recentColors = JSON.parse(localStorage.getItem('hmi.recentColors.v1') || '[]');
+} catch (e) { /* ignore */ }
 
 let snapshotTimer = null;
 let autosaveTimer = null;
@@ -391,13 +396,70 @@ function resetTabs() {
   const base = projectBase();
   state.tabs = MODE_TABS.map((m) => ({
     key: m.key, auto: true, name: base + '_' + m.key,
-    layout: newLayout(base + '_' + m.key), undo: [], redo: [],
+    layout: newLayout(base + '_' + m.key),
+    undo: [], redo: [], undoTimes: [], redoTimes: [],
   }));
   state.mode = 0;
   state.layout = state.tabs[0].layout;
   state.sel = null;
   state.selSet = new Set();
   updateModeBar();
+}
+
+function showHistory() {
+  const list = $('historyList');
+  list.innerHTML = '';
+  const inApp = document.body.classList.contains('apparatus-view');
+  const undos = inApp ? app.undo : undoStack();
+  const times = inApp ? (app.undoTimes || []) : (currentTab() ? currentTab().undoTimes : []);
+  if (!undos.length) {
+    list.innerHTML = '<div class="hint-small">История пуста</div>';
+  } else {
+    for (let i = undos.length - 1; i >= 0; i--) {
+      let layers = 0;
+      try { layers = (JSON.parse(undos[i]).layers || []).length; } catch (e) { /* ignore */ }
+      const b = document.createElement('button');
+      b.className = 'history-row';
+      const t = times[i] ? new Date(times[i]).toLocaleTimeString('ru-RU') : '';
+      b.innerHTML = '<span>#' + (i + 1) + ' · ' + layers + ' слоёв</span><em>' + t + '</em>';
+      b.onclick = () => {
+        $('historyModal').hidden = true;
+        if (inApp) restoreAppHistory(i); else restoreScreenHistory(i);
+      };
+      list.appendChild(b);
+    }
+  }
+  $('historyModal').hidden = false;
+}
+
+function restoreScreenHistory(i) {
+  const t = currentTab();
+  if (!t || i < 0 || i >= t.undo.length) return;
+  const old = t.undo.slice();
+  const oldTimes = (t.undoTimes || []).slice();
+  const target = old[i];
+  t.undo = old.slice(0, i);
+  t.undoTimes = oldTimes.slice(0, i);
+  t.redo = old.slice(i + 1).reverse();
+  t.redoTimes = oldTimes.slice(i + 1).reverse();
+  restoreLayout(target);
+  setStatus('История: состояние #' + (i + 1), 'ok');
+}
+
+function restoreAppHistory(i) {
+  if (!app || i < 0 || i >= app.undo.length) return;
+  const old = app.undo.slice();
+  const oldTimes = (app.undoTimes || []).slice();
+  const target = old[i];
+  app.undo = old.slice(0, i);
+  app.undoTimes = oldTimes.slice(0, i);
+  app.redo = old.slice(i + 1).reverse();
+  app.redoTimes = oldTimes.slice(i + 1).reverse();
+  app.doc = JSON.parse(target);
+  $('appName').value = app.doc.name || 'my_apparatus';
+  app.sel = null; app.selKind = null; app.pipeStart = null;
+  renderApp();
+  setStatus('История аппарата: состояние #' + (i + 1), 'ok');
 }
 
 function updateHistoryButtons() {
@@ -407,12 +469,15 @@ function updateHistoryButtons() {
 }
 
 function pushHistory() {
+  const t = currentTab();
   const us = undoStack(), rs = redoStack();
   const s = JSON.stringify(state.layout);
   if (us.length && us[us.length - 1] === s) return;
   us.push(s);
-  if (us.length > 100) us.shift();
+  if (t) { t.undoTimes = t.undoTimes || []; t.undoTimes.push(Date.now()); }
+  if (us.length > 100) { us.shift(); if (t) t.undoTimes.shift(); }
   rs.length = 0;
+  if (t) { t.redoTimes = t.redoTimes || []; t.redoTimes.length = 0; }
   updateHistoryButtons();
 }
 
@@ -443,16 +508,22 @@ function restoreLayout(s) {
 
 function undo() {
   if (snapshotTimer) { clearTimeout(snapshotTimer); snapshotTimer = null; }
+  const t = currentTab();
   const us = undoStack(), rs = redoStack();
   if (!us.length) return;
   rs.push(JSON.stringify(state.layout));
+  if (t) { t.redoTimes = t.redoTimes || []; t.redoTimes.push(Date.now()); }
+  if (t) { t.undoTimes = t.undoTimes || []; t.undoTimes.pop(); }
   restoreLayout(us.pop());
 }
 function redo() {
   if (snapshotTimer) { clearTimeout(snapshotTimer); snapshotTimer = null; }
+  const t = currentTab();
   const us = undoStack(), rs = redoStack();
   if (!rs.length) return;
   us.push(JSON.stringify(state.layout));
+  if (t) { t.undoTimes = t.undoTimes || []; t.undoTimes.push(Date.now()); }
+  if (t) { t.redoTimes = t.redoTimes || []; t.redoTimes.pop(); }
   restoreLayout(rs.pop());
 }
 
@@ -524,7 +595,7 @@ async function restoreAutosave() {
       key: MODE_TABS[i] ? MODE_TABS[i].key : 'mode' + i,
       name: t.name, auto: t.auto === true,
       layout: normalizeLayout(t.layout),
-      undo: [], redo: [],
+      undo: [], redo: [], undoTimes: [], redoTimes: [],
     }));
     while (state.tabs.length < MODE_TABS.length) {
       const i = state.tabs.length;
@@ -532,7 +603,7 @@ async function restoreAutosave() {
       state.tabs.push({ key: MODE_TABS[i].key, auto: true,
         name: base + '_' + MODE_TABS[i].key,
         layout: newLayout(base + '_' + MODE_TABS[i].key),
-        undo: [], redo: [] });
+        undo: [], redo: [], undoTimes: [], redoTimes: [] });
     }
     state.mode = clamp(Number(data.mode) || 0, 0, state.tabs.length - 1);
     state.layout = state.tabs[state.mode].layout;
@@ -1199,12 +1270,95 @@ function inpArea(value, onchange) {
   i.oninput = () => onchange(i.value);
   return i;
 }
+function rememberColor(hex) {
+  if (!/^#[0-9a-f]{6}$/i.test(hex || '')) return;
+  state.recentColors = [hex, ...state.recentColors.filter(c => c.toLowerCase() !== hex.toLowerCase())]
+    .slice(0, 12);
+  try { localStorage.setItem('hmi.recentColors.v1', JSON.stringify(state.recentColors)); }
+  catch (e) { /* ignore */ }
+  renderRecentPalette();
+}
+
+function renderRecentPalette() {
+  const el = $('recentPalette');
+  if (!el) return;
+  el.innerHTML = '';
+  for (const c of state.recentColors) {
+    const b = document.createElement('button');
+    b.className = 'recent-swatch';
+    b.style.background = c;
+    b.title = c + ' — применить к последнему полю цвета';
+    b.onclick = () => {
+      const t = state.lastColorInput;
+      if (t) {
+        t.input.value = c;
+        t.onchange(c);
+      } else {
+        navigator.clipboard && navigator.clipboard.writeText(c);
+        setStatus('Цвет скопирован: ' + c, 'ok');
+      }
+    };
+    el.appendChild(b);
+  }
+}
+
 function inpColor(value, onchange) {
+  const wrap = document.createElement('div');
+  wrap.className = 'color-field';
   const i = document.createElement('input');
   i.type = 'color';
   i.value = value || '#ffffff';
-  i.oninput = () => onchange(i.value);
-  return i;
+  i.onfocus = () => { state.lastColorInput = { input: i, onchange }; };
+  i.oninput = () => { rememberColor(i.value); onchange(i.value); };
+  wrap.appendChild(i);
+  const eye = document.createElement('button');
+  eye.type = 'button';
+  eye.className = 'eyedropper';
+  eye.textContent = '◎';
+  eye.title = 'Пипетка: взять цвет с экрана';
+  eye.onclick = async (ev) => {
+    ev.preventDefault();
+    if (!window.EyeDropper) {
+      setStatus('Пипетка не поддерживается этим браузером', 'err');
+      return;
+    }
+    try {
+      const res = await new window.EyeDropper().open();
+      const hex = res.sRGBHex;
+      i.value = hex;
+      rememberColor(hex);
+      state.lastColorInput = { input: i, onchange };
+      onchange(hex);
+    } catch (e) { /* отменено */ }
+  };
+  wrap.appendChild(eye);
+  return wrap;
+}
+
+function appendRecentColors() {
+  if (!state.recentColors.length) return;
+  const g = group('Недавние цвета');
+  const row = document.createElement('div');
+  row.className = 'recent-colors';
+  for (const c of state.recentColors) {
+    const b = document.createElement('button');
+    b.className = 'recent-swatch';
+    b.style.background = c;
+    b.title = c;
+    b.onclick = () => {
+      const t = state.lastColorInput;
+      if (t) {
+        t.input.value = c;
+        t.onchange(c);
+      } else {
+        navigator.clipboard && navigator.clipboard.writeText(c);
+        setStatus('Цвет скопирован: ' + c, 'ok');
+      }
+    };
+    row.appendChild(b);
+  }
+  g.appendChild(row);
+  inspector.appendChild(g);
 }
 function inpSelect(options, value, onchange) {
   const s = document.createElement('select');
@@ -1247,10 +1401,16 @@ function commit(l, listOnly) {
 function renderInspector() {
   inspector.innerHTML = '';
   const selected = selectedLayers();
-  if (selected.length > 1) return renderMultiInspector(selected);
+  if (selected.length > 1) {
+    renderMultiInspector(selected);
+    return;
+  }
 
   const l = getSel();
-  if (!l) return renderCanvasInspector();
+  if (!l) {
+    renderCanvasInspector();
+    return;
+  }
 
   /* --- общие свойства --- */
   const common = group('Положение');
@@ -3005,6 +3165,7 @@ async function openLayout(name) {
     if (t) {
       t.name = name; t.auto = false; t.layout = normalizeLayout(j.layout);
       t.undo = []; t.redo = [];
+      t.undoTimes = []; t.redoTimes = [];
     }
     state.layout = t.layout;
     state.layout.name = name;
@@ -3191,6 +3352,7 @@ function duplicateMode() {
   state.tabs[i].auto = true;
   state.tabs[i].name = copy.name;
   state.tabs[i].undo = []; state.tabs[i].redo = [];
+  state.tabs[i].undoTimes = []; state.tabs[i].redoTimes = [];
   switchMode(i);
   $('projectModal').hidden = true;
   setStatus('Режим «' + MODE_TABS[i].name + '» получил копию текущей схемы', 'ok');
@@ -3474,6 +3636,8 @@ $('validateClose').onclick = () => { $('validateModal').hidden = true; };
 $('btnPreview').onclick = togglePreview;
 $('btnHelp').onclick = () => { $('helpModal').hidden = false; };
 $('helpClose').onclick = () => { $('helpModal').hidden = true; };
+$('btnHistory').onclick = showHistory;
+$('historyClose').onclick = () => { $('historyModal').hidden = true; };
 $('layerSearch').oninput = () => {
   state.layerFilter = $('layerSearch').value;
   renderLayers();
@@ -3532,6 +3696,7 @@ async function boot() {
   renderAll();
   fitZoom();
   drawRulers();
+  renderRecentPalette();
   $('btnGrid').classList.toggle('active', state.grid);
   $('btnSnap').classList.toggle('active', !!state.snap);
   $('btnSafe').classList.toggle('active', state.safeArea || !!state.layout.canvas.safe);

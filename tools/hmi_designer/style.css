@@ -246,6 +246,14 @@ h3:first-child { margin-top: 2px; }
 }
 .help-grid b { color: var(--text); font-weight: 500; }
 
+.history-list { max-height: 360px; overflow: auto; }
+.history-row {
+  display: flex; justify-content: space-between; width: 100%;
+  padding: 7px 9px; margin-bottom: 5px; text-align: left;
+  background: var(--panel2); border-radius: 8px; font-size: 12px;
+}
+.history-row em { font-style: normal; color: var(--muted); }
+
 .stage-wrap.panning { cursor: grabbing; }
 body.space-pan .stage-wrap { cursor: grab; }
 .canvas.pixel::after {
@@ -448,6 +456,18 @@ body.dragging .sel .h { border-color: rgba(34, 211, 238, .45); }
 }
 .row textarea { resize: vertical; min-height: 42px; }
 .row input[type="color"] { width: 42px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: 7px; background: #0b121b; }
+.color-field { display: flex; align-items: center; gap: 4px; flex: 1; }
+.color-field input[type="color"] { flex: none; }
+.eyedropper {
+  padding: 3px 6px; font-size: 13px; line-height: 1; color: var(--muted);
+  border-radius: 6px;
+}
+.eyedropper:hover { color: var(--cyan); border-color: var(--cyan); }
+.recent-colors { display: flex; flex-wrap: wrap; gap: 5px; }
+.recent-swatch {
+  width: 22px; height: 22px; padding: 0; border-radius: 6px;
+  border: 1px solid #ffffff33; cursor: pointer;
+}
 .row input[type="range"] { flex: 1; }
 .row input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); }
 .row .val { width: 40px; text-align: right; color: var(--muted); font-size: 12px; }
@@ -540,7 +560,11 @@ body.dragging .sel .h { border-color: rgba(34, 211, 238, .45); }
 .app-part-card {
   display: flex; flex-direction: column; align-items: center; gap: 2px;
   padding: 4px; min-height: 74px; background: #0a121c;
-  border: 1px solid var(--line); border-radius: 8px;
+  border: 1px solid var(--line); border-radius: 8px; position: relative;
+}
+.app-part-card .star {
+  position: absolute; top: 1px; right: 4px; font-style: normal;
+  color: #ffd166; font-size: 12px; z-index: 2;
 }
 .app-part-card:hover { border-color: var(--cyan); }
 .app-part-card img {

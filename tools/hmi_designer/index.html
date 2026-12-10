@@ -38,6 +38,7 @@
     <button id="btnSafe" class="icon toggle" title="Показать кнопку «назад»">◄</button>
     <button id="btnPreview" class="icon toggle" title="Просмотр с имитацией данных">▶</button>
     <button id="btnCheck" class="icon" title="Проверить схему">✓</button>
+    <button id="btnHistory" class="icon" title="История изменений">↺</button>
     <button id="btnHelp" class="icon" title="Горячие клавиши (F1)">?</button>
   </div>
 
@@ -64,6 +65,9 @@
       + PNG / SVG
       <input type="file" id="fileAssets" multiple accept=".png,.svg,image/png,image/svg+xml">
     </label>
+
+    <h3>Недавние цвета</h3>
+    <div id="recentPalette" class="recent-colors"></div>
 
     <h3>Слои</h3>
     <input id="layerSearch" class="app-search" placeholder="Поиск слоёв…">
@@ -122,6 +126,7 @@
       <button id="appSave">Сохранить</button>
       <button id="appUndo" class="icon" title="Отменить (Ctrl+Z)">↶</button>
       <button id="appRedo" class="icon" title="Повторить">↷</button>
+      <button id="appHistory" class="icon" title="История изменений">↺</button>
       <button id="appPipe" class="ghost" title="Соединить две детали трубой">Труба</button>
       <span class="spacer"></span>
       <button id="appFlat" class="ghost" title="Вставить собранный аппарат одним PNG">PNG в экран</button>
@@ -239,6 +244,15 @@
 
 <!-- Контекстное меню -->
 <div id="ctxMenu" class="ctxmenu" hidden></div>
+
+<!-- История -->
+<div class="modal" id="historyModal" hidden>
+  <div class="modal-card">
+    <h3>История изменений</h3>
+    <div id="historyList" class="history-list"></div>
+    <div class="modal-actions"><button class="ghost" id="historyClose">Закрыть</button></div>
+  </div>
+</div>
 
 <!-- Горячие клавиши -->
 <div class="modal" id="helpModal" hidden>
