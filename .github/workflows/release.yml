@@ -62,7 +62,10 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$OTA_SIGNING_KEY" || { echo "OTA_SIGNING_KEY не задан в секретах"; exit 1; }
-          pip install -q "cryptography==50.0.2"
+          python -m pip install -q "cryptography==50.0.2" || {
+            python -m ensurepip --upgrade
+            python -m pip install -q "cryptography==50.0.2"
+          }
           KEY="$RUNNER_TEMP/ota_sign_private.pem"
           printf '%s\n' "$OTA_SIGNING_KEY" > "$KEY"
           python tools/sign_firmware.py sign build/automatika_v2.bin \
