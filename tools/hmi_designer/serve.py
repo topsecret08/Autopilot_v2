@@ -115,6 +115,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.api_save()
         if u.path == "/api/export":
             return self.api_export()
+        if u.path == "/api/delete":
+            return self.api_delete()
         send(self, 404, {"error": "not found"})
 
     def read_json(self):
@@ -171,6 +173,22 @@ class Handler(BaseHTTPRequestHandler):
                 if f.name not in keep:
                     f.unlink()
             send(self, 200, {"ok": True, "dir": str(d.relative_to(ROOT)).replace("\\", "/")})
+        except ValueError as e:
+            send(self, 400, {"error": str(e)})
+        except Exception as e:
+            send(self, 500, {"error": str(e)})
+
+    def api_delete(self):
+        try:
+            body = self.read_json()
+            name = str(body.get("name") or "")
+            if not NAME_RE.match(name):
+                return send(self, 400, {"error": "bad name"})
+            d = LAYOUTS / name
+            if not d.is_dir():
+                return send(self, 404, {"error": "layout not found"})
+            shutil.rmtree(d)
+            send(self, 200, {"ok": True})
         except ValueError as e:
             send(self, 400, {"error": str(e)})
         except Exception as e:

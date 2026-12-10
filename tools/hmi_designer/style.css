@@ -36,6 +36,7 @@ body {
   padding: 0 14px;
   background: var(--panel);
   border-bottom: 1px solid var(--line);
+  overflow-x: auto;
 }
 .brand {
   display: flex; align-items: center; gap: 8px;
@@ -75,6 +76,11 @@ button.danger { border-color: #6b2330; color: #ffb4be; }
 .zoom { display: flex; gap: 4px; }
 .zoom button { padding: 6px 9px; font-size: 12px; color: var(--muted); }
 .zoom button.active { color: var(--text); border-color: var(--accent); }
+
+.toolgroup { display: flex; gap: 4px; }
+.toolgroup .icon { padding: 6px 9px; font-size: 14px; color: var(--muted); }
+.toolgroup .icon.toggle.active { color: var(--text); border-color: var(--accent); }
+.toolgroup .icon:disabled { opacity: .35; cursor: default; }
 
 /* ---------- layout ---------- */
 main {
@@ -139,7 +145,10 @@ h3:first-child { margin-top: 2px; }
 .layers li.sel { border-color: var(--accent); }
 .layers li .t { color: var(--muted); font-size: 10px; text-transform: uppercase; }
 .layers li .n { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.layers li .eye { color: var(--muted); }
+.layers li .eye, .layers li .lock {
+  cursor: pointer; color: var(--muted); font-size: 12px; width: 16px; text-align: center;
+}
+.layers li .eye:hover, .layers li .lock:hover { color: var(--text); }
 .layers li.hidden { opacity: .45; }
 
 /* ---------- stage ---------- */
@@ -166,6 +175,14 @@ h3:first-child { margin-top: 2px; }
 .canvas {
   position: absolute; inset: 0; overflow: hidden; border-radius: 6px;
   background: #0B1118;
+}
+.canvas.grid {
+  background-image:
+    linear-gradient(rgba(255,255,255,.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,.045) 1px, transparent 1px),
+    linear-gradient(rgba(255,255,255,.09) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,.09) 1px, transparent 1px);
+  background-size: 20px 20px, 20px 20px, 100px 100px, 100px 100px;
 }
 .stage-hint { margin-top: 10px; color: var(--muted); font-size: 12px; }
 
@@ -237,5 +254,7 @@ h3:first-child { margin-top: 2px; }
 .modal-card { width: 420px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
 .modal-card h3 { margin-top: 0; }
 .open-list { max-height: 300px; overflow: auto; margin-bottom: 12px; }
-.open-list button { display: block; width: 100%; text-align: left; margin-bottom: 6px; }
+.open-row { display: flex; gap: 6px; margin-bottom: 6px; }
+.open-row button:first-child { flex: 1; text-align: left; }
+.open-row button.danger { padding: 6px 10px; }
 .modal-actions { display: flex; justify-content: flex-end; }

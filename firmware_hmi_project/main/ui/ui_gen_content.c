@@ -2641,6 +2641,12 @@ static void recipes_fill(screen_ctx_t *c, lv_obj_t *body){
 
 static char s_screen_choices[16][64];
 
+static void settings_refresh_cb(lv_timer_t *t)
+{
+    (void)t;
+    if (s_ctx && s_ctx->id == UI_GEN_SETTINGS) settings_show(s_ctx, 4);
+}
+
 static void on_screen_choice(lv_event_t *e)
 {
     int v = (int)(intptr_t)lv_event_get_user_data(e);
@@ -2650,6 +2656,10 @@ static void on_screen_choice(lv_event_t *e)
     ui_state_layout_store(mode, name);
     set_status("Экран режима: %s. Применится при следующем открытии.",
                idx ? name : "штатный дашборд");
+    /* NVS пишется в очереди — перерисуем вкладку чуть позже, чтобы
+     * подсветка «ВЫБРАН» обновилась. */
+    lv_timer_t *rt = lv_timer_create(settings_refresh_cb, 600, NULL);
+    if (rt) lv_timer_set_repeat_count(rt, 1);
 }
 
 static void screen_choice_row(lv_obj_t *list, const char *title, bool active,

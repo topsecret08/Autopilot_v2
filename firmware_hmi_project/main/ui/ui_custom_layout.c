@@ -57,6 +57,45 @@ typedef struct {
 static lv_obj_t *s_confirm;
 static int s_cur_mode_hint;
 static char s_pending[40];
+static lv_obj_t *s_toast;
+static lv_timer_t *s_toast_timer;
+
+/* ---------------------------------------------------------------- toast */
+
+static void cl_toast_hide(lv_timer_t *t)
+{
+    (void)t;
+    if (s_toast) { lv_obj_del(s_toast); s_toast = NULL; }
+    s_toast_timer = NULL;
+}
+
+static void cl_toast(const char *text, bool ok)
+{
+    if (s_toast) { lv_obj_del(s_toast); s_toast = NULL; }
+    if (s_toast_timer) { lv_timer_del(s_toast_timer); s_toast_timer = NULL; }
+
+    s_toast = lv_obj_create(lv_layer_top());
+    lv_obj_set_size(s_toast, LV_SIZE_CONTENT, 44);
+    lv_obj_align(s_toast, LV_ALIGN_BOTTOM_MID, 0, -18);
+    lv_obj_set_style_bg_color(s_toast,
+        lv_color_hex(ok ? UI_HMI_PANEL_BG : UI_HMI_DANGER_BRIGHT), 0);
+    lv_obj_set_style_bg_opa(s_toast, LV_OPA_90, 0);
+    lv_obj_set_style_border_color(s_toast,
+        lv_color_hex(ok ? UI_NEON_BLUE : UI_HMI_DANGER_BRIGHT), 0);
+    lv_obj_set_style_border_width(s_toast, 1, 0);
+    lv_obj_set_style_radius(s_toast, 12, 0);
+    lv_obj_set_style_pad_hor(s_toast, 18, 0);
+    lv_obj_set_style_pad_ver(s_toast, 8, 0);
+    lv_obj_clear_flag(s_toast, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_t *l = lv_label_create(s_toast);
+    lv_label_set_text(l, text);
+    lv_obj_set_style_text_font(l, &cyr_14, 0);
+    lv_obj_set_style_text_color(l, lv_color_hex(UI_WHITE), 0);
+    lv_obj_center(l);
+
+    s_toast_timer = lv_timer_create(cl_toast_hide, 1800, NULL);
+    lv_timer_set_repeat_count(s_toast_timer, 1);
+}
 
 /* ---------------------------------------------------------------- helpers */
 
@@ -72,6 +111,14 @@ static int cl_num(cJSON *o, const char *key, int def)
     if (!o) return def;
     cJSON *i = cJSON_GetObjectItemCaseSensitive(o, key);
     if (cJSON_IsNumber(i)) return (int)i->valuedouble;
+    return def;
+}
+
+static double cl_dnum(cJSON *o, const char *key, double def)
+{
+    if (!o) return def;
+    cJSON *i = cJSON_GetObjectItemCaseSensitive(o, key);
+    if (cJSON_IsNumber(i)) return i->valuedouble;
     return def;
 }
 
@@ -320,8 +367,10 @@ static void cl_confirm_ok(lv_event_t *e)
     char cmd[96];
     snprintf(cmd, sizeof(cmd),
              "{\"cmd\":\"actuator_test\",\"channel\":%d,\"ms\":3000}", ch);
-    if (hmi_can_enqueue_cmd(cmd) != ESP_OK)
-        ESP_LOGW(TAG, "actuator queue busy (ch=%d)", ch);
+    if (hmi_can_enqueue_cmd(cmd) == ESP_OK)
+        cl_toast("Тест канала запущен (3 с)", true);
+    else
+        cl_toast("CAN занят — тест не отправлен", false);
     cl_confirm_close();
 }
 
@@ -415,21 +464,31 @@ static void cl_button_cb(lv_event_t *e)
         char cmd[96];
         const char *key = cl_mode_key(mode >= 0 ? mode : s_cur_mode_hint);
         snprintf(cmd, sizeof(cmd), "{\"cmd\":\"start\",\"mode\":\"%s\"}", key);
-        hmi_can_enqueue_cmd(cmd);
+        bool ok = hmi_can_enqueue_cmd(cmd) == ESP_OK;
+        cl_toast(ok ? "Пуск отправлен" : "CAN занят", ok);
     } else if (!strcmp(act, "stop")) {
-        hmi_can_enqueue_cmd("{\"cmd\":\"stop\"}");
+        bool ok = hmi_can_enqueue_cmd("{\"cmd\":\"stop\"}") == ESP_OK;
+        cl_toast(ok ? "Стоп отправлен" : "CAN занят", ok);
     } else if (!strcmp(act, "power")) {
         char cmd[64];
-        snprintf(cmd, sizeof(cmd), "{\"cmd\":\"power\",\"value\":%d}",
-                 cl_num(L, "value", 0));
-        hmi_can_enqueue_cmd(cmd);
+        int v = cl_num(L, "value", 0);
+        snprintf(cmd, sizeof(cmd), "{\"cmd\":\"power\",\"value\":%d}", v);
+        bool ok = hmi_can_enqueue_cmd(cmd) == ESP_OK;
+        char msg[48];
+        snprintf(msg, sizeof(msg), "Мощность %d%%", v);
+        cl_toast(ok ? msg : "CAN занят", ok);
     } else if (!strcmp(act, "setpoint")) {
         char cmd[128];
         int m = mode >= 0 ? mode : s_cur_mode_hint;
+        int field = cl_num(L, "field", 0);
+        double value = cl_dnum(L, "value", 0.0);
         snprintf(cmd, sizeof(cmd),
-                 "{\"cmd\":\"mode_settings_set\",\"mode\":%d,\"field\":%d,\"value\":%d}",
-                 m, cl_num(L, "field", 0), cl_num(L, "value", 0));
-        hmi_can_enqueue_cmd(cmd);
+                 "{\"cmd\":\"mode_settings_set\",\"mode\":%d,\"field\":%d,\"value\":%.3f}",
+                 m, field, value);
+        bool ok = hmi_can_enqueue_cmd(cmd) == ESP_OK;
+        char msg[64];
+        snprintf(msg, sizeof(msg), "Уставка: %.3g", value);
+        cl_toast(ok ? msg : "CAN занят", ok);
     } else if (!strcmp(act, "mode")) {
         if (mode >= 0) ui_state_mode_select(mode);
     } else if (!strcmp(act, "screen")) {
@@ -543,12 +602,29 @@ lv_obj_t *ui_custom_layout_create_named(const char *name, int mode)
         if (!strcmp(type, "image")) {
             const char *asset = cl_str(L, "asset", "");
             if (asset[0]) {
-                char src[220];
-                snprintf(src, sizeof(src), "S:/layouts/%s/%s", name, asset);
-                lv_obj_t *img = lv_img_create(o);
-                lv_img_set_src(img, src);
-                lv_obj_set_size(img, LV_PCT(100), LV_PCT(100));
-                lv_obj_center(img);
+                char full[220];
+                snprintf(full, sizeof(full),
+                         HMI_SD_MOUNT_POINT "/layouts/%.*s/%.*s",
+                         31, name, 63, asset);
+                struct stat st;
+                if (stat(full, &st) == 0) {
+                    char src[220];
+                    snprintf(src, sizeof(src), "S:/layouts/%.*s/%.*s",
+                             31, name, 63, asset);
+                    lv_obj_t *img = lv_img_create(o);
+                    lv_img_set_src(img, src);
+                    lv_obj_set_size(img, LV_PCT(100), LV_PCT(100));
+                    lv_obj_center(img);
+                } else {
+                    ESP_LOGW(TAG, "asset missing: %s", full);
+                    lv_obj_t *m = lv_label_create(o);
+                    lv_label_set_text_fmt(m, "нет файла\n%s", asset);
+                    lv_obj_set_style_text_font(m, &cyr_12, 0);
+                    lv_obj_set_style_text_color(m,
+                        lv_color_hex(UI_HMI_DANGER_BRIGHT), 0);
+                    lv_obj_set_style_text_align(m, LV_TEXT_ALIGN_CENTER, 0);
+                    lv_obj_center(m);
+                }
             }
         } else if (!strcmp(type, "sensor")) {
             const char *sid = cl_str(L, "sensor", "tc");

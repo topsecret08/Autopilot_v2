@@ -86,8 +86,15 @@ const state = {
   layout: null,
   sel: null,
   zoom: 1,
+  grid: true,
+  snap: 10,
+  clip: null,
   assets: new Map(), /* base -> {kind:'png'|'svg', url, w, h, blob?, text?} */
 };
+
+const undoStack = [];
+const redoStack = [];
+let snapshotTimer = null;
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('canvas');
@@ -148,6 +155,7 @@ function makeLayerEl(l) {
   el.style.height = (l.h || 10) + 'px';
   el.style.opacity = (l.opacity == null ? 100 : l.opacity) / 100;
   if (l.rot) el.style.transform = 'rotate(' + l.rot + 'deg)';
+  if (l.hidden) el.style.display = 'none';
 
   if (l.type === 'image') {
     el.classList.add('img');
@@ -197,9 +205,58 @@ function esc(s) {
 
 function renderCanvas() {
   canvas.innerHTML = '';
-  canvas.style.background = state.layout.canvas.bg || '#0B1118';
+  canvas.style.backgroundColor = state.layout.canvas.bg || '#0B1118';
+  canvas.classList.toggle('grid', !!state.grid);
   for (const l of state.layout.layers) canvas.appendChild(makeLayerEl(l));
   updateSel();
+}
+
+/* ---------- undo / redo ---------- */
+
+function updateHistoryButtons() {
+  const u = $('btnUndo'), r = $('btnRedo');
+  if (u) u.disabled = undoStack.length === 0;
+  if (r) r.disabled = redoStack.length === 0;
+}
+
+function pushHistory() {
+  const s = JSON.stringify(state.layout);
+  if (undoStack.length && undoStack[undoStack.length - 1] === s) return;
+  undoStack.push(s);
+  if (undoStack.length > 80) undoStack.shift();
+  redoStack.length = 0;
+  updateHistoryButtons();
+}
+
+function snapshotSoon() {
+  if (snapshotTimer) clearTimeout(snapshotTimer);
+  snapshotTimer = setTimeout(() => { snapshotTimer = null; pushHistory(); }, 350);
+}
+
+function restoreLayout(s) {
+  state.layout = JSON.parse(s);
+  state.sel = null;
+  const nameEl = $('layoutName');
+  if (nameEl) nameEl.value = state.layout.name || '';
+  renderCanvas();
+  renderAssets();
+  renderLayers();
+  renderInspector();
+  updateHistoryButtons();
+}
+
+function undo() {
+  if (snapshotTimer) { clearTimeout(snapshotTimer); snapshotTimer = null; }
+  if (!undoStack.length) return;
+  redoStack.push(JSON.stringify(state.layout));
+  restoreLayout(undoStack.pop());
+}
+
+function redo() {
+  if (snapshotTimer) { clearTimeout(snapshotTimer); snapshotTimer = null; }
+  if (!redoStack.length) return;
+  undoStack.push(JSON.stringify(state.layout));
+  restoreLayout(redoStack.pop());
 }
 
 function renderLayers() {
@@ -210,8 +267,20 @@ function renderLayers() {
     const li = document.createElement('li');
     li.className = (l.id === state.sel ? 'sel ' : '') + (l.hidden ? 'hidden' : '');
     li.innerHTML = '<span class="t">' + l.type.slice(0, 3) + '</span>' +
-      '<span class="n">' + esc(layerTitle(l)) + '</span>';
+      '<span class="n">' + esc(layerTitle(l)) + '</span>' +
+      '<span class="eye" title="Показать/скрыть">' + (l.hidden ? '○' : '●') + '</span>' +
+      '<span class="lock" title="Закрепить">' + (l.locked ? '🔒' : '🔓') + '</span>';
     li.onclick = () => select(l.id);
+    li.querySelector('.eye').onclick = (ev) => {
+      ev.stopPropagation();
+      l.hidden = !l.hidden;
+      renderCanvas(); renderLayers(); snapshotSoon();
+    };
+    li.querySelector('.lock').onclick = (ev) => {
+      ev.stopPropagation();
+      l.locked = !l.locked;
+      renderLayers();
+    };
     ul.appendChild(li);
   }
 }
@@ -328,6 +397,7 @@ function commit(l, listOnly) {
   if (!listOnly) renderCanvas();
   renderLayers();
   updateSel();
+  snapshotSoon();
 }
 
 function renderInspector() {
@@ -337,7 +407,7 @@ function renderInspector() {
   if (!l) {
     const g = group('Холст');
     g.appendChild(row('Фон', inpColor(state.layout.canvas.bg, v => {
-      state.layout.canvas.bg = v; renderCanvas();
+      state.layout.canvas.bg = v; renderCanvas(); snapshotSoon();
     })));
     const size = document.createElement('div');
     size.className = 'row';
@@ -552,19 +622,22 @@ function moveLayer(l, dir) {
   if (i < 0 || j < 0 || j >= arr.length) return;
   [arr[i], arr[j]] = [arr[j], arr[i]];
   renderCanvas(); renderLayers();
+  snapshotSoon();
 }
 
 function duplicateLayer(l) {
   const c = JSON.parse(JSON.stringify(l));
-  c.id = uid(); c.x += 16; c.y += 16;
+  c.id = uid(); c.x += 16; c.y += 16; c.locked = false;
   state.layout.layers.push(c);
   select(c.id); renderCanvas();
+  snapshotSoon();
 }
 
 function deleteLayer(l) {
   state.layout.layers = state.layout.layers.filter(x => x !== l);
   state.sel = null;
   renderCanvas(); renderLayers(); renderInspector();
+  snapshotSoon();
 }
 
 /* ============================================================
@@ -596,6 +669,7 @@ function addLayer(type) {
   state.layout.layers.push(l);
   select(l.id);
   renderCanvas();
+  snapshotSoon();
 }
 
 function addImageLayer(base) {
@@ -611,6 +685,7 @@ function addImageLayer(base) {
   state.layout.layers.push(l);
   select(l.id);
   renderCanvas();
+  snapshotSoon();
 }
 
 /* ============================================================
@@ -630,6 +705,7 @@ canvas.addEventListener('pointerdown', (e) => {
   const l = state.layout.layers.find(x => x.id === el.dataset.id);
   if (!l) return;
   select(l.id);
+  if (l.locked) return;
   drag = { mode: 'move', l, sx: e.clientX, sy: e.clientY, ox: l.x, oy: l.y };
   e.preventDefault();
   window.addEventListener('pointermove', onDrag);
@@ -659,10 +735,11 @@ sel.addEventListener('pointerdown', (e) => {
 function onDrag(e) {
   if (!drag) return;
   const l = drag.l;
+  const sn = (v) => state.snap ? Math.round(v / state.snap) * state.snap : v;
 
   if (drag.mode === 'move') {
-    l.x = Math.round(drag.ox + (e.clientX - drag.sx) / state.zoom);
-    l.y = Math.round(drag.oy + (e.clientY - drag.sy) / state.zoom);
+    l.x = sn(drag.ox + (e.clientX - drag.sx) / state.zoom);
+    l.y = sn(drag.oy + (e.clientY - drag.sy) / state.zoom);
   } else if (drag.mode === 'rot') {
     const p = canvasPoint(e);
     let deg = Math.atan2(p.y - drag.cy, p.x - drag.cx) * 180 / Math.PI - drag.start;
@@ -684,9 +761,9 @@ function onDrag(e) {
 
     const gx = cdx * Math.cos(rad) - cdy * Math.sin(rad);
     const gy = cdx * Math.sin(rad) + cdy * Math.cos(rad);
-    l.w = Math.round(w); l.h = Math.round(h);
-    l.x = Math.round(drag.ox + (drag.ow - w) / 2 + gx);
-    l.y = Math.round(drag.oy + (drag.oh - h) / 2 + gy);
+    l.w = Math.max(8, sn(w)); l.h = Math.max(8, sn(h));
+    l.x = sn(drag.ox + (drag.ow - l.w) / 2 + gx);
+    l.y = sn(drag.oy + (drag.oh - l.h) / 2 + gy);
   }
 
   updateLayerEl(l);
@@ -698,6 +775,7 @@ function endDrag() {
     renderCanvas();
     renderLayers();
     renderInspector();
+    snapshotSoon();
   }
   drag = null;
   window.removeEventListener('pointermove', onDrag);
@@ -715,8 +793,34 @@ function updateLayerEl(l) {
 
 document.addEventListener('keydown', (e) => {
   const t = e.target;
-  if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA')) return;
-  if (!state.sel) return;
+  const typing = t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA');
+
+  if ((e.ctrlKey || e.metaKey) && !typing) {
+    const k = e.key.toLowerCase();
+    if (k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+    if (k === 'y') { e.preventDefault(); redo(); return; }
+    if (k === 's') { e.preventDefault(); saveLayout(); return; }
+    if (k === 'c') {
+      const l = getSel();
+      if (l) { state.clip = JSON.parse(JSON.stringify(l)); setStatus('Скопировано: ' + layerTitle(l), 'ok'); }
+      return;
+    }
+    if (k === 'v') {
+      if (!state.clip) return;
+      const c = JSON.parse(JSON.stringify(state.clip));
+      c.id = uid(); c.x += 16; c.y += 16; c.locked = false;
+      state.layout.layers.push(c);
+      select(c.id); renderCanvas(); snapshotSoon();
+      return;
+    }
+    if (k === 'd') {
+      const l = getSel();
+      if (l) { duplicateLayer(l); e.preventDefault(); }
+      return;
+    }
+  }
+
+  if (typing) return;
   const l = getSel();
   if (!l) return;
   if (e.key === 'Delete' || e.key === 'Backspace') { deleteLayer(l); e.preventDefault(); }
@@ -829,6 +933,10 @@ async function buildPayload() {
   if (!name) throw new Error('имя схемы: латиница, цифры, _ и -');
   state.layout.name = name;
   const used = collectUsedAssets();
+  for (const base of used) {
+    if (!state.assets.has(base))
+      throw new Error('нет картинки assets/' + base + '.png — импортируйте её заново');
+  }
   const assets = [];
   for (const base of used) {
     const a = state.assets.get(base);
@@ -910,8 +1018,23 @@ async function openLayout(name) {
   }
 }
 
-async function showOpen() {
-  $('openModal').hidden = false;
+async function deleteLayout(name) {
+  if (!confirm('Удалить схему «' + name + '» из sdcard_src/layouts?')) return;
+  try {
+    const r = await fetch('/api/delete', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+    setStatus('Схема «' + name + '» удалена', 'ok');
+    showOpen();
+  } catch (e) {
+    setStatus('Удалить не удалось: ' + e.message, 'err');
+  }
+}
+
+async function showOpen() {  $('openModal').hidden = false;
   const list = $('openList');
   list.innerHTML = '<div style="color:#8FA3BF">Загрузка…</div>';
   try {
@@ -923,10 +1046,19 @@ async function showOpen() {
       return;
     }
     for (const n of j.layouts) {
+      const row = document.createElement('div');
+      row.className = 'open-row';
       const b = document.createElement('button');
       b.textContent = n;
       b.onclick = () => { $('openModal').hidden = true; openLayout(n); };
-      list.appendChild(b);
+      const del = document.createElement('button');
+      del.className = 'danger';
+      del.textContent = '×';
+      del.title = 'Удалить схему';
+      del.onclick = () => deleteLayout(n);
+      row.appendChild(b);
+      row.appendChild(del);
+      list.appendChild(row);
     }
   } catch (e) {
     list.innerHTML = '<div style="color:#ffb4be">' + e.message + '</div>';
@@ -983,12 +1115,28 @@ $('btnExport').onclick = exportToCard;
 $('btnDownload').onclick = downloadJson;
 $('btnOpen').onclick = showOpen;
 $('openCancel').onclick = () => { $('openModal').hidden = true; };
+
+$('btnUndo').onclick = undo;
+$('btnRedo').onclick = redo;
+$('btnGrid').onclick = () => {
+  state.grid = !state.grid;
+  $('btnGrid').classList.toggle('active', state.grid);
+  canvas.classList.toggle('grid', state.grid);
+};
+$('btnSnap').onclick = () => {
+  state.snap = state.snap ? 0 : 10;
+  $('btnSnap').classList.toggle('active', !!state.snap);
+  setStatus(state.snap ? 'Привязка к 10 px включена' : 'Привязка выключена');
+};
+
 $('btnNew').onclick = () => {
   if (!confirm('Создать новую схему? Несохранённое будет потеряно.')) return;
   state.layout = newLayout(sanitizeName($('layoutName').value) || 'my_screen');
   state.sel = null;
   state.assets = new Map();
+  undoStack.length = 0; redoStack.length = 0;
   renderCanvas(); renderAssets(); renderLayers(); renderInspector();
+  pushHistory();
   setStatus('Новая схема');
 };
 $('layoutName').oninput = () => { state.layout.name = sanitizeName($('layoutName').value); };
@@ -1002,7 +1150,10 @@ function boot() {
   renderLayers();
   renderInspector();
   fitZoom();
-  setStatus('Готово. Блоки — слева, свойства — справа. Картинки: «+ PNG / SVG».', 'ok');
+  $('btnGrid').classList.toggle('active', state.grid);
+  $('btnSnap').classList.toggle('active', !!state.snap);
+  pushHistory();
+  setStatus('Готово. Блоки — слева, свойства — справа. Ctrl+Z — отмена, Ctrl+S — сохранить.', 'ok');
 }
 
 boot();
