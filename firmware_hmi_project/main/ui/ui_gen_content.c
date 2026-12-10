@@ -368,7 +368,10 @@ static uint32_t theme_bg(void)
 static void theme_apply(lv_obj_t *scr)
 {
     if (!scr) return;
+    /* Фон экрана из макета: тёмный градиент сверху вниз. */
     lv_obj_set_style_bg_color(scr, lv_color_hex(theme_bg()), 0);
+    lv_obj_set_style_bg_grad_color(scr, lv_color_hex(UI_HMI_BG_TOP), 0);
+    lv_obj_set_style_bg_grad_dir(scr, LV_GRAD_DIR_VER, 0);
     lv_obj_set_scrollbar_mode(scr, LV_SCROLLBAR_MODE_OFF);
 }
 
@@ -511,11 +514,30 @@ static void add_footer(lv_obj_t *scr, bool show_back)
     lv_obj_set_flex_align(f, LV_FLEX_ALIGN_SPACE_BETWEEN,
                           LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_clear_flag(f, LV_OBJ_FLAG_SCROLLABLE);
-    ui_fut_label(f, UI_L_HINT_GESTURES, &cyr_12, C_MUTED);
+
+    /* Подсказка по центру, как в строке .footer макета. */
+    lv_obj_t *spacer = lv_obj_create(f);
+    lv_obj_set_size(spacer, 70, 1);
+    lv_obj_set_style_bg_opa(spacer, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(spacer, 0, 0);
+    lv_obj_clear_flag(spacer, LV_OBJ_FLAG_SCROLLABLE);
+
+    lv_obj_t *hint = ui_fut_label(f, UI_L_HINT_GESTURES, &cyr_12, C_MUTED);
+    lv_obj_set_flex_grow(hint, 1);
+    lv_obj_set_style_text_align(hint, LV_TEXT_ALIGN_CENTER, 0);
+
     if (show_back) {
-        lv_obj_t *b = ui_fut_label(f, "НАЗАД", &cyr_18, C_CYAN);
+        lv_obj_t *b = ui_fut_label(f, "НАЗАД", &cyr_16, C_CYAN);
+        lv_obj_set_width(b, 70);
+        lv_obj_set_style_text_align(b, LV_TEXT_ALIGN_RIGHT, 0);
         lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_add_event_cb(b, on_back_cb, LV_EVENT_CLICKED, NULL);
+    } else {
+        lv_obj_t *s2 = lv_obj_create(f);
+        lv_obj_set_size(s2, 70, 1);
+        lv_obj_set_style_bg_opa(s2, LV_OPA_TRANSP, 0);
+        lv_obj_set_style_border_width(s2, 0, 0);
+        lv_obj_clear_flag(s2, LV_OBJ_FLAG_SCROLLABLE);
     }
 }
 
@@ -584,27 +606,57 @@ static lv_obj_t *row_item(lv_obj_t *parent, const char *name,
     return v;
 }
 
+/* KPI-карточка из макета (.kcard): подпись, крупное значение, строка снизу. */
 static lv_obj_t *kpi_tile(lv_obj_t *parent, const char *caption,
-                          lv_obj_t **value_out, lv_color_t color)
+                          lv_obj_t **value_out, lv_obj_t **foot_out,
+                          lv_color_t color)
 {
-    lv_obj_t *t = lv_obj_create(parent);
+    lv_obj_t *t = ui_fut_panel(parent);
     lv_obj_set_flex_grow(t, 1);
-    lv_obj_set_height(t, 70);
-    lv_obj_set_style_radius(t, 10, 0);
-    lv_obj_set_style_bg_color(t, lv_color_hex(UI_HMI_TILE_BG), 0);
-    lv_obj_set_style_border_color(t, lv_color_hex(UI_HMI_TILE_BORDER), 0);
-    lv_obj_set_style_border_width(t, 1, 0);
-    lv_obj_set_style_pad_all(t, 8, 0);
+    lv_obj_set_height(t, LV_PCT(100));
+    lv_obj_set_style_pad_all(t, 10, 0);
+    lv_obj_set_style_pad_gap(t, 2, 0);
     lv_obj_set_flex_flow(t, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(t, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START,
+    lv_obj_set_flex_align(t, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_START,
                           LV_FLEX_ALIGN_START);
     lv_obj_clear_flag(t, LV_OBJ_FLAG_SCROLLABLE);
-    ui_fut_label(t, caption, &cyr_12, C_MUTED);
-    lv_obj_t *v = ui_fut_label(t, "—", &cyr_20, color);
+
+    lv_obj_t *cap = ui_fut_label(t, caption, &cyr_14, C_MUTED);
+    lv_obj_set_width(cap, LV_PCT(100));
+    lv_label_set_long_mode(cap, LV_LABEL_LONG_DOT);
+
+    lv_obj_t *v = ui_fut_label(t, "—", &cyr_28, color);
     lv_obj_set_width(v, LV_PCT(100));
     lv_label_set_long_mode(v, LV_LABEL_LONG_DOT);
     if (value_out) *value_out = v;
+
+    lv_obj_t *f = ui_fut_label(t, " ", &cyr_12, C_MUTED);
+    lv_obj_set_width(f, LV_PCT(100));
+    lv_label_set_long_mode(f, LV_LABEL_LONG_DOT);
+    if (foot_out) *foot_out = f;
     return t;
+}
+
+/* Точка легенды с подписью, как .legend в макете. */
+static void legend_item(lv_obj_t *row, const char *text, lv_color_t color)
+{
+    (void)ui_fut_dot(row, color, 9);
+    ui_fut_label(row, text, &cyr_12, C_MUTED);
+}
+
+/* Кнопка командной строки: фиксированная ширина, чтобы ряд не «плясал». */
+static lv_obj_t *cmd_btn(lv_obj_t *parent, const char *text, lv_event_cb_t cb,
+                         uint32_t color, uint32_t text_color, int width)
+{
+    lv_obj_t *b = lv_btn_create(parent);
+    lv_obj_set_size(b, width, 42);
+    lv_obj_set_style_radius(b, 12, 0);
+    lv_obj_set_style_bg_color(b, lv_color_hex(color), 0);
+    lv_obj_set_style_shadow_width(b, 0, 0);
+    lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *l = ui_fut_label(b, text, &cyr_16, lv_color_hex(text_color));
+    lv_obj_center(l);
+    return b;
 }
 
 static lv_obj_t *tile_row(lv_obj_t *parent, int height)
@@ -724,166 +776,129 @@ static void on_back_cb(lv_event_t *e)
 
 /* ======================= меню-узлы ======================= */
 
-/* Карточка активного режима на корне: Дашборд/Настройка/Оборудование/Аварии. */
-static void main_mode_card(lv_obj_t *parent)
-{
-    const hmi_telemetry_t *tm = hmi_telemetry_get();
-    int mode = ui_mode_load();
-    const char *sfx = mode_suffix(mode);
-
-    lv_obj_t *card = ui_fut_panel(parent);
-    lv_obj_set_width(card, LV_PCT(100));
-    lv_obj_set_height(card, 64);
-    lv_obj_set_style_pad_all(card, 8, 0);
-    lv_obj_set_style_pad_gap(card, 8, 0);
-    lv_obj_set_flex_flow(card, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(card, LV_FLEX_ALIGN_SPACE_BETWEEN,
-                          LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_scrollbar_mode(card, LV_SCROLLBAR_MODE_OFF);
-
-    lv_obj_t *info = lv_obj_create(card);
-    lv_obj_set_flex_grow(info, 1);
-    lv_obj_set_height(info, LV_PCT(100));
-    lv_obj_set_style_bg_opa(info, LV_OPA_TRANSP, 0);
-    lv_obj_set_style_border_width(info, 0, 0);
-    lv_obj_set_style_pad_all(info, 0, 0);
-    lv_obj_set_style_pad_gap(info, 10, 0);
-    lv_obj_set_flex_flow(info, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(info, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
-                          LV_FLEX_ALIGN_CENTER);
-    lv_obj_clear_flag(info, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_scrollbar_mode(info, LV_SCROLLBAR_MODE_OFF);
-
-    uint32_t dot = UI_MUTED_BLUE;
-    if (tm && tm->link) {
-        if (tm->estop_active) dot = UI_RED;
-        else if (tm->pause) dot = UI_AMBER;
-        else if (tm->run) dot = UI_GREEN;
-    }
-    ui_fut_dot(info, lv_color_hex(dot), 10);
-    lv_obj_t *nm = ui_fut_label(info, mode_name(mode), &cyr_24, C_WHITE);
-    lv_obj_set_flex_grow(nm, 1);
-    lv_label_set_long_mode(nm, LV_LABEL_LONG_DOT);
-
-    lv_obj_t *acts = lv_obj_create(card);
-    lv_obj_set_width(acts, 430);
-    lv_obj_set_height(acts, LV_PCT(100));
-    lv_obj_set_style_bg_opa(acts, LV_OPA_TRANSP, 0);
-    lv_obj_set_style_border_width(acts, 0, 0);
-    lv_obj_set_style_pad_all(acts, 0, 0);
-    lv_obj_set_style_pad_gap(acts, 6, 0);
-    lv_obj_set_flex_flow(acts, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(acts, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
-                          LV_FLEX_ALIGN_CENTER);
-    lv_obj_clear_flag(acts, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_scrollbar_mode(acts, LV_SCROLLBAR_MODE_OFF);
-
-    static const struct {
-        const char *cap;
-        const char *fmt;
-        uint32_t color;
-    } btns[] = {
-        { "ДАШБОРД", "dash_%s", UI_NEON_BLUE },
-        { "НАСТРОЙКА", "settings", UI_HMI_PANEL_BG },
-        { "ОБОРУД.", "equipment", UI_HMI_PANEL_BG },
-        { "АВАРИИ", "alarms", UI_DANGER_SOFT },
-    };
-    for (size_t i = 0; i < sizeof(btns) / sizeof(btns[0]); i++) {
-        char sid[48];
-        if (strchr(btns[i].fmt, '%'))
-            snprintf(sid, sizeof(sid), btns[i].fmt, sfx);
-        else
-            snprintf(sid, sizeof(sid), "%s", btns[i].fmt);
-        int target = ui_gen_find(sid);
-        if (target < 0) target = UI_GEN_MAIN;
-        lv_obj_t *b = lv_btn_create(acts);
-        lv_obj_set_flex_grow(b, 1);
-        lv_obj_set_height(b, 44);
-        lv_obj_set_style_radius(b, UI_CARD_R, 0);
-        lv_obj_set_style_bg_color(b, lv_color_hex(btns[i].color), 0);
-        lv_obj_add_event_cb(b, nav_cb, LV_EVENT_CLICKED,
-                            (void *)(intptr_t)target);
-        lv_obj_t *l = ui_fut_label(b, btns[i].cap, &cyr_12, C_WHITE);
-        lv_obj_center(l);
-    }
-}
-
-/* B5: доска 8 режимов со статусом, сетка 4x2. */
-static char s_mode_cell[8][48];
-static int s_mode_target[8];
-/* Ряд кончает отдельная ячейка "\n"; перевод строки внутри ячейки
- * (имя + статус) на сетку не влияет. */
-static const char *s_mode_map[10] = {
-    s_mode_cell[0], s_mode_cell[1], s_mode_cell[2], s_mode_cell[3], "\n",
-    s_mode_cell[4], s_mode_cell[5], s_mode_cell[6], s_mode_cell[7], NULL,
+/* Карточки главного меню — тексты и иконки из HTML-макета (hmi_preview.html). */
+static const struct {
+    const char *sid;
+    const char *icon;
+    const char *title;
+    const char *sub;
+} MAIN_CARDS[4] = {
+    { "modes",       LV_SYMBOL_PLAY,     "Работа",
+      "Управление процессом" },
+    { "preparation", LV_SYMBOL_LIST,     "Подготовка",
+      "Профили · Калибровка" },
+    { "diagnostics", LV_SYMBOL_WARNING,  "Диагностика",
+      "Журнал · Приводы · Сеть" },
+    { "system",      LV_SYMBOL_SETTINGS, "Система",
+      "Обновление · API · Язык" },
 };
 
-static void on_modes_matrix(lv_event_t *e)
+/* Строка сетки: дети растягиваются по высоте строки. */
+static lv_obj_t *grid_row(lv_obj_t *parent)
 {
-    lv_obj_t *m = lv_event_get_target(e);
-    /* Индекс кнопки, а не ячейки карты: ячейка "\n" кнопкой не считается. */
-    uint16_t sel = lv_btnmatrix_get_selected_btn(m);
-    if (sel < 8)
-        ui_nav_show((ui_target_t){ UI_TARGET_GEN,
-                                   (uint16_t)s_mode_target[sel] });
+    lv_obj_t *row = lv_obj_create(parent);
+    lv_obj_set_width(row, LV_PCT(100));
+    lv_obj_set_flex_grow(row, 1);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START,
+                          LV_FLEX_ALIGN_START);
+    lv_obj_set_style_pad_all(row, 0, 0);
+    lv_obj_set_style_pad_gap(row, 12, 0);
+    lv_obj_set_style_bg_opa(row, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(row, 0, 0);
+    lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
+    return row;
 }
 
+/* Короткая подпись режима под названием (как .tsub в макете). */
+static const char *mode_desc(int mode)
+{
+    switch (mode) {
+    case 0: return "простой перегон";
+    case 1: return "колонна";
+    case 2: return "затор / варка";
+    case 4: return "непрерывная";
+    case 3: return "прямой нагрев";
+    case 5: return "под вакуумом";
+    case 6: return "двойная";
+    case 8: return "брожение";
+    default: return "режим";
+    }
+}
+
+/* Доска 8 режимов: плитки 4x2 с иконкой, названием и статусом (макет). */
 static lv_obj_t *create_modes_board(ui_gen_screen_t id)
 {
     lv_obj_t *body = NULL;
-    screen_ctx_t *c = ctx_create(id, "ДОСКА РЕЖИМОВ", &body);
+    screen_ctx_t *c = ctx_create(id, "ВЫБОР РЕЖИМА", &body);
     if (!c) return NULL;
+    lv_obj_set_style_pad_gap(body, 10, 0);
 
     /* Порядок — как в /api/hardware: distill, rectify, beer, nbk, pvk,
      * vacuum, double, ferment. */
-    static const struct { int mode; const char *sfx; } modes[8] = {
-        { 0, "distillation" }, { 1, "rectification" }, { 2, "beer" },
-        { 4, "nbk" }, { 3, "pvk" }, { 5, "vacuum" },
-        { 6, "double" }, { 8, "fermentation" },
+    static const struct { int mode; const char *sfx; const char *icon; } modes[8] = {
+        { 0, "distillation", LV_SYMBOL_PLAY },
+        { 1, "rectification", LV_SYMBOL_LIST },
+        { 2, "beer", LV_SYMBOL_DRIVE },
+        { 4, "nbk", LV_SYMBOL_REFRESH },
+        { 3, "pvk", LV_SYMBOL_SETTINGS },
+        { 5, "vacuum", LV_SYMBOL_DOWN },
+        { 6, "double", LV_SYMBOL_FILE },
+        { 8, "fermentation", LV_SYMBOL_SAVE },
     };
     const hmi_telemetry_t *tm = hmi_telemetry_get();
     int active = ui_mode_load();
 
-    for (int i = 0; i < 8; i++) {
-        const char *st = "готов";
-        if (!tm || !tm->link) st = "нет связи";
-        else if (modes[i].mode == active && tm->run)
-            st = tm->pause ? "пауза" : "работает";
-        else if (modes[i].mode == active)
-            st = "продолжить";
-        snprintf(s_mode_cell[i], sizeof(s_mode_cell[i]), "%s\n%s",
-                 mode_name(modes[i].mode), st);
-        char sid[40];
-        snprintf(sid, sizeof(sid), "mode_%s", modes[i].sfx);
-        s_mode_target[i] = ui_gen_find(sid);
-        if (s_mode_target[i] < 0) s_mode_target[i] = UI_GEN_MODES;
+    for (int r = 0; r < 2; r++) {
+        lv_obj_t *row = grid_row(body);
+        for (int col = 0; col < 4; col++) {
+            int i = r * 4 + col;
+            const char *st;
+            if (!tm || !tm->link) st = "нет связи";
+            else if (modes[i].mode == active && tm->run)
+                st = tm->pause ? "пауза" : "работает";
+            else if (modes[i].mode == active)
+                st = "продолжить";
+            else
+                st = "готов";
+
+            char sid[40];
+            snprintf(sid, sizeof(sid), "mode_%s", modes[i].sfx);
+            int target = ui_gen_find(sid);
+            if (target < 0) target = UI_GEN_MODES;
+
+            lv_obj_t *t = ui_fut_tile_ex(row, modes[i].icon,
+                                         mode_name(modes[i].mode),
+                                         mode_desc(modes[i].mode), st,
+                                         modes[i].mode == active,
+                                         nav_cb, (void *)(intptr_t)target);
+            lv_obj_set_flex_grow(t, 1);
+            lv_obj_set_height(t, LV_PCT(100));
+        }
     }
-    lv_obj_t *m = lv_btnmatrix_create(body);
-    lv_obj_set_width(m, LV_PCT(100));
-    lv_obj_set_flex_grow(m, 1);
-    lv_btnmatrix_set_map(m, s_mode_map);
-    lv_obj_set_style_radius(m, UI_CARD_R, 0);
-    lv_obj_set_style_bg_color(m, lv_color_hex(UI_HMI_PANEL_BG), 0);
-    lv_obj_set_style_border_color(m, lv_color_hex(UI_HMI_BORDER), 0);
-    lv_obj_set_style_border_width(m, 1, 0);
-    lv_obj_set_style_pad_all(m, 6, 0);
-    lv_obj_set_style_pad_gap(m, 6, 0);
-    lv_obj_set_style_bg_color(m, lv_color_hex(UI_HMI_TILE_BG), LV_PART_ITEMS);
-    lv_obj_set_style_border_color(m, lv_color_hex(UI_HMI_BORDER), LV_PART_ITEMS);
-    lv_obj_set_style_border_width(m, 1, LV_PART_ITEMS);
-    lv_obj_set_style_radius(m, UI_CARD_R, LV_PART_ITEMS);
-    lv_obj_set_style_text_color(m, C_WHITE, LV_PART_ITEMS);
-    lv_obj_set_style_text_font(m, &cyr_16, LV_PART_ITEMS);
-    lv_obj_set_style_bg_color(m, C_CYAN, LV_PART_ITEMS | LV_STATE_CHECKED);
-    lv_obj_set_style_shadow_color(m, C_CYAN, LV_PART_ITEMS | LV_STATE_CHECKED);
-    lv_obj_set_style_shadow_width(m, 10, LV_PART_ITEMS | LV_STATE_CHECKED);
-    lv_obj_set_style_shadow_opa(m, LV_OPA_70, LV_PART_ITEMS | LV_STATE_CHECKED);
-    lv_btnmatrix_set_btn_ctrl_all(m, LV_BTNMATRIX_CTRL_CHECKABLE);
-    lv_btnmatrix_set_one_checked(m, true);
-    for (int i = 0; i < 8; i++)
-        if (modes[i].mode == active)
-            lv_btnmatrix_set_btn_ctrl(m, i, LV_BTNMATRIX_CTRL_CHECKED);
-    lv_obj_add_event_cb(m, on_modes_matrix, LV_EVENT_VALUE_CHANGED, NULL);
+
+    /* Нижняя строка: настройка режима и общие экраны (макет — 4 плитки). */
+    static const struct {
+        const char *sid;
+        const char *icon;
+        const char *title;
+    } extra[4] = {
+        { "settings", LV_SYMBOL_SETTINGS, "НАСТРОЙКА" },
+        { "alarms",   LV_SYMBOL_WARNING,  "АВАРИИ" },
+        { "journal",  LV_SYMBOL_LIST,     "ЖУРНАЛ" },
+        { "report",   LV_SYMBOL_SAVE,     "ОТЧЁТ" },
+    };
+    lv_obj_t *row = grid_row(body);
+    lv_obj_set_flex_grow(row, 0);
+    lv_obj_set_height(row, 54);
+    for (int i = 0; i < 4; i++) {
+        int target = ui_gen_find(extra[i].sid);
+        if (target < 0) target = UI_GEN_MODES;
+        lv_obj_t *t = ui_fut_tile(row, extra[i].icon, extra[i].title, NULL,
+                                  false, nav_cb, (void *)(intptr_t)target);
+        lv_obj_set_flex_grow(t, 1);
+        lv_obj_set_height(t, LV_PCT(100));
+    }
 
     return c->scr;
 }
@@ -906,61 +921,72 @@ static lv_obj_t *create_menu(ui_gen_screen_t id)
     theme_apply(scr);
     lv_obj_clear_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
 
-    /* Вместо «РАЗДЕЛ» — заголовок родителя (простая крошка). */
-    ui_fut_header(scr, ui_gen_title(id), ui_gen_title(ui_gen_parent(id)));
+    /* Pill этапа: на главном — активный режим, иначе — родительский раздел. */
+    if (id == UI_GEN_MAIN)
+        ui_fut_header(scr, ui_gen_title(id), mode_name(ui_mode_load()));
+    else
+        ui_fut_header(scr, ui_gen_title(id), ui_gen_title(ui_gen_parent(id)));
 
     lv_obj_t *grid = make_body(scr);
-    if (id == UI_GEN_MAIN) main_mode_card(grid);
-    int n = ui_gen_child_count(id);
-    if (n <= 0) {
-        lv_obj_t *l = ui_fut_label(grid, "В этом разделе нет экранов",
-                                   &cyr_18, C_MUTED);
-        lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
-        lv_obj_set_width(l, LV_PCT(100));
-        lv_obj_set_flex_grow(l, 1);
-    } else {
-        int cols = n <= 4 ? 2 : 3;
-        if (id == UI_GEN_MAIN) cols = n;
-        int rows = (n + cols - 1) / cols;
-        for (int r = 0; r < rows; r++) {
-            lv_obj_t *row = lv_obj_create(grid);
-            lv_obj_set_width(row, LV_PCT(100));
-            lv_obj_set_flex_grow(row, 1);
-            lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
-            lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START,
-                                  LV_FLEX_ALIGN_START,
-                                  LV_FLEX_ALIGN_START);
-            lv_obj_set_style_pad_all(row, 0, 0);
-            lv_obj_set_style_pad_gap(row, UI_L_GAP, 0);
-            lv_obj_set_style_bg_opa(row, LV_OPA_TRANSP, 0);
-            lv_obj_set_style_border_width(row, 0, 0);
-            lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_pad_gap(grid, 12, 0);
 
-            for (int cidx = 0; cidx < cols; cidx++) {
-                int i = r * cols + cidx;
-                if (i >= n) break;
-                ui_gen_screen_t ch = ui_gen_child(id, i);
-                char sub[32];
-                int k = ui_gen_child_count(ch);
-                const char *word;
-                if (k <= 0)
-                    word = "экран";
-                else if (k % 10 == 1 && k % 100 != 11)
-                    word = "раздел";
-                else if (k % 10 >= 2 && k % 10 <= 4 &&
-                         (k % 100 < 12 || k % 100 > 14))
-                    word = "раздела";
-                else
-                    word = "разделов";
-                if (k > 0)
-                    snprintf(sub, sizeof(sub), "%d %s", k, word);
-                else
-                    snprintf(sub, sizeof(sub), "%s", word);
-                lv_obj_t *t = ui_fut_tile(row, icons[i % 9],
-                                          ui_gen_title(ch), sub, false,
-                                          nav_cb, (void *)(intptr_t)ch);
+    if (id == UI_GEN_MAIN) {
+        /* Главное меню 2x2 как в макете: Работа / Подготовка /
+         * Диагностика / Система. */
+        for (int r = 0; r < 2; r++) {
+            lv_obj_t *row = grid_row(grid);
+            for (int cidx = 0; cidx < 2; cidx++) {
+                int i = r * 2 + cidx;
+                int target = ui_gen_find(MAIN_CARDS[i].sid);
+                if (target < 0) continue;
+                lv_obj_t *t = ui_fut_menu_button(row, MAIN_CARDS[i].icon,
+                                                 MAIN_CARDS[i].title,
+                                                 MAIN_CARDS[i].sub, false,
+                                                 nav_cb,
+                                                 (void *)(intptr_t)target);
                 lv_obj_set_flex_grow(t, 1);
                 lv_obj_set_height(t, LV_PCT(100));
+            }
+        }
+    } else {
+        int n = ui_gen_child_count(id);
+        if (n <= 0) {
+            lv_obj_t *l = ui_fut_label(grid, "В этом разделе нет экранов",
+                                       &cyr_18, C_MUTED);
+            lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+            lv_obj_set_width(l, LV_PCT(100));
+            lv_obj_set_flex_grow(l, 1);
+        } else {
+            int cols = n <= 4 ? 2 : (n <= 9 ? 3 : 4);
+            int rows = (n + cols - 1) / cols;
+            for (int r = 0; r < rows; r++) {
+                lv_obj_t *row = grid_row(grid);
+                for (int cidx = 0; cidx < cols; cidx++) {
+                    int i = r * cols + cidx;
+                    if (i >= n) break;
+                    ui_gen_screen_t ch = ui_gen_child(id, i);
+                    char sub[32];
+                    int k = ui_gen_child_count(ch);
+                    const char *word;
+                    if (k <= 0)
+                        word = "экран";
+                    else if (k % 10 == 1 && k % 100 != 11)
+                        word = "раздел";
+                    else if (k % 10 >= 2 && k % 10 <= 4 &&
+                             (k % 100 < 12 || k % 100 > 14))
+                        word = "раздела";
+                    else
+                        word = "разделов";
+                    if (k > 0)
+                        snprintf(sub, sizeof(sub), "%d %s", k, word);
+                    else
+                        snprintf(sub, sizeof(sub), "%s", word);
+                    lv_obj_t *t = ui_fut_tile(row, icons[i % 9],
+                                              ui_gen_title(ch), sub, false,
+                                              nav_cb, (void *)(intptr_t)ch);
+                    lv_obj_set_flex_grow(t, 1);
+                    lv_obj_set_height(t, LV_PCT(100));
+                }
             }
         }
     }
@@ -981,7 +1007,7 @@ static const struct {
 } DASH_CFG[9] = {
     [0] = { "T КУБА / ПАРА", "МОЩНОСТЬ · ОТБОР", "СТАДИЯ · НАРАБОТКА",
             "куб", "пар" },
-    [1] = { "T КУБА / ВЕРХ КОЛОННЫ", "ΔT (КАЧЕСТВО)", "ОТБОР · СТАДИЯ",
+    [1] = { "T КУБА / ВЕРХ КОЛОННЫ", "dT (КАЧЕСТВО)", "ОТБОР · СТАДИЯ",
             "куб", "колонна" },
     [2] = { "T ЗАТОРА / РУБАШКИ", "УРОВЕНЬ · МОЩНОСТЬ", "ТАЙМЕР · СТАДИЯ",
             "затор", "рубашка" },
@@ -1030,7 +1056,7 @@ static void dash_apply(screen_ctx_t *c)
         float dt = finite_or(c->pf_val[4], 0.0f);
         set_text_if_changed(c->lbl[0], link ? "%.1f / %.1f °C" : "нет данных",
                               (double)tc, (double)m);
-        set_text_if_changed(c->lbl[1], "ΔT %.2f", (double)dt);
+        set_text_if_changed(c->lbl[1], "dT %.2f", (double)dt);
         lv_color_t want = (dt >= 1.0f) ? C_RED :
                           (dt > 0.0f && dt <= 0.3f) ? C_GREEN : C_YELLOW;
         if (lv_color_to32(lv_obj_get_style_text_color(c->lbl[1], 0)) !=
@@ -1235,34 +1261,32 @@ static lv_obj_t *create_dashboard(ui_gen_screen_t id)
     const int m = (mode == 7) ? 6 : mode;
     const __typeof__(DASH_CFG[0]) *cfg = &DASH_CFG[m];
 
-    /* Верхний ряд: три карточки — два KPI режима и его собственный третий
-     * показатель (стадия/таймер/головы-тело-хвосты/поток и т.п.). */
-    lv_obj_t *top = tile_row(body, 88);
-    lv_obj_t *t1 = kpi_tile(top, cfg->cap1, &c->lbl[0], C_WHITE);
-    lv_obj_t *t2 = kpi_tile(top, cfg->cap2, &c->lbl[1], C_YELLOW);
-    lv_obj_t *t3 = kpi_tile(top, cfg->cap3, &c->lbl[4], C_CYAN);
-    lv_obj_set_height(t1, LV_PCT(100));
-    lv_obj_set_height(t2, LV_PCT(100));
-    lv_obj_set_height(t3, LV_PCT(100));
-    lv_obj_set_style_text_font(c->lbl[0], &cyr_24, 0);
-    lv_obj_set_style_text_font(c->lbl[1], &cyr_24, 0);
-    lv_obj_set_style_text_font(c->lbl[4], &cyr_20, 0);
+    /* Верхний ряд — три KPI-карточки как в макете (.kcard): подпись,
+     * крупное значение и строка пояснения под ним. */
+    lv_obj_t *top = tile_row(body, 96);
+    lv_obj_set_style_pad_gap(top, 10, 0);
+    lv_obj_t *can_lbl = NULL;
+    kpi_tile(top, cfg->cap1, &c->lbl[0], &can_lbl, C_WHITE);
+    kpi_tile(top, cfg->cap2, &c->lbl[1], NULL, C_YELLOW);
+    kpi_tile(top, cfg->cap3, &c->lbl[4], NULL, C_CYAN);
+    c->lbl[3] = can_lbl;   /* CAN: ЕСТЬ/НЕТ живёт в подписи первой карточки */
 
-    /* Нижний ряд: график слева, управление справа (2 колонки). */
-    lv_obj_t *cols = tile_row(body, 0);
-    lv_obj_set_flex_grow(cols, 1);
+    /* График на всю ширину: заголовок с легендой, линии и ось времени. */
+    lv_obj_t *chart_card = ui_fut_panel(body);
+    lv_obj_set_width(chart_card, LV_PCT(100));
+    lv_obj_set_flex_grow(chart_card, 1);
+    lv_obj_set_flex_flow(chart_card, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_all(chart_card, 8, 0);
+    lv_obj_set_style_pad_gap(chart_card, 4, 0);
+    lv_obj_clear_flag(chart_card, LV_OBJ_FLAG_SCROLLABLE);
 
-    lv_obj_t *chart_card = card(cols, "ТРЕНД", 1);
-    lv_obj_set_height(chart_card, LV_PCT(100));
-    lv_obj_set_flex_grow(chart_card, 3);
-
-    lv_obj_t *legend = tile_row(chart_card, 18);
-    lv_obj_t *lt = ui_fut_label(legend, cfg->line1, &cyr_12, C_CHART_TEMP);
+    lv_obj_t *legend = tile_row(chart_card, 16);
+    lv_obj_set_style_pad_gap(legend, 8, 0);
+    lv_obj_t *lt = ui_fut_label(legend, "ТЕМПЕРАТУРА · 10 МИН", &cyr_12, C_MUTED);
     lv_obj_set_flex_grow(lt, 1);
-    lv_obj_t *ls = ui_fut_label(legend, cfg->line2, &cyr_12, C_CHART_STEAM);
-    lv_obj_set_flex_grow(ls, 1);
-    lv_obj_t *lp = ui_fut_label(legend, "мощн.", &cyr_12, C_YELLOW);
-    lv_obj_set_flex_grow(lp, 1);
+    legend_item(legend, cfg->line1, C_CHART_TEMP);
+    legend_item(legend, cfg->line2, C_CHART_STEAM);
+    legend_item(legend, "мощн.", C_YELLOW);
 
     c->chart = lv_chart_create(chart_card);
     lv_obj_set_width(c->chart, LV_PCT(100));
@@ -1286,36 +1310,51 @@ static lv_obj_t *create_dashboard(ui_gen_screen_t id)
     c->ser[2] = lv_chart_add_series(c->chart, C_YELLOW,
                                     LV_CHART_AXIS_PRIMARY_Y);
 
-    c->lbl[3] = ui_fut_label(chart_card, "CAN: —", &cyr_12, C_MUTED);
-    lv_obj_set_width(c->lbl[3], LV_PCT(100));
-    lv_label_set_long_mode(c->lbl[3], LV_LABEL_LONG_DOT);
+    /* Ось времени под графиком, как .xaxis в макете. */
+    lv_obj_t *axis = tile_row(chart_card, 12);
+    static const char *AXIS[4] = { "-10М", "-7М", "-3М", "сейчас" };
+    for (int i = 0; i < 4; i++) {
+        lv_obj_t *a = ui_fut_label(axis, AXIS[i], &cyr_12, C_MUTED);
+        lv_obj_set_flex_grow(a, 1);
+        lv_obj_set_style_text_align(a, i == 0 ? LV_TEXT_ALIGN_LEFT :
+                                       (i == 3 ? LV_TEXT_ALIGN_RIGHT :
+                                                 LV_TEXT_ALIGN_CENTER), 0);
+    }
 
-    lv_obj_t *ctrl = card(cols, "УПРАВЛЕНИЕ", 1);
-    lv_obj_set_height(ctrl, LV_PCT(100));
-    lv_obj_set_flex_grow(ctrl, 2);
+    /* Командная строка: те же АВТО/СТАРТ/СТОП и мощность, но в стиле
+     * макета — одной полосой под графиком. */
+    lv_obj_t *cmd = ui_fut_panel(body);
+    lv_obj_set_width(cmd, LV_PCT(100));
+    lv_obj_set_height(cmd, 62);
+    lv_obj_set_style_pad_all(cmd, 8, 0);
+    lv_obj_set_style_pad_gap(cmd, 8, 0);
+    lv_obj_set_flex_flow(cmd, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(cmd, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_CENTER);
+    lv_obj_clear_flag(cmd, LV_OBJ_FLAG_SCROLLABLE);
 
-    lv_obj_t *acts = action_row(ctrl, 44);
-    action_btn(acts, "АВТО", on_auto, NULL, UI_NEON_CYAN);
-    action_btn(acts, "СТАРТ", on_start, NULL, UI_NEON_BLUE);
+    cmd_btn(cmd, "АВТО", on_auto, UI_HMI_PANEL_BG, UI_WHITE, 84);
+    cmd_btn(cmd, "СТАРТ", on_start, UI_NEON_CYAN, UI_HMI_BG_DEEP, 96);
+    cmd_btn(cmd, "СТОП", on_stop, UI_RED, UI_WHITE, 84);
 
-    lv_obj_t *stop = lv_btn_create(ctrl);
-    lv_obj_set_width(stop, LV_PCT(100));
-    lv_obj_set_height(stop, 58);
-    lv_obj_set_style_radius(stop, UI_CARD_R, 0);
-    lv_obj_set_style_bg_color(stop, C_RED, 0);
-    lv_obj_set_style_shadow_color(stop, C_RED, 0);
-    lv_obj_set_style_shadow_width(stop, 10, 0);
-    lv_obj_set_style_shadow_opa(stop, LV_OPA_50, 0);
-    lv_obj_add_event_cb(stop, on_stop, LV_EVENT_CLICKED, NULL);
-    lv_obj_t *stop_lbl = ui_fut_label(stop, "СТОП", &cyr_28, C_WHITE);
-    lv_obj_center(stop_lbl);
+    lv_obj_t *pw = lv_obj_create(cmd);
+    lv_obj_set_flex_grow(pw, 1);
+    lv_obj_set_height(pw, LV_PCT(100));
+    lv_obj_set_style_bg_opa(pw, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(pw, 0, 0);
+    lv_obj_set_style_pad_all(pw, 0, 0);
+    lv_obj_set_style_pad_gap(pw, 2, 0);
+    lv_obj_set_flex_flow(pw, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(pw, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START,
+                          LV_FLEX_ALIGN_START);
+    lv_obj_clear_flag(pw, LV_OBJ_FLAG_SCROLLABLE);
 
-    c->lbl[2] = ui_fut_label(ctrl, "МОЩНОСТЬ 0%", &cyr_14, C_YELLOW);
+    c->lbl[2] = ui_fut_label(pw, "МОЩНОСТЬ 0%", &cyr_12, C_YELLOW);
     lv_obj_set_width(c->lbl[2], LV_PCT(100));
 
-    c->slider = lv_slider_create(ctrl);
+    c->slider = lv_slider_create(pw);
     lv_obj_set_width(c->slider, LV_PCT(100));
-    lv_obj_set_height(c->slider, 14);
+    lv_obj_set_height(c->slider, 10);
     lv_slider_set_range(c->slider, 0, 100);
     lv_obj_set_style_bg_color(c->slider, lv_color_hex(UI_HMI_BORDER),
                               LV_PART_MAIN);
@@ -1327,8 +1366,9 @@ static lv_obj_t *create_dashboard(ui_gen_screen_t id)
     lv_obj_set_style_pad_all(c->slider, 0, LV_PART_KNOB);
     lv_obj_add_event_cb(c->slider, on_power_slider, LV_EVENT_RELEASED, NULL);
 
-    c->status = ui_fut_label(ctrl, "КОМАНДЫ ЧЕРЕЗ CAN", &cyr_12, C_MUTED);
-    lv_obj_set_width(c->status, LV_PCT(100));
+    c->status = ui_fut_label(cmd, "ГОТОВО", &cyr_12, C_MUTED);
+    lv_obj_set_width(c->status, 150);
+    lv_obj_set_style_text_align(c->status, LV_TEXT_ALIGN_RIGHT, 0);
     lv_label_set_long_mode(c->status, LV_LABEL_LONG_DOT);
 
     dash_read_mode(c);
@@ -1403,7 +1443,7 @@ static lv_obj_t *create_charts(ui_gen_screen_t id)
     c->ser[2] = lv_chart_add_series(c->chart, C_YELLOW, LV_CHART_AXIS_PRIMARY_Y);
 
     c->status = ui_fut_label(body,
-        "Обновление 2 с · шкала −20…130 (значения ×10)",
+        "Обновление 2 с · шкала -20…130 (значения ×10)",
         &cyr_14, C_MUTED);
     lv_obj_set_width(c->status, LV_PCT(100));
 
@@ -1665,9 +1705,9 @@ static lv_obj_t *create_report(ui_gen_screen_t id)
     if (!c) return NULL;
 
     lv_obj_t *tiles = tile_row(body, 72);
-    kpi_tile(tiles, "НАРАБОТКА", &c->lbl[0], C_CYAN);
-    kpi_tile(tiles, "ТЕМПЕРАТУРА", &c->lbl[1], C_WHITE);
-    kpi_tile(tiles, "МОЩНОСТЬ / ПОТОК", &c->lbl[2], C_GREEN);
+    kpi_tile(tiles, "НАРАБОТКА", &c->lbl[0], NULL, C_CYAN);
+    kpi_tile(tiles, "ТЕМПЕРАТУРА", &c->lbl[1], NULL, C_WHITE);
+    kpi_tile(tiles, "МОЩНОСТЬ / ПОТОК", &c->lbl[2], NULL, C_GREEN);
 
     lv_obj_t *card1 = card(body, "ИТОГИ СЕССИИ", 1);
     lv_obj_set_width(card1, LV_PCT(100));
@@ -1696,7 +1736,7 @@ static lv_obj_t *create_report(ui_gen_screen_t id)
 
 static const char *PF_NAME[11] = {
     "Мощность, %", "Отбор, мл/мин", "Т куба, °C", "Т колонны, °C",
-    "ΔT, °C", "Стабилизация, с", "Головы, мин", "Головы, мл",
+    "dT, °C", "Стабилизация, с", "Головы, мин", "Головы, мл",
     "Тело, мл", "Конец, °C", "Автопереход",
 };
 static const float PF_MIN[11] = {
@@ -1717,7 +1757,7 @@ static const char *param_name(int mode, int field)
     case 1: /* ректификация */
         if (field == 2) return "T куба, °C";
         if (field == 3) return "T верха колонны, °C";
-        if (field == 4) return "ΔT (качество), °C";
+        if (field == 4) return "dT (качество), °C";
         break;
     case 2: /* пивоварня */
         if (field == 2) return "T затора, °C";
@@ -1840,10 +1880,16 @@ static void params_fill(screen_ctx_t *c, lv_obj_t *body, bool embedded)
 {
     lv_obj_t *grid = lv_obj_create(body);
     lv_obj_set_width(grid, LV_PCT(100));
-    lv_obj_set_flex_grow(grid, 1);
+    if (embedded) {
+        /* В вкладке настроек высоты меньше: строки держат свой размер,
+         * а контент прокручивается — иначе верхние карточки обрезаны. */
+        lv_obj_set_height(grid, LV_SIZE_CONTENT);
+    } else {
+        lv_obj_set_flex_grow(grid, 1);
+    }
     lv_obj_set_flex_flow(grid, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_all(grid, 0, 0);
-    lv_obj_set_style_pad_gap(grid, 6, 0);
+    lv_obj_set_style_pad_gap(grid, embedded ? 4 : 6, 0);
     lv_obj_set_style_bg_opa(grid, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(grid, 0, 0);
     lv_obj_clear_flag(grid, LV_OBJ_FLAG_SCROLLABLE);
@@ -1853,7 +1899,8 @@ static void params_fill(screen_ctx_t *c, lv_obj_t *body, bool embedded)
         if (i % 3 == 0) {
             row = lv_obj_create(grid);
             lv_obj_set_width(row, LV_PCT(100));
-            lv_obj_set_flex_grow(row, 1);
+            if (embedded) lv_obj_set_height(row, 46);
+            else lv_obj_set_flex_grow(row, 1);
             lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
             lv_obj_set_style_pad_all(row, 0, 0);
             lv_obj_set_style_pad_gap(row, 6, 0);
@@ -2379,6 +2426,20 @@ static void equipment_fill(screen_ctx_t *c, lv_obj_t *body, bool embedded)
         lv_dropdown_set_options(s_eq_src_dd,
             "Дистилляция\nРектификация\nПивоварня\nПВК\nНБК\nВакуум\n"
             "Двойная\nБрожение");
+        /* Без явного шрифта список рисуется montserrat без кириллицы.
+         * Стрелке (символ LV_SYMBOL_DOWN) оставляем символьный montserrat. */
+        lv_obj_set_style_text_font(s_eq_src_dd, &cyr_16, 0);
+        /* Стрелка — символ LV_SYMBOL_DOWN, в cyr_16 его нет: убираем её. */
+        lv_dropdown_set_symbol(s_eq_src_dd, NULL);
+        lv_obj_set_style_bg_color(s_eq_src_dd,
+                                  lv_color_hex(UI_HMI_PANEL_BG), 0);
+        lv_obj_set_style_bg_opa(s_eq_src_dd, LV_OPA_COVER, 0);
+        lv_obj_set_style_border_color(s_eq_src_dd,
+                                      lv_color_hex(UI_HMI_BORDER), 0);
+        lv_obj_set_style_border_width(s_eq_src_dd, 1, 0);
+        lv_obj_set_style_text_color(s_eq_src_dd, lv_color_hex(0xFFFFFF), 0);
+        lv_obj_t *dd_list = lv_dropdown_get_list(s_eq_src_dd);
+        if (dd_list) lv_obj_set_style_text_font(dd_list, &cyr_16, 0);
         action_btn(row, "КОПИРОВАТЬ", on_eq_copy, NULL, UI_HMI_PANEL_BG);
         action_btn(row, "ПО УМОЛЧАНИЮ", on_eq_default, NULL, UI_NEON_BLUE);
     }
@@ -2451,7 +2512,7 @@ static void limits_fill(screen_ctx_t *c, lv_obj_t *body)
     lv_obj_t *left = card(cols, "УСТАВКИ РЕЖИМА", 1);
     lv_obj_set_height(left, LV_PCT(100));
     static const char *ln[] = {
-        "Мощность, %", "Т куба, °C", "Т колонны, °C", "ΔT, °C",
+        "Мощность, %", "Т куба, °C", "Т колонны, °C", "dT, °C",
         "Конец отбора, °C", "Автопереход",
     };
     for (int i = 0; i < 6; i++)
@@ -2493,15 +2554,20 @@ static void settings_tab_style(int active)
     for (int i = 0; i < 4; i++) {
         if (!s_tab_btn[i]) continue;
         bool on = (i == active);
+        /* Как в макете: активная вкладка — тёмная карточка с циановой
+         * обводкой и свечением, не сплошная заливка. */
         lv_obj_set_style_bg_color(s_tab_btn[i],
-            lv_color_hex(on ? UI_NEON_BLUE : UI_HMI_PANEL_BG), 0);
+            lv_color_hex(UI_HMI_PANEL_BG), 0);
         lv_obj_set_style_border_color(s_tab_btn[i],
             lv_color_hex(on ? UI_NEON_BLUE : UI_HMI_BORDER), 0);
         lv_obj_set_style_border_width(s_tab_btn[i], on ? 2 : 1, 0);
-        lv_obj_set_style_shadow_width(s_tab_btn[i], on ? 10 : 0, 0);
+        lv_obj_set_style_shadow_width(s_tab_btn[i], on ? 12 : 0, 0);
         lv_obj_set_style_shadow_color(s_tab_btn[i],
             lv_color_hex(UI_NEON_BLUE), 0);
-        lv_obj_set_style_shadow_opa(s_tab_btn[i], LV_OPA_70, 0);
+        lv_obj_set_style_shadow_opa(s_tab_btn[i], LV_OPA_30, 0);
+        lv_obj_t *lbl = lv_obj_get_child(s_tab_btn[i], 0);
+        if (lbl) lv_obj_set_style_text_color(lbl,
+            lv_color_hex(on ? UI_NEON_BLUE : UI_MUTED_BLUE), 0);
     }
 }
 
@@ -2573,14 +2639,14 @@ static lv_obj_t *create_settings(ui_gen_screen_t id)
     screen_ctx_t *c = ctx_create(id, mode_name(screen_mode(id)), &body);
     if (!c) return NULL;
 
-    lv_obj_t *bar = tile_row(body, 44);
+    lv_obj_t *bar = tile_row(body, 38);
     static const char *names[4] = {
         "ПАРАМЕТРЫ", "РЕЦЕПТЫ", "ОБОРУДОВАНИЕ", "ПРЕДЕЛЫ"
     };
     for (int i = 0; i < 4; i++) {
         lv_obj_t *b = lv_btn_create(bar);
         lv_obj_set_flex_grow(b, 1);
-        lv_obj_set_height(b, 44);
+        lv_obj_set_height(b, 38);
         lv_obj_set_style_radius(b, UI_CARD_R, 0);
         lv_obj_add_event_cb(b, on_settings_tab, LV_EVENT_CLICKED,
                             (void *)(intptr_t)i);
@@ -2594,10 +2660,13 @@ static lv_obj_t *create_settings(ui_gen_screen_t id)
     lv_obj_set_flex_grow(c->content, 1);
     lv_obj_set_flex_flow(c->content, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_all(c->content, 0, 0);
-    lv_obj_set_style_pad_gap(c->content, 6, 0);
+    lv_obj_set_style_pad_gap(c->content, 4, 0);
     lv_obj_set_style_bg_opa(c->content, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(c->content, 0, 0);
-    lv_obj_clear_flag(c->content, LV_OBJ_FLAG_SCROLLABLE);
+    /* Вкладки выше экрана — контент прокручивается, а не обрезается. */
+    lv_obj_add_flag(c->content, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scroll_dir(c->content, LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(c->content, LV_SCROLLBAR_MODE_AUTO);
 
     settings_show(c, 0);
     return c->scr;
@@ -5072,7 +5141,7 @@ static lv_obj_t *create_sys_srv_reboot(ui_gen_screen_t id)
 static lv_obj_t *create_prep_cal_temp(ui_gen_screen_t id)
 {
     static const char *names[4] = {
-        "Т куба", "Уставка", "ΔT (уставка − куб)", "Мощность",
+        "Т куба", "Уставка", "dT (уставка - куб)", "Мощность",
     };
     return create_prep_measure(id, "КАЛИБРОВКА T", "temp", names, 4, false, 0);
 }

@@ -41,7 +41,10 @@ static lv_obj_t *docs_screen(const char *title, const char *stage)
                           LV_FLEX_ALIGN_START);
     lv_obj_set_style_pad_all(scr, UI_L_PAD, 0);
     lv_obj_set_style_pad_gap(scr, UI_L_GAP, 0);
+    /* Фон экрана из макета: тёмный градиент сверху вниз. */
     lv_obj_set_style_bg_color(scr, lv_color_hex(UI_HMI_BG_DEEP), 0);
+    lv_obj_set_style_bg_grad_color(scr, lv_color_hex(UI_HMI_BG_TOP), 0);
+    lv_obj_set_style_bg_grad_dir(scr, LV_GRAD_DIR_VER, 0);
     lv_obj_clear_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
 
     ui_fut_header(scr, title ? title : "", stage ? stage : "");
@@ -68,6 +71,74 @@ static lv_obj_t *docs_body(lv_obj_t *scr, bool scroll)
         lv_obj_clear_flag(body, LV_OBJ_FLAG_SCROLLABLE);
     }
     return body;
+}
+
+/* Ряд сетки для карточек (2 колонки). */
+static lv_obj_t *docs_row(lv_obj_t *parent)
+{
+    lv_obj_t *row = lv_obj_create(parent);
+    lv_obj_set_width(row, LV_PCT(100));
+    lv_obj_set_flex_grow(row, 1);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START,
+                          LV_FLEX_ALIGN_START);
+    lv_obj_set_style_pad_all(row, 0, 0);
+    lv_obj_set_style_pad_gap(row, UI_L_GAP, 0);
+    lv_obj_set_style_bg_opa(row, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(row, 0, 0);
+    lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
+    return row;
+}
+
+/* Правая панель с прокруткой: статья или список файлов. */
+static lv_obj_t *docs_content(lv_obj_t *parent)
+{
+    lv_obj_t *c = ui_fut_panel(parent);
+    lv_obj_set_flex_grow(c, 1);
+    lv_obj_set_height(c, LV_PCT(100));
+    lv_obj_set_flex_flow(c, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_all(c, 8, 0);
+    lv_obj_set_style_pad_gap(c, 6, 0);
+    lv_obj_add_flag(c, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scroll_dir(c, LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(c, LV_SCROLLBAR_MODE_AUTO);
+    return c;
+}
+
+static void docs_nav_cb(lv_event_t *e)
+{
+    ui_gen_screen_t target =
+        (ui_gen_screen_t)(intptr_t)lv_event_get_user_data(e);
+    ui_nav_show((ui_target_t){ UI_TARGET_GEN, (uint16_t)target });
+}
+
+/* Левая колонка справки, как .hnav в макете: пункты дерева с подсветкой. */
+static void help_nav(lv_obj_t *parent, ui_gen_screen_t id)
+{
+    lv_obj_t *nav = ui_fut_panel(parent);
+    lv_obj_set_size(nav, 220, LV_PCT(100));
+    lv_obj_set_flex_flow(nav, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_all(nav, 8, 0);
+    lv_obj_set_style_pad_gap(nav, 6, 0);
+    lv_obj_clear_flag(nav, LV_OBJ_FLAG_SCROLLABLE);
+
+    int n = ui_gen_child_count(UI_GEN_HELP);
+    for (int i = 0; i < n; i++) {
+        ui_gen_screen_t ch = ui_gen_child(UI_GEN_HELP, i);
+        bool on = (ch == id);
+        lv_obj_t *row = on ? ui_fut_panel_active(nav) : ui_fut_panel(nav);
+        lv_obj_set_size(row, LV_PCT(100), 40);
+        lv_obj_set_style_pad_all(row, 8, 0);
+        lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_event_cb(row, docs_nav_cb, LV_EVENT_CLICKED,
+                            (void *)(intptr_t)ch);
+        lv_obj_t *l = ui_fut_label(row, ui_gen_title(ch), &cyr_16,
+                                   on ? lv_color_hex(UI_WHITE)
+                                      : lv_color_hex(UI_MUTED_BLUE));
+        lv_obj_set_width(l, LV_PCT(100));
+        lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
+        lv_obj_center(l);
+    }
 }
 
 /* Экран-сообщение вместо заглушки про телеметрию. */
@@ -295,18 +366,23 @@ static lv_obj_t *help_index(ui_gen_screen_t id)
     char stage[48];
     snprintf(stage, sizeof(stage), "СПРАВКА · SD · %d", n);
     lv_obj_t *scr = docs_screen(ui_gen_title(id), stage);
-    lv_obj_t *body = docs_body(scr, true);
+    lv_obj_t *body = docs_body(scr, false);
+    /* Двухколоночная справка из макета: навигация слева, статьи справа. */
+    lv_obj_set_flex_flow(body, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_gap(body, UI_L_GAP, 0);
+    help_nav(body, id);
+    lv_obj_t *content = docs_content(body);
 
     if (n == 0) {
-        ui_fut_label(body, "На SD-карте нет папки /help", &cyr_18,
+        ui_fut_label(content, "На SD-карте нет папки /help", &cyr_18,
                      lv_color_hex(UI_WHITE));
-        ui_fut_label(body, "Запишите карту через generate_sdcard.py",
+        ui_fut_label(content, "Запишите карту через generate_sdcard.py",
                      &cyr_16, lv_color_hex(UI_MUTED_BLUE));
         return scr;
     }
 
     for (int i = 0; i < n; i++) {
-        lv_obj_t *row = ui_fut_panel(body);
+        lv_obj_t *row = ui_fut_panel(content);
         lv_obj_set_width(row, LV_PCT(100));
         lv_obj_set_height(row, 52);
         lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
@@ -346,7 +422,11 @@ static lv_obj_t *article_screen(ui_gen_screen_t id, const char *file)
     snprintf(path, sizeof(path), HMI_SD_MOUNT_POINT "/help/%s", file);
 
     lv_obj_t *scr = docs_screen(ui_gen_title(id), "СПРАВКА · SD");
-    lv_obj_t *body = docs_body(scr, true);
+    lv_obj_t *body = docs_body(scr, false);
+    lv_obj_set_flex_flow(body, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_gap(body, UI_L_GAP, 0);
+    help_nav(body, id);
+    lv_obj_t *content = docs_content(body);
 
     char *raw = malloc(9001);
     if (!raw) return scr;
@@ -354,9 +434,9 @@ static lv_obj_t *article_screen(ui_gen_screen_t id, const char *file)
     size_t n = hmi_storage_read_file(path, raw, 9001);
     if (n == 0) {
         free(raw);
-        ui_fut_label(body, "Статья не найдена на SD-карте", &cyr_18,
+        ui_fut_label(content, "Статья не найдена на SD-карте", &cyr_18,
                      lv_color_hex(UI_WHITE));
-        ui_fut_label(body, path, &cyr_16, lv_color_hex(UI_MUTED_BLUE));
+        ui_fut_label(content, path, &cyr_16, lv_color_hex(UI_MUTED_BLUE));
         return scr;
     }
 
@@ -368,7 +448,7 @@ static lv_obj_t *article_screen(ui_gen_screen_t id, const char *file)
     md_to_text(raw, txt, 9001);
     free(raw);
 
-    lv_obj_t *l = ui_fut_label(body, txt, &cyr_16, lv_color_hex(UI_WHITE));
+    lv_obj_t *l = ui_fut_label(content, txt, &cyr_16, lv_color_hex(UI_WHITE));
     lv_obj_set_width(l, LV_PCT(100));
     lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
     free(txt);
@@ -827,7 +907,8 @@ static lv_obj_t *calc_index(void)
     char stage[48];
     snprintf(stage, sizeof(stage), "КАЛЬКУЛЯТОРЫ · SD · %d", s_calc_n);
     lv_obj_t *scr = docs_screen("КАЛЬКУЛЯТОРЫ", stage);
-    lv_obj_t *body = docs_body(scr, true);
+    lv_obj_t *body = docs_body(scr, false);
+    lv_obj_set_style_pad_gap(body, UI_L_GAP, 0);
 
     if (s_calc_n == 0) {
         ui_fut_label(body, "На SD-карте нет папки /calc", &cyr_18,
@@ -835,24 +916,42 @@ static lv_obj_t *calc_index(void)
         return scr;
     }
 
-    for (int i = 0; i < s_calc_n; i++) {
-        lv_obj_t *row = ui_fut_panel(body);
-        lv_obj_set_width(row, LV_PCT(100));
-        lv_obj_set_height(row, 52);
-        lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
-        lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
-                              LV_FLEX_ALIGN_CENTER);
-        lv_obj_set_style_pad_all(row, 10, 0);
-        lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_add_event_cb(row, calc_row_cb, LV_EVENT_CLICKED,
-                            (void *)(intptr_t)i);
+    /* Сетка 2x2 с карточками, как .calcs в макете. */
+    const int cols = 2;
+    int rows = (s_calc_n + cols - 1) / cols;
+    for (int r = 0; r < rows; r++) {
+        lv_obj_t *row = docs_row(body);
+        for (int ci = 0; ci < cols; ci++) {
+            int i = r * cols + ci;
+            if (i >= s_calc_n) break;
 
-        lv_obj_t *l = ui_fut_label(row, s_calc_titles[i], &cyr_18,
-                                   lv_color_hex(UI_WHITE));
-        lv_obj_set_flex_grow(l, 1);
-        lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
-        ui_fut_label(row, LV_SYMBOL_RIGHT, &lv_font_montserrat_18,
-                     lv_color_hex(UI_NEON_CYAN));
+            lv_obj_t *card = ui_fut_panel(row);
+            lv_obj_set_flex_grow(card, 1);
+            lv_obj_set_height(card, LV_PCT(100));
+            lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
+            lv_obj_set_style_pad_all(card, 10, 0);
+            lv_obj_set_style_pad_gap(card, 4, 0);
+            lv_obj_clear_flag(card, LV_OBJ_FLAG_SCROLLABLE);
+            lv_obj_add_flag(card, LV_OBJ_FLAG_CLICKABLE);
+            lv_obj_add_event_cb(card, calc_row_cb, LV_EVENT_CLICKED,
+                                (void *)(intptr_t)i);
+
+            lv_obj_t *cap = ui_fut_label(card, "КАЛЬКУЛЯТОР", &cyr_12,
+                                         lv_color_hex(UI_MUTED_BLUE));
+            lv_obj_set_width(cap, LV_PCT(100));
+            lv_label_set_long_mode(cap, LV_LABEL_LONG_DOT);
+
+            lv_obj_t *l = ui_fut_label(card, s_calc_titles[i], &cyr_18,
+                                       lv_color_hex(UI_WHITE));
+            lv_obj_set_width(l, LV_PCT(100));
+            lv_obj_set_flex_grow(l, 1);
+            lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
+
+            lv_obj_t *go = ui_fut_label(card, "ОТКРЫТЬ", &cyr_12,
+                                        lv_color_hex(UI_NEON_CYAN));
+            lv_obj_set_width(go, LV_PCT(100));
+            lv_obj_set_style_text_align(go, LV_TEXT_ALIGN_RIGHT, 0);
+        }
     }
     return scr;
 }
@@ -866,7 +965,7 @@ static lv_obj_t *units_screen(void)
         {"°F",                 "°C · 9/5 + 32"},
         {"1 бар",              "100 кПа · 0.987 атм"},
         {"1 % об. (спирт)",    "2 proof (US)"},
-        {"96 % об.",           "≈ 92.8 % масс."},
+        {"96 % об.",           "~ 92.8 % масс."},
     };
 
     lv_obj_t *scr = docs_screen("КОНВЕРТАЦИЯ ЕДИНИЦ", "СПРАВКА · SD");
