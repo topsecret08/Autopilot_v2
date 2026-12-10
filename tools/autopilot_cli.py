@@ -274,9 +274,9 @@ def cmd_config(args, cfg) -> int:
     if args.set_host or args.set_key:
         save_config(args.set_host or cfg["host"], args.set_key or cfg["api_key"])
     shown = load_config()
-    if shown.get("api_key"):
-        shown["api_key"] = "***"
-    print_json(shown)
+    # Печатаем только известные поля: в файле могли остаться лишние секреты.
+    print_json({"host": str(shown.get("host", "")),
+                "api_key": "***" if shown.get("api_key") else ""})
     return 0
 
 
