@@ -901,7 +901,7 @@ function renderLayers() {
   const list = state.layout.layers.slice().reverse();
   for (const l of list) {
     const li = document.createElement('li');
-    li.className = (l.id === state.sel ? 'sel ' : '') + (l.hidden ? 'hidden' : '');
+    li.className = (l.id === state.sel ? 'active ' : '') + (l.hidden ? 'hidden' : '');
     li.draggable = true;
     li.dataset.id = l.id;
     li.innerHTML = '<span class="t">' + l.type.slice(0, 3) + '</span>' +
@@ -933,7 +933,14 @@ function renderLayers() {
       li.classList.remove('drop');
       const id = layerDragId || ev.dataTransfer.getData('text/plain');
       if (!id || id === l.id) return;
-      reorderLayer(id, l.id, ev.offsetY < li.offsetHeight / 2);
+      const r = li.getBoundingClientRect();
+      const rows = [...ul.children];
+      const fromRow = rows.findIndex(x => x.dataset.id === id);
+      const toRow = rows.indexOf(li);
+      let above = ev.clientY < r.top + r.height / 2;
+      if (Math.abs(ev.clientY - (r.top + r.height / 2)) < 3)
+        above = fromRow > toRow;
+      reorderLayer(id, l.id, above);
     };
     ul.appendChild(li);
   }

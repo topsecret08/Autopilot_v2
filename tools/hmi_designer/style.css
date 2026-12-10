@@ -196,7 +196,7 @@ h3:first-child { margin-top: 2px; }
   background: var(--panel2); cursor: pointer; font-size: 12px;
 }
 .layers li:hover { border-color: #33507a; }
-.layers li.sel { border-color: var(--accent); }
+.layers li.active { border-color: var(--accent); }
 .layers li.drop { border-color: var(--cyan); border-style: dashed; }
 .layers li .t { color: var(--muted); font-size: 10px; text-transform: uppercase; }
 .layers li .n { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

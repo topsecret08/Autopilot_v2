@@ -415,6 +415,8 @@ function renderApp() {
   renderAppInspector();
 }
 
+let appLayerDragId = null;
+
 function renderAppLayers() {
   const ul = $('appLayers');
   ul.innerHTML = '';
@@ -426,12 +428,51 @@ function renderAppLayers() {
   rows.reverse();
   for (const r of rows) {
     const li = document.createElement('li');
-    li.className = (app.sel === r.id ? 'sel ' : '');
+    li.className = (app.sel === r.id ? 'active ' : '');
     li.innerHTML = '<span class="t">' + r.sub + '</span>' +
       '<span class="n">' + esc(r.title) + '</span>';
     li.onclick = () => selectApp(r.kind, r.id);
+    if (r.kind === 'part') {
+      li.draggable = true;
+      li.title = 'Перетащите, чтобы изменить порядок';
+      li.ondragstart = (ev) => {
+        appLayerDragId = r.id;
+        ev.dataTransfer.effectAllowed = 'move';
+        ev.dataTransfer.setData('text/plain', r.id);
+      };
+      li.ondragover = (ev) => { ev.preventDefault(); li.classList.add('drop'); };
+      li.ondragleave = () => li.classList.remove('drop');
+      li.ondrop = (ev) => {
+        ev.preventDefault();
+        li.classList.remove('drop');
+        const id = appLayerDragId || ev.dataTransfer.getData('text/plain');
+        if (id && id !== r.id) {
+          const box = li.getBoundingClientRect();
+          const rows = [...ul.children];
+          const fromRow = rows.findIndex(x => x.dataset.id === id);
+          const toRow = rows.indexOf(li);
+          let above = ev.clientY < box.top + box.height / 2;
+          if (Math.abs(ev.clientY - (box.top + box.height / 2)) < 3)
+            above = fromRow > toRow;
+          reorderAppPart(id, r.id, above);
+        }
+      };
+    }
     ul.appendChild(li);
   }
+}
+
+function reorderAppPart(id, targetId, above) {
+  const arr = app.doc.parts;
+  const from = arr.findIndex(p => p.id === id);
+  const target = arr.find(p => p.id === targetId);
+  if (from < 0 || !target) return;
+  appPush();
+  const p = arr.splice(from, 1)[0];
+  let idx = arr.indexOf(target);
+  if (above) idx += 1;
+  arr.splice(idx, 0, p);
+  renderApp();
 }
 
 function updateAppDirty() {
