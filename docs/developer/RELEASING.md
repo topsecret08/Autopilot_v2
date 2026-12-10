@@ -31,7 +31,7 @@ git push origin v2.3.0
   `build-info.json`, `sbom.spdx.json`, `SHA256SUMS.txt`.
 - Windows-конфигуратор: `Automatika-v2.3.0.exe` + `SHA256SUMS-app.txt` +
   `licenses-app.zip` (workflow `app.yml`).
-- Android: `Autopilot-v2.3.0.apk` + `SHA256SUMS-apk.txt`
+- Android: `Automatika-v2.3.0.apk` + `SHA256SUMS-apk.txt`
   (workflow `android.yml`).
 - HMI: `hmi_panel.bin` — `release.yml` собирает `firmware_hmi_project`,
   кладёт в `automatika-<тег>.zip` и прикрепляет отдельным файлом к релизу.

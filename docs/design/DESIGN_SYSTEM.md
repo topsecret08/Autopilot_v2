@@ -35,7 +35,7 @@
 |---|---|
 | PWA | `littlefs/css/tokens.generated.css` (импортируется из `tokens.css`) |
 | Windows | `tools/configurator/generated_theme_tokens.py` (импортируется из `theme.py`) |
-| Android | `android/app/src/main/java/com/automatika/autopilot/ui/ThemeTokens.kt` |
+| Android | `android/app/src/main/java/com/automatika/app/ui/ThemeTokens.kt` |
 | HMI | `firmware_hmi_project/main/design_tokens.h` (подключается из `ui_metrics.h`) |
 
 ## Состояния компонентов

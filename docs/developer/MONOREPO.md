@@ -33,7 +33,7 @@
 - CI: `.github/workflows/build.yml`, `release.yml`, `app.yml`, `android.yml`, `codeql.yml`.
 - Контейнер сборки: `espressif/idf:v5.3.2`.
 - Релиз по тегу `v*` публикует:
-  - `automatika-<версия>.zip`, `Automatika-<версия>.exe`, `Autopilot-<версия>.apk`,
+  - `automatika-<версия>.zip`, `Automatika-<версия>.exe`, `Automatika-<версия>.apk`,
   - `build-info.json`, `sbom.spdx.json`, `SHA256SUMS*.txt`.
 - Версия прошивки: `V2.3.0`, app-раздел почти заполнен (3% свободно).
 
@@ -462,7 +462,7 @@ REQUIRES ... can_hmi
 ```text
 automatika-v2.3.0.zip      # контроллер (release.yml)
 Automatika-v2.3.0.exe      # конфигуратор (app.yml)
-Autopilot-v2.3.0.apk       # Android (versionName 2.3.0, versionCode 15)
+Automatika-v2.3.0.apk       # Android (versionName 2.3.0, versionCode 15)
 hmi_panel.bin              # панель HMI (release.yml)
 build-info.json            # из VERSION.json (release.yml)
 sbom.spdx.json             # SBOM (release.yml)

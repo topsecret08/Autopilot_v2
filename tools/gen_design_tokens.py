@@ -23,7 +23,7 @@ ARTIFACTS = {
     "css": ROOT / "littlefs" / "css" / "tokens.generated.css",
     "python": ROOT / "tools" / "configurator" / "generated_theme_tokens.py",
     "kotlin": ROOT / "android" / "app" / "src" / "main" / "java" / "com" /
-              "automatika" / "autopilot" / "ui" / "ThemeTokens.kt",
+              "automatika" / "app" / "ui" / "ThemeTokens.kt",
     "c": ROOT / "firmware_hmi_project" / "main" / "design_tokens.h",
 }
 
@@ -220,7 +220,7 @@ def kotlin_tokens(data: dict[str, Any]) -> str:
     lines = [
         "// Generated from design/tokens.json by tools/gen_design_tokens.py.",
         "// Do not edit by hand; run `python tools/gen_design_tokens.py --write`.",
-        "package com.automatika.autopilot.ui",
+        "package com.automatika.app.ui",
         "",
         "object ThemeTokens {",
     ]

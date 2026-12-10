@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 '''
-generate_sdcard.py — создаёт полную SD-карту «Автоматика Автопилот»
+generate_sdcard.py — создаёт полную SD-карту «Automatika»
 Запуск: python generate_sdcard.py
 '''
 
@@ -365,7 +365,7 @@ CALCS = {
 # ============================================================
 LANG = {
     "ru.json": {
-        "app_title": "Автоматика Автопилот",
+        "app_title": "Automatika",
         "menu": {
             "modes": "Режимы работы", "monitoring": "Мониторинг",
             "recipes": "Рецепты", "calcs": "Калькуляторы",
@@ -380,7 +380,7 @@ LANG = {
         }
     },
     "en.json": {
-        "app_title": "Автоматика Автопилот",
+        "app_title": "Automatika",
         "menu": {
             "modes": "Modes", "monitoring": "Monitoring",
             "recipes": "Recipes", "calcs": "Calculators",
@@ -395,7 +395,7 @@ LANG = {
         }
     },
     "de.json": {
-        "app_title": "Автоматика Автопилот",
+        "app_title": "Automatika",
         "menu": {
             "modes": "Betriebsarten", "monitoring": "Überwachung",
             "recipes": "Rezepte", "calcs": "Rechner",
@@ -498,7 +498,7 @@ READMES = {
 }
 
 ROOT_README = (
-    "SD-карта «Автоматика Автопилот» (FAT32)\n"
+    "SD-карта «Automatika» (FAT32)\n"
     "=================================\n"
     "Контроллер: V2.3.0 (v2.3.0)\n"
     "HMI-панель: 2.3.0 (v2.3.0)\n"
@@ -524,7 +524,7 @@ ROOT_README = (
 # ГЛАВНЫЙ БЛОК
 # ============================================================
 def main():
-    print("SD-карта «Автоматика Автопилот»")
+    print("SD-карта «Automatika»")
     print()
 
     print("Справка:")

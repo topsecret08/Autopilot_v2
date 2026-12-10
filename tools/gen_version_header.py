@@ -36,7 +36,7 @@ def render(version: str) -> str:
         f"#define FW_VERSION_MINOR    {minor}\n"
         f"#define FW_VERSION_PATCH    {patch}\n"
         f'#define FW_VERSION          "{version}"\n'
-        f'#define FW_NAME             "Автоматика Автопилот {version}"\n'
+        f'#define FW_NAME             "Automatika {version}"\n'
         "#define FW_BUILD_DATE       __DATE__ \" \" __TIME__\n"
     )
 

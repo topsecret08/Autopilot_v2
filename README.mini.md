@@ -16,11 +16,11 @@
 | `README.md` | Основная документация каталога. |
 | `README_TECHNICAL.md` | Техническое описание: стек, протоколы, хранение. |
 | `README.mini.md` | Этот указатель. |
-| `SETUP.md` | Сборка и первичная настройка «Автоматика Автопилот» |
+| `SETUP.md` | Сборка и первичная настройка «Automatika» |
 | `USER_GUIDE.md` | Руководство пользователя |
 | `VERSION.json` | Конфигурационный JSON. |
 | `generate_sdcard.py` | Работа с SD-картой. |
-| `partitions.csv` | Таблица разделов «Автоматика Автопилот» (flash 16 МБ). |
+| `partitions.csv` | Таблица разделов «Automatika» (flash 16 МБ). |
 | `sdkconfig.defaults` | Настройки ESP-IDF по умолчанию. |
 
 ## Подпапки
