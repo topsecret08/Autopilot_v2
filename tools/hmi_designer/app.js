@@ -1614,6 +1614,7 @@ function renderLayerActions(l) {
   const ar2 = document.createElement('div');
   ar2.className = 'actions-row';
   ar2.appendChild(btn('Копировать', () => copySelection()));
+  if (state.clip.length) ar2.appendChild(btn('Вставить', () => pasteClipboard()));
   if (l.group) ar2.appendChild(btn('Группа', () => selectGroup(l.group)));
   acts.appendChild(ar2);
 
@@ -1668,6 +1669,21 @@ function deleteSelection() {
 function copySelection() {
   state.clip = selectedLayers().map(l => JSON.parse(JSON.stringify(l)));
   setStatus('Скопировано слоёв: ' + state.clip.length, 'ok');
+  renderInspector();
+}
+
+function pasteClipboard() {
+  if (!state.clip.length) return;
+  const ids = [];
+  for (const c of state.clip) {
+    const l = JSON.parse(JSON.stringify(c));
+    l.id = uid(); l.x += 16; l.y += 16; l.locked = false;
+    state.layout.layers.push(l);
+    ids.push(l.id);
+  }
+  state.selSet = new Set(ids);
+  state.sel = ids[0] || null;
+  renderCanvas(); renderLayers(); renderInspector(); snapshotSoon();
 }
 
 /* ============================================================
@@ -1899,16 +1915,7 @@ document.addEventListener('keydown', (e) => {
     if (k === 'v') {
       if (!state.clip.length) return;
       e.preventDefault();
-      const ids = [];
-      for (const c of state.clip) {
-        const l = JSON.parse(JSON.stringify(c));
-        l.id = uid(); l.x += 16; l.y += 16; l.locked = false;
-        state.layout.layers.push(l);
-        ids.push(l.id);
-      }
-      state.selSet = new Set(ids);
-      state.sel = ids[0] || null;
-      renderCanvas(); renderLayers(); renderInspector(); snapshotSoon();
+      pasteClipboard();
       return;
     }
     if (k === 'd') {
