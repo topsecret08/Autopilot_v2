@@ -53,5 +53,7 @@ node_modules/
 # Сгенерированное содержимое SD-карты (generate_sdcard.py)
 /sdcard_src/layout_backups/
 /sdcard_src/layouts/.import-*/
+/tools/hmi_designer/library/
+/sdcard_src/apparatus/
 
 /sdcard/

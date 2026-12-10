@@ -32,6 +32,11 @@ const STATUSES = [
   { id: 'alarm_count', name: 'Аварии',       on: 'Аварий: {}', off: 'Норма' },
 ];
 
+const STAGES = [
+  'Ожидание', 'Нагрев', 'Стабилизация', 'Головы', 'Тело', 'Хвосты',
+  'Охлаждение', 'Готово', 'Проверка', 'Разгон', 'Работа', 'Ошибка',
+];
+
 const ACTIONS = [
   { id: 'start',              name: 'Пуск режима',              confirm: true },
   { id: 'stop',               name: 'Стоп',                     confirm: true },
@@ -641,8 +646,7 @@ function makeLayerEl(l) {
     el.style.background = withAlpha(l.bg_color || '#0B1118',
       l.bg_opacity == null ? 100 : l.bg_opacity);
     el.style.borderRadius = cssRadius(l);
-    const v = sensorNumber(l.sensor);
-    el.innerHTML = chartSvg(l, v);
+    el.innerHTML = chartHtml(l);
   } else if (l.type === 'slider') {
     el.style.background = 'transparent';
     const min = l.min == null ? 0 : +l.min;
@@ -676,25 +680,64 @@ function makeLayerEl(l) {
   return el;
 }
 
-function chartSvg(l, v) {
-  const n = clamp(parseInt(l.points, 10) || 60, 10, 240);
-  const min = l.min == null ? findSensor(l.sensor).min : +l.min;
-  const max = l.max == null ? findSensor(l.sensor).max : +l.max;
-  const base = v == null ? min : v;
-  const pts = [];
-  for (let i = 0; i < n; i++) {
-    const k = i / (n - 1);
-    const noise = Math.sin((i + (l.id || '').length) * 0.7) * (max - min) * 0.03;
-    const val = min + (max - min) * (0.2 + 0.55 * k) + noise;
-    const y = 38 - clamp((val - min) / Math.max(1e-6, max - min), 0, 1) * 36;
-    pts.push((i / (n - 1) * 100).toFixed(1) + ',' + y.toFixed(1));
+function chartSeries(l) {
+  const raw = (Array.isArray(l.series) && l.series.length)
+    ? l.series
+    : [{ sensor: l.sensor || 'tc', color: l.color || '#22D3EE', label: l.label || '' }];
+  return raw.slice(0, 4).map((s, i) => ({
+    sensor: s.sensor || 'tc',
+    color: s.color || ['#22D3EE', '#F59E0B', '#22C55E', '#A78BFA'][i % 4],
+    label: s.label || findSensor(s.sensor || 'tc').name,
+  }));
+}
+
+function chartHtml(l) {
+  const series = chartSeries(l);
+  const n = clamp(parseInt(l.points, 10) || 60, 10, 120);
+  const min = l.min == null ? findSensor(series[0].sensor).min : +l.min;
+  const max = l.max == null ? findSensor(series[0].sensor).max : +l.max;
+  const span = Math.max(1e-6, max - min);
+
+  let svg = '<svg viewBox="0 0 100 40" preserveAspectRatio="none" class="chart-svg">';
+  if (l.show_stages) {
+    const marks = [[0.18, 1], [0.40, 3], [0.62, 4], [0.84, 5]];
+    for (let i = 0; i < marks.length; i++) {
+      const x = marks[i][0] * 100;
+      const st = marks[i][1];
+      svg += '<line x1="' + x + '" y1="0" x2="' + x + '" y2="40" stroke="' +
+        (l.stage_color || '#F59E0B') + '" stroke-width=".35" stroke-dasharray="1 1.5" opacity=".75"/>' +
+        '<text x="' + x + '" y="' + (i % 2 ? 37 : 4.5) +
+        '" font-size="2.7" text-anchor="middle" fill="' + (l.stage_color || '#F59E0B') +
+        '" opacity=".95">' + esc(STAGES[st] || '') + '</text>';
+    }
   }
-  const lastY = 38 - clamp((base - min) / Math.max(1e-6, max - min), 0, 1) * 36;
-  return '<svg viewBox="0 0 100 40" preserveAspectRatio="none" class="chart-svg">' +
-    '<polyline points="' + pts.join(' ') + '" fill="none" stroke="' +
-    (l.color || '#22D3EE') + '" stroke-width="1.2" vector-effect="non-scaling-stroke"/>' +
-    '<circle cx="100" cy="' + lastY.toFixed(1) + '" r="1.6" fill="' + (l.color || '#22D3EE') + '"/>' +
-    '</svg>';
+
+  for (let k = 0; k < series.length; k++) {
+    const s = series[k];
+    const phase = k * 1.9 + (l.id || '').length * 0.13;
+    const base = sensorNumber(s.sensor);
+    const center = base == null ? 0.5 : clamp((base - min) / span, 0.05, 0.95);
+    const pts = [];
+    for (let i = 0; i < n; i++) {
+      const t = i / Math.max(1, n - 1);
+      const wave = 0.5 + 0.28 * Math.sin((i + phase) * 0.18) +
+        0.07 * Math.sin((i + phase) * 0.61);
+      const mix = center * t + wave * (1 - t);
+      const y = 38 - clamp(mix, 0, 1) * 36;
+      pts.push((t * 100).toFixed(2) + ',' + y.toFixed(2));
+    }
+    const lastY = 38 - center * 36;
+    svg += '<polyline points="' + pts.join(' ') + '" fill="none" stroke="' + s.color +
+      '" stroke-width="1.2" vector-effect="non-scaling-stroke"/>' +
+      '<circle cx="100" cy="' + lastY.toFixed(2) + '" r="1.5" fill="' + s.color + '"/>';
+  }
+  svg += '</svg>';
+
+  const legend = (l.legend === false) ? '' :
+    '<div class="chart-legend">' + series.map(s =>
+      '<span><i style="background:' + s.color + '"></i>' + esc(s.label) + '</span>').join('') +
+    '</div>';
+  return '<div class="chart-wrap">' + svg + legend + '</div>';
 }
 
 function renderCanvas() {
@@ -858,7 +901,7 @@ function renderLayers() {
   const list = state.layout.layers.slice().reverse();
   for (const l of list) {
     const li = document.createElement('li');
-    li.className = (l.id === state.sel ? 'sel ' : '') + (l.hidden ? 'hidden' : '');
+    li.className = (l.id === state.sel ? 'active ' : '') + (l.hidden ? 'hidden' : '');
     li.draggable = true;
     li.dataset.id = l.id;
     li.innerHTML = '<span class="t">' + l.type.slice(0, 3) + '</span>' +
@@ -890,7 +933,14 @@ function renderLayers() {
       li.classList.remove('drop');
       const id = layerDragId || ev.dataTransfer.getData('text/plain');
       if (!id || id === l.id) return;
-      reorderLayer(id, l.id, ev.offsetY < li.offsetHeight / 2);
+      const r = li.getBoundingClientRect();
+      const rows = [...ul.children];
+      const fromRow = rows.findIndex(x => x.dataset.id === id);
+      const toRow = rows.indexOf(li);
+      let above = ev.clientY < r.top + r.height / 2;
+      if (Math.abs(ev.clientY - (r.top + r.height / 2)) < 3)
+        above = fromRow > toRow;
+      reorderLayer(id, l.id, above);
     };
     ul.appendChild(li);
   }
@@ -1480,23 +1530,77 @@ function renderBarInspector(l) {
 }
 
 function renderChartInspector(l) {
-  const g = group('График');
-  g.appendChild(row('Датчик', inpSelect(SENSORS.map(s => ({ value: s.id, label: s.name })),
-    l.sensor, v => {
-      l.sensor = v;
-      const s = findSensor(v);
-      l.min = s.min; l.max = s.max;
-      renderCanvas(); renderInspector();
-    })));
-  g.appendChild(row('Мин', inpNum(l.min == null ? findSensor(l.sensor).min : l.min,
-    v => { l.min = v; commit(l, false); }, { step: 0.1 })));
-  g.appendChild(row('Макс', inpNum(l.max == null ? findSensor(l.sensor).max : l.max,
-    v => { l.max = v; commit(l, false); }, { step: 0.1 })));
-  g.appendChild(row('Точек', inpNum(l.points || 60,
-    v => { l.points = clamp(parseInt(v, 10) || 60, 10, 240); commit(l, false); }, { min: 10, max: 240 })));
-  g.appendChild(row('Цвет', inpColor(l.color || '#22D3EE', v => { l.color = v; commit(l, false); })));
-  g.appendChild(row('Фон', inpColor(l.bg_color || '#0B1118', v => { l.bg_color = v; commit(l, false); })));
+  const series = chartSeries(l);
+  const g = group('Серии (до 4)');
+  for (let i = 0; i < series.length; i++) {
+    const s = series[i];
+    const box = document.createElement('div');
+    box.className = 'series-row';
+    const sel = inpSelect(SENSORS.map(x => ({ value: x.id, label: x.name })),
+      s.sensor, v => {
+        const list = Array.isArray(l.series) ? l.series : (l.series = chartSeries(l));
+        list[i].sensor = v;
+        list[i].label = findSensor(v).name;
+        l.sensor = list[0].sensor;
+        renderCanvas(); renderInspector(); snapshotSoon();
+      });
+    sel.title = 'Датчик серии';
+    const col = inpColor(s.color, v => {
+      const list = Array.isArray(l.series) ? l.series : (l.series = chartSeries(l));
+      list[i].color = v;
+      if (i === 0) l.color = v;
+      renderCanvas(); snapshotSoon();
+    });
+    const name = inpText(s.label, v => {
+      const list = Array.isArray(l.series) ? l.series : (l.series = chartSeries(l));
+      list[i].label = v;
+      renderCanvas(); snapshotSoon();
+    });
+    name.title = 'Подпись в легенде';
+    box.appendChild(sel); box.appendChild(col); box.appendChild(name);
+    if (series.length > 1) {
+      box.appendChild(btn('×', () => {
+        l.series = chartSeries(l).filter((_, k) => k !== i);
+        l.sensor = l.series[0].sensor;
+        l.color = l.series[0].color;
+        renderCanvas(); renderInspector(); snapshotSoon();
+      }, 'danger'));
+    }
+    g.appendChild(box);
+  }
+  if (series.length < 4) {
+    g.appendChild(btn('+ Добавить серию', () => {
+      l.series = chartSeries(l);
+      const used = new Set(l.series.map(s => s.sensor));
+      const next = SENSORS.find(x => !used.has(x.id)) || SENSORS[0];
+      l.series.push({
+        sensor: next.id, color: ['#22D3EE', '#F59E0B', '#22C55E', '#A78BFA'][l.series.length % 4],
+        label: next.name,
+      });
+      renderCanvas(); renderInspector(); snapshotSoon();
+    }));
+  }
   inspector.appendChild(g);
+
+  const r = group('Диапазон');
+  r.appendChild(row('Мин', inpNum(l.min == null ? findSensor(series[0].sensor).min : l.min,
+    v => { l.min = v; commit(l, false); }, { step: 1 })));
+  r.appendChild(row('Макс', inpNum(l.max == null ? findSensor(series[0].sensor).max : l.max,
+    v => { l.max = v; commit(l, false); }, { step: 1 })));
+  r.appendChild(row('Точек', inpNum(l.points || 60,
+    v => { l.points = clamp(parseInt(v, 10) || 60, 10, 120); commit(l, false); },
+    { min: 10, max: 120 })));
+  r.appendChild(row('Фон', inpColor(l.bg_color || '#0B1118', v => { l.bg_color = v; commit(l, false); })));
+  inspector.appendChild(r);
+
+  const st = group('Этапы');
+  st.appendChild(rowCheck('Метки стадий', l.show_stages === true,
+    v => { l.show_stages = v; renderCanvas(); snapshotSoon(); }));
+  st.appendChild(row('Цвет меток', inpColor(l.stage_color || '#F59E0B',
+    v => { l.stage_color = v; renderCanvas(); snapshotSoon(); })));
+  st.appendChild(rowCheck('Легенда', l.legend !== false,
+    v => { l.legend = v; renderCanvas(); snapshotSoon(); }));
+  inspector.appendChild(st);
 }
 
 function renderSliderInspector(l) {
@@ -1729,8 +1833,14 @@ function addLayer(type) {
       font: 14, shape: 'rounded', radius: 10, bg_opacity: 100, w: 240, h: 34 });
   } else if (type === 'chart') {
     Object.assign(l, { sensor: 'tc', min: 0, max: 150, points: 60,
+      series: [
+        { sensor: 'tc', color: '#22D3EE', label: 'T куба' },
+        { sensor: 'm', color: '#F59E0B', label: 'Доп. температура' },
+      ],
+      show_stages: true, stage_color: '#F59E0B',
+      legend: true,
       color: '#22D3EE', bg_color: '#0B1118', bg_opacity: 100,
-      shape: 'rounded', radius: 10, w: 320, h: 120 });
+      shape: 'rounded', radius: 10, w: 360, h: 140 });
   } else if (type === 'slider') {
     Object.assign(l, { action: 'power', min: 0, max: 100, value: 60,
       label: 'Мощность', format: '%.0f %%', color: '#1E90FF',
@@ -1797,6 +1907,7 @@ canvas.addEventListener('pointerdown', (e) => {
 
   const items = selectedLayers().filter(x => !x.locked)
     .map(x => ({ l: x, ox: x.x, oy: x.y }));
+  document.body.classList.add('dragging');
   drag = {
     mode: 'move', primary: l, items,
     sx: e.clientX, sy: e.clientY,
@@ -1811,6 +1922,7 @@ sel.addEventListener('pointerdown', (e) => {
   const l = getSel();
   if (!h || !l) return;
   e.preventDefault(); e.stopPropagation();
+  document.body.classList.add('dragging');
   if (h === 'rot') {
     const p = canvasPoint(e);
     const cx = l.x + l.w / 2, cy = l.y + l.h / 2;
@@ -1886,6 +1998,7 @@ function endDrag() {
   }
   drag = null;
   window.removeEventListener('pointermove', onDrag);
+  document.body.classList.remove('dragging');
   clearGuides();
 }
 
@@ -2615,33 +2728,38 @@ function previewClick(l) {
 function drawRulers() {
   const h = $('rulerH'), v = $('rulerV');
   if (!h || !v) return;
+  const z = state.zoom || 1;
+  const W = Math.max(1, Math.round(800 * z));
+  const H = Math.max(1, Math.round(480 * z));
   const hc = h.getContext('2d'), vc = v.getContext('2d');
-  h.width = 800; h.height = 20;
-  v.width = 20; v.height = 480;
-  hc.clearRect(0, 0, 800, 20);
-  vc.clearRect(0, 0, 20, 480);
-  hc.fillStyle = '#0E1722'; hc.fillRect(0, 0, 800, 20);
-  vc.fillStyle = '#0E1722'; vc.fillRect(0, 0, 20, 480);
+  h.width = W; h.height = 20;
+  v.width = 20; v.height = H;
+  hc.clearRect(0, 0, W, 20);
+  vc.clearRect(0, 0, 20, H);
+  hc.fillStyle = '#0E1722'; hc.fillRect(0, 0, W, 20);
+  vc.fillStyle = '#0E1722'; vc.fillRect(0, 0, 20, H);
   hc.strokeStyle = '#33507a'; vc.strokeStyle = '#33507a';
   hc.fillStyle = '#8FA3BF'; vc.fillStyle = '#8FA3BF';
   hc.font = '10px Segoe UI'; vc.font = '10px Segoe UI';
   for (let x = 0; x <= 800; x += 10) {
     const big = x % 100 === 0;
+    const px = Math.round(x * z) + 0.5;
     hc.beginPath();
-    hc.moveTo(x + 0.5, big ? 6 : 14);
-    hc.lineTo(x + 0.5, 20);
+    hc.moveTo(px, big ? 6 : 14);
+    hc.lineTo(px, 20);
     hc.stroke();
-    if (big && x) hc.fillText(String(x), x + 2, 11);
+    if (big && x) hc.fillText(String(x), px + 2, 11);
   }
   for (let y = 0; y <= 480; y += 10) {
     const big = y % 100 === 0;
+    const py = Math.round(y * z) + 0.5;
     vc.beginPath();
-    vc.moveTo(big ? 6 : 14, y + 0.5);
-    vc.lineTo(20, y + 0.5);
+    vc.moveTo(big ? 6 : 14, py);
+    vc.lineTo(20, py);
     vc.stroke();
     if (big && y) {
       vc.save();
-      vc.translate(9, y - 2);
+      vc.translate(9, py - 2);
       vc.rotate(-Math.PI / 2);
       vc.fillText(String(y), 0, 0);
       vc.restore();
@@ -2659,12 +2777,15 @@ function applyZoom(z) {
   const box = $('stageBox');
   box.style.width = Math.round(800 * z) + 'px';
   box.style.height = Math.round(480 * z) + 'px';
+  const wrap = document.querySelector('.stage-wrap');
+  if (wrap) wrap.classList.toggle('zoomed', z > 1);
   const rh = $('rulerH'), rv = $('rulerV');
   if (rh) { rh.style.width = Math.round(800 * z) + 'px'; rh.style.height = '20px'; }
   if (rv) { rv.style.height = Math.round(480 * z) + 'px'; rv.style.width = '20px'; }
   document.querySelectorAll('#zoomBar button').forEach(b => {
     b.classList.toggle('active', Math.abs(parseFloat(b.dataset.zoom) - z) < 0.001);
   });
+  drawRulers();
 }
 
 function fitZoom() {

@@ -10,9 +10,14 @@
 <header class="topbar">
   <div class="brand"><span class="dot"></span> HMI · Конструктор</div>
 
-  <label class="name-field">Проект
+  <label class="name-field screen-only">Проект
     <input id="layoutName" value="my" spellcheck="false" autocomplete="off">
   </label>
+
+  <div class="viewswitch">
+    <button id="viewScreens" class="active">Экраны</button>
+    <button id="viewApparatus">Аппарат</button>
+  </div>
 
   <div class="spacer"></div>
 
@@ -20,6 +25,9 @@
     <button data-zoom="0.5" title="50%">50%</button>
     <button data-zoom="0.75" title="75%">75%</button>
     <button data-zoom="1" class="active" title="100%">100%</button>
+    <button data-zoom="1.5" title="150%">150%</button>
+    <button data-zoom="2" title="200%">200%</button>
+    <button data-zoom="3" title="300% — пиксель в пиксель">300%</button>
   </div>
 
   <div class="toolgroup">
@@ -44,7 +52,7 @@
 
 <nav class="modes" id="modesBar"></nav>
 
-<main>
+<main id="screensMain">
   <aside class="palette">
     <h3>Блоки</h3>
     <div id="palette" class="palette-grid"></div>
@@ -83,6 +91,60 @@
   <aside class="inspector" id="inspector">
     <div class="empty">Выберите блок на холсте</div>
   </aside>
+</main>
+
+<main id="apparatusMain" class="apparatus-main" hidden>
+  <aside class="palette app-palette">
+    <h3>Библиотека деталей</h3>
+    <input id="appSearch" class="app-search" placeholder="Поиск: колонна, насос, 12…">
+    <div id="appCats" class="app-cats"></div>
+    <div id="appParts" class="app-parts"></div>
+    <button id="appRefresh" class="ghost app-reload" title="Перечитать папку исходников">Обновить базу</button>
+    <div id="appLibraryEmpty" class="app-empty" hidden>
+      <p>База деталей ещё не подготовлена.</p>
+      <button id="appImport" class="primary">Импортировать детали</button>
+      <div id="appImportInfo" class="hint-small"></div>
+    </div>
+    <h3>Слои аппарата</h3>
+    <ul id="appLayers" class="layers"></ul>
+  </aside>
+
+  <section class="stage-wrap app-stage-wrap">
+    <div class="app-toolbar">
+      <label class="name-field">Аппарат
+        <input id="appName" value="my_apparatus" spellcheck="false" autocomplete="off">
+      </label>
+      <button id="appNew" class="ghost">Новый</button>
+      <button id="appOpen" class="ghost">Открыть</button>
+      <button id="appSave">Сохранить</button>
+      <button id="appUndo" class="icon" title="Отменить (Ctrl+Z)">↶</button>
+      <button id="appRedo" class="icon" title="Повторить">↷</button>
+      <button id="appPipe" class="ghost" title="Соединить две детали трубой">Труба</button>
+      <span class="spacer"></span>
+      <button id="appFlat" class="ghost" title="Вставить собранный аппарат одним PNG">PNG в экран</button>
+      <button id="appGroup" class="ghost" title="Вставить детали отдельными слоями">Группа в экран</button>
+      <div class="zoom" id="appZoomBar">
+        <button data-azoom="0.5">50%</button>
+        <button data-azoom="0.75">75%</button>
+        <button data-azoom="1">100%</button>
+        <button data-azoom="1.5">150%</button>
+        <button data-azoom="2">200%</button>
+        <button data-azoom="3">300%</button>
+      </div>
+    </div>
+
+    <div class="stage-box app-stage-box" id="appStageBox">
+      <div class="stage app-stage" id="appStage">
+        <div class="canvas app-canvas" id="appCanvas">
+          <svg id="appPipes" class="app-pipes" xmlns="http://www.w3.org/2000/svg"></svg>
+        </div>
+        <div class="guides" id="appGuides"></div>
+      </div>
+    </div>
+    <div class="stage-hint">Детали из базы → на холст 800×480 · тяните мышью · углы — размер · «Труба» соединяет ближайшие порты</div>
+  </section>
+
+  <aside class="inspector" id="appInspector"></aside>
 </main>
 
 <footer id="status" class="statusbar">Готово</footer>
@@ -161,6 +223,18 @@
   </div>
 </div>
 
+<!-- Открыть аппарат -->
+<div class="modal" id="appOpenModal" hidden>
+  <div class="modal-card wide">
+    <h3>Открыть аппарат</h3>
+    <div id="appOpenList" class="open-list"></div>
+    <div class="modal-actions">
+      <button class="ghost" id="appOpenClose">Закрыть</button>
+    </div>
+  </div>
+</div>
+
 <script src="app.js"></script>
+<script src="apparatus.js"></script>
 </body>
 </html>

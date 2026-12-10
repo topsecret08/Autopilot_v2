@@ -87,6 +87,25 @@ class SchemaTests(unittest.TestCase):
         self.assertIn("asset", codes)
         self.assertIn("action", codes)
 
+    def test_chart_series(self):
+        good = layout(layers=[{
+            "id": "c1", "type": "chart", "min": 0, "max": 150,
+            "points": 60, "show_stages": True,
+            "series": [
+                {"sensor": "tc", "color": "#22D3EE", "label": "T куба"},
+                {"sensor": "m", "color": "#F59E0B", "label": "Пар"},
+            ],
+            "x": 10, "y": 10, "w": 300, "h": 120,
+        }])
+        self.assertEqual(schema.errors_only(schema.validate_layout(good)), [])
+        bad = layout(layers=[{
+            "id": "c1", "type": "chart",
+            "series": [{"sensor": "tc"}] * 5,
+            "x": 10, "y": 10, "w": 300, "h": 120,
+        }])
+        codes = {i["code"] for i in schema.errors_only(schema.validate_layout(bad))}
+        self.assertIn("series", codes)
+
 
 class ServerTests(unittest.TestCase):
     @classmethod
@@ -94,7 +113,23 @@ class ServerTests(unittest.TestCase):
         cls.tmp = Path(tempfile.mkdtemp(prefix="hmi_designer_"))
         serve.LAYOUTS = cls.tmp / "layouts"
         serve.BACKUPS = cls.tmp / "backups"
+        serve.APPARATUS = cls.tmp / "apparatus"
+        serve.LIBRARY = cls.tmp / "library"
         serve.LAYOUTS.mkdir(parents=True)
+        serve.APPARATUS.mkdir(parents=True)
+        (serve.LIBRARY / "thumbs").mkdir(parents=True)
+        (serve.LIBRARY / "parts" / "cat01").mkdir(parents=True)
+        png = png_bytes()
+        (serve.LIBRARY / "parts" / "cat01" / "part.png").write_bytes(png)
+        (serve.LIBRARY / "thumbs" / "cat01__part.png").write_bytes(png)
+        (serve.LIBRARY / "index.json").write_text(json.dumps({
+            "version": 1,
+            "categories": [{"id": "cat01", "name": "Тест", "count": 1}],
+            "parts": [{"id": "cat01/part", "cat": "cat01",
+                       "file": "parts/cat01/part.png",
+                       "thumb": "thumbs/cat01__part.png",
+                       "w": 2, "h": 2, "label": "Тест · 1"}],
+        }, ensure_ascii=False), encoding="utf-8")
         cls.httpd = serve.create_server(0)
         cls.port = cls.httpd.server_address[1]
         cls.base = "http://127.0.0.1:%d" % cls.port
@@ -230,6 +265,46 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(code, 200)
         with zipfile.ZipFile(io.BytesIO(raw)) as z:
             self.assertIn("withpic/assets/pic.png", z.namelist())
+
+    def test_11_parts_library(self):
+        code, j = self.req("/api/parts", method="GET")
+        self.assertEqual(code, 200)
+        self.assertTrue(j["installed"])
+        self.assertEqual(len(j["parts"]), 1)
+        code, raw = self.req("/api/part?id=cat01%2Fpart&thumb=1", method="GET")
+        self.assertEqual(code, 200)
+        self.assertTrue(raw.startswith(serve.PNG_SIG))
+        code, _ = self.req("/api/part?id=../evil", method="GET")
+        self.assertEqual(code, 404)
+
+    def test_12_apparatus_crud(self):
+        doc = {
+            "version": 1, "name": "demo_app",
+            "canvas": {"w": 800, "h": 480, "bg": "transparent"},
+            "parts": [{"id": "p1", "partId": "cat01/part",
+                       "x": 10, "y": 20, "w": 100, "h": 100,
+                       "rot": 0, "opacity": 100, "label": "Тест"}],
+            "pipes": [],
+        }
+        code, j = self.req("/api/apparatus/save", {"name": "demo_app", "doc": doc})
+        self.assertEqual(code, 200, j)
+        code, j = self.req("/api/apparatus?name=demo_app", method="GET")
+        self.assertEqual(code, 200)
+        self.assertEqual(j["doc"]["parts"][0]["id"], "p1")
+        code, j = self.req("/api/apparatus", method="GET")
+        self.assertEqual(code, 200)
+        self.assertEqual(j["items"][0]["name"], "demo_app")
+        code, j = self.req("/api/apparatus/delete", {"name": "demo_app"})
+        self.assertEqual(code, 200)
+        code, _ = self.req("/api/apparatus?name=demo_app", method="GET")
+        self.assertEqual(code, 404)
+
+    def test_13_apparatus_rejects_bad_doc(self):
+        code, j = self.req("/api/apparatus/save", {
+            "name": "bad_app", "doc": {"parts": "nope"},
+        })
+        self.assertEqual(code, 400)
+        self.assertTrue(j.get("issues"))
 
 
 if __name__ == "__main__":

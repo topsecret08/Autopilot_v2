@@ -4,9 +4,13 @@
 from __future__ import annotations
 
 import shutil
+import struct
 import sys
 import tempfile
 import threading
+import json
+import zipfile
+import zlib
 from pathlib import Path
 
 import pytest
@@ -18,12 +22,40 @@ sys.path.insert(0, str(ROOT / "tools" / "hmi_designer"))
 import serve  # noqa: E402
 
 
+def png_bytes(w=2, h=2):
+    raw = b"".join(b"\x00" + b"\xff\x00\x00" * w for _ in range(h))
+
+    def chunk(kind, data):
+        body = struct.pack(">I", len(data)) + kind + data
+        return body + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+
+    return (serve.PNG_SIG +
+            chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) +
+            chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+
+
 @pytest.fixture(scope="module")
 def designer():
     tmp = Path(tempfile.mkdtemp(prefix="hmi_designer_e2e_"))
     serve.LAYOUTS = tmp / "layouts"
     serve.BACKUPS = tmp / "backups"
+    serve.APPARATUS = tmp / "apparatus"
+    serve.LIBRARY = tmp / "library"
     serve.LAYOUTS.mkdir(parents=True)
+    parts_img = serve.LIBRARY / "parts" / "cat01" / "part.png"
+    parts_img.parent.mkdir(parents=True)
+    thumb = serve.LIBRARY / "thumbs" / "cat01__part.png"
+    thumb.parent.mkdir(parents=True)
+    parts_img.write_bytes(png_bytes(16, 24))
+    thumb.write_bytes(png_bytes(8, 12))
+    (serve.LIBRARY / "index.json").write_text(json.dumps({
+        "version": 1,
+        "categories": [{"id": "cat01", "name": "Тест", "count": 1}],
+        "parts": [{"id": "cat01/part", "cat": "cat01",
+                   "file": "parts/cat01/part.png",
+                   "thumb": "thumbs/cat01__part.png",
+                   "w": 16, "h": 24, "label": "Тест · 1"}],
+    }, ensure_ascii=False), encoding="utf-8")
     httpd = serve.create_server(0)
     port = httpd.server_address[1]
     th = threading.Thread(target=httpd.serve_forever, daemon=True)
@@ -136,3 +168,27 @@ def test_template_and_autosave(page):
     p.wait_for_selector("#palette .pal-btn")
     p.wait_for_function("document.querySelector('#status').textContent.includes('Восстановлено')")
     assert p.locator(".layer").count() >= 6
+
+
+def test_apparatus_constructor(page):
+    p, _ = page
+    p.locator("#viewApparatus").click()
+    p.wait_for_selector(".app-part-card")
+    p.locator(".app-part-card").first.click()
+    p.locator(".app-part-card").first.click()
+    p.wait_for_timeout(200)
+    assert p.locator(".app-part").count() == 2
+
+    p.locator("#appPipe").click()
+    for idx in (0, 1):
+        box = p.locator(".app-part").nth(idx).bounding_box()
+        assert box and box["width"] > 0 and box["height"] > 0
+        p.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    p.wait_for_timeout(200)
+    assert p.locator(".app-pipe").count() == 1
+
+    p.locator("#appGroup").click()
+    p.wait_for_timeout(1200)
+    assert p.locator("#screensMain").is_visible()
+    assert p.locator("#layers li").count() >= 3
+

@@ -17,6 +17,12 @@
   POST /api/import_zip           — импортировать ZIP (base64)
   POST /api/delete               — удалить схему (сначала бэкап)
   POST /api/save_index           — обновить index.json (слиянием)
+  GET  /api/parts                — библиотека деталей аппарата
+  GET  /api/part?id=&thumb=1     — PNG детали/миниатюра
+  GET  /api/apparatus            — список аппаратов (или ?name=)
+  POST /api/apparatus/save       — сохранить аппарат
+  POST /api/apparatus/delete     — удалить аппарат
+  POST /api/parts_import         — импортировать детали из --parts-source
 
 Сервер слушает только 127.0.0.1, POST принимает только application/json и
 локальный Origin — этого достаточно против CSRF из браузера.
@@ -42,11 +48,20 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, urlparse
 
 import schema
+try:
+    import import_parts
+except Exception:  # pragma: no cover - Pillow может отсутствовать
+    import_parts = None
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 LAYOUTS = ROOT / "sdcard_src" / "layouts"
 BACKUPS = ROOT / "sdcard_src" / "layout_backups"
+LIBRARY = HERE / "library"
+APPARATUS = ROOT / "sdcard_src" / "apparatus"
+PARTS_SOURCE = Path(os.environ.get(
+    "HMI_PARTS_SOURCE",
+    r"C:\Users\Nick\Desktop\Новая папка\_СЛИЯНИЕ\Похожие_картинки"))
 
 NAME_RE = re.compile(r"^[a-z0-9_-]{1,32}$")
 ASSET_RE = re.compile(r"^assets/[A-Za-z0-9_-]{1,48}\.png$")
@@ -102,6 +117,57 @@ def write_atomic(path: Path, data: bytes):
     os.replace(tmp, path)
 
 
+def safe_relative(base: Path, rel: str) -> Path:
+    """Путь из manifest внутри base; никаких .., абсолютных и чужих корней."""
+    base_r = base.resolve()
+    parts = Path(str(rel or "")).parts
+    if not parts or any(p in ("", ".", "..") for p in parts):
+        raise ValueError("bad relative path")
+    p = (base_r / Path(*parts)).resolve()
+    if p != base_r and base_r not in p.parents:
+        raise ValueError("path escapes " + str(base_r))
+    return p
+
+
+def load_parts_index() -> dict:
+    p = LIBRARY / "index.json"
+    if not p.is_file():
+        return {"version": 1, "installed": False, "categories": [], "parts": []}
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+    except Exception:
+        return {"version": 1, "installed": False, "categories": [], "parts": []}
+    if not isinstance(data, dict):
+        return {"version": 1, "installed": False, "categories": [], "parts": []}
+    data["installed"] = True
+    return data
+
+
+def validate_apparatus(doc) -> list:
+    issues = []
+    if not isinstance(doc, dict):
+        return ["doc должен быть объектом"]
+    parts = doc.get("parts")
+    if not isinstance(parts, list):
+        return ["parts должен быть массивом"]
+    if len(parts) > 200:
+        issues.append("деталей больше 200")
+    for i, p in enumerate(parts):
+        if not isinstance(p, dict):
+            issues.append("деталь %d: не объект" % (i + 1)); continue
+        if not isinstance(p.get("partId"), str) or not p.get("partId"):
+            issues.append("деталь %d: нет partId" % (i + 1))
+        for key in ("x", "y", "w", "h"):
+            if not isinstance(p.get(key), (int, float)) or isinstance(p.get(key), bool):
+                issues.append("деталь %d: нет числа %s" % (i + 1, key))
+    pipes = doc.get("pipes") or []
+    if not isinstance(pipes, list):
+        issues.append("pipes должен быть массивом")
+    elif len(pipes) > 200:
+        issues.append("труб больше 200")
+    return issues
+
+
 def backup_layout(name: str, src: Path, keep: int = 10):
     """Копирует layout.json в sdcard_src/layout_backups/<имя>/<время>.json."""
     lf = src / "layout.json"
@@ -120,6 +186,23 @@ def backup_layout(name: str, src: Path, keep: int = 10):
     for f in old[:-keep]:
         try:
             f.unlink()
+        except OSError:
+            pass
+    return dst
+
+
+def backup_apparatus(name: str, src: Path, keep: int = 10):
+    f = src / "apparatus.json"
+    if not f.is_file():
+        return None
+    folder = BACKUPS / "apparatus" / name
+    folder.mkdir(parents=True, exist_ok=True)
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    dst = folder / (stamp + ".json")
+    shutil.copy2(f, dst)
+    for old in sorted(folder.glob("*.json"))[:-keep]:
+        try:
+            old.unlink()
         except OSError:
             pass
     return dst
@@ -199,6 +282,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.static("index.html", "text/html; charset=utf-8")
             if u.path == "/app.js":
                 return self.static("app.js", "application/javascript; charset=utf-8")
+            if u.path == "/apparatus.js":
+                return self.static("apparatus.js", "application/javascript; charset=utf-8")
             if u.path == "/style.css":
                 return self.static("style.css", "text/css; charset=utf-8")
             if u.path == "/api/layouts":
@@ -207,6 +292,12 @@ class Handler(BaseHTTPRequestHandler):
                 return send(self, 200, read_index())
             if u.path == "/api/screens":
                 return self.api_screens()
+            if u.path == "/api/parts":
+                return self.api_parts()
+            if u.path == "/api/part":
+                return self.api_part(parse_qs(u.query))
+            if u.path == "/api/apparatus":
+                return self.api_apparatus(parse_qs(u.query))
             if u.path == "/api/layout":
                 return self.api_layout(parse_qs(u.query))
             if u.path == "/api/zip":
@@ -215,6 +306,8 @@ class Handler(BaseHTTPRequestHandler):
                 return send(self, 200, {
                     "ok": True, "version": schema.SCHEMA_VERSION,
                     "layouts": str(LAYOUTS), "backups": str(BACKUPS),
+                    "library": str(LIBRARY), "apparatus": str(APPARATUS),
+                    "parts_source": str(PARTS_SOURCE),
                 })
             send(self, 404, {"error": "not found"})
         except ApiError as e:
@@ -263,6 +356,9 @@ class Handler(BaseHTTPRequestHandler):
                 "/api/delete": self.api_delete,
                 "/api/save_index": self.api_save_index,
                 "/api/import_zip": self.api_import_zip,
+                "/api/parts_import": self.api_parts_import,
+                "/api/apparatus/save": self.api_apparatus_save,
+                "/api/apparatus/delete": self.api_apparatus_delete,
             }
             route = routes.get(u.path)
             if not route:
@@ -289,6 +385,60 @@ class Handler(BaseHTTPRequestHandler):
         return body
 
     # ---------- api ----------
+    def api_parts(self):
+        send(self, 200, load_parts_index())
+
+    def api_part(self, q):
+        pid = (q.get("id") or [""])[0]
+        idx = load_parts_index()
+        entry = next((p for p in idx.get("parts") or [] if p.get("id") == pid), None)
+        if not entry:
+            raise ApiError(404, "деталь не найдена")
+        rel = entry.get("thumb") if (q.get("thumb") or [""])[0] == "1" else entry.get("file")
+        try:
+            p = safe_relative(LIBRARY, rel)
+        except ValueError:
+            raise ApiError(400, "недопустимый путь детали")
+        if not p.is_file():
+            raise ApiError(404, "файл детали не найден")
+        data = p.read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", "image/png")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "max-age=3600")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def api_apparatus(self, q):
+        name = (q.get("name") or [""])[0]
+        if name:
+            name = check_name(name)
+            try:
+                d = safe_child(APPARATUS, name)
+            except ValueError:
+                raise ApiError(400, "недопустимое имя")
+            f = d / "apparatus.json"
+            if not f.is_file():
+                raise ApiError(404, "аппарат не найден")
+            try:
+                doc = json.loads(f.read_text(encoding="utf-8"))
+            except Exception as e:
+                raise ApiError(500, "apparatus.json: " + str(e))
+            return send(self, 200, {"name": name, "doc": doc})
+        items = []
+        if APPARATUS.is_dir():
+            for d in sorted(APPARATUS.iterdir()):
+                f = d / "apparatus.json"
+                if d.is_dir() and f.is_file():
+                    try:
+                        doc = json.loads(f.read_text(encoding="utf-8"))
+                        n = len(doc.get("parts") or [])
+                    except Exception:
+                        n = 0
+                    items.append({"name": d.name, "parts": n,
+                                  "mtime": int(f.stat().st_mtime)})
+        send(self, 200, {"items": items})
+
     def api_layouts(self):
         items = []
         if LAYOUTS.is_dir():
@@ -358,6 +508,50 @@ class Handler(BaseHTTPRequestHandler):
         send(self, 200, {"ok": True, "changed": changed,
                          "issues": schema.validate_layout(layout),
                          "version": schema.SCHEMA_VERSION})
+
+    def api_parts_import(self):
+        if import_parts is None:
+            raise ApiError(500, "нет Pillow: pip install pillow")
+        src = Path(PARTS_SOURCE)
+        if not src.is_dir():
+            raise ApiError(404, "папка с деталями не найдена: " + str(src))
+        try:
+            idx = import_parts.run(src, LIBRARY, force=True)
+        except Exception as e:
+            raise ApiError(500, "импорт деталей: " + str(e))
+        send(self, 200, {"ok": True, "parts": len(idx.get("parts") or []),
+                         "categories": len(idx.get("categories") or [])})
+
+    def api_apparatus_save(self):
+        body = self.read_json()
+        name = check_name(body.get("name"))
+        doc = body.get("doc")
+        issues = validate_apparatus(doc)
+        if issues:
+            raise ApiError(400, "аппарат не прошёл проверку", {"issues": issues})
+        raw = json.dumps(doc, ensure_ascii=False, indent=2).encode("utf-8")
+        if len(raw) > 2 * 1024 * 1024:
+            raise ApiError(400, "apparatus.json больше 2 МБ")
+        try:
+            d = safe_child(APPARATUS, name)
+        except ValueError:
+            raise ApiError(400, "недопустимое имя")
+        backup_apparatus(name, d)
+        write_atomic(d / "apparatus.json", raw)
+        send(self, 200, {"ok": True, "name": name})
+
+    def api_apparatus_delete(self):
+        body = self.read_json()
+        name = check_name(body.get("name"))
+        try:
+            d = safe_child(APPARATUS, name)
+        except ValueError:
+            raise ApiError(400, "недопустимое имя")
+        if not d.is_dir():
+            raise ApiError(404, "аппарат не найден")
+        backup_apparatus(name, d)
+        shutil.rmtree(d)
+        send(self, 200, {"ok": True})
 
     def api_save(self):
         body = self.read_json()
@@ -641,6 +835,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def create_server(port=8765, host="127.0.0.1"):
     LAYOUTS.mkdir(parents=True, exist_ok=True)
+    APPARATUS.mkdir(parents=True, exist_ok=True)
     httpd = ThreadingHTTPServer((host, port), Handler)
     httpd.daemon_threads = True
     return httpd
@@ -650,7 +845,13 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--no-browser", action="store_true")
+    ap.add_argument("--parts-source", default="",
+                    help="папка с исходными PNG деталей аппарата")
     args = ap.parse_args()
+
+    global PARTS_SOURCE
+    if args.parts_source:
+        PARTS_SOURCE = Path(args.parts_source)
 
     url = "http://127.0.0.1:%d/" % args.port
     httpd = create_server(args.port)
