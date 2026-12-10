@@ -1,15 +1,15 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Локальный сервер конструктора экранов HMI.
+Р›РѕРєР°Р»СЊРЅС‹Р№ СЃРµСЂРІРµСЂ РєРѕРЅСЃС‚СЂСѓРєС‚РѕСЂР° СЌРєСЂР°РЅРѕРІ HMI.
 
     python tools/hmi_designer/serve.py [--port 8765] [--no-browser]
 
-Открывает http://127.0.0.1:8765/ и умеет:
-  GET  /api/layouts              — список схем в sdcard_src/layouts/
-  GET  /api/layout?name=<имя>    — layout.json + картинки (base64)
-  POST /api/save                 — записать схему и assets/ в sdcard_src/layouts/<имя>/
-  POST /api/export               — скопировать схему на смонтированную SD (<диск>:\\layouts\\<имя>)
+РћС‚РєСЂС‹РІР°РµС‚ http://127.0.0.1:8765/ Рё СѓРјРµРµС‚:
+  GET  /api/layouts              вЂ” СЃРїРёСЃРѕРє СЃС…РµРј РІ sdcard_src/layouts/
+  GET  /api/layout?name=<РёРјСЏ>    вЂ” layout.json + РєР°СЂС‚РёРЅРєРё (base64)
+  POST /api/save                 вЂ” Р·Р°РїРёСЃР°С‚СЊ СЃС…РµРјСѓ Рё assets/ РІ sdcard_src/layouts/<РёРјСЏ>/
+  POST /api/export               вЂ” СЃРєРѕРїРёСЂРѕРІР°С‚СЊ СЃС…РµРјСѓ РЅР° СЃРјРѕРЅС‚РёСЂРѕРІР°РЅРЅСѓСЋ SD (<РґРёСЃРє>:\\layouts\\<РёРјСЏ>)
 """
 
 import argparse
@@ -35,6 +35,24 @@ MAX_LAYOUT = 1 * 1024 * 1024
 MAX_ASSET = 4 * 1024 * 1024
 MAX_TOTAL = 32 * 1024 * 1024
 PNG_SIG = b"\x89PNG\r\n\x1a\n"
+
+
+def safe_child(base: Path, rel: str) -> Path:
+    """Join one path component under `base` and prove it stays inside.
+
+    CodeQL py/path-injection: HTTP input must never escape the layouts folder
+    (or the destination layouts folder on export). os.path.basename removes
+    separators/traversal; resolve()+parent check is the containment barrier.
+    """
+    base_r = base.resolve()
+    leaf = os.path.basename(str(rel or ""))
+    if not leaf or leaf in (".", ".."):
+        raise ValueError("empty path")
+    p = (base_r / leaf).resolve()
+    if p.parent != base_r:
+        raise ValueError("path escapes " + str(base_r))
+    return p
+
 
 
 def send(handler, code, obj):
@@ -109,9 +127,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def api_layout(self, q):
         name = (q.get("name") or [""])[0]
-        if not NAME_RE.match(name):
+        if not NAME_RE.fullmatch(name):
             return send(self, 400, {"error": "bad name"})
-        d = LAYOUTS / name
+        try:
+            d = safe_child(LAYOUTS, name)
+        except ValueError:
+            return send(self, 400, {"error": "bad name"})
         lf = d / "layout.json"
         if not lf.is_file():
             return send(self, 404, {"error": "layout not found"})
@@ -149,15 +170,15 @@ class Handler(BaseHTTPRequestHandler):
         try:
             body = self.read_json()
             name = str(body.get("name") or "")
-            if not NAME_RE.match(name):
-                return send(self, 400, {"error": "имя: латиница/цифры/_/-, до 32 символов"})
+            if not NAME_RE.fullmatch(name):
+                return send(self, 400, {"error": "РёРјСЏ: Р»Р°С‚РёРЅРёС†Р°/С†РёС„СЂС‹/_/-, РґРѕ 32 СЃРёРјРІРѕР»РѕРІ"})
             layout = body.get("layout")
             if not isinstance(layout, dict):
                 return send(self, 400, {"error": "layout must be an object"})
 
             raw = json.dumps(layout, ensure_ascii=False, indent=2).encode("utf-8")
             if len(raw) > MAX_LAYOUT:
-                return send(self, 400, {"error": "layout.json больше 1 МБ"})
+                return send(self, 400, {"error": "layout.json Р±РѕР»СЊС€Рµ 1 РњР‘"})
 
             assets = body.get("assets") or []
             if not isinstance(assets, list):
@@ -167,8 +188,8 @@ class Handler(BaseHTTPRequestHandler):
             decoded = []
             for a in assets:
                 path = str(a.get("path") or "")
-                if not ASSET_RE.match(path):
-                    return send(self, 400, {"error": "asset path: assets/<имя>.png"})
+                if not ASSET_RE.fullmatch(path):
+                    return send(self, 400, {"error": "asset path: assets/<РёРјСЏ>.png"})
                 try:
                     data = base64.b64decode(a.get("b64") or "", validate=True)
                 except Exception:
@@ -176,18 +197,18 @@ class Handler(BaseHTTPRequestHandler):
                 if not data.startswith(PNG_SIG):
                     return send(self, 400, {"error": "asset is not PNG: " + path})
                 if len(data) > MAX_ASSET:
-                    return send(self, 400, {"error": "asset > 4 МБ: " + path})
+                    return send(self, 400, {"error": "asset > 4 РњР‘: " + path})
                 total += len(data)
                 if total > MAX_TOTAL:
-                    return send(self, 400, {"error": "assets > 32 МБ"})
+                    return send(self, 400, {"error": "assets > 32 РњР‘"})
                 decoded.append((path, data))
 
-            d = LAYOUTS / name
+            d = safe_child(LAYOUTS, name)
             (d / "assets").mkdir(parents=True, exist_ok=True)
             (d / "layout.json").write_bytes(raw)
             for path, data in decoded:
-                (d / path).write_bytes(data)
-            # удалить неиспользуемые png, чтобы папка не пухла
+                safe_child(d / "assets", path).write_bytes(data)
+            # СѓРґР°Р»РёС‚СЊ РЅРµРёСЃРїРѕР»СЊР·СѓРµРјС‹Рµ png, С‡С‚РѕР±С‹ РїР°РїРєР° РЅРµ РїСѓС…Р»Р°
             keep = {Path(p).name for p, _ in decoded}
             for f in (d / "assets").glob("*.png"):
                 if f.name not in keep:
@@ -207,7 +228,7 @@ class Handler(BaseHTTPRequestHandler):
                 for k, v in modes.items():
                     ks = str(k)
                     name = str(v or "")
-                    if ks.isdigit() and NAME_RE.match(name):
+                    if ks.isdigit() and NAME_RE.fullmatch(name):
                         clean[ks] = name
             LAYOUTS.mkdir(parents=True, exist_ok=True)
             (LAYOUTS / "index.json").write_text(
@@ -224,9 +245,9 @@ class Handler(BaseHTTPRequestHandler):
         try:
             body = self.read_json()
             name = str(body.get("name") or "")
-            if not NAME_RE.match(name):
+            if not NAME_RE.fullmatch(name):
                 return send(self, 400, {"error": "bad name"})
-            d = LAYOUTS / name
+            d = safe_child(LAYOUTS, name)
             if not d.is_dir():
                 return send(self, 404, {"error": "layout not found"})
             shutil.rmtree(d)
@@ -241,17 +262,17 @@ class Handler(BaseHTTPRequestHandler):
             body = self.read_json()
             name = str(body.get("name") or "")
             drive = str(body.get("drive") or "").replace(":", "").strip().upper()
-            if not NAME_RE.match(name):
+            if not NAME_RE.fullmatch(name):
                 return send(self, 400, {"error": "bad name"})
             if not re.match(r"^[A-Z]$", drive):
-                return send(self, 400, {"error": "буква диска: A…Z"})
-            src = LAYOUTS / name
+                return send(self, 400, {"error": "Р±СѓРєРІР° РґРёСЃРєР°: AвЂ¦Z"})
+            src = safe_child(LAYOUTS, name)
             if not (src / "layout.json").is_file():
-                return send(self, 404, {"error": "сначала сохраните схему"})
+                return send(self, 404, {"error": "СЃРЅР°С‡Р°Р»Р° СЃРѕС…СЂР°РЅРёС‚Рµ СЃС…РµРјСѓ"})
             dst_root = Path(drive + ":\\")
             if not dst_root.exists():
-                return send(self, 400, {"error": "диск " + drive + ": не найден"})
-            dst = dst_root / "layouts" / name
+                return send(self, 400, {"error": "РґРёСЃРє " + drive + ": РЅРµ РЅР°Р№РґРµРЅ"})
+            dst = safe_child(dst_root / "layouts", name)
             if dst.exists():
                 shutil.rmtree(dst)
             shutil.copytree(src, dst)
@@ -283,3 +304,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
