@@ -352,9 +352,12 @@ body.dragging .sel .h { border-color: rgba(34, 211, 238, .45); }
 /* selection frame */
 .sel { position: absolute; pointer-events: none; border: 1px solid var(--accent); z-index: 6; }
 .sel .h {
-  position: absolute; width: 9px; height: 9px; margin: -5px 0 0 -5px;
-  background: #0b1118; border: 1px solid var(--accent); border-radius: 2px;
+  position: absolute; width: 4.5px; height: 4.5px; margin: -2.75px 0 0 -2.75px;
+  background: #0b1118; border: 1px solid var(--accent); border-radius: 1px;
   pointer-events: auto; cursor: nwse-resize;
+}
+.sel .h::after, .app-handle::after {
+  content: ""; position: absolute; inset: -4px;
 }
 .sel .h.nw { left: 0; top: 0; }
 .sel .h.n  { left: 50%; top: 0; cursor: ns-resize; }
@@ -552,8 +555,8 @@ body.dragging .sel .h { border-color: rgba(34, 211, 238, .45); }
 .app-port.s { left: 50%; top: 100%; transform: translate(-50%, -50%); }
 .app-port.w { left: 0; top: 50%; transform: translate(-50%, -50%); }
 .app-handle {
-  position: absolute; width: 9px; height: 9px; margin: -5px 0 0 -5px;
-  background: #0b1118; border: 1px solid var(--cyan); border-radius: 2px;
+  position: absolute; width: 4.5px; height: 4.5px; margin: -2.75px 0 0 -2.75px;
+  background: #0b1118; border: 1px solid var(--cyan); border-radius: 1px;
   z-index: 5;
 }
 .app-handle.nw { left: 0; top: 0; cursor: nwse-resize; }
