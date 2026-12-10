@@ -18,7 +18,7 @@ menu "Verification / shadow mode"
 
 endmenu
 
-menu "Автоматика Автопилот"
+menu "Automatika"
 
     config CONTROLLER_SD_ENABLE
         bool "Local SD card on controller (no HMI panel)"

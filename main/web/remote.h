@@ -3,7 +3,7 @@
 #include <stdint.h>
 #include "esp_err.h"
 
-/* Интеграция с внешними сервисами для Автоматика Автопилот: Blynk и MQTT.
+/* Интеграция с внешними сервисами для Automatika: Blynk и MQTT.
  *
  * Карта виртуальных пинов Blynk (мобильное приложение):
  *   V0  - steam temperature, read-only

@@ -18,7 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "main" / "core" / "menu_tree.c"
-TARGET = ROOT / "android" / "app" / "src" / "main" / "java" / "com" / "automatika" / "autopilot" / "ui" / "MenuTree.kt"
+TARGET = ROOT / "android" / "app" / "src" / "main" / "java" / "com" / "automatika" / "app" / "ui" / "MenuTree.kt"
 HMI_SOURCE = ROOT / "firmware_hmi" / "ui_tree" / "menu_tree.json"
 HMI_TARGET = ROOT / "android" / "app" / "src" / "main" / "assets" / "hmi_menu_tree.json"
 
@@ -168,7 +168,7 @@ def generate(source_text: str) -> str:
     var_names = {name: _var_name(name) for name, _ in arrays}
     lines = [
         "// Сгенерировано tools/gen_android_menu.py из main/core/menu_tree.c. Не редактируйте вручную.",
-        "package com.automatika.autopilot.ui",
+        "package com.automatika.app.ui",
         "",
         "enum class MenuType { SUBMENU, ACTION, TOGGLE, SLIDER, VALUE, SCREEN }",
         "",

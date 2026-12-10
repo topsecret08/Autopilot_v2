@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   apk:
-    name: Автоматика Autopilot (APK)
+    name: Automatika (APK)
     runs-on: ubuntu-latest
     env:
       HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
@@ -79,15 +79,15 @@ jobs:
           if [ -f android/app/build/outputs/apk/release/app-release.apk ]; then
             SRC=android/app/build/outputs/apk/release/app-release.apk
           fi
-          cp "$SRC" "Autopilot-${LABEL}.apk"
-          sha256sum "Autopilot-${LABEL}.apk" > SHA256SUMS-apk.txt
-          echo "apk=Autopilot-${LABEL}.apk" >> "$GITHUB_OUTPUT"
+          cp "$SRC" "Automatika-${LABEL}.apk"
+          sha256sum "Automatika-${LABEL}.apk" > SHA256SUMS-apk.txt
+          echo "apk=Automatika-${LABEL}.apk" >> "$GITHUB_OUTPUT"
           echo "release_tag=${RELEASE_TAG}" >> "$GITHUB_OUTPUT"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: autopilot-apk-${{ github.sha }}
+          name: app-apk-${{ github.sha }}
           path: |
             ${{ steps.name.outputs.apk }}
             SHA256SUMS-apk.txt
