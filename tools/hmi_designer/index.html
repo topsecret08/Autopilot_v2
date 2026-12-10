@@ -8,10 +8,10 @@
 </head>
 <body>
 <header class="topbar">
-  <div class="brand"><span class="dot"></span> HMI · Конструктор экранов</div>
+  <div class="brand"><span class="dot"></span> HMI · Конструктор</div>
 
-  <label class="name-field">Схема
-    <input id="layoutName" value="my_screen" spellcheck="false" autocomplete="off">
+  <label class="name-field">Проект
+    <input id="layoutName" value="my" spellcheck="false" autocomplete="off">
   </label>
 
   <div class="spacer"></div>
@@ -27,13 +27,18 @@
     <button id="btnRedo" class="icon" title="Повторить (Ctrl+Y)" disabled>↷</button>
     <button id="btnGrid" class="icon toggle" title="Сетка 20 px">#</button>
     <button id="btnSnap" class="icon toggle" title="Привязка к 10 px">⌗</button>
+    <button id="btnSafe" class="icon toggle" title="Показать кнопку «назад»">◄</button>
+    <button id="btnPreview" class="icon toggle" title="Просмотр с имитацией данных">▶</button>
+    <button id="btnCheck" class="icon" title="Проверить схему">✓</button>
   </div>
 
-  <button id="btnNew" class="ghost" title="Новая схема">Новая</button>
+  <button id="btnNew" class="ghost" title="Новый проект">Новая</button>
   <button id="btnOpen" class="ghost" title="Открыть схему из репозитория">Открыть</button>
-  <button id="btnDownload" class="ghost" title="Скачать layout.json">JSON</button>
-  <button id="btnExport" class="ghost" title="Скопировать на SD">На карту</button>
-  <button id="btnSaveAll" class="ghost" title="Сохранить все режимы разными файлами">Все</button>
+  <button id="btnTemplates" class="ghost" title="Готовые схемы режимов">Шаблоны</button>
+  <button id="btnProject" class="ghost" title="ZIP, публикация, копия режима">Проект</button>
+  <button id="btnDownload" class="ghost" title="Скачать текущий layout.json">JSON</button>
+  <button id="btnExport" class="ghost" title="Скопировать текущую схему на SD">На карту</button>
+  <button id="btnSaveAll" class="ghost" title="Сохранить все режимы и index.json">Все</button>
   <button id="btnSave" class="primary" title="Сохранить текущий режим">Сохранить</button>
 </header>
 
@@ -53,12 +58,17 @@
 
     <h3>Слои</h3>
     <ul id="layers" class="layers"></ul>
+    <div class="hint-small">Перетащите слой, чтобы изменить порядок. Двойной клик — имя.</div>
   </aside>
 
   <section class="stage-wrap">
     <div class="stage-box" id="stageBox">
+      <div class="ruler-corner"></div>
+      <canvas id="rulerH" class="ruler ruler-h"></canvas>
+      <canvas id="rulerV" class="ruler ruler-v"></canvas>
       <div class="stage" id="stage">
         <div class="canvas" id="canvas"></div>
+        <div class="guides" id="guides"></div>
         <div class="sel" id="sel" hidden>
           <span class="h nw" data-h="nw"></span><span class="h n" data-h="n"></span><span class="h ne" data-h="ne"></span>
           <span class="h w" data-h="w"></span><span class="h e" data-h="e"></span>
@@ -67,7 +77,7 @@
         </div>
       </div>
     </div>
-    <div class="stage-hint">Холст 800×480 · тяните блоки мышью · углы — размер · ⟳ — поворот · Delete — удалить</div>
+    <div class="stage-hint">Холст 800×480 · Shift+клик или рамка — мультивыделение · Alt — без привязки · Ctrl — без направляющих · Delete — удалить</div>
   </section>
 
   <aside class="inspector" id="inspector">
@@ -75,15 +85,78 @@
   </aside>
 </main>
 
-<footer id="status" class="status">Готово</footer>
+<footer id="status" class="statusbar">Готово</footer>
 
 <!-- Открыть схему -->
 <div class="modal" id="openModal" hidden>
-  <div class="modal-card">
+  <div class="modal-card wide">
     <h3>Открыть схему</h3>
     <div id="openList" class="open-list"></div>
     <div class="modal-actions">
-      <button class="ghost" id="openCancel">Отмена</button>
+      <button class="ghost" id="openCancel">Закрыть</button>
+    </div>
+  </div>
+</div>
+
+<!-- Шаблоны -->
+<div class="modal" id="templatesModal" hidden>
+  <div class="modal-card">
+    <h3>Шаблоны режимов</h3>
+    <p class="modal-note">Шаблон заменит текущий режим. Все элементы можно двигать и перенастраивать.</p>
+    <div class="tpl-grid">
+      <button class="tpl" id="tplDistill">
+        <strong>Дистилляция</strong>
+        <span>3 KPI, график, шкала уровня, пуск/стоп, исполнитель, головы/тело/хвосты</span>
+      </button>
+      <button class="tpl" id="tplBeer">
+        <strong>Пивоварня</strong>
+        <span>Температура, мощность, баннер аварий, слайдер мощности, пуск/стоп, мешалка</span>
+      </button>
+    </div>
+    <div class="modal-actions">
+      <button class="ghost" id="tplCancel">Отмена</button>
+    </div>
+  </div>
+</div>
+
+<!-- Проект -->
+<div class="modal" id="projectModal" hidden>
+  <div class="modal-card">
+    <h3>Проект</h3>
+    <div id="projectInfo" class="modal-note"></div>
+
+    <div class="project-grid">
+      <button class="ghost" id="btnPublishAll">Опубликовать все на карту</button>
+      <button class="ghost" id="btnAssignMode">Сделать экраном режима</button>
+      <button class="ghost" id="btnZipDown">Скачать ZIP со схемами</button>
+      <label class="ghost file-btn">Импорт ZIP
+        <input type="file" id="zipFile" accept=".zip,application/zip">
+      </label>
+    </div>
+
+    <h4 class="sub-h">Копировать текущий режим в…</h4>
+    <div class="dup-row">
+      <select id="dupTarget"></select>
+      <button id="btnDupMode">Копировать</button>
+    </div>
+
+    <div class="modal-note small">
+      «Опубликовать все» сохраняет каждый режим отдельным файлом, обновляет
+      <code>index.json</code> и копирует всё на SD. Импорт ZIP проверяет пути и PNG.
+    </div>
+    <div class="modal-actions">
+      <button class="ghost" id="projectClose">Закрыть</button>
+    </div>
+  </div>
+</div>
+
+<!-- Проверка -->
+<div class="modal" id="validateModal" hidden>
+  <div class="modal-card wide">
+    <h3 id="validateTitle">Проверка схемы</h3>
+    <div id="validateList" class="validate-list"></div>
+    <div class="modal-actions">
+      <button class="ghost" id="validateClose">Закрыть</button>
     </div>
   </div>
 </div>
