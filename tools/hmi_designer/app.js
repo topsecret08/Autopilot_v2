@@ -1900,6 +1900,7 @@ canvas.addEventListener('pointerdown', (e) => {
 
   const items = selectedLayers().filter(x => !x.locked)
     .map(x => ({ l: x, ox: x.x, oy: x.y }));
+  document.body.classList.add('dragging');
   drag = {
     mode: 'move', primary: l, items,
     sx: e.clientX, sy: e.clientY,
@@ -1914,6 +1915,7 @@ sel.addEventListener('pointerdown', (e) => {
   const l = getSel();
   if (!h || !l) return;
   e.preventDefault(); e.stopPropagation();
+  document.body.classList.add('dragging');
   if (h === 'rot') {
     const p = canvasPoint(e);
     const cx = l.x + l.w / 2, cy = l.y + l.h / 2;
@@ -1989,6 +1991,7 @@ function endDrag() {
   }
   drag = null;
   window.removeEventListener('pointermove', onDrag);
+  document.body.classList.remove('dragging');
   clearGuides();
 }
 

@@ -384,6 +384,15 @@ function renderAppCanvasOnly() {
         };
         el.appendChild(s);
       }
+      const rot = document.createElement('span');
+      rot.className = 'app-rot';
+      rot.textContent = '⟳';
+      rot.title = 'Поворот';
+      rot.onpointerdown = (e) => {
+        e.stopPropagation();
+        startRotate(e, p);
+      };
+      el.appendChild(rot);
     }
     el.onpointerdown = (e) => {
       if (e.target.classList.contains('app-port')) return;
@@ -444,6 +453,7 @@ function startMove(e, p) {
   if (e.button !== 0) return;
   e.preventDefault();
   appPush();
+  $('appCanvas').classList.add('dragging');
   appDrag = { mode: 'move', p, sx: e.clientX, sy: e.clientY, ox: p.x, oy: p.y };
   window.addEventListener('pointermove', appDragMove);
   window.addEventListener('pointerup', appDragEnd, { once: true });
@@ -453,8 +463,24 @@ function startResize(e, p, h) {
   if (e.button !== 0) return;
   e.preventDefault();
   appPush();
+  $('appCanvas').classList.add('dragging');
   appDrag = { mode: 'resize', p, h, sx: e.clientX, sy: e.clientY,
     ox: p.x, oy: p.y, ow: p.w, oh: p.h, ratio: p.w / Math.max(1, p.h) };
+  window.addEventListener('pointermove', appDragMove);
+  window.addEventListener('pointerup', appDragEnd, { once: true });
+}
+
+function startRotate(e, p) {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  appPush();
+  $('appCanvas').classList.add('dragging');
+  const c = partCenter(p);
+  const pt = appPoint(e);
+  appDrag = {
+    mode: 'rotate', p, cx: c.x, cy: c.y,
+    start: Math.atan2(pt.y - c.y, pt.x - c.x) * 180 / Math.PI - (p.rot || 0),
+  };
   window.addEventListener('pointermove', appDragMove);
   window.addEventListener('pointerup', appDragEnd, { once: true });
 }
@@ -467,6 +493,12 @@ function appDragMove(e) {
   if (appDrag.mode === 'move') {
     p.x = Math.round((appDrag.ox + dx) / 5) * 5;
     p.y = Math.round((appDrag.oy + dy) / 5) * 5;
+  } else if (appDrag.mode === 'rotate') {
+    const pt = appPoint(e);
+    let deg = Math.atan2(pt.y - appDrag.cy, pt.x - appDrag.cx) * 180 / Math.PI -
+      appDrag.start;
+    if (e.shiftKey) deg = Math.round(deg / 15) * 15;
+    p.rot = Math.round(deg);
   } else {
     let w = appDrag.ow, h = appDrag.oh;
     if (appDrag.h.includes('e')) w = appDrag.ow + dx;
@@ -489,6 +521,7 @@ function appDragMove(e) {
 function appDragEnd() {
   appDrag = null;
   window.removeEventListener('pointermove', appDragMove);
+  $('appCanvas').classList.remove('dragging');
   renderApp();
 }
 

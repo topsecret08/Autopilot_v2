@@ -269,6 +269,9 @@ h3:first-child { margin-top: 2px; }
 }
 .layer.selected { outline: 1px dashed var(--cyan); outline-offset: 0; }
 .layer.locked { cursor: default; }
+body.dragging .layer.selected { outline-color: rgba(34, 211, 238, .16); }
+body.dragging .sel { border-color: rgba(34, 211, 238, .16); }
+body.dragging .sel .h { border-color: rgba(34, 211, 238, .45); }
 
 /* smart guides + marquee */
 .guides { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 4; }
@@ -557,3 +560,11 @@ h3:first-child { margin-top: 2px; }
 .app-handle.ne { left: 100%; top: 0; cursor: nesw-resize; }
 .app-handle.sw { left: 0; top: 100%; cursor: nesw-resize; }
 .app-handle.se { left: 100%; top: 100%; cursor: nwse-resize; }
+.app-rot {
+  position: absolute; left: 50%; top: -28px; width: 20px; height: 20px;
+  margin-left: -10px; border-radius: 50%; background: #0b1118;
+  border: 1px solid var(--cyan); color: var(--cyan); font-size: 13px;
+  display: flex; align-items: center; justify-content: center;
+  cursor: grab; z-index: 5;
+}
+.app-canvas.dragging .app-part.selected { outline-color: rgba(34, 211, 238, .16); }
