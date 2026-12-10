@@ -237,7 +237,8 @@ curl -X POST -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
   Web Push (VAPID) реализована: ключи генерируются при первом запуске,
   подписки принимаются через `/api/push/subscribe`, уведомления отправляются
   параллельно с Telegram. Эндпоинты: `/api/push/vapid`, `/api/push/subscribe`,
-  `/api/push/unsubscribe`, `/api/push/test`. Кнопки подписки в интерфейсе
+  `/api/push/unsubscribe`, `/api/push/test`; все требуют `X-API-Key`, как
+  остальные `/api/*`. Кнопки подписки в интерфейсе
   пока нет — подписка добавляется вручную (см. «Ограничения»).
 
 ## 12. Offline-режим PWA
