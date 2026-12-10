@@ -127,6 +127,7 @@ jobs:
           name: ${{ env.NAME }}
           path: |
             ${{ env.NAME }}.zip
+            dist/SHA256SUMS.txt
             firmware_hmi_project/build/hmi_panel.bin
             sbom.spdx.json
             build-info.json
@@ -138,6 +139,7 @@ jobs:
         with:
           files: |
             ${{ env.NAME }}.zip
+            dist/SHA256SUMS.txt
             firmware_hmi_project/build/hmi_panel.bin
             sbom.spdx.json
             build-info.json
