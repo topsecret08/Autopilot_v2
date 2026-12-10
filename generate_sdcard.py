@@ -7,7 +7,6 @@ generate_sdcard.py — создаёт полную SD-карту «Автома�
 
 import os
 import json
-import shutil
 import sys
 import zipfile
 from pathlib import Path
@@ -514,7 +513,6 @@ ROOT_README = (
     "backup/     — JSON-бэкапы HMI\n"
     "history/    — снапшоты automatika.db и импорт\n"
     "firmware/   — образ hmi_panel.bin для OTA HMI\n"
-    "layouts/    — пользовательские экраны (конструктор HMI)\n"
     "прочее      — служебные каталоги HMI\n\n"
     "При первом запуске устройство создаст automatika.db.\n"
 )
@@ -582,34 +580,11 @@ def main():
 
     for d in ["logs", "logs/events", "logs/process", "verify", "backup",
               "config", "firmware", "screenshots", "ai", "profiles", "images",
-              "tests", "history/backups", "history/imports", "layouts"]:
+              "tests", "history/backups", "history/imports"]:
         os.makedirs(os.path.join(BASE, d), exist_ok=True)
 
     print("Созданы каталоги: logs, verify, backup, config, firmware, "
           "screenshots, ai, profiles, images, tests, history")
-    print()
-
-    # Пользовательские экраны конструктора: sdcard_src/layouts/<имя>/
-    layouts_src = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                               "sdcard_src", "layouts")
-    n_layouts = 0
-    if os.path.isdir(layouts_src):
-        for name in sorted(os.listdir(layouts_src)):
-            src = os.path.join(layouts_src, name)
-            if not os.path.isdir(src):
-                continue
-            if not os.path.isfile(os.path.join(src, "layout.json")):
-                continue
-            dst = os.path.join(BASE, "layouts", name)
-            for root_dir, _dirs, files in os.walk(src):
-                rel = os.path.relpath(root_dir, src)
-                out = dst if rel == "." else os.path.join(dst, rel)
-                os.makedirs(out, exist_ok=True)
-                for f in files:
-                    shutil.copy2(os.path.join(root_dir, f),
-                                 os.path.join(out, f))
-            n_layouts += 1
-    print("Пользовательские экраны: %d (layouts/)" % n_layouts)
     print()
     print(f"SD-карта создана в папке ./{BASE}/")
     print()
