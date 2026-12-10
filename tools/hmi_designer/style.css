@@ -25,18 +25,21 @@ html, body {
 
 body {
   display: grid;
-  grid-template-rows: 56px 34px 1fr 26px;
+  grid-template-rows: auto 34px 1fr 26px;
 }
 
 /* ---------- top bar ---------- */
 .topbar {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  row-gap: 4px;
   gap: 8px;
-  padding: 0 10px;
+  padding: 6px 10px;
+  min-height: 56px;
   background: var(--panel);
   border-bottom: 1px solid var(--line);
-  overflow-x: auto;
+  overflow-x: visible;
 }
 .brand {
   display: flex; align-items: center; gap: 8px;
@@ -82,6 +85,14 @@ button.danger { border-color: #6b2330; color: #ffb4be; }
 .toolgroup .icon { padding: 6px 9px; font-size: 14px; color: var(--muted); }
 .toolgroup .icon.toggle.active { color: var(--text); border-color: var(--accent); }
 .toolgroup .icon:disabled { opacity: .35; cursor: default; }
+
+@media (max-width: 1250px) {
+  .brand { font-size: 0; gap: 0; }
+  .brand .dot { width: 12px; height: 12px; }
+  .zoom { display: none; }
+  .name-field input { width: 92px; }
+  .topbar { gap: 6px; }
+}
 
 /* mode tabs */
 .modes {
@@ -180,7 +191,7 @@ h3:first-child { margin-top: 2px; }
 /* ---------- stage ---------- */
 .stage-wrap {
   display: flex; flex-direction: column; align-items: center;
-  justify-content: flex-start; padding: 18px 18px 8px; min-width: 0; overflow: auto;
+  justify-content: center; padding: 18px 18px 8px; min-width: 0; overflow: auto;
   background:
     radial-gradient(1200px 400px at 50% 0%, #0d1a28 0%, transparent 60%),
     var(--bg);
