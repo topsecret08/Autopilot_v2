@@ -42,6 +42,13 @@ extern "C" {
  *   font    12, 14, 16, 18, 20, 24, 28, 32; text_color — цвет текста
  *   align   left | center | right
  *   decimals, suffix — для type=value
+ *   bind    {"source":"mode_field","mode":M,"field":F} |
+ *           {"source":"param","index":I}
+ *   action  {"type":"cmd","cmd":"start","mode":M,"value":V}   — команда
+ *           {"type":"param_edit","mode":M,"field":F,
+ *            "min":0,"max":100,"decimals":1,"suffix":" °C"}   — уставка
+ *           {"type":"actuator","channel":C,"ms":3000,
+ *            "confirm":true}                                — проверка канала
  *
  * Картинка (type=image):
  *   file    PNG на TF-карте: "images/cube.png" или "/sdcard/images/cube.png"
@@ -54,13 +61,6 @@ extern "C" {
  * кеше, поэтому файл не занимает память контроллера постоянно.
  * Поворот работает только у картинок. У блоков panel/text/value/button поля
  * rotate нет: LVGL 8 не поворачивает эти виджеты.
- *   bind    {"source":"mode_field","mode":M,"field":F} |
- *           {"source":"param","index":I}
- *   action  {"type":"cmd","cmd":"start","mode":M,"value":V}   — команда
- *           {"type":"param_edit","mode":M,"field":F,
- *            "min":0,"max":100,"decimals":1,"suffix":" °C"}   — уставка
- *           {"type":"actuator","channel":C,"ms":3000,
- *            "confirm":true}                                — проверка канала
  */
 
 /* Собрать схему из строки. parent — куда рисовать (экран или контейнер). */
