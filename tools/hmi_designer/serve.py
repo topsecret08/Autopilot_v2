@@ -277,7 +277,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def read_json(self):
         n = int(self.headers.get("Content-Length") or 0)
-        if n <= 0 or n > MAX_TOTAL + MAX_LAYOUT:
+        if n <= 0 or n > MAX_TOTAL * 2 + MAX_LAYOUT:
             raise ApiError(400, "неверный размер тела запроса")
         raw = self.rfile.read(n)
         try:
