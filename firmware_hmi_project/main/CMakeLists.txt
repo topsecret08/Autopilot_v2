@@ -17,6 +17,7 @@ idf_component_register(
         "ui/ui_gen_content.c"
         "ui/ui_nav.c"
         "ui/ui_gestures.c"
+        "ui/ui_scheme.c"
         "ui/ui_docs.c"
         "ui/fonts/cyr_12.c"
         "ui/fonts/cyr_14.c"
