@@ -47,6 +47,14 @@ jobs:
             --map build/automatika_v2.map \
             --bin build/automatika_v2.bin
 
+      - name: Build HMI panel firmware
+        shell: bash
+        run: |
+          set -euo pipefail
+          . "$IDF_PATH/export.sh"
+          idf.py -C firmware_hmi_project set-target esp32s3
+          idf.py -C firmware_hmi_project build
+
       - name: Sign firmware for OTA
         shell: bash
         env:
@@ -102,6 +110,7 @@ jobs:
              build/bootloader/bootloader.bin \
              build/partition_table/partition-table.bin \
              build/ota_data_initial.bin build/assets.bin build/size.txt dist/
+          cp firmware_hmi_project/build/hmi_panel.bin dist/
           cp test/build/automatika_test.bin dist/
           cp sbom.spdx.json build-info.json dist/
           (cd dist && sha256sum * > SHA256SUMS.txt)
@@ -114,6 +123,7 @@ jobs:
           name: ${{ env.NAME }}
           path: |
             ${{ env.NAME }}.zip
+            firmware_hmi_project/build/hmi_panel.bin
             sbom.spdx.json
             build-info.json
           if-no-files-found: error
@@ -124,6 +134,7 @@ jobs:
         with:
           files: |
             ${{ env.NAME }}.zip
+            firmware_hmi_project/build/hmi_panel.bin
             sbom.spdx.json
             build-info.json
           generate_release_notes: true

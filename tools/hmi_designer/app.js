@@ -122,6 +122,7 @@ const SHAPES = [
 
 const FONTS = [12, 14, 16, 18, 20, 24, 28, 32];
 const COLORS = ['#0B1118', '#121D2A', '#1E90FF', '#22D3EE', '#22C55E', '#F59E0B', '#EF4444', '#FFFFFF', '#8FA3BF'];
+const TAGS = ['', '#22D3EE', '#22C55E', '#F59E0B', '#EF4444', '#A78BFA', '#8FA3BF'];
 const AUTOSAVE_KEY = 'hmi.autosave.v2';
 
 let SCREENS = [];
@@ -134,6 +135,7 @@ const state = {
   selSet: new Set(),
   zoom: 1,
   grid: true,
+  gridSize: 20,
   snap: 10,
   clip: [],
   mode: 0,
@@ -142,7 +144,16 @@ const state = {
   safeArea: false,
   assets: new Map(),
   activeProject: null,
+  collapsed: new Set(),
+  layerFilter: '',
+  styleClip: null,
+  customGuides: [],
+  recentColors: [],
+  lastColorInput: null,
 };
+try {
+  state.recentColors = JSON.parse(localStorage.getItem('hmi.recentColors.v1') || '[]');
+} catch (e) { /* ignore */ }
 
 let snapshotTimer = null;
 let autosaveTimer = null;
@@ -153,9 +164,11 @@ let dirty = false;
 const $ = (id) => document.getElementById(id);
 const canvas = $('canvas');
 const stage = $('stage');
+const stageWrap = stage.closest('.stage-wrap');
 const sel = $('sel');
 const inspector = $('inspector');
 const statusBar = $('status');
+const coordsBar = $('coords');
 
 const SAMPLE = {
   tc: 78.4, ts: 78.5, m: 77.9, p: 60, lv: 45, stg: 4,
@@ -181,7 +194,14 @@ function sanitizeName(s) {
 }
 function setStatus(text, kind) {
   statusBar.textContent = text;
-  statusBar.className = 'statusbar' + (kind ? ' ' + kind : '');
+  statusBar.className = 'status-text' + (kind ? ' ' + kind : '');
+}
+
+function showCoords(x, y, w, h) {
+  if (!coordsBar) return;
+  if (x == null) { coordsBar.textContent = ''; return; }
+  coordsBar.textContent = 'X: ' + Math.round(x) + '  Y: ' + Math.round(y) +
+    (w != null ? '   ' + Math.round(w) + '×' + Math.round(h) : '');
 }
 function findSensor(id) { return SENSORS.find(s => s.id === id) || SENSORS[0]; }
 function findStatus(id) { return STATUSES.find(s => s.id === id) || STATUSES[0]; }
@@ -376,13 +396,70 @@ function resetTabs() {
   const base = projectBase();
   state.tabs = MODE_TABS.map((m) => ({
     key: m.key, auto: true, name: base + '_' + m.key,
-    layout: newLayout(base + '_' + m.key), undo: [], redo: [],
+    layout: newLayout(base + '_' + m.key),
+    undo: [], redo: [], undoTimes: [], redoTimes: [],
   }));
   state.mode = 0;
   state.layout = state.tabs[0].layout;
   state.sel = null;
   state.selSet = new Set();
   updateModeBar();
+}
+
+function showHistory() {
+  const list = $('historyList');
+  list.innerHTML = '';
+  const inApp = document.body.classList.contains('apparatus-view');
+  const undos = inApp ? app.undo : undoStack();
+  const times = inApp ? (app.undoTimes || []) : (currentTab() ? currentTab().undoTimes : []);
+  if (!undos.length) {
+    list.innerHTML = '<div class="hint-small">История пуста</div>';
+  } else {
+    for (let i = undos.length - 1; i >= 0; i--) {
+      let layers = 0;
+      try { layers = (JSON.parse(undos[i]).layers || []).length; } catch (e) { /* ignore */ }
+      const b = document.createElement('button');
+      b.className = 'history-row';
+      const t = times[i] ? new Date(times[i]).toLocaleTimeString('ru-RU') : '';
+      b.innerHTML = '<span>#' + (i + 1) + ' · ' + layers + ' слоёв</span><em>' + t + '</em>';
+      b.onclick = () => {
+        $('historyModal').hidden = true;
+        if (inApp) restoreAppHistory(i); else restoreScreenHistory(i);
+      };
+      list.appendChild(b);
+    }
+  }
+  $('historyModal').hidden = false;
+}
+
+function restoreScreenHistory(i) {
+  const t = currentTab();
+  if (!t || i < 0 || i >= t.undo.length) return;
+  const old = t.undo.slice();
+  const oldTimes = (t.undoTimes || []).slice();
+  const target = old[i];
+  t.undo = old.slice(0, i);
+  t.undoTimes = oldTimes.slice(0, i);
+  t.redo = old.slice(i + 1).reverse();
+  t.redoTimes = oldTimes.slice(i + 1).reverse();
+  restoreLayout(target);
+  setStatus('История: состояние #' + (i + 1), 'ok');
+}
+
+function restoreAppHistory(i) {
+  if (!app || i < 0 || i >= app.undo.length) return;
+  const old = app.undo.slice();
+  const oldTimes = (app.undoTimes || []).slice();
+  const target = old[i];
+  app.undo = old.slice(0, i);
+  app.undoTimes = oldTimes.slice(0, i);
+  app.redo = old.slice(i + 1).reverse();
+  app.redoTimes = oldTimes.slice(i + 1).reverse();
+  app.doc = JSON.parse(target);
+  $('appName').value = app.doc.name || 'my_apparatus';
+  app.sel = null; app.selKind = null; app.pipeStart = null;
+  renderApp();
+  setStatus('История аппарата: состояние #' + (i + 1), 'ok');
 }
 
 function updateHistoryButtons() {
@@ -392,20 +469,28 @@ function updateHistoryButtons() {
 }
 
 function pushHistory() {
+  const t = currentTab();
   const us = undoStack(), rs = redoStack();
   const s = JSON.stringify(state.layout);
   if (us.length && us[us.length - 1] === s) return;
   us.push(s);
-  if (us.length > 100) us.shift();
+  if (t) { t.undoTimes = t.undoTimes || []; t.undoTimes.push(Date.now()); }
+  if (us.length > 100) { us.shift(); if (t) t.undoTimes.shift(); }
   rs.length = 0;
+  if (t) { t.redoTimes = t.redoTimes || []; t.redoTimes.length = 0; }
   updateHistoryButtons();
 }
 
 function snapshotSoon() {
   dirty = true;
+  updateTitle();
   if (snapshotTimer) clearTimeout(snapshotTimer);
   snapshotTimer = setTimeout(() => { snapshotTimer = null; pushHistory(); }, 350);
   scheduleAutosave();
+}
+
+function updateTitle() {
+  document.title = (dirty ? '* ' : '') + 'HMI · Конструктор';
 }
 
 function restoreLayout(s) {
@@ -423,16 +508,22 @@ function restoreLayout(s) {
 
 function undo() {
   if (snapshotTimer) { clearTimeout(snapshotTimer); snapshotTimer = null; }
+  const t = currentTab();
   const us = undoStack(), rs = redoStack();
   if (!us.length) return;
   rs.push(JSON.stringify(state.layout));
+  if (t) { t.redoTimes = t.redoTimes || []; t.redoTimes.push(Date.now()); }
+  if (t) { t.undoTimes = t.undoTimes || []; t.undoTimes.pop(); }
   restoreLayout(us.pop());
 }
 function redo() {
   if (snapshotTimer) { clearTimeout(snapshotTimer); snapshotTimer = null; }
+  const t = currentTab();
   const us = undoStack(), rs = redoStack();
   if (!rs.length) return;
   us.push(JSON.stringify(state.layout));
+  if (t) { t.undoTimes = t.undoTimes || []; t.undoTimes.push(Date.now()); }
+  if (t) { t.redoTimes = t.redoTimes || []; t.redoTimes.pop(); }
   restoreLayout(rs.pop());
 }
 
@@ -504,7 +595,7 @@ async function restoreAutosave() {
       key: MODE_TABS[i] ? MODE_TABS[i].key : 'mode' + i,
       name: t.name, auto: t.auto === true,
       layout: normalizeLayout(t.layout),
-      undo: [], redo: [],
+      undo: [], redo: [], undoTimes: [], redoTimes: [],
     }));
     while (state.tabs.length < MODE_TABS.length) {
       const i = state.tabs.length;
@@ -512,7 +603,7 @@ async function restoreAutosave() {
       state.tabs.push({ key: MODE_TABS[i].key, auto: true,
         name: base + '_' + MODE_TABS[i].key,
         layout: newLayout(base + '_' + MODE_TABS[i].key),
-        undo: [], redo: [] });
+        undo: [], redo: [], undoTimes: [], redoTimes: [] });
     }
     state.mode = clamp(Number(data.mode) || 0, 0, state.tabs.length - 1);
     state.layout = state.tabs[state.mode].layout;
@@ -579,6 +670,13 @@ function makeLayerEl(l) {
   el.style.height = (l.h || 10) + 'px';
   el.style.opacity = (l.opacity == null ? 100 : l.opacity) / 100;
   if (l.rot) el.style.transform = 'rotate(' + l.rot + 'deg)';
+  if (l.flip_x || l.flip_y) {
+    const tr = [];
+    if (l.rot) tr.push('rotate(' + l.rot + 'deg)');
+    if (l.flip_x) tr.push('scaleX(-1)');
+    if (l.flip_y) tr.push('scaleY(-1)');
+    el.style.transform = tr.join(' ');
+  }
   if (l.hidden || !layerVisible(l)) el.style.display = 'none';
   if (l.border_width) {
     el.style.border = l.border_width + 'px solid ' + (l.border_color || '#223247');
@@ -740,10 +838,18 @@ function chartHtml(l) {
   return '<div class="chart-wrap">' + svg + legend + '</div>';
 }
 
+function applyGridSize() {
+  const g = state.gridSize || 20;
+  canvas.style.backgroundSize = g + 'px ' + g + 'px, ' + g + 'px ' + g + 'px, ' +
+    (g * 5) + 'px ' + (g * 5) + 'px, ' + (g * 5) + 'px ' + (g * 5) + 'px';
+}
+
 function renderCanvas() {
   canvas.innerHTML = '';
   canvas.style.backgroundColor = state.layout.canvas.bg || '#0B1118';
   canvas.classList.toggle('grid', !!state.grid && !state.preview);
+  canvas.classList.toggle('pixel', state.zoom >= 2 && !!state.grid && !state.preview);
+  applyGridSize();
   for (const l of state.layout.layers) canvas.appendChild(makeLayerEl(l));
   const old = stage.querySelector('.safe-area');
   if (old) old.remove();
@@ -753,6 +859,7 @@ function renderCanvas() {
     stage.appendChild(d);
   }
   clearGuides();
+  renderCustomGuides();
   updateSel();
 }
 
@@ -797,7 +904,44 @@ function updateSel() {
 
 function clearGuides() {
   const g = $('guides');
-  if (g) g.innerHTML = '';
+  if (!g) return;
+  g.querySelectorAll('.guide:not(.custom)').forEach(e => e.remove());
+}
+
+function renderCustomGuides() {
+  const g = $('guides');
+  if (!g) return;
+  g.querySelectorAll('.guide.custom').forEach(e => e.remove());
+  for (let i = 0; i < state.customGuides.length; i++) {
+    const q = state.customGuides[i];
+    const d = document.createElement('div');
+    d.className = 'guide custom ' + (q.axis === 'x' ? 'v' : 'h');
+    d.style[q.axis === 'x' ? 'left' : 'top'] = Math.round(q.pos) + 'px';
+    d.title = 'Перетащите; правый клик — удалить';
+    d.onpointerdown = (ev) => {
+      ev.preventDefault(); ev.stopPropagation();
+      const move = (e2) => {
+        const r = canvas.getBoundingClientRect();
+        q.pos = clamp(q.axis === 'x'
+          ? (e2.clientX - r.left) / state.zoom
+          : (e2.clientY - r.top) / state.zoom, 0, q.axis === 'x' ? 800 : 480);
+        d.style[q.axis === 'x' ? 'left' : 'top'] = Math.round(q.pos) + 'px';
+      };
+      const up = () => window.removeEventListener('pointermove', move);
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', up, { once: true });
+    };
+    d.oncontextmenu = (ev) => {
+      ev.preventDefault();
+      state.customGuides.splice(i, 1);
+      renderCustomGuides();
+    };
+    d.ondblclick = () => {
+      state.customGuides.splice(i, 1);
+      renderCustomGuides();
+    };
+    g.appendChild(d);
+  }
 }
 function showGuide(axis, pos) {
   const g = $('guides');
@@ -829,6 +973,9 @@ function smartSnap(l, nx, ny, others) {
     if (o === l || o.hidden) continue;
     tx.push(o.x, o.x + o.w / 2, o.x + o.w);
     ty.push(o.y, o.y + o.h / 2, o.y + o.h);
+  }
+  for (const q of state.customGuides || []) {
+    if (q.axis === 'x') tx.push(q.pos); else ty.push(q.pos);
   }
   const sx = bestSnap([nx, nx + l.w / 2, nx + l.w], tx, 5);
   const sy = bestSnap([ny, ny + l.h / 2, ny + l.h], ty, 5);
@@ -898,52 +1045,144 @@ let layerDragId = null;
 function renderLayers() {
   const ul = $('layers');
   ul.innerHTML = '';
-  const list = state.layout.layers.slice().reverse();
-  for (const l of list) {
-    const li = document.createElement('li');
-    li.className = (l.id === state.sel ? 'active ' : '') + (l.hidden ? 'hidden' : '');
-    li.draggable = true;
-    li.dataset.id = l.id;
-    li.innerHTML = '<span class="t">' + l.type.slice(0, 3) + '</span>' +
-      '<span class="n">' + esc(layerTitle(l)) +
-      (l.group ? ' <em class="grp">' + esc(l.group) + '</em>' : '') + '</span>' +
-      '<span class="eye" title="Показать/скрыть">' + (l.hidden ? '○' : '●') + '</span>' +
-      '<span class="lock" title="Закрепить">' + (l.locked ? '🔒' : '🔓') + '</span>';
-    li.onclick = (ev) => select(l.id, ev.shiftKey || ev.ctrlKey || ev.metaKey);
-    li.ondblclick = (ev) => { ev.stopPropagation(); renameLayer(l); };
-    li.querySelector('.eye').onclick = (ev) => {
-      ev.stopPropagation();
-      l.hidden = !l.hidden;
-      renderCanvas(); renderLayers(); snapshotSoon();
-    };
-    li.querySelector('.lock').onclick = (ev) => {
-      ev.stopPropagation();
-      l.locked = !l.locked;
-      renderLayers();
-    };
-    li.ondragstart = (ev) => {
-      layerDragId = l.id;
-      ev.dataTransfer.effectAllowed = 'move';
-      ev.dataTransfer.setData('text/plain', l.id);
-    };
-    li.ondragover = (ev) => { ev.preventDefault(); li.classList.add('drop'); };
-    li.ondragleave = () => li.classList.remove('drop');
-    li.ondrop = (ev) => {
-      ev.preventDefault();
-      li.classList.remove('drop');
-      const id = layerDragId || ev.dataTransfer.getData('text/plain');
-      if (!id || id === l.id) return;
-      const r = li.getBoundingClientRect();
-      const rows = [...ul.children];
-      const fromRow = rows.findIndex(x => x.dataset.id === id);
-      const toRow = rows.indexOf(li);
-      let above = ev.clientY < r.top + r.height / 2;
-      if (Math.abs(ev.clientY - (r.top + r.height / 2)) < 3)
-        above = fromRow > toRow;
-      reorderLayer(id, l.id, above);
-    };
-    ul.appendChild(li);
+  const filter = (state.layerFilter || '').trim().toLowerCase();
+  let list = state.layout.layers.slice().reverse();
+  if (filter) {
+    list = list.filter(l => (layerTitle(l) + ' ' + l.type + ' ' + (l.group || ''))
+      .toLowerCase().includes(filter));
   }
+  const groups = new Map();
+  const order = [];
+  for (const l of list) {
+    const g = l.group || '';
+    if (!groups.has(g)) { groups.set(g, []); order.push(g); }
+    groups.get(g).push(l);
+  }
+
+  for (const g of order) {
+    const rows = groups.get(g);
+    if (g) {
+      const collapsed = state.collapsed.has(g) && !filter;
+      const hdr = document.createElement('li');
+      hdr.className = 'group-row';
+      hdr.innerHTML = '<span class="arrow">' + (collapsed ? '▸' : '▾') + '</span>' +
+        '<span class="n">' + esc(g) + '</span><span class="cnt">' + rows.length + '</span>';
+      hdr.onclick = (ev) => {
+        if (ev.target.classList.contains('arrow')) {
+          if (state.collapsed.has(g)) state.collapsed.delete(g);
+          else state.collapsed.add(g);
+          renderLayers();
+        } else {
+          selectGroup(g);
+        }
+      };
+      hdr.oncontextmenu = (ev) => {
+        ev.preventDefault();
+        showCtxMenu(ev.clientX, ev.clientY, groupMenu(g));
+      };
+      hdr.ondragover = (ev) => { ev.preventDefault(); hdr.classList.add('drop'); };
+      hdr.ondragleave = () => hdr.classList.remove('drop');
+      hdr.ondrop = (ev) => {
+        ev.preventDefault();
+        hdr.classList.remove('drop');
+        const id = layerDragId || ev.dataTransfer.getData('text/plain');
+        if (id) assignLayerGroup(id, g);
+      };
+      ul.appendChild(hdr);
+      if (collapsed) continue;
+    }
+    for (const l of rows) ul.appendChild(layerRow(l));
+  }
+}
+
+function layerRow(l) {
+  const li = document.createElement('li');
+  li.className = (isSelected(l) ? 'active ' : '') + (l.hidden ? 'hidden' : '');
+  li.draggable = true;
+  li.dataset.id = l.id;
+  li.innerHTML = '<span class="t">' + l.type.slice(0, 3) + '</span>' +
+    '<span class="n">' + esc(layerTitle(l)) + '</span>' +
+    (l.tag ? '<span class="tag" style="background:' + l.tag + '"></span>' : '') +
+    '<span class="eye" title="Показать/скрыть">' + (l.hidden ? '○' : '●') + '</span>' +
+    '<span class="lock" title="Закрепить">' + (l.locked ? '🔒' : '🔓') + '</span>';
+  li.onclick = (ev) => select(l.id, ev.shiftKey || ev.ctrlKey || ev.metaKey);
+  li.ondblclick = (ev) => { ev.stopPropagation(); startRename(li, l); };
+  li.oncontextmenu = (ev) => {
+    ev.preventDefault();
+    if (!isSelected(l)) select(l.id);
+    showCtxMenu(ev.clientX, ev.clientY, layerMenu(l));
+  };
+  li.querySelector('.eye').onclick = (ev) => {
+    ev.stopPropagation();
+    l.hidden = !l.hidden;
+    renderCanvas(); renderLayers(); snapshotSoon();
+  };
+  li.querySelector('.lock').onclick = (ev) => {
+    ev.stopPropagation();
+    l.locked = !l.locked;
+    renderLayers();
+  };
+  li.ondragstart = (ev) => {
+    layerDragId = l.id;
+    ev.dataTransfer.effectAllowed = 'move';
+    ev.dataTransfer.setData('text/plain', l.id);
+  };
+  li.ondragover = (ev) => { ev.preventDefault(); li.classList.add('drop'); };
+  li.ondragleave = () => li.classList.remove('drop');
+  li.ondrop = (ev) => {
+    ev.preventDefault();
+    li.classList.remove('drop');
+    const id = layerDragId || ev.dataTransfer.getData('text/plain');
+    if (!id || id === l.id) return;
+    const r = li.getBoundingClientRect();
+    const rows = [...document.querySelectorAll('#layers li[data-id]')];
+    const fromRow = rows.findIndex(x => x.dataset.id === id);
+    const toRow = rows.findIndex(x => x.dataset.id === l.id);
+    let above = ev.clientY < r.top + r.height / 2;
+    if (Math.abs(ev.clientY - (r.top + r.height / 2)) < 3)
+      above = fromRow > toRow;
+    reorderLayer(id, l.id, above);
+  };
+  return li;
+}
+
+function startRename(li, l) {
+  const name = li.querySelector('.n');
+  if (!name || name.querySelector('input')) return;
+  const old = layerTitle(l);
+  const inp = document.createElement('input');
+  inp.type = 'text';
+  inp.className = 'rename';
+  inp.value = l.name || old;
+  name.textContent = '';
+  name.appendChild(inp);
+  inp.focus();
+  inp.select();
+  let done = false;
+  const finish = (save) => {
+    if (done) return;
+    done = true;
+    if (save) {
+      l.name = inp.value.trim().slice(0, 40);
+      snapshotSoon();
+    }
+    renderLayers();
+    renderInspector();
+  };
+  inp.onkeydown = (ev) => {
+    ev.stopPropagation();
+    if (ev.key === 'Enter') { ev.preventDefault(); finish(true); }
+    if (ev.key === 'Escape') { ev.preventDefault(); finish(false); }
+  };
+  inp.onblur = () => finish(true);
+}
+
+function assignLayerGroup(id, group) {
+  const l = state.layout.layers.find(x => x.id === id);
+  if (!l) return;
+  l.group = group;
+  snapshotSoon();
+  renderLayers();
 }
 
 function reorderLayer(id, targetId, above) {
@@ -995,7 +1234,9 @@ function rowRange(label, value, onchange) {
   const v = document.createElement('span');
   v.className = 'val'; v.textContent = value;
   s.oninput = () => { const n = parseInt(s.value, 10); v.textContent = n; onchange(n); };
-  s.onchange = () => snapshotSoon();
+  s.onchange = () => {
+    if (!document.body.classList.contains('apparatus-view')) snapshotSoon();
+  };
   r.appendChild(s); r.appendChild(v);
   return r;
 }
@@ -1029,12 +1270,95 @@ function inpArea(value, onchange) {
   i.oninput = () => onchange(i.value);
   return i;
 }
+function rememberColor(hex) {
+  if (!/^#[0-9a-f]{6}$/i.test(hex || '')) return;
+  state.recentColors = [hex, ...state.recentColors.filter(c => c.toLowerCase() !== hex.toLowerCase())]
+    .slice(0, 12);
+  try { localStorage.setItem('hmi.recentColors.v1', JSON.stringify(state.recentColors)); }
+  catch (e) { /* ignore */ }
+  renderRecentPalette();
+}
+
+function renderRecentPalette() {
+  const el = $('recentPalette');
+  if (!el) return;
+  el.innerHTML = '';
+  for (const c of state.recentColors) {
+    const b = document.createElement('button');
+    b.className = 'recent-swatch';
+    b.style.background = c;
+    b.title = c + ' — применить к последнему полю цвета';
+    b.onclick = () => {
+      const t = state.lastColorInput;
+      if (t) {
+        t.input.value = c;
+        t.onchange(c);
+      } else {
+        navigator.clipboard && navigator.clipboard.writeText(c);
+        setStatus('Цвет скопирован: ' + c, 'ok');
+      }
+    };
+    el.appendChild(b);
+  }
+}
+
 function inpColor(value, onchange) {
+  const wrap = document.createElement('div');
+  wrap.className = 'color-field';
   const i = document.createElement('input');
   i.type = 'color';
   i.value = value || '#ffffff';
-  i.oninput = () => onchange(i.value);
-  return i;
+  i.onfocus = () => { state.lastColorInput = { input: i, onchange }; };
+  i.oninput = () => { rememberColor(i.value); onchange(i.value); };
+  wrap.appendChild(i);
+  const eye = document.createElement('button');
+  eye.type = 'button';
+  eye.className = 'eyedropper';
+  eye.textContent = '◎';
+  eye.title = 'Пипетка: взять цвет с экрана';
+  eye.onclick = async (ev) => {
+    ev.preventDefault();
+    if (!window.EyeDropper) {
+      setStatus('Пипетка не поддерживается этим браузером', 'err');
+      return;
+    }
+    try {
+      const res = await new window.EyeDropper().open();
+      const hex = res.sRGBHex;
+      i.value = hex;
+      rememberColor(hex);
+      state.lastColorInput = { input: i, onchange };
+      onchange(hex);
+    } catch (e) { /* отменено */ }
+  };
+  wrap.appendChild(eye);
+  return wrap;
+}
+
+function appendRecentColors() {
+  if (!state.recentColors.length) return;
+  const g = group('Недавние цвета');
+  const row = document.createElement('div');
+  row.className = 'recent-colors';
+  for (const c of state.recentColors) {
+    const b = document.createElement('button');
+    b.className = 'recent-swatch';
+    b.style.background = c;
+    b.title = c;
+    b.onclick = () => {
+      const t = state.lastColorInput;
+      if (t) {
+        t.input.value = c;
+        t.onchange(c);
+      } else {
+        navigator.clipboard && navigator.clipboard.writeText(c);
+        setStatus('Цвет скопирован: ' + c, 'ok');
+      }
+    };
+    row.appendChild(b);
+  }
+  g.appendChild(row);
+  inspector.appendChild(g);
 }
 function inpSelect(options, value, onchange) {
   const s = document.createElement('select');
@@ -1077,10 +1401,16 @@ function commit(l, listOnly) {
 function renderInspector() {
   inspector.innerHTML = '';
   const selected = selectedLayers();
-  if (selected.length > 1) return renderMultiInspector(selected);
+  if (selected.length > 1) {
+    renderMultiInspector(selected);
+    return;
+  }
 
   const l = getSel();
-  if (!l) return renderCanvasInspector();
+  if (!l) {
+    renderCanvasInspector();
+    return;
+  }
 
   /* --- общие свойства --- */
   const common = group('Положение');
@@ -1154,6 +1484,13 @@ function renderCanvasInspector() {
   size.className = 'row';
   size.innerHTML = '<label>Размер</label><span style="color:#8FA3BF">800 × 480</span>';
   g.appendChild(size);
+  g.appendChild(row('Сетка', inpSelect([
+    { value: 1, label: '1 px' }, { value: 5, label: '5 px' },
+    { value: 10, label: '10 px' }, { value: 20, label: '20 px' },
+  ], state.gridSize || 20, v => {
+    state.gridSize = parseInt(v, 10);
+    applyGridSize();
+  })));
   g.appendChild(rowCheck('Показывать кнопку «назад»',
     state.safeArea || state.layout.canvas.safe, v => {
       state.safeArea = v;
@@ -1427,6 +1764,25 @@ function renderButtonInspector(l) {
   inspector.appendChild(g);
   inspector.appendChild(v);
   inspector.appendChild(bnd);
+
+  const pr = group('Пресеты');
+  const prow = document.createElement('div');
+  prow.className = 'actions-row';
+  const presets = [
+    ['Синяя', '#1E90FF', '#FFFFFF'],
+    ['Зелёная', '#16A34A', '#FFFFFF'],
+    ['Красная', '#DC2626', '#FFFFFF'],
+    ['Тёмная', '#26313F', '#E6EEF8'],
+  ];
+  for (const [name, bg, fg] of presets) {
+    prow.appendChild(btn(name, () => {
+      l.color = bg; l.text_color = fg;
+      l.shape = 'rounded'; l.radius = 12;
+      renderCanvas(); renderInspector(); snapshotSoon();
+    }));
+  }
+  pr.appendChild(prow);
+  inspector.appendChild(pr);
 }
 
 function renderActuatorInspector(l) {
@@ -1460,6 +1816,10 @@ function renderImageInspector(l) {
   for (const base of state.assets.keys()) opts.push({ value: 'assets/' + base + '.png', label: base });
   g.appendChild(row('Файл', inpSelect(opts, l.asset || '',
     v => { l.asset = v; renderCanvas(); snapshotSoon(); })));
+  g.appendChild(rowCheck('Отразить ↔', l.flip_x === true,
+    v => { l.flip_x = v; commit(l, false); }));
+  g.appendChild(rowCheck('Отразить ↕', l.flip_y === true,
+    v => { l.flip_y = v; commit(l, false); }));
   const note = document.createElement('div');
   note.style.cssText = 'color:#8FA3BF;font-size:11px;line-height:1.5';
   note.textContent = 'SVG при сохранении растеризуется в PNG. Слои копятся: корпус, колонна, трубки — отдельные картинки друг над другом.';
@@ -1701,6 +2061,45 @@ function renderConditionInspector(l) {
   inspector.appendChild(g);
 }
 
+function alignCanvas(kind) {
+  const list = selectedLayers();
+  if (!list.length) return;
+  for (const l of list) {
+    if (kind === 'left') l.x = 0;
+    if (kind === 'right') l.x = 800 - l.w;
+    if (kind === 'hcenter') l.x = Math.round((800 - l.w) / 2);
+    if (kind === 'top') l.y = 0;
+    if (kind === 'bottom') l.y = 480 - l.h;
+    if (kind === 'vcenter') l.y = Math.round((480 - l.h) / 2);
+  }
+  renderCanvas(); renderLayers(); renderInspector(); snapshotSoon();
+}
+
+function fitSelectionToCanvas() {
+  const list = selectedLayers();
+  if (!list.length) return;
+  for (const l of list) {
+    const k = Math.min(800 / Math.max(1, l.w), 480 / Math.max(1, l.h));
+    if (k < 1) { l.w = Math.round(l.w * k); l.h = Math.round(l.h * k); }
+    l.x = Math.round((800 - l.w) / 2);
+    l.y = Math.round((480 - l.h) / 2);
+  }
+  renderCanvas(); renderLayers(); renderInspector(); snapshotSoon();
+}
+
+function centerSelection() {
+  const list = selectedLayers();
+  if (!list.length) return;
+  const xs = list.map(l => l.x), ys = list.map(l => l.y);
+  const x1 = Math.min(...xs), y1 = Math.min(...ys);
+  const x2 = Math.max(...list.map(l => l.x + l.w));
+  const y2 = Math.max(...list.map(l => l.y + l.h));
+  const dx = Math.round((800 - (x2 - x1)) / 2 - x1);
+  const dy = Math.round((480 - (y2 - y1)) / 2 - y1);
+  for (const l of list) { l.x += dx; l.y += dy; }
+  renderCanvas(); renderLayers(); renderInspector(); snapshotSoon();
+}
+
 function renderLayerActions(l) {
   const acts = group('Слой');
   const nameInput = inpText(l.name || '', v => {
@@ -1708,6 +2107,28 @@ function renderLayerActions(l) {
     renderLayers(); snapshotSoon();
   });
   acts.appendChild(row('Имя', nameInput));
+  acts.appendChild(row('Метка', inpSelect(TAGS.map(c => ({
+    value: c, label: c ? c : 'нет',
+  })), l.tag || '', v => {
+    l.tag = v; renderLayers(); snapshotSoon();
+  })));
+
+  const al = group('На холсте');
+  const a1 = document.createElement('div');
+  a1.className = 'actions-row icons';
+  a1.appendChild(btn('⇤', () => alignCanvas('left')));
+  a1.appendChild(btn('↔', () => alignCanvas('hcenter')));
+  a1.appendChild(btn('⇥', () => alignCanvas('right')));
+  a1.appendChild(btn('⤒', () => alignCanvas('top')));
+  a1.appendChild(btn('↕', () => alignCanvas('vcenter')));
+  a1.appendChild(btn('⤓', () => alignCanvas('bottom')));
+  al.appendChild(a1);
+  const a2 = document.createElement('div');
+  a2.className = 'actions-row';
+  a2.appendChild(btn('По центру', centerSelection));
+  a2.appendChild(btn('Вписать', fitSelectionToCanvas));
+  al.appendChild(a2);
+  acts.appendChild(al);
 
   const ar = document.createElement('div');
   ar.className = 'actions-row';
@@ -1775,6 +2196,157 @@ function copySelection() {
   state.clip = selectedLayers().map(l => JSON.parse(JSON.stringify(l)));
   setStatus('Скопировано слоёв: ' + state.clip.length, 'ok');
   renderInspector();
+}
+
+function copyStyle() {
+  const l = getSel();
+  if (!l) return;
+  const keys = ['color', 'text_color', 'font', 'shape', 'radius', 'bg_opacity',
+    'text_opacity', 'align', 'valign', 'wrap', 'line_space',
+    'warn_above', 'alarm_above', 'warn_below', 'alarm_below',
+    'warn_color', 'alarm_color', 'stage_color', 'tag'];
+  const style = {};
+  for (const k of keys) if (l[k] != null) style[k] = l[k];
+  state.styleClip = style;
+  setStatus('Оформление скопировано: ' + layerTitle(l), 'ok');
+}
+
+function pasteStyle() {
+  if (!state.styleClip) return;
+  for (const l of selectedLayers()) Object.assign(l, state.styleClip);
+  renderCanvas(); renderLayers(); renderInspector(); snapshotSoon();
+  setStatus('Оформление применено к ' + selectedLayers().length + ' слоям', 'ok');
+}
+
+function selectSimilar() {
+  const l = getSel();
+  if (!l) return;
+  state.selSet = new Set(state.layout.layers.filter(x => x.type === l.type).map(x => x.id));
+  state.sel = l.id;
+  renderCanvas(); renderLayers(); renderInspector();
+  setStatus('Выбрано слоёв того же типа: ' + state.selSet.size, 'ok');
+}
+
+function groupSelection() {
+  const list = selectedLayers();
+  if (!list.length) return;
+  const name = prompt('Имя группы:', list[0].group || 'Группа 1');
+  if (!name) return;
+  for (const l of list) l.group = name.slice(0, 40);
+  state.collapsed.delete(name);
+  renderLayers(); renderInspector(); snapshotSoon();
+}
+
+function ungroupSelection() {
+  const list = selectedLayers();
+  if (!list.length) return;
+  for (const l of list) l.group = '';
+  renderLayers(); renderInspector(); snapshotSoon();
+}
+
+function hideSelection() {
+  for (const l of selectedLayers()) l.hidden = true;
+  renderCanvas(); renderLayers(); snapshotSoon();
+}
+
+function hideGroup(g) {
+  const rows = state.layout.layers.filter(l => l.group === g);
+  const hide = rows.some(l => !l.hidden);
+  for (const l of rows) l.hidden = hide;
+  renderCanvas(); renderLayers(); snapshotSoon();
+}
+
+function showCtxMenu(x, y, items) {
+  const m = $('ctxMenu');
+  m.innerHTML = '';
+  for (const it of items) {
+    if (it.sep) {
+      const d = document.createElement('div');
+      d.className = 'sep';
+      m.appendChild(d);
+      continue;
+    }
+    const b = document.createElement('button');
+    b.textContent = it.label;
+    if (it.danger) b.className = 'danger';
+    b.disabled = !!it.disabled;
+    b.onclick = () => { closeCtxMenu(); it.action(); };
+    m.appendChild(b);
+  }
+  m.hidden = false;
+  m.style.left = Math.min(x, window.innerWidth - 230) + 'px';
+  m.style.top = Math.min(y, window.innerHeight - m.offsetHeight - 10) + 'px';
+}
+
+function closeCtxMenu() {
+  const m = $('ctxMenu');
+  if (m) m.hidden = true;
+}
+
+function layerMenu(l) {
+  const one = state.selSet.size <= 1;
+  return [
+    { label: 'Копия', action: () => duplicateSelection() },
+    { label: 'Копировать', action: copySelection },
+    { label: 'Вставить', action: pasteClipboard, disabled: !state.clip.length },
+    { sep: true },
+    { label: 'Копировать оформление', action: copyStyle },
+    { label: 'Вставить оформление', action: pasteStyle, disabled: !state.styleClip },
+    { label: 'Выбрать похожие', action: selectSimilar },
+    { sep: true },
+    { label: 'Выше', action: () => moveLayer(l, +1), disabled: !one },
+    { label: 'Ниже', action: () => moveLayer(l, -1), disabled: !one },
+    { label: 'В группу…', action: groupSelection },
+    { label: 'Из группы', action: ungroupSelection },
+    { sep: true },
+    { label: l.hidden ? 'Показать' : 'Скрыть', action: () => {
+      for (const x of selectedLayers()) x.hidden = !l.hidden;
+      renderCanvas(); renderLayers(); snapshotSoon();
+    } },
+    { label: l.locked ? 'Разрешить' : 'Закрепить', action: () => {
+      for (const x of selectedLayers()) x.locked = !l.locked;
+      renderLayers(); snapshotSoon();
+    } },
+    { label: 'Удалить', danger: true, action: deleteSelection },
+  ];
+}
+
+function groupMenu(g) {
+  return [
+    { label: 'Выбрать группу', action: () => selectGroup(g) },
+    { label: 'Переименовать…', action: () => {
+      const n = prompt('Имя группы:', g);
+      if (!n) return;
+      for (const l of state.layout.layers) if (l.group === g) l.group = n;
+      renderLayers(); snapshotSoon();
+    } },
+    { label: 'Скрыть/показать', action: () => hideGroup(g) },
+    { label: 'Разгруппировать', action: () => {
+      for (const l of state.layout.layers) if (l.group === g) l.group = '';
+      renderLayers(); snapshotSoon();
+    } },
+    { sep: true },
+    { label: 'Удалить группу', danger: true, action: () => {
+      if (!confirm('Удалить все слои группы «' + g + '»?')) return;
+      state.layout.layers = state.layout.layers.filter(l => l.group !== g);
+      renderCanvas(); renderLayers(); renderInspector(); snapshotSoon();
+    } },
+  ];
+}
+
+function canvasMenu() {
+  return [
+    { label: 'Выделить все', action: () => {
+      state.selSet = new Set(state.layout.layers.map(l => l.id));
+      state.sel = state.layout.layers[0] ? state.layout.layers[0].id : null;
+      renderCanvas(); renderLayers(); renderInspector();
+    } },
+    { label: 'Вставить', action: pasteClipboard, disabled: !state.clip.length },
+    { sep: true },
+    { label: 'Вписать холст (F)', action: fitZoom },
+    { label: '100%', action: () => applyZoom(1) },
+    { label: '300%', action: () => applyZoom(3) },
+  ];
 }
 
 function pasteClipboard() {
@@ -1881,11 +2453,67 @@ function addImageLayer(base) {
  * ============================================================ */
 
 let drag = null;
+let spaceDown = false;
+let panDrag = null;
 
 function canvasPoint(e) {
   const r = canvas.getBoundingClientRect();
   return { x: (e.clientX - r.left) / state.zoom, y: (e.clientY - r.top) / state.zoom };
 }
+
+canvas.addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  const el = e.target.closest('.layer');
+  if (el) {
+    const l = state.layout.layers.find(x => x.id === el.dataset.id);
+    if (!l) return;
+    if (!isSelected(l)) select(l.id);
+    showCtxMenu(e.clientX, e.clientY, layerMenu(l));
+  } else {
+    showCtxMenu(e.clientX, e.clientY, canvasMenu());
+  }
+});
+
+document.addEventListener('pointerdown', (e) => {
+  if (!e.target.closest('#ctxMenu')) closeCtxMenu();
+}, true);
+
+canvas.addEventListener('pointermove', (e) => {
+  if (drag) return;
+  const p = canvasPoint(e);
+  showCoords(p.x, p.y);
+});
+canvas.addEventListener('pointerleave', () => showCoords(null));
+
+stageWrap.addEventListener('wheel', (e) => {
+  if (!e.ctrlKey) return;
+  e.preventDefault();
+  const factor = e.deltaY < 0 ? 1.2 : 1 / 1.2;
+  zoomAt(e.clientX, e.clientY, clamp(state.zoom * factor, 0.4, 3));
+}, { passive: false });
+
+stageWrap.addEventListener('pointerdown', (e) => {
+  if (!(spaceDown || e.button === 1)) return;
+  e.preventDefault();
+  e.stopPropagation();
+  panDrag = {
+    x: e.clientX, y: e.clientY,
+    sl: stageWrap.scrollLeft, st: stageWrap.scrollTop,
+  };
+  stageWrap.classList.add('panning');
+  const move = (ev) => {
+    if (!panDrag) return;
+    stageWrap.scrollLeft = panDrag.sl - (ev.clientX - panDrag.x);
+    stageWrap.scrollTop = panDrag.st - (ev.clientY - panDrag.y);
+  };
+  const up = () => {
+    panDrag = null;
+    stageWrap.classList.remove('panning');
+    window.removeEventListener('pointermove', move);
+  };
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', up, { once: true });
+}, true);
 
 canvas.addEventListener('pointerdown', (e) => {
   if (state.preview) {
@@ -1905,11 +2533,27 @@ canvas.addEventListener('pointerdown', (e) => {
   if (!isSelected(l)) select(l.id);
   if (l.locked) return;
 
+  let primary = l;
+  if (e.altKey) {
+    pushHistory();
+    const copies = selectedLayers().map(src => {
+      const c = JSON.parse(JSON.stringify(src));
+      c.id = uid();
+      c.locked = false;
+      state.layout.layers.push(c);
+      return c;
+    });
+    state.selSet = new Set(copies.map(c => c.id));
+    state.sel = copies[0] ? copies[0].id : null;
+    primary = copies[0] || l;
+    renderCanvas();
+    renderLayers();
+  }
   const items = selectedLayers().filter(x => !x.locked)
     .map(x => ({ l: x, ox: x.x, oy: x.y }));
   document.body.classList.add('dragging');
   drag = {
-    mode: 'move', primary: l, items,
+    mode: 'move', primary, items,
     sx: e.clientX, sy: e.clientY,
   };
   e.preventDefault();
@@ -1960,12 +2604,14 @@ function onDrag(e) {
       updateLayerEl(it.l);
     }
     updateSel();
+    showCoords(drag.primary.x, drag.primary.y, drag.primary.w, drag.primary.h);
   } else if (drag.mode === 'rot') {
     const p = canvasPoint(e);
     let deg = Math.atan2(p.y - drag.cy, p.x - drag.cx) * 180 / Math.PI - drag.start;
     if (e.shiftKey) deg = Math.round(deg / 15) * 15;
     l.rot = Math.round(deg);
     updateLayerEl(l); updateSel();
+    showCoords(l.x, l.y, l.w, l.h);
   } else if (drag.mode === 'size') {
     const dx = (e.clientX - drag.sx) / state.zoom;
     const dy = (e.clientY - drag.sy) / state.zoom;
@@ -1979,6 +2625,13 @@ function onDrag(e) {
     if (drag.h.includes('s')) { h = drag.oh + ly; cdy = ly / 2; }
     if (drag.h.includes('n')) { h = drag.oh - ly; cdy = ly / 2; }
     w = Math.max(8, w); h = Math.max(8, h);
+    if (e.shiftKey) {
+      const ratio = drag.ow / Math.max(1, drag.oh);
+      if (Math.abs(w / Math.max(1, h) - ratio) > 0.001) {
+        if (drag.h === 'n' || drag.h === 's') w = h * ratio;
+        else h = w / ratio;
+      }
+    }
 
     const gx = cdx * Math.cos(rad) - cdy * Math.sin(rad);
     const gy = cdx * Math.sin(rad) + cdy * Math.cos(rad);
@@ -1986,6 +2639,7 @@ function onDrag(e) {
     l.x = sn(drag.ox + (drag.ow - l.w) / 2 + gx);
     l.y = sn(drag.oy + (drag.oh - l.h) / 2 + gy);
     updateLayerEl(l); updateSel();
+    showCoords(l.x, l.y, l.w, l.h);
   }
 }
 
@@ -2016,7 +2670,15 @@ function updateLayerEl(l) {
  * Горячие клавиши
  * ============================================================ */
 
+document.addEventListener('keyup', (e) => {
+  if (e.code === 'Space') {
+    spaceDown = false;
+    document.body.classList.remove('space-pan');
+  }
+});
+
 document.addEventListener('keydown', (e) => {
+  if (document.body.classList.contains('apparatus-view')) return;
   const t = e.target;
   const typing = t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA');
 
@@ -2025,6 +2687,23 @@ document.addEventListener('keydown', (e) => {
     if (k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
     if (k === 'y') { e.preventDefault(); redo(); return; }
     if (k === 's') { e.preventDefault(); saveLayout(); return; }
+    if (k === 'g') {
+      e.preventDefault();
+      if (e.shiftKey) ungroupSelection(); else groupSelection();
+      return;
+    }
+    if (k === '[') {
+      e.preventDefault();
+      const l = getSel(); if (l) moveLayer(l, -1);
+      return;
+    }
+    if (k === ']') {
+      e.preventDefault();
+      const l = getSel(); if (l) moveLayer(l, +1);
+      return;
+    }
+    if (e.altKey && k === 'c') { e.preventDefault(); copyStyle(); return; }
+    if (e.altKey && k === 'v') { e.preventDefault(); pasteStyle(); return; }
     if (k === 'c') { if (selectedLayers().length) copySelection(); return; }
     if (k === 'v') {
       if (!state.clip.length) return;
@@ -2049,7 +2728,28 @@ document.addEventListener('keydown', (e) => {
   }
 
   if (typing) return;
-  if (e.key === 'Escape') { select(null); return; }
+  if (e.code === 'Space') {
+    spaceDown = true;
+    document.body.classList.add('space-pan');
+    e.preventDefault();
+    return;
+  }
+  if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+    if (e.key === 'f' || e.key === 'F') { e.preventDefault(); fitZoom(); return; }
+    if (e.key === '1') { e.preventDefault(); applyZoom(1); return; }
+    if (e.key === '3') { e.preventDefault(); applyZoom(3); return; }
+    if (e.key === 'F1') { e.preventDefault(); $('helpModal').hidden = false; return; }
+    if (e.key === 'F2') {
+      const l = getSel();
+      if (l) { e.preventDefault(); const row = document.querySelector('#layers li.active'); if (row) startRename(row, l); }
+      return;
+    }
+  }
+  if (e.key === 'Escape') {
+    closeCtxMenu();
+    if (!$('helpModal').hidden) { $('helpModal').hidden = true; return; }
+    select(null); return;
+  }
   const list = selectedLayers();
   if (!list.length) return;
   if (e.key === 'Delete' || e.key === 'Backspace') {
@@ -2278,9 +2978,39 @@ async function svgToPngBase64(a) {
   return blobToBase64(blob);
 }
 
+async function flippedAsset(a, fx, fy) {
+  const img = await loadImage(a.url);
+  const w = Math.max(1, img.naturalWidth || a.w || 1);
+  const h = Math.max(1, img.naturalHeight || a.h || 1);
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const ctx = c.getContext('2d');
+  ctx.translate(fx ? w : 0, fy ? h : 0);
+  ctx.scale(fx ? -1 : 1, fy ? -1 : 1);
+  ctx.drawImage(img, 0, 0, w, h);
+  return new Promise(res => c.toBlob(res, 'image/png'));
+}
+
 async function buildPayloadFor(name, layout) {
   if (!name) throw new Error('имя схемы: латиница, цифры, _ и -');
+  layout = JSON.parse(JSON.stringify(layout));
   layout.name = name;
+  for (const l of layout.layers) {
+    if (l.type !== 'image' || (!l.flip_x && !l.flip_y)) continue;
+    const base = (l.asset || '').replace(/^assets\//, '').replace(/\.(png|svg)$/i, '');
+    const a = state.assets.get(base);
+    if (!a) continue;
+    const nb = (base.slice(0, 28) + '_f_' + String(l.id).slice(-6)).slice(0, 40);
+    const blob = await flippedAsset(a, l.flip_x, l.flip_y);
+    if (!blob) continue;
+    state.assets.set(nb, {
+      kind: 'png', blob, url: URL.createObjectURL(blob),
+      w: a.w, h: a.h,
+    });
+    l.asset = 'assets/' + nb + '.png';
+    l.flip_x = false;
+    l.flip_y = false;
+  }
   const used = collectUsedAssets(layout);
   for (const base of used) {
     if (!state.assets.has(base))
@@ -2325,6 +3055,8 @@ async function saveLayout() {
       payload.assets.length + ' картинок' + (warns ? ', предупреждений: ' + warns : '') + ')', 'ok');
     updateModeBar();
     fetchLayouts();
+    dirty = false;
+    updateTitle();
     return true;
   } catch (e) {
     setStatus('Ошибка сохранения: ' + e.message, 'err');
@@ -2354,6 +3086,8 @@ async function saveAll(quiet) {
     if (!quiet) setStatus('Сохранено режимов: ' + saved + ' · index.json обновлён', 'ok');
     updateModeBar();
     fetchLayouts();
+    dirty = false;
+    updateTitle();
     return modes;
   } catch (e) {
     setStatus('Ошибка сохранения всех: ' + e.message, 'err');
@@ -2397,8 +3131,10 @@ async function exportAllToCard() {
 }
 
 async function downloadJson() {
-  try { await buildPayload(); } catch (e) { /* предупреждение не блокирует */ }
-  const blob = new Blob([JSON.stringify(state.layout, null, 2)], { type: 'application/json' });
+  let payload = null;
+  try { payload = await buildPayload(); } catch (e) { /* не блокируем скачивание */ }
+  const blob = new Blob([JSON.stringify(payload ? payload.layout : state.layout, null, 2)],
+    { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = sanitizeName($('layoutName').value) + '.json';
@@ -2429,6 +3165,7 @@ async function openLayout(name) {
     if (t) {
       t.name = name; t.auto = false; t.layout = normalizeLayout(j.layout);
       t.undo = []; t.redo = [];
+      t.undoTimes = []; t.redoTimes = [];
     }
     state.layout = t.layout;
     state.layout.name = name;
@@ -2437,6 +3174,8 @@ async function openLayout(name) {
     renderAll();
     updateModeBar();
     pushHistory();
+    dirty = false;
+    updateTitle();
     setStatus('Открыта схема «' + name + '» в режиме ' + MODE_TABS[state.mode].name, 'ok');
     scheduleAutosave();
     if (j.issues && j.issues.some(i => i.level === 'error')) {
@@ -2613,6 +3352,7 @@ function duplicateMode() {
   state.tabs[i].auto = true;
   state.tabs[i].name = copy.name;
   state.tabs[i].undo = []; state.tabs[i].redo = [];
+  state.tabs[i].undoTimes = []; state.tabs[i].redoTimes = [];
   switchMode(i);
   $('projectModal').hidden = true;
   setStatus('Режим «' + MODE_TABS[i].name + '» получил копию текущей схемы', 'ok');
@@ -2772,6 +3512,7 @@ function drawRulers() {
  * ============================================================ */
 
 function applyZoom(z) {
+  z = clamp(z, 0.4, 3);
   state.zoom = z;
   stage.style.transform = 'scale(' + z + ')';
   const box = $('stageBox');
@@ -2779,6 +3520,7 @@ function applyZoom(z) {
   box.style.height = Math.round(480 * z) + 'px';
   const wrap = document.querySelector('.stage-wrap');
   if (wrap) wrap.classList.toggle('zoomed', z > 1);
+  canvas.classList.toggle('pixel', z >= 2 && state.grid && !state.preview);
   const rh = $('rulerH'), rv = $('rulerV');
   if (rh) { rh.style.width = Math.round(800 * z) + 'px'; rh.style.height = '20px'; }
   if (rv) { rv.style.height = Math.round(480 * z) + 'px'; rv.style.width = '20px'; }
@@ -2786,6 +3528,16 @@ function applyZoom(z) {
     b.classList.toggle('active', Math.abs(parseFloat(b.dataset.zoom) - z) < 0.001);
   });
   drawRulers();
+}
+
+function zoomAt(clientX, clientY, z) {
+  const before = canvas.getBoundingClientRect();
+  const cx = (clientX - before.left) / state.zoom;
+  const cy = (clientY - before.top) / state.zoom;
+  applyZoom(z);
+  const after = canvas.getBoundingClientRect();
+  stageWrap.scrollLeft += after.left + cx * state.zoom - clientX;
+  stageWrap.scrollTop += after.top + cy * state.zoom - clientY;
 }
 
 function fitZoom() {
@@ -2843,6 +3595,19 @@ $('zoomBar').onclick = (e) => {
   if (z) applyZoom(parseFloat(z));
 };
 
+function addGuideFromRuler(axis, e) {
+  if (e.button !== 0) return;
+  const r = canvas.getBoundingClientRect();
+  const pos = clamp(axis === 'x'
+    ? (e.clientX - r.left) / state.zoom
+    : (e.clientY - r.top) / state.zoom, 0, axis === 'x' ? 800 : 480);
+  state.customGuides.push({ axis, pos });
+  renderCustomGuides();
+  e.preventDefault();
+}
+$('rulerH').addEventListener('pointerdown', (e) => addGuideFromRuler('x', e));
+$('rulerV').addEventListener('pointerdown', (e) => addGuideFromRuler('y', e));
+
 $('btnSave').onclick = saveLayout;
 $('btnSaveAll').onclick = () => saveAll(false);
 $('btnExport').onclick = exportToCard;
@@ -2869,6 +3634,14 @@ $('btnRedo').onclick = redo;
 $('btnCheck').onclick = validateNow;
 $('validateClose').onclick = () => { $('validateModal').hidden = true; };
 $('btnPreview').onclick = togglePreview;
+$('btnHelp').onclick = () => { $('helpModal').hidden = false; };
+$('helpClose').onclick = () => { $('helpModal').hidden = true; };
+$('btnHistory').onclick = showHistory;
+$('historyClose').onclick = () => { $('historyModal').hidden = true; };
+$('layerSearch').oninput = () => {
+  state.layerFilter = $('layerSearch').value;
+  renderLayers();
+};
 
 $('btnGrid').onclick = () => {
   state.grid = !state.grid;
@@ -2923,6 +3696,7 @@ async function boot() {
   renderAll();
   fitZoom();
   drawRulers();
+  renderRecentPalette();
   $('btnGrid').classList.toggle('active', state.grid);
   $('btnSnap').classList.toggle('active', !!state.snap);
   $('btnSafe').classList.toggle('active', state.safeArea || !!state.layout.canvas.safe);

@@ -38,6 +38,8 @@
     <button id="btnSafe" class="icon toggle" title="Показать кнопку «назад»">◄</button>
     <button id="btnPreview" class="icon toggle" title="Просмотр с имитацией данных">▶</button>
     <button id="btnCheck" class="icon" title="Проверить схему">✓</button>
+    <button id="btnHistory" class="icon" title="История изменений">↺</button>
+    <button id="btnHelp" class="icon" title="Горячие клавиши (F1)">?</button>
   </div>
 
   <button id="btnNew" class="ghost" title="Новый проект">Новая</button>
@@ -64,9 +66,13 @@
       <input type="file" id="fileAssets" multiple accept=".png,.svg,image/png,image/svg+xml">
     </label>
 
+    <h3>Недавние цвета</h3>
+    <div id="recentPalette" class="recent-colors"></div>
+
     <h3>Слои</h3>
+    <input id="layerSearch" class="app-search" placeholder="Поиск слоёв…">
     <ul id="layers" class="layers"></ul>
-    <div class="hint-small">Перетащите слой, чтобы изменить порядок. Двойной клик — имя.</div>
+    <div class="hint-small">Перетащите слой, чтобы изменить порядок. Двойной клик или F2 — имя.</div>
   </aside>
 
   <section class="stage-wrap">
@@ -106,6 +112,7 @@
       <div id="appImportInfo" class="hint-small"></div>
     </div>
     <h3>Слои аппарата</h3>
+    <input id="appLayerSearch" class="app-search" placeholder="Поиск слоёв…">
     <ul id="appLayers" class="layers"></ul>
   </aside>
 
@@ -119,6 +126,7 @@
       <button id="appSave">Сохранить</button>
       <button id="appUndo" class="icon" title="Отменить (Ctrl+Z)">↶</button>
       <button id="appRedo" class="icon" title="Повторить">↷</button>
+      <button id="appHistory" class="icon" title="История изменений">↺</button>
       <button id="appPipe" class="ghost" title="Соединить две детали трубой">Труба</button>
       <span class="spacer"></span>
       <button id="appFlat" class="ghost" title="Вставить собранный аппарат одним PNG">PNG в экран</button>
@@ -147,7 +155,7 @@
   <aside class="inspector" id="appInspector"></aside>
 </main>
 
-<footer id="status" class="statusbar">Готово</footer>
+<footer class="statusbar"><span id="status">Готово</span><span id="coords" class="coords"></span></footer>
 
 <!-- Открыть схему -->
 <div class="modal" id="openModal" hidden>
@@ -231,6 +239,42 @@
     <div class="modal-actions">
       <button class="ghost" id="appOpenClose">Закрыть</button>
     </div>
+  </div>
+</div>
+
+<!-- Контекстное меню -->
+<div id="ctxMenu" class="ctxmenu" hidden></div>
+
+<!-- История -->
+<div class="modal" id="historyModal" hidden>
+  <div class="modal-card">
+    <h3>История изменений</h3>
+    <div id="historyList" class="history-list"></div>
+    <div class="modal-actions"><button class="ghost" id="historyClose">Закрыть</button></div>
+  </div>
+</div>
+
+<!-- Горячие клавиши -->
+<div class="modal" id="helpModal" hidden>
+  <div class="modal-card">
+    <h3>Горячие клавиши</h3>
+    <div class="help-grid">
+      <span>Ctrl+Z / Ctrl+Y</span><b>отменить / повторить</b>
+      <span>Ctrl+C / Ctrl+V</span><b>копировать / вставить</b>
+      <span>Ctrl+D</span><b>дублировать</b>
+      <span>Alt+перетаскивание</span><b>копия на лету</b>
+      <span>Ctrl+G / Ctrl+Shift+G</span><b>группа / разгруппировать</b>
+      <span>Ctrl+[ / Ctrl+]</span><b>ниже / выше</b>
+      <span>Ctrl+Alt+C / V</span><b>копировать / вставить оформление</b>
+      <span>F2</span><b>переименовать слой</b>
+      <span>F</span><b>вписать холст</b>
+      <span>1 / 3</span><b>100% / 300%</b>
+      <span>Ctrl+колесо</span><b>зум к курсору</b>
+      <span>Space + перетаскивание</span><b>панорама</b>
+      <span>Shift при ресайзе</span><b>сохранить пропорции</b>
+      <span>Стрелки / Shift+стрелки</span><b>1 px / 10 px</b>
+    </div>
+    <div class="modal-actions"><button class="ghost" id="helpClose">Закрыть</button></div>
   </div>
 </div>
 

@@ -15,22 +15,21 @@
 7. Создать один тег — контроллер и HMI выходят вместе, одной версией:
 
 ```bash
-git tag -a v2.2.0 -m "Controller + HMI: CAN HMI, единая версия"
-git push origin v2.2.0
+git tag -a v2.3.0 -m "Controller + HMI: CAN HMI, единая версия"
+git push origin v2.3.0
 ```
 
 ## Артефакты
 
-- Контроллер: `automatika-v2.2.0.zip` (workflow `release.yml`), внутри
+- Контроллер: `automatika-v2.3.0.zip` (workflow `release.yml`), внутри
   `automatika_v2.bin`, bootloader, таблица разделов, `assets.bin`,
   `build-info.json`, `sbom.spdx.json`, `SHA256SUMS.txt`.
-- Windows-конфигуратор: `Automatika-v2.2.0.exe` + `SHA256SUMS-app.txt`
+- Windows-конфигуратор: `Automatika-v2.3.0.exe` + `SHA256SUMS-app.txt`
   (workflow `app.yml`).
-- Android: `Autopilot-v2.2.0.apk` + `SHA256SUMS-apk.txt`
+- Android: `Autopilot-v2.3.0.apk` + `SHA256SUMS-apk.txt`
   (workflow `android.yml`).
-- HMI: `hmi_panel.bin` выходит CI-артефактом `automatika-hmi-<sha>`
-  (workflow `build.yml`); архив для Release пока собирается вручную из
-  `firmware_hmi_project/build/` + `firmware_hmi/preview/ten/`.
+- HMI: `hmi_panel.bin` — `release.yml` собирает `firmware_hmi_project`,
+  кладёт в `automatika-<тег>.zip` и прикрепляет отдельным файлом к релизу.
 
 ## Правило
 

@@ -30,7 +30,7 @@
 - Релиз по тегу `v*` публикует:
   - `automatika-<версия>.zip`, `Automatika-<версия>.exe`, `Autopilot-<версия>.apk`,
   - `build-info.json`, `sbom.spdx.json`, `SHA256SUMS*.txt`.
-- Версия прошивки: `V2.2.0`, app-раздел почти заполнен (3% свободно).
+- Версия прошивки: `V2.3.0`, app-раздел почти заполнен (3% свободно).
 
 ### 2.2. Решение
 
@@ -129,28 +129,28 @@ automatika_v2/
   "repository": "topsecret08/automatika_v2",
   "controller": {
     "name": "automatika_v2",
-    "version": "V2.2.0",
-    "tag": "v2.2.0",
+    "version": "V2.3.0",
+    "tag": "v2.3.0",
     "target": "esp32s3",
     "path": "."
   },
   "hmi": {
     "name": "automatika_hmi",
-    "version": "2.2.0",
-    "tag": "v2.2.0",
+    "version": "2.3.0",
+    "tag": "v2.3.0",
     "target": "esp32s3",
     "path": "firmware_hmi_project",
     "display": "Waveshare ESP32-S3-Touch-LCD-7, RGB 800x480, GT911"
   },
   "protocol": {
-    "version": "2.2.0",
+    "version": "2.3.0",
     "path": "protocol",
     "component": "can_hmi"
   },
   "compatibility": {
-    "controller_min": "V2.2.0",
-    "hmi_min": "2.2.0",
-    "protocol": "2.2.0"
+    "controller_min": "V2.3.0",
+    "hmi_min": "2.3.0",
+    "protocol": "2.3.0"
   }
 }
 ```
@@ -159,12 +159,12 @@ automatika_v2/
 
 | Объект | Правило |
 |---|---|
-| Продукт / тег GitHub | `v2.2.0` — релиз контроллера; `v2.2.0` — релиз HMI |
-| Контроллер | семвер, текущая версия `V2.2.0` |
-| HMI | **независимый семвер**, текущая версия `2.2.0` |
-| Протокол CAN | семвер, текущая версия `2.2.0` |
-| Хотфикс только HMI | новый тег `v2.2.0`, в манифесте меняется только `hmi.version` |
-| Хотфикс только контроллера | новый тег `v2.2.0`, меняется только `controller.version` |
+| Продукт / тег GitHub | `v2.3.0` — релиз контроллера; `v2.3.0` — релиз HMI |
+| Контроллер | семвер, текущая версия `V2.3.0` |
+| HMI | **независимый семвер**, текущая версия `2.3.0` |
+| Протокол CAN | семвер, текущая версия `2.3.0` |
+| Хотфикс только HMI | новый тег `v2.3.1`, в манифесте меняется только `hmi.version` |
+| Хотфикс только контроллера | новый тег `v2.3.1`, меняется только `controller.version` |
 
 ### 4.3. Генерация заголовка
 
@@ -173,9 +173,9 @@ automatika_v2/
 ```c
 // protocol/generated/protocol_version.h — НЕ редактировать вручную
 #define HMI_PROTO_VERSION_MAJOR 2
-#define HMI_PROTO_VERSION_MINOR 0
+#define HMI_PROTO_VERSION_MINOR 3
 #define HMI_PROTO_VERSION_PATCH 0
-#define HMI_PROTO_VERSION_STR   "2.2.0"
+#define HMI_PROTO_VERSION_STR   "2.3.0"
 ```
 
 CI проверяет: если заголовок отличается от сгенерированного — сборка падает.
@@ -186,9 +186,9 @@ CI проверяет: если заголовок отличается от с�
 
 | HMI | Контроллер | Протокол | Статус |
 |---|---|---|---|
-| `2.2.0` | `V2.2.0` | `2.2.0` | ✅ рекомендуется |
-| `2.2.0` | <`V2.2.0` | — | ❌ HMI покажет `CONTROLLER UNSUPPORTED` |
-| <`2.2.0` | `V2.2.0` | — | ❌ ревизия кадра неизвестна |
+| `2.3.0` | `V2.3.0` | `2.3.0` | ✅ рекомендуется |
+| `2.3.0` | <`V2.3.0` | — | ❌ HMI покажет `CONTROLLER UNSUPPORTED` |
+| <`2.3.0` | `V2.3.0` | — | ❌ ревизия кадра неизвестна |
 
 HMI при `PING/GET_CONFIG` сверяет `protocol_version`. Контроллер при несовместимой версии отвечает `ACK{"ok":false,"err":"proto_mismatch"}`.
 
@@ -325,7 +325,7 @@ REQUIRES ... can_hmi
 ```text
 controller : OK  2.65 MB / 3.00 MB  (12% free)
 hmi        : OK  1.81 MB / 3.00 MB  (40% free)
-protocol   : 2.2.0 OK
+protocol   : 2.3.0 OK
 ```
 
 ### 7.2. Защита от перепрошивки
@@ -445,12 +445,13 @@ protocol   : 2.2.0 OK
 
 ### 9.1. Теги и артефакты релиза
 
-Тег `v2.2.0` публикует GitHub Release с файлами:
+Тег `v2.3.0` публикует GitHub Release с файлами:
 
 ```text
-automatika-v2.2.0.zip      # контроллер (release.yml)
-Automatika-v2.2.0.exe      # конфигуратор (app.yml)
-Autopilot-v2.2.0.apk       # Android (versionName 2.2.0, versionCode 14)
+automatika-v2.3.0.zip      # контроллер (release.yml)
+Automatika-v2.3.0.exe      # конфигуратор (app.yml)
+Autopilot-v2.3.0.apk       # Android (versionName 2.3.0, versionCode 15)
+hmi_panel.bin              # панель HMI (release.yml)
 build-info.json            # из VERSION.json (release.yml)
 sbom.spdx.json             # SBOM (release.yml)
 SHA256SUMS.txt             # контроллер
@@ -458,8 +459,8 @@ SHA256SUMS-app.txt         # Windows-приложение
 SHA256SUMS-apk.txt         # APK
 ```
 
-Образ HMI панели `hmi_panel.bin` выходит CI-артефактом `automatika-hmi-<sha>`
-из `build.yml`; в GitHub Release он не прикрепляется.
+Образ HMI панели `hmi_panel.bin` собирается в `release.yml`, входит в zip
+релиза и прикрепляется отдельным файлом.
 
 ### 9.2. Изменения в `release.yml`
 

@@ -48,13 +48,23 @@ def designer():
     thumb.parent.mkdir(parents=True)
     parts_img.write_bytes(png_bytes(16, 24))
     thumb.write_bytes(png_bytes(8, 12))
+    parts_img2 = serve.LIBRARY / "parts" / "cat01" / "part2.png"
+    thumb2 = serve.LIBRARY / "thumbs" / "cat01__part2.png"
+    parts_img2.write_bytes(png_bytes(18, 26))
+    thumb2.write_bytes(png_bytes(9, 13))
     (serve.LIBRARY / "index.json").write_text(json.dumps({
         "version": 1,
-        "categories": [{"id": "cat01", "name": "Тест", "count": 1}],
-        "parts": [{"id": "cat01/part", "cat": "cat01",
-                   "file": "parts/cat01/part.png",
-                   "thumb": "thumbs/cat01__part.png",
-                   "w": 16, "h": 24, "label": "Тест · 1"}],
+        "categories": [{"id": "cat01", "name": "Тест", "count": 2}],
+        "parts": [
+            {"id": "cat01/part", "cat": "cat01",
+             "file": "parts/cat01/part.png",
+             "thumb": "thumbs/cat01__part.png",
+             "w": 16, "h": 24, "label": "Тест · 1"},
+            {"id": "cat01/part2", "cat": "cat01",
+             "file": "parts/cat01/part2.png",
+             "thumb": "thumbs/cat01__part2.png",
+             "w": 18, "h": 26, "label": "Тест · 2"},
+        ],
     }, ensure_ascii=False), encoding="utf-8")
     httpd = serve.create_server(0)
     port = httpd.server_address[1]
@@ -174,9 +184,10 @@ def test_apparatus_constructor(page):
     p, _ = page
     p.locator("#viewApparatus").click()
     p.wait_for_selector(".app-part-card")
-    p.locator(".app-part-card").first.click()
-    p.locator(".app-part-card").first.click()
-    p.wait_for_timeout(200)
+    p.locator(".app-part-card").nth(0).click()
+    p.wait_for_timeout(300)
+    p.locator(".app-part-card").nth(1).click()
+    p.wait_for_timeout(400)
     assert p.locator(".app-part").count() == 2
 
     p.locator("#appPipe").click()
