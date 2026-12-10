@@ -2718,33 +2718,38 @@ function previewClick(l) {
 function drawRulers() {
   const h = $('rulerH'), v = $('rulerV');
   if (!h || !v) return;
+  const z = state.zoom || 1;
+  const W = Math.max(1, Math.round(800 * z));
+  const H = Math.max(1, Math.round(480 * z));
   const hc = h.getContext('2d'), vc = v.getContext('2d');
-  h.width = 800; h.height = 20;
-  v.width = 20; v.height = 480;
-  hc.clearRect(0, 0, 800, 20);
-  vc.clearRect(0, 0, 20, 480);
-  hc.fillStyle = '#0E1722'; hc.fillRect(0, 0, 800, 20);
-  vc.fillStyle = '#0E1722'; vc.fillRect(0, 0, 20, 480);
+  h.width = W; h.height = 20;
+  v.width = 20; v.height = H;
+  hc.clearRect(0, 0, W, 20);
+  vc.clearRect(0, 0, 20, H);
+  hc.fillStyle = '#0E1722'; hc.fillRect(0, 0, W, 20);
+  vc.fillStyle = '#0E1722'; vc.fillRect(0, 0, 20, H);
   hc.strokeStyle = '#33507a'; vc.strokeStyle = '#33507a';
   hc.fillStyle = '#8FA3BF'; vc.fillStyle = '#8FA3BF';
   hc.font = '10px Segoe UI'; vc.font = '10px Segoe UI';
   for (let x = 0; x <= 800; x += 10) {
     const big = x % 100 === 0;
+    const px = Math.round(x * z) + 0.5;
     hc.beginPath();
-    hc.moveTo(x + 0.5, big ? 6 : 14);
-    hc.lineTo(x + 0.5, 20);
+    hc.moveTo(px, big ? 6 : 14);
+    hc.lineTo(px, 20);
     hc.stroke();
-    if (big && x) hc.fillText(String(x), x + 2, 11);
+    if (big && x) hc.fillText(String(x), px + 2, 11);
   }
   for (let y = 0; y <= 480; y += 10) {
     const big = y % 100 === 0;
+    const py = Math.round(y * z) + 0.5;
     vc.beginPath();
-    vc.moveTo(big ? 6 : 14, y + 0.5);
-    vc.lineTo(20, y + 0.5);
+    vc.moveTo(big ? 6 : 14, py);
+    vc.lineTo(20, py);
     vc.stroke();
     if (big && y) {
       vc.save();
-      vc.translate(9, y - 2);
+      vc.translate(9, py - 2);
       vc.rotate(-Math.PI / 2);
       vc.fillText(String(y), 0, 0);
       vc.restore();
@@ -2762,12 +2767,15 @@ function applyZoom(z) {
   const box = $('stageBox');
   box.style.width = Math.round(800 * z) + 'px';
   box.style.height = Math.round(480 * z) + 'px';
+  const wrap = document.querySelector('.stage-wrap');
+  if (wrap) wrap.classList.toggle('zoomed', z > 1);
   const rh = $('rulerH'), rv = $('rulerV');
   if (rh) { rh.style.width = Math.round(800 * z) + 'px'; rh.style.height = '20px'; }
   if (rv) { rv.style.height = Math.round(480 * z) + 'px'; rv.style.width = '20px'; }
   document.querySelectorAll('#zoomBar button').forEach(b => {
     b.classList.toggle('active', Math.abs(parseFloat(b.dataset.zoom) - z) < 0.001);
   });
+  drawRulers();
 }
 
 function fitZoom() {

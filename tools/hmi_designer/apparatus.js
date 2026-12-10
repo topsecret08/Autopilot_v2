@@ -674,6 +674,8 @@ function applyAppZoom(z) {
   $('appStage').style.transform = 'scale(' + z + ')';
   $('appStageBox').style.width = Math.round(800 * z) + 'px';
   $('appStageBox').style.height = Math.round(480 * z) + 'px';
+  const wrap = document.querySelector('.app-stage-wrap');
+  if (wrap) wrap.classList.toggle('zoomed', z > 1);
   document.querySelectorAll('#appZoomBar button').forEach(b => {
     b.classList.toggle('active', Math.abs(parseFloat(b.dataset.azoom) - z) < 0.001);
   });

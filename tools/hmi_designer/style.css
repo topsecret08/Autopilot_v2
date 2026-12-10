@@ -244,6 +244,8 @@ h3:first-child { margin-top: 2px; }
   background-size: 20px 20px, 20px 20px, 100px 100px, 100px 100px;
 }
 .stage-hint { margin-top: 10px; color: var(--muted); font-size: 11px; text-align: center; }
+.stage-wrap.zoomed { justify-content: flex-start; align-items: flex-start; }
+.stage-wrap.zoomed .stage-hint { width: 100%; }
 
 .ruler {
   position: absolute; background: var(--panel);
