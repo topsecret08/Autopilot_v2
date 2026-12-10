@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from .i18n import t
+
 
 def _obj(value: Any) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
@@ -52,10 +54,11 @@ def parse_storage_status(payload: Any) -> dict[str, Any]:
 
 def storage_summary(info: dict[str, Any] | None) -> str:
     if not info:
-        return "Хранилище: нет данных"
+        return t("Хранилище: нет данных")
     if not info["migrated"] and info["owner"] != "hmi_tf":
-        return f"Хранилище: {info['owner']} · ожидается HMI TF"
+        return t("Хранилище: {owner} · ожидается HMI TF", owner=info["owner"])
     if info["bulk_available"]:
-        return f"HMI TF · {info['transport'] or 'wifi'} · данные доступны"
+        return t("HMI TF · {transport} · данные доступны",
+                 transport=info["transport"] or "wifi")
     reason = f": {info['reason']}" if info["reason"] else ""
-    return f"HMI TF · сервис недоступен{reason}"
+    return t("HMI TF · сервис недоступен{reason}", reason=reason)

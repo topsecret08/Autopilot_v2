@@ -16,6 +16,11 @@ DEFAULT_BUILD = {
     "idf_shortcut": "",
 }
 
+DEFAULT_UI = {
+    "lang": "ru",
+    "card_dir": "",
+}
+
 
 def load() -> dict:
     data = {"devices": [], "last": {}}
@@ -26,6 +31,9 @@ def load() -> dict:
                 data["devices"] = raw["devices"]
             if isinstance(raw.get("last"), dict):
                 data["last"] = raw["last"]
+            for key in ("build", "ui"):
+                if isinstance(raw.get(key), dict):
+                    data[key] = raw[key]
     except (OSError, ValueError):
         pass
     return data
@@ -65,6 +73,34 @@ def remember_build(repo_url: str, branch: str, source_dir: str,
     }
     save(data)
     return data["build"]
+
+
+def load_ui() -> dict:
+    """Настройки интерфейса: язык и папка TF-карты."""
+    data = dict(DEFAULT_UI)
+    saved = load().get("ui")
+    if isinstance(saved, dict):
+        for key in DEFAULT_UI:
+            value = saved.get(key)
+            if isinstance(value, str):
+                data[key] = value
+    return data
+
+
+def remember_ui(**kwargs) -> dict:
+    data = load()
+    ui = dict(DEFAULT_UI)
+    saved = data.get("ui")
+    if isinstance(saved, dict):
+        for key in DEFAULT_UI:
+            if isinstance(saved.get(key), str):
+                ui[key] = saved[key]
+    for key, value in kwargs.items():
+        if key in ui and value is not None:
+            ui[key] = str(value)
+    data["ui"] = ui
+    save(data)
+    return ui
 
 
 def remember(host: str, api_key: str = "") -> dict:
