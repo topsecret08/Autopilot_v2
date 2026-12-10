@@ -48,6 +48,7 @@
 #include "ui_layout.h"
 #include "ui_metrics.h"
 #include "ui_nav.h"
+#include "ui_scheme.h"
 #include "waveshare_rgb_lcd_port.h"
 
 #include "freertos/FreeRTOS.h"
@@ -826,6 +827,13 @@ static const char *mode_desc(int mode)
     }
 }
 
+/* Открыть свою схему с карты (пункт меню на доске режимов). */
+static void on_open_scheme(lv_event_t *e)
+{
+    (void)e;
+    ui_nav_show((ui_target_t){ UI_TARGET_SCHEME, 0 });
+}
+
 /* Доска 8 режимов: плитки 4x2 с иконкой, названием и статусом (макет). */
 static lv_obj_t *create_modes_board(ui_gen_screen_t id)
 {
@@ -900,7 +908,68 @@ static lv_obj_t *create_modes_board(ui_gen_screen_t id)
         lv_obj_set_height(t, LV_PCT(100));
     }
 
+    /* Пятая плитка: экран, который пользователь собрал сам (файл на TF). */
+    lv_obj_t *mine = ui_fut_tile(row, LV_SYMBOL_IMAGE, "СХЕМА", NULL, false,
+                                 on_open_scheme, NULL);
+    lv_obj_set_flex_grow(mine, 1);
+    lv_obj_set_height(mine, LV_PCT(100));
+
     return c->scr;
+}
+
+/* ==================== своя схема режима с TF-карты ==================== */
+
+#define UI_SCHEME_PATH HMI_SD_MOUNT_POINT "/schemes/modes.json"
+
+static void scheme_fill(lv_obj_t *body);
+
+static void on_scheme_reload(lv_event_t *e)
+{
+    lv_obj_t *body = (lv_obj_t *)lv_event_get_user_data(e);
+    if (body) scheme_fill(body);
+}
+
+/* Схема из JSON или подсказка, если файла нет. */
+static void scheme_fill(lv_obj_t *body)
+{
+    if (!body) return;
+    lv_obj_clean(body);
+    if (ui_scheme_build_file(body, UI_SCHEME_PATH)) return;
+
+    lv_obj_t *hint = ui_fut_label(body, "Нет файла " UI_SCHEME_PATH,
+                                  &cyr_18, C_WHITE);
+    lv_obj_set_width(hint, LV_PCT(100));
+    lv_label_set_long_mode(hint, LV_LABEL_LONG_WRAP);
+
+    lv_obj_t *how = ui_fut_label(body,
+        "Схему собирают на компьютере и копируют на карту в папку "
+        "/sdcard/schemes под именем modes.json. Прошивку менять не нужно.",
+        &cyr_16, C_MUTED);
+    lv_obj_set_width(how, LV_PCT(100));
+    lv_label_set_long_mode(how, LV_LABEL_LONG_WRAP);
+
+    lv_obj_t *acts = action_row(body, 44);
+    action_btn(acts, "ОБНОВИТЬ", on_scheme_reload, body, 0x2A3B4C);
+}
+
+lv_obj_t *ui_gen_custom_scheme_create(void)
+{
+    lv_obj_t *scr = lv_obj_create(NULL);
+    lv_obj_set_size(scr, UI_L_SCR_W, UI_L_SCR_H);
+    lv_obj_set_flex_flow(scr, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(scr, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START,
+                          LV_FLEX_ALIGN_START);
+    lv_obj_set_style_pad_all(scr, UI_L_PAD, 0);
+    lv_obj_set_style_pad_gap(scr, UI_L_GAP, 0);
+    theme_apply(scr);
+    lv_obj_clear_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
+
+    ui_fut_header(scr, "МОЯ СХЕМА", "С TF-карты");
+    lv_obj_t *body = make_body(scr);
+    scheme_fill(body);
+    add_footer(scr, true);
+    lv_scr_load(scr);
+    return scr;
 }
 
 static lv_obj_t *create_menu(ui_gen_screen_t id)

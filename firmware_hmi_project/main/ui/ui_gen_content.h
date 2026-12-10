@@ -16,6 +16,9 @@
  */
 lv_obj_t *ui_gen_content_create(ui_gen_screen_t id);
 
+/* Своя схема режима: рисуется из /sdcard/schemes/modes.json. */
+lv_obj_t *ui_gen_custom_scheme_create(void);
+
 /* Этап A2: последний экран/режим в NVS (ui/screen, ui/mode). */
 void ui_state_note_screen(ui_gen_screen_t id);
 ui_gen_screen_t ui_state_start_screen(void);

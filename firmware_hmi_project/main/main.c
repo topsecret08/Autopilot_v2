@@ -118,6 +118,9 @@ static void nav_show(ui_target_t t)
     case UI_TARGET_CALC:
         ui_docs_calc_file_create((int)t.id);
         break;
+    case UI_TARGET_SCHEME:
+        ui_gen_custom_scheme_create();
+        break;
     case UI_TARGET_GEN:
     default:
         ui_state_note_screen((ui_gen_screen_t)t.id);
