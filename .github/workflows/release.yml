@@ -61,6 +61,7 @@ jobs:
           OTA_SIGNING_KEY: ${{ secrets.OTA_SIGNING_KEY }}
         run: |
           set -euo pipefail
+          . "$IDF_PATH/export.sh"
           test -n "$OTA_SIGNING_KEY" || { echo "OTA_SIGNING_KEY не задан в секретах"; exit 1; }
           python -m pip install -q "cryptography==50.0.2" || {
             python -m ensurepip --upgrade
