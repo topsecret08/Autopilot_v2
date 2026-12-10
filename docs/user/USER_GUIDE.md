@@ -1,12 +1,12 @@
 # Руководство пользователя
 
-Ежедневная работа с Automatika через веб-интерфейс и PWA. Все команды,
+Ежедневная работа с Autopilot через веб-интерфейс и PWA. Все команды,
 которые выполняет интерфейс, доступны и через REST API — см.
 [API.md](../developer/API.md).
 
 ## 1. Интерфейс
 
-Веб-интерфейс открывается по адресу `http://automatika.local` (или по IP).
+Веб-интерфейс открывается по адресу `http://autopilot.local` (или по IP).
 Он же устанавливается как приложение — см. [PWA_INSTALL.md](PWA_INSTALL.md).
 
 Четыре вкладки внизу — по задачам, а не по функциям:
@@ -65,7 +65,7 @@
 Пока ключ не создан, устройство принимает **один** bootstrap-запрос
 `/api/config/generate-key`. Сделайте это сразу после первого включения, до
 подключения к общей сети. Если ключ уже есть, но потерян в браузере, PWA
-покажет одно окно ввода; в режиме `Automatika-Setup` в нём есть кнопка
+покажет одно окно ввода; в режиме `Autopilot-Setup` в нём есть кнопка
 **«Создать ключ»**. Вне setup AP новый ключ можно создать только со старым
 ключом или через конфигуратор по USB.
 
@@ -137,18 +137,18 @@
 
 ```bash
 # список
-curl -H "X-API-Key: $KEY" http://automatika.local/api/profiles
+curl -H "X-API-Key: $KEY" http://autopilot.local/api/profiles
 
 # прочитать профиль
-curl -H "X-API-Key: $KEY" "http://automatika.local/api/profiles?name=default"
+curl -H "X-API-Key: $KEY" "http://autopilot.local/api/profiles?name=default"
 
 # создать/перезаписать
 curl -X POST -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
-  -d @profile.json http://automatika.local/api/profiles
+  -d @profile.json http://autopilot.local/api/profiles
 
 # удалить
 curl -X DELETE -H "X-API-Key: $KEY" \
-  "http://automatika.local/api/profiles?name=default"
+  "http://autopilot.local/api/profiles?name=default"
 ```
 
 Автотюн PID:
@@ -156,10 +156,10 @@ curl -X DELETE -H "X-API-Key: $KEY" \
 ```bash
 # старт на 80 °C
 curl -X POST -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
-  -d '{"action":"start","target":80}' http://automatika.local/api/autotune
+  -d '{"action":"start","target":80}' http://autopilot.local/api/autotune
 
 # статус
-curl -H "X-API-Key: $KEY" http://automatika.local/api/autotune
+curl -H "X-API-Key: $KEY" http://autopilot.local/api/autotune
 ```
 
 Автотюн занимает 30–60 минут и требует заполненного куба и работающего
@@ -180,16 +180,16 @@ warning, error, emergency, смена этапа, действие пользо�
 сессии. После включения:
 
 ```bash
-curl -H "X-API-Key: $KEY" http://automatika.local/api/session
+curl -H "X-API-Key: $KEY" http://autopilot.local/api/session
 # {"valid":true,"setpoint":...,"volume_ml":...,...}
 
 # продолжить
 curl -X POST -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
-  -d '{"action":"restore"}' http://automatika.local/api/session
+  -d '{"action":"restore"}' http://autopilot.local/api/session
 
 # начать заново
 curl -X POST -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
-  -d '{"action":"clear"}' http://automatika.local/api/session
+  -d '{"action":"clear"}' http://autopilot.local/api/session
 ```
 
 Автоматическое продолжение не выполняется: устройство не должно начинать
@@ -201,10 +201,10 @@ curl -X POST -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
 # выгрузить конфигурацию в файл во встроенной flash (/spiffs/cfg.json)
 curl -X POST -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
   -d '{"path":"/spiffs/cfg.json","secrets":false}' \
-  http://automatika.local/api/config/export
+  http://autopilot.local/api/config/export
 
 # отправить в Telegram (если настроен бот)
-curl -X POST -H "X-API-Key: $KEY" http://automatika.local/api/backup/telegram
+curl -X POST -H "X-API-Key: $KEY" http://autopilot.local/api/backup/telegram
 ```
 
 `secrets:false` исключает API-ключи и токены из выгрузки. Для полной копии
@@ -215,7 +215,7 @@ curl -X POST -H "X-API-Key: $KEY" http://automatika.local/api/backup/telegram
 
 ```bash
 curl -X POST -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
-  -d '{"lang":"en"}' http://automatika.local/api/i18n
+  -d '{"lang":"en"}' http://autopilot.local/api/i18n
 ```
 
 Поддерживаются `ru` и `en`. Язык влияет на экран устройства; веб-интерфейс
@@ -336,33 +336,33 @@ curl -X POST -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
 
 ```bash
 # состояние: этап, T_fix, open_time, клапан
-curl http://automatika.local/api/selection/state
+curl http://autopilot.local/api/selection/state
 
 # полный конфиг
-curl http://automatika.local/api/selection/config
+curl http://autopilot.local/api/selection/config
 
 # вариант отбора и включение режима
 curl -X POST -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
   -d '{"enabled":true,"out_device":0,"transition_mode":0,"select_mode":0,"sensor":0}' \
-  http://automatika.local/api/selection/options
+  http://autopilot.local/api/selection/options
 
 # параметры этапов
 curl -X POST -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
   -d '{"heads_timer_sec":3600,"body_decrement_percent":10,"tails_temperature_end":98}' \
-  http://automatika.local/api/selection/config
+  http://autopilot.local/api/selection/config
 
 # принудительный переход на следующий этап
-curl -X POST -H "X-API-Key: $KEY" http://automatika.local/api/selection/next
+curl -X POST -H "X-API-Key: $KEY" http://autopilot.local/api/selection/next
 
 # точечное редактирование параметра (inline-редактор)
 curl -X POST -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
   -d '{"name":"open_time_sec","value":1.5}' \
-  http://automatika.local/api/selection/param
+  http://autopilot.local/api/selection/param
 
 # начальная заливка для расчёта остатка спирта
 curl -X POST -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
   -d '{"volume_ml":20000,"abv_percent":40}' \
-  http://automatika.local/api/alcohol
+  http://autopilot.local/api/alcohol
 ```
 
 `GET /api/selection/state` возвращает этап, `t_fix`, `open_time`, `close_time`,

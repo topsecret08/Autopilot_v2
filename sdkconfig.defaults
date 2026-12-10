@@ -71,7 +71,7 @@ CONFIG_LITTLEFS_PAGE_SIZE=256
 CONFIG_LITTLEFS_OBJ_NAME_LEN=64
 
 
-# --- Automatika Safety & Trust ---------------------------------------
+# --- Autopilot Safety & Trust ---------------------------------------
 CONFIG_LOOP_VERIFY_ENABLE=y
 CONFIG_ACTUATOR_READBACK_ENABLE=y
 CONFIG_SAFETY_RELAY_ENABLE=y

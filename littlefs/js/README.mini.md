@@ -7,8 +7,8 @@
 
 | Файл | Назначение |
 |---|---|
-| `app.js` | Automatika PWA — glass UI. |
-| `gestures.js` | Automatika — touch-gesture library. |
+| `app.js` | Autopilot PWA — glass UI. |
+| `gestures.js` | Autopilot — touch-gesture library. |
 | `menu.js` | Меню интерфейса. |
 | `pull-refresh.js` | Pull-to-refresh только на дашборде. |
 | `session-widget.js` | Сессии и восстановление состояния. |

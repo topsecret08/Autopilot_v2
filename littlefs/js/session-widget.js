@@ -2,7 +2,7 @@
 // Виден на всех страницах, кроме главной; тап возвращает к процессу.
 import { haptic } from './gestures.js';
 
-const API_KEY_STORAGE = 'automatika.apiKey';
+const API_KEY_STORAGE = 'autopilot.apiKey';
 
 const session = {
   running: false,

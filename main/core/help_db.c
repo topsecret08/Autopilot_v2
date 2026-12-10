@@ -208,7 +208,7 @@ const help_article_t HELP_ARTICLES[] = {
         .title = "Что нового в V1.0.1",
         .category = "Общее",
         .content_md =
-            "# Automatika V1.0.1\n\n"
+            "# Autopilot V1.0.1\n\n"
             "## Новое\n"
             "- полная справка (100+ статей) прямо в устройстве;\n"
             "- SQLite-база в PSRAM: история процессов и графики;\n"

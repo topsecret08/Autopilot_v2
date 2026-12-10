@@ -4,7 +4,7 @@
 #include "esp_err.h"
 
 // Единая конфигурация автоматики. Все ключи хранятся в NVS namespace
-// "automatika" (раньше часть лежала в отдельных namespace-ах).
+// "autopilot" (раньше часть лежала в отдельных namespace-ах).
 //
 // Ключи NVS:
 //   api_key      строк(64)  REST API key, X-API-Key. Пусто = ключ не задан.
@@ -59,7 +59,7 @@ typedef struct {
 } regulator_settings_t;
 
 #define API_KEY_LEN        33        // 32 hex + '\0'
-#define API_KEY_NVS_NS     "automatika"
+#define API_KEY_NVS_NS     "autopilot"
 #define API_KEY_NVS_KEY    "api_key"
 #define API_KEY_BOOTSTRAP_MARK "api_key_bootstrapped"
 

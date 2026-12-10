@@ -2,9 +2,9 @@
 
 ## Статус
 
-**Выполнено и слито в `main`:** PR [#162](https://github.com/topsecret08/automatika_v2/pull/162)
+**Выполнено и слито в `main`:** PR [#162](https://github.com/topsecret08/Autopilot_v2/pull/162)
 (пять кнопок главного меню и экран с 8 каноническими режимами) и
-PR [#164](https://github.com/topsecret08/automatika_v2/pull/164) (девятая кнопка
+PR [#164](https://github.com/topsecret08/Autopilot_v2/pull/164) (девятая кнопка
 «Габриэль»). Все обязательные проверки CI зелёные, включая сборку
 `firmware_hmi_project` и прошивки контроллера.
 
@@ -105,19 +105,19 @@ PR [#164](https://github.com/topsecret08/automatika_v2/pull/164) (девятая
 
 ```powershell
 # Сборка HMI в окружении ESP-IDF 5.3.2 (не 6.1)
-idf.py -C C:\automatika_v2\firmware_hmi_project build
+idf.py -C C:\autopilot_v2\firmware_hmi_project build
 
 # Хост-тесты и проверка генераторов
-python -m pytest C:\automatika_v2\tools\tests -q
-python C:\automatika_v2\tools\gen_android_menu.py --check
-python C:\automatika_v2\tools\gen_api_docs.py --check
+python -m pytest C:\autopilot_v2\tools\tests -q
+python C:\autopilot_v2\tools\gen_android_menu.py --check
+python C:\autopilot_v2\tools\gen_api_docs.py --check
 ```
 
 Перед прошивкой можно дополнительно проверить отправку команды:
 
 ```powershell
-Select-String -Path C:\automatika_v2\firmware_hmi_project\main\ui\ui_screen_modes.c -Pattern 'cmd\\":\\"start|UI_GEN_WORK_'
-git -C C:\automatika_v2 status --short
+Select-String -Path C:\autopilot_v2\firmware_hmi_project\main\ui\ui_screen_modes.c -Pattern 'cmd\\":\\"start|UI_GEN_WORK_'
+git -C C:\autopilot_v2 status --short
 ```
 
 ## Ограничения

@@ -173,7 +173,7 @@ TEMPLATE = """<!doctype html>
 <div id="note"></div>
 <script>
 const TREE = __DATA__;
-const KEY = "automatika.hmi.screenReview.v1";
+const KEY = "autopilot.hmi.screenReview.v1";
 const screens = {};
 TREE.screens.forEach(s => { screens[s.id] = s; });
 

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1400" height="1150" viewBox="0 0 1400 1150">
-  <title>Automatika — wiring diagram</title>
+  <title>Autopilot — wiring diagram</title>
   <desc>Reference wiring for ESP32-S3 distiller controller. Pins match main/config.h (V0.5 alfa).</desc>
   <style>
     .bg      { fill: #ffffff; }
@@ -23,7 +23,7 @@
 
   <rect class="bg" x="0" y="0" width="1400" height="1150"/>
 
-  <text x="700" y="34" style="font-family:'Inter',Arial,sans-serif;font-size:24px;font-weight:700;text-anchor:middle;fill:#10243a;">Automatika — схема подключения (референс)</text>
+  <text x="700" y="34" style="font-family:'Inter',Arial,sans-serif;font-size:24px;font-weight:700;text-anchor:middle;fill:#10243a;">Autopilot — схема подключения (референс)</text>
   <text x="700" y="56" class="small">Пины и адреса соответствуют main/config.h V0.5 alfa. Силовая часть 220 В — только через E-STOP и предохранитель.</text>
 
   <!-- ================= MAINS / POWER ================= -->

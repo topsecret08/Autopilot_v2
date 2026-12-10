@@ -70,7 +70,7 @@ esp_err_t calendar_create_reminder(const char *title, const char *desc, int minu
 
     cJSON *root = cJSON_CreateObject();
     if (!root) return ESP_ERR_NO_MEM;
-    cJSON_AddStringToObject(root, "summary", title ? title : "Automatika");
+    cJSON_AddStringToObject(root, "summary", title ? title : "Autopilot");
     cJSON_AddStringToObject(root, "description", desc ? desc : "");
 
     cJSON *so = cJSON_CreateObject();

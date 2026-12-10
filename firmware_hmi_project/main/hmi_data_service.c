@@ -30,7 +30,7 @@
 
 static const char *TAG = "hmi_ds";
 
-#define HMI_DB_PATH             (HMI_SD_MOUNT_POINT "/automatika.db")
+#define HMI_DB_PATH             (HMI_SD_MOUNT_POINT "/autopilot.db")
 #define HMI_DB_BACKUP_DIR       (HMI_SD_MOUNT_POINT "/history/backups")
 #define HMI_DB_CHUNK_MAX        (16 * 1024)
 #define HMI_DB_BACKUP_PREFIX    "/api/hmi-storage/db/backup/"

@@ -16,7 +16,7 @@
 
 Организовать разработку, сборку, тестирование и релизы двух независимых ESP-IDF-прошивок в одном GitHub-репозитории:
 
-1. **Controller** — существующая прошивка Automatika (ядро управления, датчики, PID, safety, REST/MQTT/OTA).
+1. **Controller** — существующая прошивка Autopilot (ядро управления, датчики, PID, safety, REST/MQTT/OTA).
 2. **HMI** — новая прошивка для Waveshare ESP32-S3-Touch-LCD-7 (LVGL 8.3, 800×480, GT911, CAN/TWAI-пульт).
 
 Обе прошивки живут в одном репозитории, но **собираются, версионируются, прошиваются и обновляются раздельно**.
@@ -27,13 +27,13 @@
 
 ### 2.1. Что есть сейчас
 
-- Репозиторий `topsecret08/automatika_v2` — один ESP-IDF-проект в корне:
+- Репозиторий `topsecret08/Autopilot_v2` — один ESP-IDF-проект в корне:
   - `CMakeLists.txt`, `main/`, `components/`, `sdkconfig.defaults`, `partitions.csv`;
-  - `idf.py build` в корне собирает `automatika_v2.bin`.
+  - `idf.py build` в корне собирает `autopilot_v2.bin`.
 - CI: `.github/workflows/build.yml`, `release.yml`, `app.yml`, `android.yml`, `codeql.yml`.
 - Контейнер сборки: `espressif/idf:v5.3.2`.
 - Релиз по тегу `v*` публикует:
-  - `automatika-<версия>.zip`, `Automatika-<версия>.exe`, `Automatika-<версия>.apk`,
+  - `autopilot-<версия>.zip`, `Autopilot-<версия>.exe`, `Autopilot-<версия>.apk`,
   - `build-info.json`, `sbom.spdx.json`, `SHA256SUMS*.txt`.
 - Версия прошивки: `V2.3.0`, app-раздел почти заполнен (3% свободно).
 
@@ -61,8 +61,8 @@
 ## 3. Структура репозитория
 
 ```text
-automatika_v2/
-├─ CMakeLists.txt                 # НЕ трогаем: проект automatika_v2 = controller
+Autopilot_v2/
+├─ CMakeLists.txt                 # НЕ трогаем: проект autopilot_v2 = controller
 ├─ main/                          # НЕ трогаем: код контроллера
 ├─ components/                    # НЕ трогаем: esp_sqlite3 и др.
 ├─ littlefs/, sdcard_src/         # PWA и исходники контента (целевое хранение — TF-карта HMI)
@@ -72,7 +72,7 @@ automatika_v2/
 ├─ tools/                         # конфигуратор, генераторы, импорт деталей
 │
 ├─ firmware_hmi_project/          # второй ESP-IDF-проект (прошивка панели)
-│  ├─ CMakeLists.txt              # project(automatika_hmi)
+│  ├─ CMakeLists.txt              # project(autopilot_hmi)
 │  ├─ sdkconfig.defaults          # LVGL 8.3, RGB 800x480, PSRAM
 │  ├─ partitions.csv              # свой размер app (графика на панели)
 │  ├─ main/
@@ -125,7 +125,7 @@ automatika_v2/
    ```cmake
    set(EXTRA_COMPONENT_DIRS "${CMAKE_CURRENT_LIST_DIR}/../protocol/can_hmi")
    ```
-3. `project()` в HMI называется `automatika_hmi`. Это попадёт в `esp_app_desc` и защитит от перепрошивки не того устройства.
+3. `project()` в HMI называется `autopilot_hmi`. Это попадёт в `esp_app_desc` и защитит от перепрошивки не того устройства.
 4. Папки `build/` и `firmware_hmi_project/build/` обе игнорируются `.gitignore`.
 
 ---
@@ -138,16 +138,16 @@ automatika_v2/
 {
   "schema": 1,
   "generated": "2026-11-26",
-  "repository": "topsecret08/automatika_v2",
+  "repository": "topsecret08/Autopilot_v2",
   "controller": {
-    "name": "automatika_v2",
+    "name": "autopilot_v2",
     "version": "V2.3.0",
     "tag": "v2.3.0",
     "target": "esp32s3",
     "path": "."
   },
   "hmi": {
-    "name": "automatika_hmi",
+    "name": "autopilot_hmi",
     "version": "2.3.0",
     "tag": "v2.3.0",
     "target": "esp32s3",
@@ -331,7 +331,7 @@ REQUIRES ... can_hmi
 | Собрать HMI | `idf.py -C firmware_hmi_project set-target esp32s3 && idf.py -C firmware_hmi_project build` |
 | Собрать оба | обе команды выше по очереди (скрипта-обёртки нет) |
 | Размеры | `idf.py size` / `idf.py -C firmware_hmi_project size` |
-| Прошить контроллер | `Automatika.exe` или `idf.py flash` |
+| Прошить контроллер | `Autopilot.exe` или `idf.py flash` |
 | Прошить HMI | `idf.py -C firmware_hmi_project -p COMx flash monitor` |
 | Тесты протокола | `bash firmware_hmi_project/tests/run_test_proto.sh` |
 | Тесты Python | `python -m unittest discover -s tools/tests` |
@@ -343,11 +343,11 @@ REQUIRES ... can_hmi
 
 | Механизм | Реализация |
 |---|---|
-| `project()` | `automatika_v2` vs `automatika_hmi` → разные `esp_app_desc.project_name` |
+| `project()` | `autopilot_v2` vs `autopilot_hmi` → разные `esp_app_desc.project_name` |
 | `board_id` | в `VERSION.json` и в NVS: `CTRL_BOARD_V1`, `WAVESHARE_7` |
 | OTA guard | перед записью проверить `project_name` и `board_id` из манифеста |
 | USB-конфигуратор | выпадающий список «Controller / HMI», не один общий `flash` |
-| Имя bin | `automatika_v2.bin` vs `hmi_panel.bin` — не взаимозаменяемы |
+| Имя bin | `autopilot_v2.bin` vs `hmi_panel.bin` — не взаимозаменяемы |
 
 При несовпадении: `ESP_ERR_INVALID_ARG`, в лог `WRONG_FIRMWARE_FOR_BOARD`, обновление прервано, прежняя прошивка сохранена.
 
@@ -357,7 +357,7 @@ REQUIRES ... can_hmi
 - HMI: свой `firmware_hmi_project/partitions.csv` — `nvs`, `phy_init` и один
   `factory` 3 МБ; OTA на панели не используется, UI встроен в прошивку.
 - OTA-пути на сервере обновлений:
-  - `.../controller/manifest.json` → `automatika_v2.bin`;
+  - `.../controller/manifest.json` → `autopilot_v2.bin`;
   - `.../hmi/manifest.json` → `hmi_panel.bin`.
 - OTA контроллера **не должна** обновлять HMI и наоборот.
 
@@ -381,7 +381,7 @@ REQUIRES ... can_hmi
 | job | Что делает |
 |---|---|
 | `controller-firmware` | существующий `firmware`, переименовать, artifact `controller-${sha}` |
-| `hmi-firmware` | `idf.py -C firmware_hmi_project ...`, artifact `automatika-hmi-<sha>` |
+| `hmi-firmware` | `idf.py -C firmware_hmi_project ...`, artifact `autopilot-hmi-<sha>` |
 | `protocol-tests` | `pytest protocol/tests`, проверка тестовых векторов |
 | `version-check` | сгенерировать `protocol_version.h`, сравнить, проверить `VERSION.json` |
 | `compat-check` | проверить, что версии в `VERSION.json`, `docs/COMPATIBILITY.md` и прошивках совпадают |
@@ -405,7 +405,7 @@ REQUIRES ... can_hmi
           idf.py -C firmware_hmi_project size | tee firmware_hmi_project/build/size.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: automatika-hmi-${{ github.sha }}
+          name: autopilot-hmi-${{ github.sha }}
           path: |
             firmware_hmi_project/build/hmi_panel.bin
             firmware_hmi_project/build/hmi_panel.elf
@@ -460,9 +460,9 @@ REQUIRES ... can_hmi
 Тег `v2.3.0` публикует GitHub Release с файлами:
 
 ```text
-automatika-v2.3.0.zip      # контроллер (release.yml)
-Automatika-v2.3.0.exe      # конфигуратор (app.yml)
-Automatika-v2.3.0.apk       # Android (versionName 2.3.0, versionCode 15)
+autopilot-v2.3.0.zip      # контроллер (release.yml)
+Autopilot-v2.3.0.exe      # конфигуратор (app.yml)
+Autopilot-v2.3.0.apk       # Android (versionName 2.3.0, versionCode 15)
 hmi_panel.bin              # панель HMI (release.yml)
 build-info.json            # из VERSION.json (release.yml)
 sbom.spdx.json             # SBOM (release.yml)
@@ -481,10 +481,10 @@ SHA256SUMS-apk.txt         # APK
 2. Собрать контроллер (`idf.py build`), подписать OTA (`tools/sign_firmware.py`).
 3. Собрать HMI (`idf.py -C firmware_hmi_project build`).
 4. `tools/gen_release_metadata.py` → `build-info.json` + `sbom.spdx.json`.
-5. Сложить в `dist/`: `automatika_v2.bin`, bootloader, таблицу разделов,
+5. Сложить в `dist/`: `autopilot_v2.bin`, bootloader, таблицу разделов,
    `ota_data_initial.bin`, `assets.bin`, `hmi_panel.bin`, `build-info.json`,
    `sbom.spdx.json`, `size.txt`; `SHA256SUMS.txt` по всем файлам.
-6. Упаковать один zip `automatika-<тег>.zip`; `hmi_panel.bin` дополнительно
+6. Упаковать один zip `autopilot-<тег>.zip`; `hmi_panel.bin` дополнительно
    прикрепить отдельным файлом к релизу.
 7. Опубликовать через `softprops/action-gh-release@v2`.
 
@@ -492,15 +492,15 @@ SHA256SUMS-apk.txt         # APK
 
 Перед публикацией CI проверяет:
 
-- zip содержит `automatika_v2.bin`, `assets.bin` и `hmi_panel.bin`;
+- zip содержит `autopilot_v2.bin`, `assets.bin` и `hmi_panel.bin`;
 - `build-info.json` содержит версии контроллера, HMI и протокола;
 - `sha256` в `SHA256SUMS*.txt` совпадают с файлами;
 - `sbom.spdx.json` валиден как SPDX.
 
 ### 9.4. Откат
 
-- Откат контроллера: предыдущий `automatika-<тег>.zip`, OTA с откатом.
-- Откат HMI: предыдущий образ `hmi_panel.bin` (артефакт `automatika-hmi-<sha>`).
+- Откат контроллера: предыдущий `autopilot-<тег>.zip`, OTA с откатом.
+- Откат HMI: предыдущий образ `hmi_panel.bin` (артефакт `autopilot-hmi-<sha>`).
 - Откат протокола: только согласованно — вернуть обе прошивки к совместимой паре из `docs/COMPATIBILITY.md`.
 
 ---
@@ -567,7 +567,7 @@ SHA256SUMS-apk.txt         # APK
 |---|---|
 | Два `idf.py` в одном репо путают разработчика | явная папка проекта `-C firmware_hmi_project`, документ `MONOREPO.md` |
 | Расхождение версий протокола | единый `VERSION.json` + генерация header + CI `version-check` |
-| Прошивка HMI в контроллер | `project_name`, `board_id`, отдельные файлы `automatika_v2.bin` / `hmi_panel.bin`, OTA guard |
+| Прошивка HMI в контроллер | `project_name`, `board_id`, отдельные файлы `autopilot_v2.bin` / `hmi_panel.bin`, OTA guard |
 | HMI-PR ломает контроллер | paths-filter + обязательные checks; протокол всегда проверяется |
 | Раздувание релиза | один zip + `hmi_panel.bin`, artifact retention 30 дней |
 | Потеря совместимости | `docs/COMPATIBILITY.md`, `PROTOCOL_VERSION` в ACK/PONG |

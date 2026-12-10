@@ -69,7 +69,7 @@ static void start_ap(void)
 {
     if (!s_ap_netif) s_ap_netif = esp_netif_create_default_wifi_ap();
     wifi_config_t ap = {0};
-    snprintf((char *)ap.ap.ssid, sizeof(ap.ap.ssid), "Automatika-HMI-Setup");
+    snprintf((char *)ap.ap.ssid, sizeof(ap.ap.ssid), "Autopilot-HMI-Setup");
     ap.ap.ssid_len = strlen((char *)ap.ap.ssid);
     ap.ap.channel = 1;
     ap.ap.max_connection = 2;

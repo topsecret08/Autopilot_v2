@@ -1,6 +1,6 @@
-# Automatika
+# Autopilot
 
-**Automatika** — прошивка и экосистема управления для самогонного/ректификационного/пивоварного контроллера на **ESP32-S3**. Проект объединяет логику процесса, безопасность, веб-интерфейс, телеметрию, API, HMI-панель по CAN (TWAI), Windows-конфигуратор и Android-приложение.
+**Autopilot** — прошивка и экосистема управления для самогонного/ректификационного/пивоварного контроллера на **ESP32-S3**. Проект объединяет логику процесса, безопасность, веб-интерфейс, телеметрию, API, HMI-панель по CAN (TWAI), Windows-конфигуратор и Android-приложение.
 
 > **Важно по безопасности.** Прошивка управляет оборудованием, подключённым к нагреву 220 В и исполнительным механизмам. Устройство **не сертифицировано**. Перед эксплуатацией выполните стендовые проверки безопасности, используйте механический E-STOP, УЗО, корректную силовую коммутацию и не оставляйте работающий аппарат без присмотра.
 
@@ -53,7 +53,7 @@
 
 ### Интерфейсы и интеграции
 
-- **Web/PWA** — управление с телефона/ПК, `http://automatika.local/` или по IP.
+- **Web/PWA** — управление с телефона/ПК, `http://autopilot.local/` или по IP.
 - **HMI по CAN (TWAI, TJA1051)** — отдельная панель оператора; логика процесса и безопасность остаются на контроллере. HMI хранит пользовательские данные (help/lessons/tests/recipes/logs) на TF-карте.
 - **HMI data service по Wi-Fi** — read-only доступ к TF-карте через `/api/hmi-storage/*`; discovery с контроллера через `/api/storage/status`. Контроллер остаётся узлом IO/CAN/безопасности.
 - **Windows-конфигуратор** — USB-поиск платы, прошивка, обновление, чтение ключа, настройки.
@@ -64,7 +64,7 @@
 
 - **Контроллер (ESP32-S3)** — узел IO/CAN/безопасности/логики процесса. Внешняя SD-карта на контроллере по умолчанию отключена (`CONFIG_CONTROLLER_SD_ENABLE=n`); тогда `storage_sd_ready()` возвращает `false` и DB на `/sdcard` не используется. Опция включается, если панели с TF-картой нет.
 - **HMI (Waveshare ESP32-S3-Touch-LCD-7)** — панель оператора и локальное хранилище TF-карты. Базовые каталоги: `/sdcard/help`, `/sdcard/lessons`, `/sdcard/tests`, `/sdcard/recipes`, `/sdcard/logs/...`.
-- **Текущее состояние миграции**: фундамент SD на HMI и отключение SD на контроллере выполнены; CAN-стриминг событий контроллер→HMI (LOG_POLL/LOG/ACK_LOG_END) и запись в `/sdcard/logs/events.csv` на HMI TF реализованы первым проходом. Передача рецепта/параметров по CAN: есть `RECIPE/ACK_RECIPE`, CRC16-заголовок `RCP1`, HMI sender (`hmi_can_send_recipe`/`recipe_send`), контроллер валидирует/сохраняет payload в `/spiffs/pending_recipe.json`, применяет `beer_recipe_idx`/`mode`, поддерживает `auto_start` и возвращает статус применения в ACK. Добавлен каркас HMI data service по Wi-Fi HTTP (`GET /api/hmi-storage/status`, `/manifest`, `/file`) и discovery-мост на контроллере через `/api/storage/status` (`capabilities.*`, `data_service.base_url`). На HMI есть Wi-Fi bringup: STA-креденшелы в NVS, fallback AP `Automatika-HMI-Setup`, настройка через `GET/POST /api/hmi-storage/wifi`; полноценного provisioning/captive-UI пока нет. Перенос help/lessons/tests/recipes и логов на HMI TF, хранилище пользовательских рецептов в `/spiffs/recipes/` и discovery-мост реализованы. Первоначальная настройка ключа HMI data service доступна только из локального setup AP; запись на TF требует `write_enabled=1`, `api_key` и `auth_req=1`. Аппаратная проверка write/import-потока на реальном стенде ещё не выполнялась; оставшиеся legacy SD-строки не являются рабочими путями.
+- **Текущее состояние миграции**: фундамент SD на HMI и отключение SD на контроллере выполнены; CAN-стриминг событий контроллер→HMI (LOG_POLL/LOG/ACK_LOG_END) и запись в `/sdcard/logs/events.csv` на HMI TF реализованы первым проходом. Передача рецепта/параметров по CAN: есть `RECIPE/ACK_RECIPE`, CRC16-заголовок `RCP1`, HMI sender (`hmi_can_send_recipe`/`recipe_send`), контроллер валидирует/сохраняет payload в `/spiffs/pending_recipe.json`, применяет `beer_recipe_idx`/`mode`, поддерживает `auto_start` и возвращает статус применения в ACK. Добавлен каркас HMI data service по Wi-Fi HTTP (`GET /api/hmi-storage/status`, `/manifest`, `/file`) и discovery-мост на контроллере через `/api/storage/status` (`capabilities.*`, `data_service.base_url`). На HMI есть Wi-Fi bringup: STA-креденшелы в NVS, fallback AP `Autopilot-HMI-Setup`, настройка через `GET/POST /api/hmi-storage/wifi`; полноценного provisioning/captive-UI пока нет. Перенос help/lessons/tests/recipes и логов на HMI TF, хранилище пользовательских рецептов в `/spiffs/recipes/` и discovery-мост реализованы. Первоначальная настройка ключа HMI data service доступна только из локального setup AP; запись на TF требует `write_enabled=1`, `api_key` и `auth_req=1`. Аппаратная проверка write/import-потока на реальном стенде ещё не выполнялась; оставшиеся legacy SD-строки не являются рабочими путями.
 
 ---
 
@@ -203,8 +203,8 @@
 
 ### Вариант A. Windows-конфигуратор (рекомендуется)
 
-1. Скачайте `Automatika-v2.3.0.exe` из
-   [страницы релизов](https://github.com/topsecret08/automatika_v2/releases/latest).
+1. Скачайте `Autopilot-v2.3.0.exe` из
+   [страницы релизов](https://github.com/topsecret08/Autopilot_v2/releases/latest).
 2. Подключите плату по USB.
 3. Откройте конфигуратор, нажмите **Найти плату**.
 4. Нажмите **Обновить до последней версии** или выберите локальный `.bin`.
@@ -258,20 +258,20 @@ idf.py -C firmware_hmi_project -p COMx flash monitor
 
 ### 1. Первый запуск и Wi-Fi
 
-1. Включите устройство. При первом запуске оно поднимет точку доступа `Automatika-Setup`.
+1. Включите устройство. При первом запуске оно поднимет точку доступа `Autopilot-Setup`.
 2. Подключитесь к AP и выполните provisioning через **ESP SoftAP Prov** или `esp_prov.py`.
-3. Укажите SSID/пароль вашей сети 2.4 ГГц и PoP-код (по умолчанию `automatika-setup`; перед эксплуатацией смените его в прошивке).
-4. После подключения откройте `http://automatika.local/` или IP устройства.
+3. Укажите SSID/пароль вашей сети 2.4 ГГц и PoP-код (по умолчанию `autopilot-setup`; перед эксплуатацией смените его в прошивке).
+4. После подключения откройте `http://autopilot.local/` или IP устройства.
 
 ### 2. HMI: Wi-Fi и хранилище
 
-1. Если HMI не подключён к сети, подключитесь к его AP `Automatika-HMI-Setup`.
+1. Если HMI не подключён к сети, подключитесь к его AP `Autopilot-HMI-Setup`.
 2. Откройте `GET /api/hmi-storage/wifi` — статус (configured, connected, ap_mode, ssid, ip) и `GET /api/hmi-storage/status`.
 3. Задайте STA-креденшелы через `POST /api/hmi-storage/wifi` (JSON `ssid`/`password`); они сохраняются в NVS. Endpoint защищён тем же ключом, что и data service.
 4. После подключения HMI data service доступен по его IP; контроллер обнаруживает его через `/api/storage/status` (`data_service.base_url`).
 5. TF-карта HMI: `/sdcard/help`, `/sdcard/lessons`, `/sdcard/tests`, `/sdcard/recipes`, `/sdcard/logs/...`. Схема — [`docs/hardware/CONNECTIONS_ALL.md`](docs/hardware/CONNECTIONS_ALL.md).
 
-> Полноценного captive-портала для HMI пока нет: настройка идёт через HTTP endpoint. Не используйте AP `Automatika-HMI-Setup` как постоянный режим — это только fallback.
+> Полноценного captive-портала для HMI пока нет: настройка идёт через HTTP endpoint. Не используйте AP `Autopilot-HMI-Setup` как постоянный режим — это только fallback.
 
 ### 3. API-ключ и доступ
 

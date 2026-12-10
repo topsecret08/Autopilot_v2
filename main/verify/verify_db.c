@@ -13,7 +13,7 @@
 #include <string.h>
 
 static const char *TAG = "VERIFY_DB";
-#define VERIFY_DB_PATH "/sdcard/automatika.db"
+#define VERIFY_DB_PATH "/sdcard/autopilot.db"
 
 static sqlite3 *s_db;
 static SemaphoreHandle_t s_mtx;

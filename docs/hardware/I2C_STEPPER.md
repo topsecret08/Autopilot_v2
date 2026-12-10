@@ -93,19 +93,19 @@ AA 55 VER SEQ CMD AXIS LEN PAYLOAD[0..LEN-1] CRC8
 ## API
 
 ```bash
-curl -H "X-API-Key: $KEY" http://automatika.local/api/stepper
+curl -H "X-API-Key: $KEY" http://autopilot.local/api/stepper
 
 curl -X POST -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
   -d '{"action":"stirrer","on":true,"reverse":false,"rpm":60}' \
-  http://automatika.local/api/stepper
+  http://autopilot.local/api/stepper
 
 curl -X POST -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
   -d '{"action":"dose","ml":10,"rate_ml_min":60}' \
-  http://automatika.local/api/stepper
+  http://autopilot.local/api/stepper
 
 curl -X POST -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
   -d '{"action":"config","enabled":true,"address":32,"steps_per_ml":1000}' \
-  http://automatika.local/api/stepper
+  http://autopilot.local/api/stepper
 ```
 
 Ответ содержит `enabled`, `online`, адрес, лимиты и состояние обеих осей:

@@ -1,4 +1,4 @@
-"""Обновление самого приложения Automatika.exe с GitHub.
+"""Обновление самого приложения Autopilot.exe с GitHub.
 
 Чистые функции (разбор версии, выбор файла, текст скрипта замены) покрыты
 unit-тестами. Запуск замены работает только на Windows в собранном .exe.
@@ -18,12 +18,12 @@ from .i18n import t
 from .version import APP_VERSION
 
 ASSET_SUFFIX = ".exe"
-ASSET_PREFIX = "automatika"
+ASSET_PREFIX = "autopilot"
 UPDATES_DIR = "updates"
 
 
 def parse_version(text: str) -> tuple[int, ...]:
-    """'v1.2.0' и 'Automatika-v1.2.0.exe' -> (1, 2, 0)."""
+    """'v1.2.0' и 'Autopilot-v1.2.0.exe' -> (1, 2, 0)."""
     numbers = re.findall(r"\d+", str(text or ""))
     return tuple(int(part) for part in numbers[:4]) if numbers else ()
 
@@ -41,7 +41,7 @@ def is_newer(latest: str, current: str = APP_VERSION) -> bool:
 
 
 def pick_app_asset(release_data: dict) -> tuple[str, str, str]:
-    """(тег, имя файла, ссылка) для Automatika-<версия>.exe из релиза."""
+    """(тег, имя файла, ссылка) для Autopilot-<версия>.exe из релиза."""
     tag = str(release_data.get("tag_name", "")).strip()
     assets = release_data.get("assets") or []
     candidates: list[tuple[int, str, str]] = []
@@ -61,7 +61,7 @@ def pick_app_asset(release_data: dict) -> tuple[str, str, str]:
         candidates.append((score, name, url))
     if not candidates:
         raise DeviceError(
-            t("в релизе {tag} нет файла Automatika .exe", tag=tag or "latest"))
+            t("в релизе {tag} нет файла Autopilot .exe", tag=tag or "latest"))
     candidates.sort(key=lambda item: (-item[0], item[1]))
     _, name, url = candidates[0]
     return tag, name, url

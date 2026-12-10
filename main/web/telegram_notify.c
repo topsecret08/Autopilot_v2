@@ -51,7 +51,7 @@ bool telegram_notify_alert(const char *level, const char *message) {
     char buf[192];
     snprintf(buf, sizeof(buf), "%s: %s", level ? level : "ИНФО",
              message ? message : "");
-    web_push_send(level ? level : "Automatika", message ? message : "", false);
+    web_push_send(level ? level : "Autopilot", message ? message : "", false);
     return telegram_notify(buf);
 }
 

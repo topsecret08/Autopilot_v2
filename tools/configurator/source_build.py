@@ -19,14 +19,14 @@ from . import usb
 from .core import DeviceError
 from .i18n import t
 
-REPO_URL = "https://github.com/topsecret08/automatika_v2.git"
+REPO_URL = "https://github.com/topsecret08/Autopilot_v2.git"
 BRANCH = "main"
 TARGET = "esp32s3"
 HMI_PROJECT = "firmware_hmi_project"
 HMI_BIN = "hmi_panel.bin"
 SHORTCUT_NAME = "IDF_v5.3.2_Powershell.lnk"
 PROFILE_NAME = "Microsoft.v5.3.2.PowerShell_profile.ps1"
-DEFAULT_SOURCE_DIR = Path.home() / ".automatika" / "src" / "automatika_v2"
+DEFAULT_SOURCE_DIR = Path.home() / ".autopilot" / "src" / "autopilot_v2"
 
 LogFn = Callable[[str], None]
 
@@ -156,7 +156,7 @@ def validate_source_dir(path: str | os.PathLike[str]) -> Path:
         raise DeviceError(
             t("путь исходников содержит не-ASCII символы: idf.py может не "
               "собрать прошивку. Выберите папку без кириллицы, например "
-              "C:\\projects\\automatika_v2"))
+              "C:\\projects\\autopilot_v2"))
     return dest
 
 

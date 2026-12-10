@@ -5,7 +5,7 @@
 
 // Wi-Fi provisioning (SoftAP + captive portal + защищённый транспорт)
 // на штатном esp_wifi_provisioning:
-//   PROV_AP_SSID  ("Automatika-Setup")  ← точка доступа для настройки
+//   PROV_AP_SSID  ("Autopilot-Setup")  ← точка доступа для настройки
 //   PoP по умолчанию пустой; PROV_POP_SECRET + PROV_POP_TEXT при необходимости
 //
 // Логика:

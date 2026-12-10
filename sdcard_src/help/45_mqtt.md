@@ -5,14 +5,14 @@
 
 ## Настройки
 - Брокер: IP/порт (1883)
-- Client ID: automatika-01
+- Client ID: autopilot-01
 - Логин/пароль
 
 ## Топики
-- /automatika/state — JSON
-- /automatika/cmd — команды
-- /automatika/events — события
-- /automatika/sensors — датчики
+- /autopilot/state — JSON
+- /autopilot/cmd — команды
+- /autopilot/events — события
+- /autopilot/sensors — датчики
 
 ## MQTT Discovery
 Home Assistant автоматически обнаружит:
@@ -21,7 +21,7 @@ Home Assistant автоматически обнаружит:
 - Статус процесса
 
 ## Пример
-topic: automatika/state
+topic: autopilot/state
 payload: {
 "cube": 82.3,
 "column": 77.1,
@@ -31,9 +31,9 @@ payload: {
 }
 
 ## Команды
-automatika/cmd/start → "1"
-automatika/cmd/stop → "1"
-automatika/cmd/power → "65"
+autopilot/cmd/start → "1"
+autopilot/cmd/stop → "1"
+autopilot/cmd/power → "65"
 
 
 ## Ошибки

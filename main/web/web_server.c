@@ -288,7 +288,7 @@ static esp_err_t h_cert(httpd_req_t *r) {
     httpd_resp_set_type(r, "application/x-pem-file");
     httpd_resp_set_hdr(r, "Cache-Control", "no-store");
     httpd_resp_set_hdr(r, "Content-Disposition",
-                       "attachment; filename=\"automatika-cert.pem\"");
+                       "attachment; filename=\"autopilot-cert.pem\"");
     return httpd_resp_sendstr(r, pem);
 }
 

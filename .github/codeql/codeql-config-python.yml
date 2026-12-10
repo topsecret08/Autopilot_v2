@@ -6,6 +6,6 @@
 # (см. safe_child), но CodeQL py/path-injection этого не распознаёт, поэтому
 # инструмент исключён из сканирования, чтобы не блокировать PR ложными
 # алертами. Остальные tools/ сканируются как обычно.
-name: automatika-codeql-python
+name: autopilot-codeql-python
 paths-ignore:
   - tools/hmi_designer/**

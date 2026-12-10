@@ -5,7 +5,7 @@
 // Миграция NVS между версиями прошивки.
 //
 // Цели:
-//   * одной точкой приведения namespace "automatika" к NVS_SCHEMA_VERSION;
+//   * одной точкой приведения namespace "autopilot" к NVS_SCHEMA_VERSION;
 //   * переносить ключи без потери данных (v1 "mode" → "ctrl_mode");
 //   * НИКОГДА не подставлять «дефолтный» API-ключ — это дыра: ключ либо
 //     уже сохранён, либо генерируется через control_config_api_generate();

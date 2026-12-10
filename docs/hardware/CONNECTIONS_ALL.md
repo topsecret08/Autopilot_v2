@@ -1,6 +1,6 @@
 # Полная схема подключения всех модулей
 
-Сводная схема контроллера Automatika и внешней HMI-панели. Источник истины по выводам — [`main/config.h`](../../main/config.h) и [`sdkconfig.defaults`](../../sdkconfig.defaults); по назначению модулей — [`pinout.md`](pinout.md), [`SENSORS_ACTUATORS.md`](SENSORS_ACTUATORS.md), [`SCHEMATIC_MODULES.md`](SCHEMATIC_MODULES.md).
+Сводная схема контроллера Autopilot и внешней HMI-панели. Источник истины по выводам — [`main/config.h`](../../main/config.h) и [`sdkconfig.defaults`](../../sdkconfig.defaults); по назначению модулей — [`pinout.md`](pinout.md), [`SENSORS_ACTUATORS.md`](SENSORS_ACTUATORS.md), [`SCHEMATIC_MODULES.md`](SCHEMATIC_MODULES.md).
 
 > Контроллер работает **headless**: локальный LVGL-дисплей отключён (`CONFIG_HMI_EXTERNAL_UI=y`). Интерфейс — внешняя HMI-панель по CAN/TWAI. Часть данных отдаётся по Wi-Fi (PWA/Android/конфигуратор и HMI data service).
 
@@ -70,7 +70,7 @@
 
 HMI TF-карта: `MOSI=GPIO11`, `SCK=GPIO12`, `MISO=GPIO13`, `CS=CH422G EXIO4` (active low). Это файлы help/lessons/tests/recipes/logs на стороне панели; **на контроллере GPIO11–13 свободны**.
 
-HMI поднимает STA по креденшелам из NVS; если их нет — fallback AP `Automatika-HMI-Setup`. Настройка Wi-Fi: `GET/POST /api/hmi-storage/wifi` (доступ защищён так же, как data service). Полноценного captive-UI пока нет.
+HMI поднимает STA по креденшелам из NVS; если их нет — fallback AP `Autopilot-HMI-Setup`. Настройка Wi-Fi: `GET/POST /api/hmi-storage/wifi` (доступ защищён так же, как data service). Полноценного captive-UI пока нет.
 
 ## 6. Смежные документы
 

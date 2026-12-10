@@ -1,4 +1,4 @@
-// Automatika — единая карта меню для PWA.
+// Autopilot — единая карта меню для PWA.
 //
 // Группировка по задачам пользователя, а не по функциям (UI guidelines):
 // Работа, Подготовка, Диагностика, Система. Внутри — не более 4 пунктов.
@@ -90,7 +90,7 @@ export function taskByPage(page) {
 export function pageTitle(page) {
   const task = taskByPage(page);
   if (task) return task.label;
-  return 'Automatika';
+  return 'Autopilot';
 }
 
 export function renderTabBar(activeGroup) {

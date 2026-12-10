@@ -16,7 +16,7 @@ from typing import Callable
 from .core import DeviceError
 from .i18n import t
 
-INFO_REQUEST = b"AUTOMATIKA?\n"
+INFO_REQUEST = b"AUTOPILOT?\n"
 ESPRESSIF_VID = 0x303A
 PROBE_BAUD = 115200
 CHIP = "esp32s3"
@@ -31,7 +31,7 @@ FLASH_PARTS: tuple[tuple[str, int, int], ...] = (
     ("bootloader.bin", 0x0, 0x8000),
     ("partition-table.bin", 0x8000, 0x1000),
     ("ota_data_initial.bin", 0xF000, 0x2000),
-    ("automatika_v2.bin", 0x20000, 0x300000),
+    ("autopilot_v2.bin", 0x20000, 0x300000),
     ("assets.bin", 0x920000, 0x100000),
 )
 
@@ -70,7 +70,7 @@ def list_ports() -> list[PortInfo]:
 
 
 def parse_info(raw: bytes | str) -> dict | None:
-    """Разбирает строку ответа «AUTOMATIKA?»; None, если это не Automatika."""
+    """Разбирает строку ответа «AUTOPILOT?»; None, если это не Autopilot."""
     text = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else raw
     text = text.strip()
     if not text.startswith("{"):
@@ -79,13 +79,13 @@ def parse_info(raw: bytes | str) -> dict | None:
         data = json.loads(text)
     except ValueError:
         return None
-    if not isinstance(data, dict) or data.get("name") != "Automatika":
+    if not isinstance(data, dict) or data.get("name") != "Autopilot":
         return None
     return data
 
 
 def probe_port(device: str, timeout: float = 2.0) -> dict | None:
-    """Спрашивает порт о Automatika. Не сбрасывает плату линиями DTR/RTS."""
+    """Спрашивает порт о Autopilot. Не сбрасывает плату линиями DTR/RTS."""
     serial = _serial_module()
     try:
         port = serial.Serial(device, PROBE_BAUD, timeout=0.3,
@@ -111,7 +111,7 @@ def probe_port(device: str, timeout: float = 2.0) -> dict | None:
 
 
 def find_device(ports: list[PortInfo] | None = None) -> tuple[PortInfo, dict] | None:
-    """Первый порт, который ответил как Automatika, и его данные."""
+    """Первый порт, который ответил как Autopilot, и его данные."""
     for port in ports if ports is not None else list_ports():
         info = probe_port(port.device)
         if info is not None:

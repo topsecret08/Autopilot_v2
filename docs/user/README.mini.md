@@ -7,9 +7,9 @@
 
 | Файл | Назначение |
 |---|---|
-| `APP.md` | Automatika для Windows — установка и инструкция |
-| `AUTOMATIKA_APP.md` | Automatika — приложение для Android |
-| `BEGINNER_GUIDE.md` | Automatika — пошаговая инструкция для начинающих |
+| `APP.md` | Autopilot для Windows — установка и инструкция |
+| `AUTOPILOT_APP.md` | Autopilot — приложение для Android |
+| `BEGINNER_GUIDE.md` | Autopilot — пошаговая инструкция для начинающих |
 | `CLI.md` | CLI и конфигуратор |
 | `CONFIGURATOR.md` | Конфигуратор: быстрый старт, USB и прошивка по Wi-Fi |
 | `FAQ.md` | Документ Markdown. |

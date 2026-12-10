@@ -97,7 +97,7 @@ void qr_wifi_current(void) {
 
 void qr_wifi_ap_mode(void) {
     qr_show_custom("AP QR",
-        "WIFI:S:Automatika_Setup;T:WPA;P:automatika123;;");
+        "WIFI:S:Autopilot_Setup;T:WPA;P:autopilot123;;");
 }
 
 void qr_web_url(void) {

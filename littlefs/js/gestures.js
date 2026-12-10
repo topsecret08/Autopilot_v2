@@ -1,4 +1,4 @@
-// Automatika — touch-gesture library.
+// Autopilot — touch-gesture library.
 //
 // Порог 50 px и 0.3 px/мс: короткое движение остаётся тапом.
 // Горизонтальный свайп не мешает вертикальному скроллу: preventDefault

@@ -13,7 +13,7 @@ from .core import DeviceError
 from .i18n import t
 from . import store
 
-REPO = "topsecret08/automatika_v2"
+REPO = "topsecret08/Autopilot_v2"
 LATEST_API = f"https://api.github.com/repos/{REPO}/releases/latest"
 ASSET_SUFFIX = ".zip"
 SUMS_NAME = "SHA256SUMS.txt"
@@ -26,7 +26,7 @@ def releases_dir() -> Path:
 def fetch_latest_release(api_url: str = LATEST_API, timeout: float = 15.0) -> dict:
     request = urllib.request.Request(
         api_url, headers={"Accept": "application/vnd.github+json",
-                          "User-Agent": "automatika-configurator"})
+                          "User-Agent": "autopilot-configurator"})
     try:
         with urllib.request.urlopen(request, timeout=timeout) as resp:
             return json.loads(resp.read().decode("utf-8", "replace"))
@@ -56,9 +56,9 @@ def pick_release_asset(release: dict) -> tuple[str, str, str]:
         score = 0
         if "firmware" in lower:
             score += 3
-        if "automatika" in lower:
+        if "autopilot" in lower:
             score += 2
-        if lower.startswith("automatika-"):
+        if lower.startswith("autopilot-"):
             score += 1
         candidates.append((score, name, url))
     if candidates:
@@ -75,7 +75,7 @@ def pick_release_asset(release: dict) -> tuple[str, str, str]:
 
 def download(url: str, dest: Path, timeout: float = 60.0) -> Path:
     dest.parent.mkdir(parents=True, exist_ok=True)
-    request = urllib.request.Request(url, headers={"User-Agent": "automatika-configurator"})
+    request = urllib.request.Request(url, headers={"User-Agent": "autopilot-configurator"})
     try:
         with urllib.request.urlopen(request, timeout=timeout) as resp, dest.open("wb") as out:
             while True:

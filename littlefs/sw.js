@@ -1,9 +1,9 @@
-// Automatika Service Worker.
+// Autopilot Service Worker.
 //
 // Версия кэша привязана к прошивке: при обновлении FW_VERSION меняйте
 // CACHE_NAME, иначе браузер продолжит отдавать старый app shell.
 // API и WebSocket не кэшируются принципиально: это живые данные.
-const CACHE_NAME = 'automatika-v297-5';
+const CACHE_NAME = 'autopilot-v297-5';
 const STATIC_ASSETS = [
   '/', '/index.html', '/widget.html',
   '/css/tokens.css', '/css/tokens.generated.css', '/css/components.css', '/css/widget.css',
@@ -80,16 +80,16 @@ self.addEventListener('fetch', (e) => {
 
 // Push-уведомления (например, от Telegram-моста или внешнего сервиса).
 self.addEventListener('push', (e) => {
-  let data = { title: 'Automatika', body: 'Событие' };
+  let data = { title: 'Autopilot', body: 'Событие' };
   try { if (e.data) data = e.data.json(); } catch (_) {
     if (e.data) data.body = e.data.text();
   }
-  e.waitUntil(self.registration.showNotification(data.title || 'Automatika', {
+  e.waitUntil(self.registration.showNotification(data.title || 'Autopilot', {
     body: data.body || 'Событие',
     icon: '/icons/icon-192.png',
     badge: '/icons/icon-192.png',
     vibrate: [200, 100, 200],
-    tag: data.tag || 'automatika',
+    tag: data.tag || 'autopilot',
     requireInteraction: data.critical === true
   }));
 });

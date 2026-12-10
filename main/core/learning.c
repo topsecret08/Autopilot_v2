@@ -430,7 +430,7 @@ void learning_show_certificate(void) {
         ui_show_markdown("Сертификат",
             "# Сертификат\n\n"
             "Курс пройден полностью — все шесть модулей.\n\n"
-            "**Automatika V1.0.1**\n"
+            "**Autopilot V1.0.1**\n"
             "Курс: основы дистилляции и ректификации\n\n"
             "🏆 Поздравляем!");
         return;
@@ -441,7 +441,7 @@ void learning_show_certificate(void) {
         "# Сертификат\n\n"
         "Сертификат выдаётся после прохождения всех шести модулей.\n\n"
         "Сейчас пройдено **%d** уроков.\n\n"
-        "**Automatika V1.0.1**\n"
+        "**Autopilot V1.0.1**\n"
         "Курс: основы дистилляции и ректификации",
         learning_passed_count());
     ui_show_markdown("Сертификат", buf);

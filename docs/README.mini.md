@@ -10,7 +10,7 @@
 | `COMPATIBILITY.md` | Матрица совместимости контроллер ↔ HMI |
 | `FLASHING.md` | Что и куда прошивать |
 | `KNOWN_LIMITATIONS.md` | Известные ограничения |
-| `PRODUCTION_MODULES.md` | Production-модули Automatika: обзор файлов |
+| `PRODUCTION_MODULES.md` | Production-модули Autopilot: обзор файлов |
 | `README.md` | Основная документация каталога. |
 | `RELEASES.md` | Релизы: тег → коммит → артефакты |
 | `SECURITY.md` | Модель угроз и меры защиты |

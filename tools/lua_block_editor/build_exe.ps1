@@ -15,7 +15,7 @@
 $ErrorActionPreference = 'Stop'
 
 $sourceDir = $PSScriptRoot
-$buildDir = Join-Path $env:TEMP 'automatika-lua-block-editor-build'
+$buildDir = Join-Path $env:TEMP 'autopilot-lua-block-editor-build'
 $venvDir = Join-Path $buildDir 'venv'
 $distDir = Join-Path $sourceDir 'dist'
 $exeName = 'LuaBlockEditor.exe'

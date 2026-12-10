@@ -15,7 +15,7 @@ Desde el desembalaje hasta el primer arranque. Los detalles están en
 
 ## 1. Qué necesitas
 
-- Un dispositivo Automatika montado con firmware V2.3.0.
+- Un dispositivo Autopilot montado con firmware V2.3.0.
 - Un teléfono u ordenador portátil con Wi-Fi de 2,4 GHz.
 - Una toma de 220 V con toma de tierra y diferencial (RCD).
 - Agua de refrigeración y líquido para destilar (al menos el 15 % del volumen del hervidor).
@@ -32,12 +32,12 @@ Desde el desembalaje hasta el primer arranque. Los detalles están en
 ## 3. Conexión a la Wi-Fi
 
 En el primer arranque (o tras restablecer la configuración) el dispositivo abre un
-punto de acceso abierto **`Automatika-Setup`**.
+punto de acceso abierto **`Autopilot-Setup`**.
 
-1. En el teléfono, abre la Wi-Fi y conéctate a `Automatika-Setup`.
+1. En el teléfono, abre la Wi-Fi y conéctate a `Autopilot-Setup`.
 2. Abre la aplicación **ESP SoftAP Prov** (Espressif, Android/iPhone) o
    `esp_prov.py` de ESP-IDF.
-3. Dispositivo: `Automatika-Setup`, transporte `softap`.
+3. Dispositivo: `Autopilot-Setup`, transporte `softap`.
 4. Introduce el SSID y la contraseña de tu red de **2,4 GHz**.
 5. Espera el mensaje de éxito. El dispositivo reinicia la Wi-Fi y se une a tu red.
 
@@ -46,7 +46,7 @@ dejes el dispositivo en modo de configuración en un lugar concurrido más tiemp
 
 ## 4. Abrir la interfaz web
 
-1. En el navegador abre `http://automatika.local`
+1. En el navegador abre `http://autopilot.local`
    (si mDNS no funciona, usa la IP del dispositivo de la lista de clientes del router).
 2. Ve a **Sistema → Clave API**.
 3. Pulsa **«Generar»**. La clave se crea y se guarda en este navegador. Es una operación
@@ -58,7 +58,7 @@ dejes el dispositivo en modo de configuración en un lugar concurrido más tiemp
 
 ## 5. Instalar la PWA (opcional)
 
-1. Abre `https://automatika.local`.
+1. Abre `https://autopilot.local`.
 2. Acepta la advertencia del certificado autofirmado (o instala `cert.pem` como
    certificado de confianza — [PWA_INSTALL.md](PWA_INSTALL.md)).
 3. Chrome (Android): botón **«Instalar»** en la cabecera o en el menú →

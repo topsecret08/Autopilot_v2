@@ -13,7 +13,7 @@
 | `core.py` | Сетевой клиент конфигуратора: JSON API и потоковая загрузка OTA. |
 | `embed.py` | Встроенные редакторы: локальные серверы и панель WebView2 (Lua, схемы HMI). |
 | `generated_theme_tokens.py` | Генератор файлов/данных. |
-| `gui.py` | Tkinter-интерфейс конфигуратора Automatika. |
+| `gui.py` | Tkinter-интерфейс конфигуратора Autopilot. |
 | `param_step.py` | Параметры. |
 | `release.py` | Загрузка последнего релиза прошивки с GitHub и проверка SHA256SUMS. |
 | `requirements.txt` | Зависимости Python. |
@@ -39,7 +39,7 @@
 
 - `tools/lua_block_editor/` раздаётся локальным статическим сервером;
 - `tools/hmi_designer/serve.py` поднимается в отдельном потоке, схемы и
-  аппараты пишутся в `%USERPROFILE%\.automatika\designer\`.
+  аппараты пишутся в `%USERPROFILE%\.autopilot\designer\`.
 
 Нужен Microsoft Edge WebView2 Runtime (в Windows 10/11 уже есть). Если
 WebView2 недоступен, вкладка показывает ошибку и кнопку «Открыть в браузере».
@@ -50,7 +50,7 @@ WebView2 недоступен, вкладка показывает ошибку 
 
 На странице **«Сборка»** Windows-приложения:
 
-- **«Скачать исходники»** — клон `topsecret08/automatika_v2`;
+- **«Скачать исходники»** — клон `topsecret08/Autopilot_v2`;
 - **«Собрать прошивку»** — контроллер (`idf.py set-target/build`);
 - **«Собрать HMI-панель»** — отдельный проект `firmware_hmi_project`,
   результат `firmware_hmi_project/build/hmi_panel.bin`;

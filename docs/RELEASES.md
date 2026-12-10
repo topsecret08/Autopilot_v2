@@ -6,10 +6,10 @@ GitHub. `VERSION.json` — единственный источник верси�
 
 | Тег | Артефакты релиза | Версия в прошивке |
 |---|---|---|
-| `v2.3.0` | `automatika-v2.3.0.zip` (прошивка, bootloader, таблица разделов, `assets.bin`, `hmi_panel.bin`), `Automatika-v2.3.0.exe`, `Automatika-v2.3.0.apk`, `hmi_panel.bin`, `licenses-app.zip`, `build-info.json`, `sbom.spdx.json`, `SHA256SUMS.txt`, `SHA256SUMS-app.txt`, `SHA256SUMS-apk.txt` | V2.3.0 (HMI 2.3.0, протокол 2.3.0) |
+| `v2.3.0` | `autopilot-v2.3.0.zip` (прошивка, bootloader, таблица разделов, `assets.bin`, `hmi_panel.bin`), `Autopilot-v2.3.0.exe`, `Autopilot-v2.3.0.apk`, `hmi_panel.bin`, `licenses-app.zip`, `build-info.json`, `sbom.spdx.json`, `SHA256SUMS.txt`, `SHA256SUMS-app.txt`, `SHA256SUMS-apk.txt` | V2.3.0 (HMI 2.3.0, протокол 2.3.0) |
 
-Имена файлов собираются из тега: `automatika-<тег>.zip` (`release.yml`),
-`Automatika-<тег>.exe` (`app.yml`), `Automatika-<тег>.apk` (`android.yml`).
+Имена файлов собираются из тега: `autopilot-<тег>.zip` (`release.yml`),
+`Autopilot-<тег>.exe` (`app.yml`), `Autopilot-<тег>.apk` (`android.yml`).
 В релиз также входит образ панели `hmi_panel.bin`: `release.yml` собирает
 `firmware_hmi_project` и кладёт его в zip и отдельным файлом.
 

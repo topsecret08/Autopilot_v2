@@ -7,7 +7,7 @@
 ## Как устроено
 
 - **Алгоритм:** ECDSA P-256, хеш SHA-256 всех байт образа.
-- **Хвост образа** (дописывается в конец `automatika_v2.bin`):
+- **Хвост образа** (дописывается в конец `autopilot_v2.bin`):
 
   ```
   [DER-подпись (8..80 байт)][длина подписи, 2 байта BE][ATKSIG01]
@@ -43,10 +43,10 @@ python tools/sign_firmware.py keygen --private ota_sign_private.pem --pub ota_si
 python tools/sign_firmware.py header --pub ota_sign_public.pem --out main/ota/ota_pubkey.h
 
 # 3. Подписать образ
-python tools/sign_firmware.py sign build/automatika_v2.bin --key ota_sign_private.pem --out automatika_v2-signed.bin
+python tools/sign_firmware.py sign build/autopilot_v2.bin --key ota_sign_private.pem --out autopilot_v2-signed.bin
 
 # 4. Проверить подпись публичным ключом
-python tools/sign_firmware.py verify automatika_v2-signed.bin --pub ota_sign_public.pem
+python tools/sign_firmware.py verify autopilot_v2-signed.bin --pub ota_sign_public.pem
 ```
 
 Тесты: `python -m unittest discover -s tools/tests` (файл `test_sign_firmware.py`).
@@ -56,7 +56,7 @@ python tools/sign_firmware.py verify automatika_v2-signed.bin --pub ota_sign_pub
 `release.yml` на теге `v*`:
 
 1. собирает прошивку;
-2. подписывает `build/automatika_v2.bin` ключом из `OTA_SIGNING_KEY`;
+2. подписывает `build/autopilot_v2.bin` ключом из `OTA_SIGNING_KEY`;
 3. проверяет подпись публичным ключом `tools/keys/ota_sign_public.pem`.
    Если секрет и публичный ключ не совпадают, релиз не выходит.
 

@@ -1,4 +1,4 @@
-// Automatika PWA — слой удобства (UX).
+// Autopilot PWA — слой удобства (UX).
 //
 // Здесь живёт всё, что не относится к телеметрии и командам устройства:
 // мастер первого запуска, подтверждения опасных действий, звук и уведомления
@@ -9,13 +9,13 @@
 // Настройки хранятся в localStorage и переживают перезапуск PWA.
 
 export const UX_KEYS = {
-  theme: 'automatika.ux.theme',
-  sound: 'automatika.ux.sound',
-  notify: 'automatika.ux.notify',
-  observer: 'automatika.ux.observer',
-  sim: 'automatika.ux.sim',
-  wizard: 'automatika.ux.wizard',
-  history: 'automatika.ux.history'
+  theme: 'autopilot.ux.theme',
+  sound: 'autopilot.ux.sound',
+  notify: 'autopilot.ux.notify',
+  observer: 'autopilot.ux.observer',
+  sim: 'autopilot.ux.sim',
+  wizard: 'autopilot.ux.wizard',
+  history: 'autopilot.ux.history'
 };
 
 const HISTORY_MAX = 50;
@@ -189,7 +189,7 @@ export function notify(title, body, { critical = false } = {}) {
     const n = new Notification(title, {
       body,
       icon: '/icons/icon-192.png',
-      tag: 'automatika-ux',
+      tag: 'autopilot-ux',
       requireInteraction: !!critical
     });
     n.onclick = () => { try { window.focus(); } catch (_) {} };
@@ -210,7 +210,7 @@ export async function requestNotifyPermission() {
     const result = await Notification.requestPermission();
     if (result === 'granted') {
       toastFn('Уведомления браузера включены');
-      notify('Automatika', 'Уведомления работают');
+      notify('Autopilot', 'Уведомления работают');
     }
     return result;
   } catch (_) {
@@ -512,7 +512,7 @@ function historyCsv() {
       Math.max(0, Math.round(Number(entry.volume) || 0))
     ]);
   });
-  downloadText('automatika-history.csv', rows.map((row) => row.join(';')).join('\n'),
+  downloadText('autopilot-history.csv', rows.map((row) => row.join(';')).join('\n'),
                'text/csv;charset=utf-8');
   toastFn('История экспортирована');
 }
@@ -534,7 +534,7 @@ export function filterEvents(events, level) {
   return events.filter((event) => eventLevel(event) === level);
 }
 
-export function exportEvents(events, baseName = 'automatika-events') {
+export function exportEvents(events, baseName = 'autopilot-events') {
   if (!Array.isArray(events) || !events.length) {
     toastFn('Событий для экспорта нет');
     return;
@@ -750,7 +750,7 @@ export function track(snapshot) {
   if (!previous.running && next.running) {
     runStart = { at: Date.now(), mode: next.mode, volume: next.volume };
     beep(660, 200);
-    notify('Automatika', 'Процесс запущен: ' + modeTitleFn(next.mode));
+    notify('Autopilot', 'Процесс запущен: ' + modeTitleFn(next.mode));
   }
 
   if (previous.running && !next.running) {
@@ -763,23 +763,23 @@ export function track(snapshot) {
     });
     runStart = null;
     beep(440, 240);
-    notify('Automatika', 'Процесс остановлен');
+    notify('Autopilot', 'Процесс остановлен');
   }
 
   if (!previous.overflow && next.overflow) {
     beep(330, 450);
-    notify('Automatika', 'ПЕРЕПОЛНЕНИЕ: клапаны закрыты, нагрев ограничен',
+    notify('Autopilot', 'ПЕРЕПОЛНЕНИЕ: клапаны закрыты, нагрев ограничен',
            { critical: true });
   }
 
   if (!previous.estop && next.estop) {
     beep(220, 600);
-    notify('Automatika', 'E-STOP активен', { critical: true });
+    notify('Autopilot', 'E-STOP активен', { critical: true });
   }
 
   if (previous.safety && !next.safety) {
     beep(300, 500);
-    notify('Automatika', 'Блокировка безопасности активна', { critical: true });
+    notify('Autopilot', 'Блокировка безопасности активна', { critical: true });
   }
 }
 

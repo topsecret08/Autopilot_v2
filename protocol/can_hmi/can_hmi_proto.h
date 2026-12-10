@@ -7,7 +7,7 @@
 #include "generated/protocol_version.h"
 
 /*
- * Compact binary CAN protocol between Automatika controller and HMI panel.
+ * Compact binary CAN protocol between Autopilot controller and HMI panel.
  * Transport: classic CAN 2.0A (TWAI), standard 11-bit IDs, 8-byte DLC.
  * Default bitrate: 500 kbit/s.
  *

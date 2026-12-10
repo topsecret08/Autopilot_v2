@@ -225,7 +225,7 @@ static int l_state(lua_State *l) {
     return 3;
 }
 
-static const luaL_Reg AUTOMATIKA_API[] = {
+static const luaL_Reg AUTOPILOT_API[] = {
     { "set_percent", l_set_percent },
     { "get_temp",    l_get_temp },
     { "get_rising",  l_get_rising },
@@ -253,8 +253,8 @@ static void open_libs(lua_State *l) {
         lua_pop(l, 1);
     }
 
-    luaL_newlib(l, AUTOMATIKA_API);
-    lua_setglobal(l, "automatika");
+    luaL_newlib(l, AUTOPILOT_API);
+    lua_setglobal(l, "autopilot");
 }
 
 // ------------------------------------------------------------------

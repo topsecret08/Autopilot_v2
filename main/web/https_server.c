@@ -101,7 +101,7 @@ static esp_err_t generate_pair(void) {
         goto cleanup;
     }
 
-    static const char pers[] = "automatika-pwa";
+    static const char pers[] = "autopilot-pwa";
     int ret = mbedtls_ctr_drbg_seed(&drbg, mbedtls_entropy_func, &entropy,
                                     (const unsigned char *)pers, sizeof(pers) - 1);
     if (ret != 0) {
@@ -131,7 +131,7 @@ static esp_err_t generate_pair(void) {
     unsigned char serial[1] = { 0x01 };
 
     char dn[96];
-    snprintf(dn, sizeof(dn), "CN=%s,O=Automatika,C=RU", WEB_CERT_CN);
+    snprintf(dn, sizeof(dn), "CN=%s,O=Autopilot,C=RU", WEB_CERT_CN);
 
     mbedtls_x509write_crt_set_version(&crt, MBEDTLS_X509_CRT_VERSION_3);
     mbedtls_x509write_crt_set_md_alg(&crt, MBEDTLS_MD_SHA256);
@@ -148,7 +148,7 @@ static esp_err_t generate_pair(void) {
         MBEDTLS_X509_KU_DIGITAL_SIGNATURE | MBEDTLS_X509_KU_KEY_CERT_SIGN);
 
     // SAN обязателен современным браузерам. Доступ по IP не покрывается:
-    // для установки PWA используйте https://automatika.local.
+    // для установки PWA используйте https://autopilot.local.
     // В mbedtls 3.6 API принимает список (SAN list), а не строку "DNS:...".
     mbedtls_x509_san_list san = {0};
     san.node.type = MBEDTLS_X509_SAN_DNS_NAME;

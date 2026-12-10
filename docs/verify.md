@@ -31,13 +31,13 @@
 
 ```bash
 curl -X POST -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
-  -d '{"policy":2}' http://automatika.local/api/verify/shadow
+  -d '{"policy":2}' http://autopilot.local/api/verify/shadow
 
 # ручной запуск / один шаг / отмена
 curl -X POST -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
-  -d '{"action":"run"}'  http://automatika.local/api/verify/action
+  -d '{"action":"run"}'  http://autopilot.local/api/verify/action
 curl -X POST -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
-  -d '{"action":"step"}' http://automatika.local/api/verify/action
+  -d '{"action":"step"}' http://autopilot.local/api/verify/action
 ```
 
 ## 3. Поэтапное включение
@@ -55,11 +55,11 @@ simple_relay → pid_manual → pid_autotune → heads_detector
 `ESP_ERR_INVALID_STATE`.
 
 ```bash
-curl -H "X-API-Key: $KEY" http://automatika.local/api/verify/state
+curl -H "X-API-Key: $KEY" http://autopilot.local/api/verify/state
 
 # переход на следующий этап
 curl -X POST -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
-  -d '{"stage":1}' http://automatika.local/api/verify/stage
+  -d '{"stage":1}' http://autopilot.local/api/verify/stage
 ```
 
 «Чистый» прогон нельзя отметить вручную: счётчик увеличивается только
@@ -80,7 +80,7 @@ curl -X POST -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
 # отметить модуль проверенным
 curl -X POST -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
   -d '{"module":"heads_detector","verified":true}' \
-  http://automatika.local/api/verify/module
+  http://autopilot.local/api/verify/module
 ```
 
 `experimental` не может быть `critical`: реестр в `control/safety_gate.c`
@@ -89,9 +89,9 @@ curl -X POST -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
 
 ## 5. SQLite
 
-> **Текущее состояние:** SD-карта на контроллере отключена, поэтому `db_init` на контроллере не проходит. Владелец History/DB — HMI TF (`/sdcard/automatika.db` внутри HMI). Verify trace/DB доступны только read-only через HMI data service: `GET /api/hmi-storage/db/export?table=verify_runs|verify_trace` или snapshot `POST /api/hmi-storage/db/backup`. Ниже описан формат данных.
+> **Текущее состояние:** SD-карта на контроллере отключена, поэтому `db_init` на контроллере не проходит. Владелец History/DB — HMI TF (`/sdcard/autopilot.db` внутри HMI). Verify trace/DB доступны только read-only через HMI data service: `GET /api/hmi-storage/db/export?table=verify_runs|verify_trace` или snapshot `POST /api/hmi-storage/db/backup`. Ниже описан формат данных.
 
-Таблицы (целевой формат) в `/sdcard/automatika.db`:
+Таблицы (целевой формат) в `/sdcard/autopilot.db`:
 
 ```sql
 CREATE TABLE verify_runs(
@@ -112,7 +112,7 @@ Replay:
 
 ```bash
 curl -X POST -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
-  -d '{"run_id":12}' http://automatika.local/api/verify/replay
+  -d '{"run_id":12}' http://autopilot.local/api/verify/replay
 # {"ok":1,"run_id":12,"rows":340,"max_err":0.000000}
 ```
 
@@ -145,7 +145,7 @@ esp_err_t ok = pid_compute_metrics(sp, y, n, dt, step_c, &m);
 выбросы, обрыв `-127 °C` и дрейф, затем считает TP/FP/FN детектора.
 
 ```bash
-curl -X POST -H "X-API-Key: $KEY" http://automatika.local/api/verify/fuzz
+curl -X POST -H "X-API-Key: $KEY" http://autopilot.local/api/verify/fuzz
 # {"ok":1,"tp":4,"fp":0,"fn":1,"injected":5}
 ```
 

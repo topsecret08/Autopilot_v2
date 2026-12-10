@@ -1,4 +1,4 @@
-"""Конфигуратор Automatika (GUI + сетевой клиент)."""
+"""Конфигуратор Autopilot (GUI + сетевой клиент)."""
 
 from .core import DeviceClient, DeviceError, UploadCancelled, UploadResult
 

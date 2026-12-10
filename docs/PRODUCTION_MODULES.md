@@ -1,4 +1,4 @@
-# Production-модули Automatika: обзор файлов
+# Production-модули Autopilot: обзор файлов
 
 Документ фиксирует, что делает каждый модуль продуктивного уровня, от чего
 он зависит и как его проверить. Актуально для V2.3.0 (ESP-IDF 5.3.2,
@@ -149,7 +149,7 @@ nvs_flash_init
 
 - **Что делает:** Lua 5.5.1 в отдельной задаче на ядре 0, sandbox (без
   `io/os/package/debug`), лимиты 8 КБ / 200 000 инструкций / 15 с,
-  API `automatika.*`.
+  API `autopilot.*`.
 - **Зависимости:** `espressif/lua ^5.5.1`, `core/estop`, `control/*`.
 - **Проверка:** `POST /api/script/enable`, `POST /api/script/run`,
   `GET /api/script/state`.
@@ -166,7 +166,7 @@ nvs_flash_init
 ### `web/api_auth.{h,c}` — защита REST
 
 - **Что делает:** проверяет `X-API-Key` за постоянное время; ключ хранится
-  в NVS `automatika/api_key`; при отсутствии ключа API закрыт (401).
+  в NVS `autopilot/api_key`; при отсутствии ключа API закрыт (401).
 - **Исключения:** `/alice` (`X-Skill-Token`) и Telegram-webhook (секрет).
 - **Проверка:** любой POST без заголовка → `401 {"error":"unauthorized"}`.
 
@@ -192,7 +192,7 @@ nvs_flash_init
 | OTA-слоты по 2 МБ | по 3 МБ (`partitions.csv`) | образ ~2,80 МБ (`0x2B9280`) не влезает в 2 МБ |
 | E-STOP GPIO 18 | GPIO 7 | GPIO 18 занят LCD MOSI; GPIO 26–32 не выведены на DevKitC-1 |
 | HC-SR04 на GPIO 5/6 | поплавок на GPIO 40 | 5/6 заняты HX711; у HC-SR04 нет свободного ECHO; GPIO 28 не выведен на DevKitC-1 |
-| ключ по умолчанию `AutomatikaSecret2026` | ключ не задаётся | иначе ключ известен всем; API закрыт до генерации |
+| ключ по умолчанию `AutopilotSecret2026` | ключ не задаётся | иначе ключ известен всем; API закрыт до генерации |
 | `event_log` 64 записи | 200 записей | существующий буфер; JSON-лимит задаётся запросом |
 | `esp_websocket_client` | не подключён | серверный WS работает на `esp_http_server` |
 | блокирующий цикл дозатора | очередь задачи `doser` | HTTP-обработчик не должен ждать шаги |
@@ -212,6 +212,6 @@ idf.py -C test -p COM5 flash monitor
 # в мониторе: Unity test run <n> tests
 ```
 
-Проверено: `automatika_v2.bin` = `0x2B9660`, свободно 10 % раздела;
-`automatika_test.bin` = `0x45A90`, тесты собраны и слинкованы, сборка без
+Проверено: `autopilot_v2.bin` = `0x2AFE80`, свободно 10 % раздела;
+`autopilot_test.bin` = `0x4ADA0`, тесты собраны и слинкованы, сборка без
 предупреждений.

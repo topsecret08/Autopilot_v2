@@ -208,7 +208,7 @@ def make_page(browser, base_url, api_requests):
         context = browser.new_context(service_workers="block")
         if api_key:
             context.add_init_script(
-                "localStorage.setItem('automatika.apiKey', %s);" % json.dumps(api_key)
+                "localStorage.setItem('autopilot.apiKey', %s);" % json.dumps(api_key)
             )
         page = context.new_page()
 
@@ -258,7 +258,7 @@ def make_page(browser, base_url, api_requests):
                     "connected": connected,
                     "ip": "192.168.1.50" if connected else "",
                     "ssid": "Old-Net" if connected else "",
-                    "ap_ssid": "Automatika-Setup", "version": "V1.0.1",
+                    "ap_ssid": "Autopilot-Setup", "version": "V1.0.1",
                 }
             elif path == "/api/wifi/scan" and request.method == "POST":
                 payload = {"status": "ok", "scanning": True}

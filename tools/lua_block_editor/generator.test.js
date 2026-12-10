@@ -37,8 +37,8 @@ nested.push(loop);
 
 const built = G.build(nested, { path: '/lfs/scripts/nested.lua' });
 check('Вложенный repeat', built.code.indexOf('for _r1 = 1, 2 do') >= 0);
-check('Вложенный if', built.code.indexOf('if ((automatika.get_temp(1) or -999) >= 70) then') >= 0);
-check('Вложенный else', built.code.indexOf('automatika.log("ещё рано")') >= 0);
+check('Вложенный if', built.code.indexOf('if ((autopilot.get_temp(1) or -999) >= 70) then') >= 0);
+check('Вложенный else', built.code.indexOf('autopilot.log("ещё рано")') >= 0);
 check('Capabilities вложенных блоков',
   built.caps.indexOf('sensor.read:column') >= 0 &&
   built.caps.indexOf('actuator.write:heater') >= 0,

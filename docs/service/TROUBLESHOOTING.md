@@ -27,13 +27,13 @@
 │     └─ Проверить питание модуля 3.3 В
 │
 ├─ Загрузилось, но нет Wi-Fi
-│  ├─ Точка `Automatika-Setup` видна → provisioning не завершён
+│  ├─ Точка `Autopilot-Setup` видна → provisioning не завершён
 │  ├─ Точки нет, но роутер знает устройство → проверить IP/mDNS
 │  └─ Сбросить Wi-Fi: `POST /api/wifi` с новыми данными или
 │     перепрошить NVS (см. SERVICE_MANUAL.md)
 │
 ├─ Wi-Fi есть, веб-интерфейс не открывается
-│  ├─ `http://automatika.local` не резолвится → использовать IP
+│  ├─ `http://autopilot.local` не резолвится → использовать IP
 │  ├─ Порт 80 занят/не слушается → `GET /api/health` по IP
 │  └─ HTTPS не поднялся → смотреть лог `HTTPS: ...`
 │
@@ -96,12 +96,12 @@
 3. WPA3-only не поддерживается — включите WPA2/WPA3 mixed.
 4. Сброс сохранённой сети: `POST /api/wifi` с корректными данными или
    `wifi_prov_reset()` (перезагрузка с очисткой credentials).
-5. Если точка `Automatika-Setup` не появляется — проверьте, что устройство
+5. Если точка `Autopilot-Setup` не появляется — проверьте, что устройство
    не подключилось к другой сети; посмотрите лог `WIFI`.
 
 ### 2.6. PWA не устанавливается
 
-1. Нужен secure context: `https://automatika.local` либо `http://localhost`.
+1. Нужен secure context: `https://autopilot.local` либо `http://localhost`.
    По `http://<IP>` Service Worker не регистрируется — это правило браузера.
 2. Самоподписанный сертификат нужно один раз принять/установить как
    доверенный. Инструкция: [PWA_INSTALL.md](../user/PWA_INSTALL.md).
@@ -142,8 +142,8 @@
 5. Если причина `task_wdt` — сообщите разработчику с логом событий.
 6. Если лог обрывается на `ESP-ROM:esp32s3...` без строк bootloader/прошивки,
    проверьте, какой образ прошит. Годится только артефакт job
-   `firmware (esp32s3)` — `automatika-V<версия>-<sha>`. Артефакты
-   `automatika-hmi-*` (панель) и `automatika-idf61-*` (неуспешный canary)
+   `firmware (esp32s3)` — `autopilot-V<версия>-<sha>`. Артефакты
+   `autopilot-hmi-*` (панель) и `autopilot-idf61-*` (неуспешный canary)
    **не прошивать на контроллер**; прошивка canary-образа даёт boot loop.
 
 ## 3. Что приложить к обращению

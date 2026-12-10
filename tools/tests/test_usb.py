@@ -28,8 +28,8 @@ def _artifacts(root: Path) -> dict[str, Path]:
 class NetworkErrorTest(unittest.TestCase):
     def test_unknown_host_has_plain_message(self):
         exc = urllib.error.URLError(socket.gaierror(11001, "getaddrinfo failed"))
-        text = describe_network_error(exc, "automatika.local")
-        self.assertIn("automatika.local не найдено в сети", text)
+        text = describe_network_error(exc, "autopilot.local")
+        self.assertIn("autopilot.local не найдено в сети", text)
         self.assertNotIn("getaddrinfo", text)
 
     def test_timeout_and_refused(self):
@@ -42,8 +42,8 @@ class NetworkErrorTest(unittest.TestCase):
 
 
 class ParseInfoTest(unittest.TestCase):
-    def test_accepts_automatika_reply(self):
-        line = b'{"name":"Automatika","version":"V0.9","running":0,"api_key":"ab"}\n'
+    def test_accepts_autopilot_reply(self):
+        line = b'{"name":"Autopilot","version":"V0.9","running":0,"api_key":"ab"}\n'
         info = usb.parse_info(line)
         self.assertEqual(info["version"], "V0.9")
         self.assertEqual(info["api_key"], "ab")
@@ -71,7 +71,7 @@ class FlashPlanTest(unittest.TestCase):
         self.assertEqual(offsets["bootloader.bin"], 0x0)
         self.assertEqual(offsets["partition-table.bin"], 0x8000)
         self.assertEqual(offsets["ota_data_initial.bin"], 0xF000)
-        self.assertEqual(offsets["automatika_v2.bin"], 0x20000)
+        self.assertEqual(offsets["autopilot_v2.bin"], 0x20000)
         self.assertEqual(offsets["assets.bin"], 0x920000)
 
     def test_flash_args_never_touch_nvs_or_storage(self):
@@ -86,7 +86,7 @@ class FlashPlanTest(unittest.TestCase):
     def test_locate_finds_files_in_build_layout(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            _write(root / "automatika_v2.bin")
+            _write(root / "autopilot_v2.bin")
             _write(root / "assets.bin")
             _write(root / "ota_data_initial.bin")
             _write(root / "bootloader" / "bootloader.bin")
@@ -103,7 +103,7 @@ class FlashPlanTest(unittest.TestCase):
     def test_size_limit_is_enforced(self):
         with tempfile.TemporaryDirectory() as tmp:
             files = _artifacts(Path(tmp))
-            files["automatika_v2.bin"] = _write(Path(tmp) / "big.bin",
+            files["autopilot_v2.bin"] = _write(Path(tmp) / "big.bin",
                                                 usb.FLASH_PARTS[3][2] + 1)
             with self.assertRaises(DeviceError):
                 usb.check_sizes(files)
@@ -165,18 +165,18 @@ class ReleaseTest(unittest.TestCase):
             "tag_name": "v0.9.1",
             "assets": [
                 {"name": "notes.txt", "browser_download_url": "https://x/n"},
-                {"name": "automatika-v0.9.1.zip",
+                {"name": "autopilot-v0.9.1.zip",
                  "browser_download_url": "https://github.com/x/a.zip"},
             ],
         }
         tag, name, url = release.pick_release_asset(release_json)
-        self.assertEqual((tag, name), ("v0.9.1", "automatika-v0.9.1.zip"))
+        self.assertEqual((tag, name), ("v0.9.1", "autopilot-v0.9.1.zip"))
         self.assertTrue(url.startswith("https://"))
 
     def test_rejects_plain_http_link(self):
         with self.assertRaises(DeviceError):
             release.pick_release_asset({"assets": [
-                {"name": "automatika-x.zip", "browser_download_url": "http://x/a.zip"}]})
+                {"name": "autopilot-x.zip", "browser_download_url": "http://x/a.zip"}]})
 
     def test_rejects_release_without_archive(self):
         with self.assertRaises(DeviceError):
@@ -194,12 +194,12 @@ class ReleaseTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             data = b"firmware"
-            (root / "automatika_v2.bin").write_bytes(data)
+            (root / "autopilot_v2.bin").write_bytes(data)
             digest = hashlib.sha256(data).hexdigest()
             (root / "SHA256SUMS.txt").write_text(
-                f"{digest}  automatika_v2.bin\n", encoding="utf-8")
+                f"{digest}  autopilot_v2.bin\n", encoding="utf-8")
             self.assertEqual(release.verify_sums(root), 1)
-            (root / "automatika_v2.bin").write_bytes(b"tampered")
+            (root / "autopilot_v2.bin").write_bytes(b"tampered")
             with self.assertRaises(DeviceError):
                 release.verify_sums(root)
 

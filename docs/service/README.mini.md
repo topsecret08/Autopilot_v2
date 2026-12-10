@@ -8,7 +8,7 @@
 | Файл | Назначение |
 |---|---|
 | `SAFETY_VERIFICATION.md` | Проверка безопасности и обратных связей |
-| `SERVICE_MANUAL.md` | Сервис-мануал Automatika |
+| `SERVICE_MANUAL.md` | Сервис-мануал Autopilot |
 | `TEST_PROCEDURES.md` | Процедуры тестирования |
 | `TROUBLESHOOTING.md` | Поиск неисправностей (дерево решений) |
 

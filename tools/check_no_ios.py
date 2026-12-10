@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Блокировка нативного iOS-порта.
 
-iOS-приложения для Automatika нет и не планируется. PWA в Safari на
+iOS-приложения для Autopilot нет и не планируется. PWA в Safari на
 iPhone/iPad — это веб-клиент, а не порт, поэтому упоминания iOS в документации
 разрешены. Проверка ищет признаки именно нативного проекта: каталоги и
 файлы Xcode/Swift, артефакты *.ipa и исходники с UIKit/SwiftUI/Deployment Target.

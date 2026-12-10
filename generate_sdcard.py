@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 '''
-generate_sdcard.py — создаёт полную SD-карту «Automatika»
+generate_sdcard.py — создаёт полную SD-карту «Autopilot»
 Запуск: python generate_sdcard.py
 '''
 
@@ -365,7 +365,7 @@ CALCS = {
 # ============================================================
 LANG = {
     "ru.json": {
-        "app_title": "Automatika",
+        "app_title": "Autopilot",
         "menu": {
             "modes": "Режимы работы", "monitoring": "Мониторинг",
             "recipes": "Рецепты", "calcs": "Калькуляторы",
@@ -380,7 +380,7 @@ LANG = {
         }
     },
     "en.json": {
-        "app_title": "Automatika",
+        "app_title": "Autopilot",
         "menu": {
             "modes": "Modes", "monitoring": "Monitoring",
             "recipes": "Recipes", "calcs": "Calculators",
@@ -395,7 +395,7 @@ LANG = {
         }
     },
     "de.json": {
-        "app_title": "Automatika",
+        "app_title": "Autopilot",
         "menu": {
             "modes": "Betriebsarten", "monitoring": "Überwachung",
             "recipes": "Rezepte", "calcs": "Rechner",
@@ -465,10 +465,10 @@ READMES = {
         "JSON-бэкапы настроек HMI. Создаются кнопкой «Создать бэкап»\n"
         "на экране «Система → Бэкап/Восстановление».\n"),
     "history/README.txt": (
-        "История и снапшоты базы automatika.db.\n"
+        "История и снапшоты базы autopilot.db.\n"
         "backups/ — консистентные SQLite-снапшоты (HTTP API db/backup),\n"
         "imports/ — принятые файлы импорта.\n"),
-    "history/backups/README.txt": "Снапшоты automatika.db (создаёт HMI data service).\n",
+    "history/backups/README.txt": "Снапшоты autopilot.db (создаёт HMI data service).\n",
     "history/imports/README.txt": "Файлы импорта истории (создаёт HMI data service).\n",
     "verify/README.txt": (
         "Служебный каталог HMI для проверки загруженных файлов.\n"
@@ -498,7 +498,7 @@ READMES = {
 }
 
 ROOT_README = (
-    "SD-карта «Automatika» (FAT32)\n"
+    "SD-карта «Autopilot» (FAT32)\n"
     "=================================\n"
     "Контроллер: V2.3.0 (v2.3.0)\n"
     "HMI-панель: 2.3.0 (v2.3.0)\n"
@@ -512,11 +512,11 @@ ROOT_README = (
     "config/     — настройки HMI (роли, язык, единицы, сессия)\n"
     "logs/       — журналы и экспорт\n"
     "backup/     — JSON-бэкапы HMI\n"
-    "history/    — снапшоты automatika.db и импорт\n"
+    "history/    — снапшоты autopilot.db и импорт\n"
     "firmware/   — образ hmi_panel.bin для OTA HMI\n"
     "layouts/    — пользовательские экраны (конструктор HMI)\n"
     "прочее      — служебные каталоги HMI\n\n"
-    "При первом запуске устройство создаст automatika.db.\n"
+    "При первом запуске устройство создаст autopilot.db.\n"
 )
 
 
@@ -524,7 +524,7 @@ ROOT_README = (
 # ГЛАВНЫЙ БЛОК
 # ============================================================
 def main():
-    print("SD-карта «Automatika»")
+    print("SD-карта «Autopilot»")
     print()
 
     print("Справка:")
@@ -634,7 +634,7 @@ def main():
     print("Следующие шаги:")
     print("  1. Скопируйте содержимое sdcard/ на SD-карту (FAT32)")
     print("  2. Вставьте SD в устройство")
-    print("  3. Первый запуск создаст automatika.db")
+    print("  3. Первый запуск создаст autopilot.db")
 
 
 if __name__ == "__main__":

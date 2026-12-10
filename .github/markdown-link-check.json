@@ -1,6 +1,6 @@
 {
   "ignorePatterns": [
-    { "pattern": "^https?://automatika\\.local" },
+    { "pattern": "^https?://autopilot\\.local" },
     { "pattern": "^https?://192\\.168\\." },
     { "pattern": "^mailto:" }
   ],

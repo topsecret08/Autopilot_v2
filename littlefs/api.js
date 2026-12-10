@@ -2,13 +2,13 @@
 // Ключ не хранится в коде и не подставляется по умолчанию — иначе он был бы
 // известен всем, у кого есть прошивка (см. README, раздел безопасности).
 function apiKeyGet() {
-  try { return localStorage.getItem('automatika.apiKey') || ''; } catch (_) { return ''; }
+  try { return localStorage.getItem('autopilot.apiKey') || ''; } catch (_) { return ''; }
 }
 
 function apiKeySet(key) {
   try {
-    if (key) localStorage.setItem('automatika.apiKey', key);
-    else localStorage.removeItem('automatika.apiKey');
+    if (key) localStorage.setItem('autopilot.apiKey', key);
+    else localStorage.removeItem('autopilot.apiKey');
   } catch (_) { /* приватный режим — ключ проживёт до закрытия вкладки */ }
 }
 

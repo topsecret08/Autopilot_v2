@@ -1,5 +1,5 @@
 /*
- * Automatika HMI — Waveshare ESP32-S3-Touch-LCD-7
+ * Autopilot HMI — Waveshare ESP32-S3-Touch-LCD-7
  * LVGL 8.3 + RGB 800x480 + GT911 + CAN/TWAI master (500 kbps, 200 ms poll).
  * Direct LVGL port (no esp_lvgl_adapter) for ESP-IDF 5.3.2 compatibility.
  */
@@ -230,7 +230,7 @@ static void lvgl_task(void *arg)
 
 void app_main(void)
 {
-    ESP_LOGI(TAG, "Automatika HMI starting");
+    ESP_LOGI(TAG, "Autopilot HMI starting");
 
     esp_err_t nvs_err = nvs_flash_init();
     if (nvs_err == ESP_ERR_NVS_NO_FREE_PAGES || nvs_err == ESP_ERR_NVS_NEW_VERSION_FOUND) {

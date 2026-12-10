@@ -15,7 +15,7 @@ Vom Auspacken bis zum ersten Start. Details stehen in
 
 ## 1. Was Sie brauchen
 
-- Ein zusammengebautes Gerät Automatika mit Firmware V2.3.0.
+- Ein zusammengebautes Gerät Autopilot mit Firmware V2.3.0.
 - Ein Telefon oder Laptop mit WLAN 2,4 GHz.
 - Eine geerdete 220-V-Steckdose mit FI-Schutzschalter (RCD).
 - Kühlwasser und Flüssigkeit zur Destillation (mindestens 15 % des Blasenvolumens).
@@ -32,12 +32,12 @@ Vom Auspacken bis zum ersten Start. Details stehen in
 ## 3. Verbindung mit dem WLAN
 
 Beim ersten Start (oder nach einem Zurücksetzen) öffnet das Gerät einen offenen
-Zugangspunkt **`Automatika-Setup`**.
+Zugangspunkt **`Autopilot-Setup`**.
 
-1. Öffnen Sie auf dem Telefon das WLAN und verbinden Sie sich mit `Automatika-Setup`.
+1. Öffnen Sie auf dem Telefon das WLAN und verbinden Sie sich mit `Autopilot-Setup`.
 2. Starten Sie die App **ESP SoftAP Prov** (Espressif, Android/iPhone) oder
    `esp_prov.py` aus ESP-IDF.
-3. Gerät: `Automatika-Setup`, Transport `softap`.
+3. Gerät: `Autopilot-Setup`, Transport `softap`.
 4. Geben Sie SSID und Passwort Ihres Netzes **2,4 GHz** ein.
 5. Warten Sie auf die Erfolgsmeldung. Das Gerät startet das WLAN neu und verbindet sich mit Ihrem Netz.
 
@@ -46,7 +46,7 @@ das Gerät nicht länger als nötig im Einrichtungsmodus an einem belebten Ort.
 
 ## 4. Weboberfläche öffnen
 
-1. Öffnen Sie im Browser `http://automatika.local`
+1. Öffnen Sie im Browser `http://autopilot.local`
    (funktioniert mDNS nicht, verwenden Sie die IP-Adresse aus der Client-Liste des Routers).
 2. Gehen Sie zu **System → API-Schlüssel**.
 3. Drücken Sie **„Erzeugen“**. Der Schlüssel wird erstellt und in diesem Browser gespeichert.
@@ -59,7 +59,7 @@ das Gerät nicht länger als nötig im Einrichtungsmodus an einem belebten Ort.
 
 ## 5. PWA installieren (optional)
 
-1. Öffnen Sie `https://automatika.local`.
+1. Öffnen Sie `https://autopilot.local`.
 2. Bestätigen Sie die Warnung zum selbstsignierten Zertifikat (oder installieren Sie
    `cert.pem` als vertrauenswürdiges Zertifikat — [PWA_INSTALL.md](PWA_INSTALL.md)).
 3. Chrome (Android): Schaltfläche **„Installieren“** in der Kopfzeile oder im Menü →

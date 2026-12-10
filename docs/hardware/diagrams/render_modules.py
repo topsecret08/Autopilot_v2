@@ -164,7 +164,7 @@ def render_i2c() -> Path:
     d = ImageDraw.Draw(img)
 
     header(d, W,
-           "Automatika — подключение готовых модулей (Arduino-стиль)",
+           "Autopilot — подключение готовых модулей (Arduino-стиль)",
            "Часть 1: I2C-шина. ESP32-S3 DevKitC-1 N16R8, пины по main/config.h V1.0.1")
     legend(d, 60, 148, [
         ("5v", "5 В"), ("3v3", "3.3 В"), ("gnd", "GND"),
@@ -309,7 +309,7 @@ def render_io() -> Path:
     d = ImageDraw.Draw(img)
 
     header(d, W,
-           "Automatika — подключение готовых модулей (Arduino-стиль)",
+           "Autopilot — подключение готовых модулей (Arduino-стиль)",
            "Часть 2: дискретные входы/выходы, 1-Wire, шаговик, CAN и питание")
     legend(d, 60, 148, [
         ("out", "выход"), ("in", "вход"), ("can", "CAN"),

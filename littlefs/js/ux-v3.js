@@ -1,4 +1,4 @@
-// Automatika PWA — UX-слой v3.
+// Autopilot PWA — UX-слой v3.
 //
 // Перенесённые идеи из прототипа v3, но только на реальных данных:
 //   * «Почему не стартует» — /api/preflight, /api/hardware и /api/state;
@@ -13,8 +13,8 @@
 // Модуль не импортирует app.js: всё необходимое приходит через init().
 
 const V3_KEYS = {
-  alarm: 'automatika.v3.alarm',
-  level: 'automatika.v3.level'
+  alarm: 'autopilot.v3.alarm',
+  level: 'autopilot.v3.level'
 };
 
 const MODE_CODE = {
@@ -304,7 +304,7 @@ function fireAlarm() {
   ctx.toast('Будильник этапа: ' + stageName);
   if (ctx.ux && ctx.ux.beep) ctx.ux.beep(880, 500);
   if (ctx.ux && ctx.ux.notify) {
-    ctx.ux.notify('Automatika', 'Пора проверить этап: ' + stageName, { critical: false });
+    ctx.ux.notify('Autopilot', 'Пора проверить этап: ' + stageName, { critical: false });
   }
 }
 
@@ -312,7 +312,7 @@ function fireLevel() {
   ctx.toast('Пора проверить уровень в приёмной ёмкости');
   if (ctx.ux && ctx.ux.beep) ctx.ux.beep(660, 400);
   if (ctx.ux && ctx.ux.notify) {
-    ctx.ux.notify('Automatika', 'Проверьте уровень в приёмной ёмкости');
+    ctx.ux.notify('Autopilot', 'Проверьте уровень в приёмной ёмкости');
   }
 }
 
@@ -523,7 +523,7 @@ export function openLabel(run) {
   if (body) {
     body.innerHTML = `
       <div class="v3-label">
-        <div class="v3-label-head">Automatika · этикетка партии</div>
+        <div class="v3-label-head">Autopilot · этикетка партии</div>
         <div class="v3-label-line"><span>Дата</span><strong>${esc(date)}</strong></div>
         <div class="v3-label-line"><span>Режим</span><strong>${esc(modeName)}</strong></div>
         <div class="v3-label-line"><span>Объём</span><strong>${volume} мл</strong></div>

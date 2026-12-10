@@ -6,14 +6,14 @@
 
 Обозначения:
 
-- `HOST` — `automatika.local` или IP устройства;
+- `HOST` — `autopilot.local` или IP устройства;
 - `KEY` — API-ключ (генерируется в Настройках, в коде значения по умолчанию нет);
 - все `POST` — с `-H "Content-Type: application/json"`.
 
 ## 0. Подготовка
 
 ```bash
-export HOST=automatika.local
+export HOST=autopilot.local
 export KEY=<ваш-ключ>
 curl -s http://$HOST/api/health
 ```
@@ -119,7 +119,7 @@ curl -s http://$HOST/api/health
 1. `GET /api/ota` — текущий статус, нет активного обновления.
 2. Проверить размер образа: не больше размера OTA-слота (3 МиБ).
 3. Запустить обновление на тестовый образ:
-   `POST /api/ota/url {"url":"https://<host>/automatika_v2.bin"}`.
+   `POST /api/ota/url {"url":"https://<host>/autopilot_v2.bin"}`.
 4. Дождаться перезагрузки; `GET /api/health` → новая версия.
 5. Проверить, что при неработоспособном образе происходит откат
    (имитируется тестовым образом, который не проходит health-check).
@@ -139,7 +139,7 @@ curl -s http://$HOST/api/health
    - ярлыки «Дашборд», «Журнал», «Настройки» работают;
    - при отключении Wi-Fi показывается offline-страница, затем
      восстанавливается соединение.
-5. DevTools → Application → Cache Storage: кэш `automatika-v294-1`
+5. DevTools → Application → Cache Storage: кэш `autopilot-v294-1`
    содержит оболочку.
 
 ## 12. Регрессия после прошивки

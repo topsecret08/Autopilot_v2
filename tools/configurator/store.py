@@ -6,13 +6,13 @@ import json
 import os
 from pathlib import Path
 
-CONFIG_DIR = Path.home() / ".automatika"
+CONFIG_DIR = Path.home() / ".autopilot"
 CONFIG_PATH = CONFIG_DIR / "configurator.json"
 
 DEFAULT_BUILD = {
-    "repo_url": "https://github.com/topsecret08/automatika_v2.git",
+    "repo_url": "https://github.com/topsecret08/Autopilot_v2.git",
     "branch": "main",
-    "source_dir": str(Path.home() / ".automatika" / "src" / "automatika_v2"),
+    "source_dir": str(Path.home() / ".autopilot" / "src" / "autopilot_v2"),
     "idf_shortcut": "",
 }
 

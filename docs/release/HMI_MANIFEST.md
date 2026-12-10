@@ -1,4 +1,4 @@
-# «Automatika» HMI — состав архива
+# «Autopilot» HMI — состав архива
 
 Дата: 2026-11-25 (обновлено после подтверждения скорости)
 
@@ -19,7 +19,7 @@ ESP32-S3-Touch-LCD-7 (800×480): дерево меню (127 экранов), г�
 - `TZ_GITHUB_MONOREPO.md` — структура монорепозитория, VERSION.json, CI, релизы.
 - `UI_ADAPTATION_800x480.md` — план адаптации, гибридные масштабы, палитра.
 - `docs/user/FIRST_BOOT_HMI.md` — чек-лист первого запуска (RGB, GT911, CAN, TF, safety).
-- `Automatika_chat_2026-11-24.txt`, `conversation.md` — сохранённая переписка.
+- `Autopilot_chat_2026-11-24.txt`, `conversation.md` — сохранённая переписка.
 
 ### Генератор UI (`firmware_hmi/`)
 

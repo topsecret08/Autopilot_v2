@@ -1,4 +1,4 @@
-menu "HMI Automatika"
+menu "HMI Autopilot"
 
     config HMI_SD_DEBUG
         bool "Диагностика SD-карты при старте"

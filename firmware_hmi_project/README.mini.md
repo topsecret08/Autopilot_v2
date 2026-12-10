@@ -8,7 +8,7 @@
 | Файл | Назначение |
 |---|---|
 | `CMakeLists.txt` | Файл сборки CMake. |
-| `partitions.csv` | Automatika HMI - 16MB flash, single factory app |
+| `partitions.csv` | Autopilot HMI - 16MB flash, single factory app |
 | `sdkconfig.defaults` | Настройки ESP-IDF по умолчанию. |
 
 ## Подпапки

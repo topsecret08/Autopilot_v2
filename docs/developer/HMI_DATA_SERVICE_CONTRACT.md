@@ -5,7 +5,7 @@
 Состояние реализации:
 - Мост discovery на контроллере реализован: `/api/storage/status` и настраиваемый `hmi_data_service_base_url`.
 - На HMI реализованы endpoint'ы: `GET /api/hmi-storage/status`, `GET /api/hmi-storage/manifest`, `GET /api/hmi-storage/file?domain=&path=&offset=&len=`, `GET /api/hmi-storage/logs`, `GET /api/hmi-storage/db/export`, `POST /api/hmi-storage/db/backup` и `GET /api/hmi-storage/db/backup/:id`, `GET/POST /api/hmi-storage/wifi`, пошаговые загрузки `POST /api/hmi-storage/upload` и `PUT/POST/DELETE /api/hmi-storage/upload/<id>` (PR #165). Чтение файлов: списки доменов, защита от path traversal, порции ≤16 КБ, заголовки `X-HMI-File-Size`/`X-HMI-Offset`/`X-HMI-Length`, авторизация при заданном ключе, привязка к IP по событию Wi-Fi.
-- Wi-Fi на HMI реализован: STA-креденшелы в NVS (`hmi_wifi`), подключение с повторами и fallback AP `Automatika-HMI-Setup`, `GET/POST /api/hmi-storage/wifi` для статуса/настройки (защищено так же, как сервис). Полноценного captive-портала provisioning пока нет.
+- Wi-Fi на HMI реализован: STA-креденшелы в NVS (`hmi_wifi`), подключение с повторами и fallback AP `Autopilot-HMI-Setup`, `GET/POST /api/hmi-storage/wifi` для статуса/настройки (защищено так же, как сервис). Полноценного captive-портала provisioning пока нет.
 - Мост авторизации контроллер→HMI (bringup): контроллер хранит базовый URL сервиса HMI и необязательный API-ключ в NVS; проба `/api/storage/status` отправляет `Authorization: Bearer <key>`, если ключ задан. HMI поддерживает флаг `auth_required` в NVS; при включённом флаге и отсутствии ключа запросы отклоняются. Производственный поток короткоживущих токенов и ужесточение TLS остаются открытыми вопросами.
 
 ## Контекст
@@ -84,13 +84,13 @@
 |---|---|---|---|
 | Контент | HMI TF | help, lessons, recipes, schemes, calc, images, lang | почти только чтение: manifest + запрос файла |
 | Логи времени исполнения | HMI TF | events.csv, process logs, screenshots | дозапись/чтение, скачивание порциями |
-| История/DB | HMI TF | automatika.db, verify runs/traces, exports | запрос/экспорт порциями, backup/restore |
+| История/DB | HMI TF | autopilot.db, verify runs/traces, exports | запрос/экспорт порциями, backup/restore |
 | Backup конфигурации | HMI TF или скачивание клиентом | cfg.json, secrets по желанию | явный экспорт/импорт |
 | Runtime-конфигурация контроллера | NVS/LFS контроллера | параметры управления, Wi-Fi, состояние калибровок | существующий API контроллера |
 
 ## API сервиса данных HMI (реализованные и целевые endpoint'ы)
 
-Endpoint'ы bulk требуют auth, если в NVS HMI задан `hmi_ds/api_key`. Пока ключ не задан, сервис работает в bringup-режиме (open) и должен использоваться только в доверенной сети. Все ответы включают `storage_owner=hmi_tf`. Первоначальная установка `hmi_ds/api_key`, `auth_req` и `write_enabled` через `POST /api/hmi-storage/wifi` допускается только из локального setup AP `Automatika-HMI-Setup`; после задания ключа любые изменения этих флагов требуют этого ключа.
+Endpoint'ы bulk требуют auth, если в NVS HMI задан `hmi_ds/api_key`. Пока ключ не задан, сервис работает в bringup-режиме (open) и должен использоваться только в доверенной сети. Все ответы включают `storage_owner=hmi_tf`. Первоначальная установка `hmi_ds/api_key`, `auth_req` и `write_enabled` через `POST /api/hmi-storage/wifi` допускается только из локального setup AP `Autopilot-HMI-Setup`; после задания ключа любые изменения этих флагов требуют этого ключа.
 
 - `GET /api/hmi-storage/status` — готовность, точка монтирования, free/total KB, manifest, auth, capabilities (`file_read`, `file_write`, `manifest`, `logs`, `db_export`, `db_backup`, `bulk_transfer`). Реализован.
 - `GET /api/hmi-storage/manifest` — манифесты доменов: количество, версии, хэши. Реализован.

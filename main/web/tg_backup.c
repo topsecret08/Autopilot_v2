@@ -21,7 +21,7 @@
 static const char *TAG = "TG_BACKUP";
 
 #define BACKUP_PATH "/lfs/backup.json"
-#define BOUNDARY    "----AutomatikaBackup7f3a"
+#define BOUNDARY    "----AutopilotBackup7f3a"
 #define RESP_MAX    256
 
 static QueueHandle_t s_q = NULL;
@@ -87,7 +87,7 @@ static bool send_document(void) {
     snprintf(pre_file, sizeof(pre_file),
              "--" BOUNDARY "\r\n"
              "Content-Disposition: form-data; name=\"document\"; "
-             "filename=\"automatika_backup.json\"\r\n"
+             "filename=\"autopilot_backup.json\"\r\n"
              "Content-Type: application/json\r\n\r\n");
 
     char post_file[64];

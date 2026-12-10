@@ -757,7 +757,7 @@ bool skill_token_check_header(httpd_req_t *req);
 ```
 
 Проверка общего токена навыка (X-Skill-Token), заданного в NVS
-(namespace automatika, ключ skill_token). Сравнение — постоянное по
+(namespace autopilot, ключ skill_token). Сравнение — постоянное по
 времени. Пустой токен — эндпоинт закрыт.
 
 ## `main/core/state.h`
@@ -1009,7 +1009,7 @@ esp_err_t mode_heater_set(float pct);
 esp_err_t mdns_service_start(void);
 ```
 
-mDNS: automatika.local, услуги _http._tcp (80), _espressif._tcp.
+mDNS: autopilot.local, услуги _http._tcp (80), _espressif._tcp.
 Запускается задачей wifi_prov после получения IP.
 
 ## `main/net/time_sync.h`
@@ -1491,7 +1491,7 @@ esp_err_t api_check_setup_auth(httpd_req_t *req);
 ```
 
 Проверка для маршрутов настройки: без ключа разрешено только пока поднят
-setup AP (`Automatika-Setup`: нет сохранённых STA-креденшелов или fallback
+setup AP (`Autopilot-Setup`: нет сохранённых STA-креденшелов или fallback
 после неудачного подключения). Вне этого состояния req получает обычную
 проверку X-API-Key.
 
@@ -1508,7 +1508,7 @@ bool api_auth_ws_handshake_ok(httpd_req_t *req);
 ```
 
 Проверка WebSocket-handshake: нужен короткоживущий токен в Sec-WebSocket-Protocol
-("automatika,<token>") или Authorization: Bearer <token>.
+("autopilot,<token>") или Authorization: Bearer <token>.
 
 ```c
 esp_err_t api_reject_unauthorized(httpd_req_t *req);

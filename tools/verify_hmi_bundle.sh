@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Локальные проверки перед push. Запускать из корня клона automatika_v2.
+# Локальные проверки перед push. Запускать из корня клона autopilot_v2.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"

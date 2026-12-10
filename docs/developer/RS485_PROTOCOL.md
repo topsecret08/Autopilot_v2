@@ -1,11 +1,11 @@
-# Протокол HMI CAN (TWAI) — Automatika
+# Протокол HMI CAN (TWAI) — Autopilot
 
 Версия: 2.0
 Статус: актуально (CAN/TWAI, заменяет прежний HMI link)
 
 ## 1. Назначение
 
-Выносной HMI (Waveshare ESP32-S3-Touch-LCD-7, 800×480) подключается к контроллеру Automatika по **CAN 2.0A (TWAI)** через трансиверы TJA1051.
+Выносной HMI (Waveshare ESP32-S3-Touch-LCD-7, 800×480) подключается к контроллеру Autopilot по **CAN 2.0A (TWAI)** через трансиверы TJA1051.
 
 HMI — только панель отображения/управления. Safety, PID, нагрев 220 В, клапаны, E-STOP и процессная логика остаются на контроллере.
 

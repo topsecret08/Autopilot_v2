@@ -1,6 +1,6 @@
 # CLI и конфигуратор
 
-`tools/automatika_cli.py` — кроссплатформенная утилита без внешних
+`tools/autopilot_cli.py` — кроссплатформенная утилита без внешних
 зависимостей: HTTP через стандартную библиотеку, поиск устройства по mDNS,
 опциональное окно на Tkinter.
 
@@ -9,50 +9,50 @@
 Ничего устанавливать не нужно, кроме Python 3.9+:
 
 ```bash
-python tools/automatika_cli.py --help
+python tools/autopilot_cli.py --help
 ```
 
 ## Поиск устройства
 
 ```bash
-python tools/automatika_cli.py discover
+python tools/autopilot_cli.py discover
 ```
 
-Утилита сначала пробует системное разрешение `automatika.local`, затем
+Утилита сначала пробует системное разрешение `autopilot.local`, затем
 отправляет mDNS A-запрос в группу `224.0.0.251` и проверяет найденные
 адреса через `GET /api/health`.
 
 ## Настройки
 
-Хост и ключ хранятся в `~/.automatika.json`:
+Хост и ключ хранятся в `~/.autopilot.json`:
 
 ```bash
-python tools/automatika_cli.py config --set-host 192.168.1.50 --set-key KEY
+python tools/autopilot_cli.py config --set-host 192.168.1.50 --set-key KEY
 ```
 
 Переменные окружения имеют приоритет:
 
 ```bash
-export AUTOMATIKA_HOST=automatika.local
-export AUTOMATIKA_API_KEY=...
+export AUTOPILOT_HOST=autopilot.local
+export AUTOPILOT_API_KEY=...
 ```
 
 ## Команды
 
 ```bash
 # состояние
-python tools/automatika_cli.py health
-python tools/automatika_cli.py state
-python tools/automatika_cli.py safety
+python tools/autopilot_cli.py health
+python tools/autopilot_cli.py state
+python tools/autopilot_cli.py safety
 
 # управление
-python tools/automatika_cli.py power 40
-python tools/automatika_cli.py power auto
-python tools/automatika_cli.py start distill
-python tools/automatika_cli.py stop
+python tools/autopilot_cli.py power 40
+python tools/autopilot_cli.py power auto
+python tools/autopilot_cli.py start distill
+python tools/autopilot_cli.py stop
 
 # сброс аварии (те же проверки, что в API)
-python tools/automatika_cli.py safety --reset
+python tools/autopilot_cli.py safety --reset
 ```
 
 `health` не требует ключа. Остальные команды отправляют `X-API-Key`, если
@@ -61,7 +61,7 @@ python tools/automatika_cli.py safety --reset
 ## Окно конфигуратора
 
 ```bash
-python tools/automatika_cli.py gui
+python tools/autopilot_cli.py gui
 ```
 
 Доступны поля «Устройство» и «API-ключ», кнопки поиска, health, старт,

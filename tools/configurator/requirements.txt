@@ -1,5 +1,5 @@
-# Зависимости конфигуратора Automatika (Windows, Linux, macOS).
-# Версии закреплены: esptool (GPL-2.0) входит в Automatika.exe, см. docs/legal/LEGAL_REVIEW.md.
+# Зависимости конфигуратора Autopilot (Windows, Linux, macOS).
+# Версии закреплены: esptool (GPL-2.0) входит в Autopilot.exe, см. docs/legal/LEGAL_REVIEW.md.
 pyserial==3.5
 esptool==5.6.0
 tksvg==0.7.4
