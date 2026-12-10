@@ -13,6 +13,7 @@
 
 #include "ui_fonts.h"
 #include "ui_futuristic.h"
+#include "ui_custom_layout.h"
 #include "ui_generated.h"
 #include "ui_gen_content.h"
 #include "ui_layout.h"
@@ -34,6 +35,7 @@
 #define ACT_BACK    2
 #define ACT_FORWARD 3
 #define ACT_SHADE   4
+#define ACT_CUSTOM  5
 #define ACT_SHIFT   12
 
 static lv_obj_t *s_attached;
@@ -126,6 +128,18 @@ static void action_cb(lv_event_t *e)
         close_overlays();
         shade_open();
         break;
+    case ACT_CUSTOM: {
+        close_overlays();
+        int m = ui_custom_layout_start_mode();
+        if (m >= 0) {
+            ui_nav_show((ui_target_t){ UI_TARGET_CUSTOM, (uint16_t)m });
+        } else {
+            int st = ui_gen_find("settings");
+            ui_nav_show((ui_target_t){ UI_TARGET_GEN,
+                (uint16_t)(st >= 0 ? st : UI_GEN_MAIN) });
+        }
+        break;
+    }
     default:
         break;
     }
@@ -284,7 +298,7 @@ static void shade_open(void)
         const char *cap;
         uint8_t kind;
         uint16_t id;
-    } items[5] = {
+    } items[6] = {
         {LV_SYMBOL_PLAY,     "Дашборд",     UI_TARGET_GEN, (uint16_t)dash},
         {LV_SYMBOL_WARNING,  "Аварии",      UI_TARGET_GEN,
             (uint16_t)(alarms >= 0 ? alarms : UI_GEN_MAIN)},
@@ -293,6 +307,7 @@ static void shade_open(void)
         {LV_SYMBOL_SETTINGS, "Оборудование", UI_TARGET_GEN,
             (uint16_t)(equipment >= 0 ? equipment : UI_GEN_MAIN)},
         {LV_SYMBOL_DRIVE,    "Система",     UI_TARGET_GEN, UI_GEN_SYSTEM},
+        {LV_SYMBOL_IMAGE,    "Моя схема",   ACT_CUSTOM, 0},
     };
     const int n = (int)(sizeof(items) / sizeof(items[0]));
     const int per_row = 5;
@@ -308,6 +323,10 @@ static void shade_open(void)
                 lv_obj_set_height(sp, LV_PCT(100));
                 lv_obj_set_style_bg_opa(sp, LV_OPA_TRANSP, 0);
                 lv_obj_set_style_border_width(sp, 0, 0);
+                continue;
+            }
+            if (items[i].kind == ACT_CUSTOM) {
+                make_action_btn(row, items[i].sym, items[i].cap, ACT_CUSTOM, 0);
                 continue;
             }
             s_targets[s_targets_n] = (ui_target_t){ items[i].kind, items[i].id };

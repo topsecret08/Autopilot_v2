@@ -21,3 +21,7 @@ void ui_state_note_screen(ui_gen_screen_t id);
 ui_gen_screen_t ui_state_start_screen(void);
 ui_gen_screen_t ui_state_alarms_screen(void);
 bool ui_state_settings_swipe(int delta);
+
+/* Пользовательский экран режима: NVS ui/screen_<mode> (пусто = дашборд). */
+void ui_state_layout_store(int mode, const char *name);
+void ui_state_mode_select(int mode);

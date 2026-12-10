@@ -15,6 +15,7 @@ idf_component_register(
         "ui/ui_futuristic.c"
         "ui/ui_generated.c"
         "ui/ui_gen_content.c"
+        "ui/ui_custom_layout.c"
         "ui/ui_nav.c"
         "ui/ui_gestures.c"
         "ui/ui_docs.c"

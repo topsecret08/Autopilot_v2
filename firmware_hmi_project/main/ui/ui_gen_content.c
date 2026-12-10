@@ -45,6 +45,7 @@
 #include "hmi_wifi_reserve.h"
 #include "ui_fonts.h"
 #include "ui_futuristic.h"
+#include "ui_custom_layout.h"
 #include "ui_layout.h"
 #include "ui_metrics.h"
 #include "ui_nav.h"
@@ -130,7 +131,7 @@ static int s_eq_test_ch = -1;
  * spi_flash на время записи отключает кэш → assert
  * esp_task_stack_is_sane_cache_disabled(). Все сохранения уходят в очередь,
  * пишет отдельная задача с внутренним стеком. */
-enum { UI_ST_SCREEN = 1, UI_ST_MODE, UI_ST_EQ, UI_ST_RECIPE };
+enum { UI_ST_SCREEN = 1, UI_ST_MODE, UI_ST_EQ, UI_ST_RECIPE, UI_ST_LAYOUT };
 
 typedef struct {
     uint8_t kind;
@@ -179,6 +180,15 @@ static void ui_state_worker(void *arg)
                 char key[16];
                 snprintf(key, sizeof(key), "recipe_%d", j.mode);
                 nvs_set_str(h, key, j.recipe);
+                nvs_commit(h);
+                nvs_close(h);
+            }
+        } else if (j.kind == UI_ST_LAYOUT) {
+            if (j.mode >= 0 && nvs_open("ui", NVS_READWRITE, &h) == ESP_OK) {
+                char key[16];
+                snprintf(key, sizeof(key), "screen_%d", j.mode);
+                if (j.recipe[0]) nvs_set_str(h, key, j.recipe);
+                else nvs_erase_key(h, key);
                 nvs_commit(h);
                 nvs_close(h);
             }
@@ -302,6 +312,31 @@ void ui_state_note_screen(ui_gen_screen_t id)
     ui_state_post(&j);
 }
 
+/* Выбор пользовательского экрана для режима (NVS ui/screen_<mode>).
+ * Пустая строка — вернуть штатный дашборд. */
+void ui_state_layout_store(int mode, const char *name)
+{
+    if (mode < 0 || mode > 8) return;
+    ui_state_job_t j = { .kind = UI_ST_LAYOUT, .mode = (int8_t)mode };
+    snprintf(j.recipe, sizeof(j.recipe), "%s", name ? name : "");
+    ui_state_post(&j);
+}
+
+/* Действие «Выбрать режим» с пользовательского экрана. */
+void ui_state_mode_select(int mode)
+{
+    if (mode < 0 || mode > 8) return;
+    ui_mode_store(mode);
+    char sid[40];
+    snprintf(sid, sizeof(sid), "work_%s", mode_suffix(mode));
+    int id = ui_gen_find(sid);
+    if (id < 0) {
+        snprintf(sid, sizeof(sid), "dash_%s", mode_suffix(mode));
+        id = ui_gen_find(sid);
+    }
+    if (id >= 0) ui_nav_show((ui_target_t){ UI_TARGET_GEN, (uint16_t)id });
+}
+
 ui_gen_screen_t ui_state_start_screen(void)
 {    uint16_t id = UI_GEN_MAIN;
     nvs_handle_t h;
@@ -337,7 +372,7 @@ bool ui_state_settings_swipe(int delta)
 {
     if (!s_ctx || s_ctx->id != UI_GEN_SETTINGS || !s_ctx->content)
         return false;
-    int tab = ((int)s_ctx->tab + delta + 4) % 4;
+    int tab = ((int)s_ctx->tab + delta + 5) % 5;
     settings_show(s_ctx, tab);
     return true;
 }
@@ -758,6 +793,15 @@ static void nav_cb(lv_event_t *e)
     const char *name = ui_gen_id_name(target);
     if (name && strncmp(name, "mode_", 5) == 0)
         ui_mode_store(mode_from_suffix(name));
+    /* Если для режима выбран пользовательский экран — «Дашборд» открывает его. */
+    if (name && strncmp(name, "dash_", 5) == 0) {
+        int m = mode_from_suffix(name);
+        char lay[40];
+        if (ui_custom_layout_name(m, lay, sizeof(lay))) {
+            ui_nav_show((ui_target_t){ UI_TARGET_CUSTOM, (uint16_t)m });
+            return;
+        }
+    }
     ui_nav_show((ui_target_t){ UI_TARGET_GEN, (uint16_t)target });
 }
 
@@ -2547,11 +2591,11 @@ static lv_obj_t *create_limits(ui_gen_screen_t id)
 
 /* ======================= настройка режима: вкладки (B2) ======================= */
 
-static lv_obj_t *s_tab_btn[4];
+static lv_obj_t *s_tab_btn[5];
 
 static void settings_tab_style(int active)
 {
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 5; i++) {
         if (!s_tab_btn[i]) continue;
         bool on = (i == active);
         /* Как в макете: активная вкладка — тёмная карточка с циановой
@@ -2571,8 +2615,7 @@ static void settings_tab_style(int active)
     }
 }
 
-static void recipes_fill(screen_ctx_t *c, lv_obj_t *body)
-{
+static void recipes_fill(screen_ctx_t *c, lv_obj_t *body){
     int l = ui_gen_find("recipe_load");
     int s = ui_gen_find("recipe_save");
     int o = ui_gen_find("recipe_io");
@@ -2591,6 +2634,75 @@ static void recipes_fill(screen_ctx_t *c, lv_obj_t *body)
     lv_obj_set_width(hint, LV_PCT(100));
     lv_label_set_long_mode(hint, LV_LABEL_LONG_WRAP);
     c->status = ui_fut_label(body, "Рецепты режима", &cyr_12, C_MUTED);
+    lv_obj_set_width(c->status, LV_PCT(100));
+}
+
+/* ---------- вкладка «ЭКРАН»: выбор пользовательской схемы для режима ---------- */
+
+static char s_screen_choices[16][64];
+
+static void on_screen_choice(lv_event_t *e)
+{
+    int v = (int)(intptr_t)lv_event_get_user_data(e);
+    int mode = v >> 8;
+    int idx = v & 0xFF;
+    const char *name = idx ? s_screen_choices[idx - 1] : "";
+    ui_state_layout_store(mode, name);
+    set_status("Экран режима: %s. Применится при следующем открытии.",
+               idx ? name : "штатный дашборд");
+}
+
+static void screen_choice_row(lv_obj_t *list, const char *title, bool active,
+                              int mode, int idx)
+{
+    lv_obj_t *b = lv_btn_create(list);
+    lv_obj_set_width(b, LV_PCT(100));
+    lv_obj_set_height(b, 44);
+    lv_obj_set_style_radius(b, 10, 0);
+    lv_obj_set_style_bg_color(b, lv_color_hex(active ? UI_HMI_PANEL_BG
+                                                     : UI_HMI_TILE_BG), 0);
+    lv_obj_set_style_border_color(b, lv_color_hex(active ? UI_NEON_BLUE
+                                                         : UI_HMI_BORDER), 0);
+    lv_obj_set_style_border_width(b, active ? 2 : 1, 0);
+    lv_obj_add_event_cb(b, on_screen_choice, LV_EVENT_CLICKED,
+                        (void *)(intptr_t)((mode << 8) | idx));
+    lv_obj_t *l = ui_fut_label(b, title, &cyr_14, active ? C_CYAN : C_WHITE);
+    lv_obj_align(l, LV_ALIGN_LEFT_MID, 8, 0);
+    if (active) {
+        lv_obj_t *m = ui_fut_label(b, "ВЫБРАН", &cyr_12, C_CYAN);
+        lv_obj_align(m, LV_ALIGN_RIGHT_MID, -8, 0);
+    }
+}
+
+static void screen_fill(screen_ctx_t *c, lv_obj_t *body)
+{
+    int mode = c->mode;
+    char cur[40] = "";
+    bool has = ui_custom_layout_name(mode, cur, sizeof(cur));
+
+    lv_obj_t *hint = ui_fut_label(body,
+        "Что открывать для этого режима. Схемы лежат на карте в layouts/ "
+        "(конструктор: tools/hmi_designer). Если SD нет — всегда штатный дашборд.",
+        &cyr_12, C_MUTED);
+    lv_obj_set_width(hint, LV_PCT(100));
+    lv_label_set_long_mode(hint, LV_LABEL_LONG_WRAP);
+
+    screen_choice_row(body, "Штатный дашборд", !has, mode, 0);
+
+    int n = ui_custom_layout_list(s_screen_choices, 16);
+    if (n == 0) {
+        lv_obj_t *l = ui_fut_label(body, "На карте нет схем (layouts/)",
+                                   &cyr_14, C_MUTED);
+        lv_obj_set_width(l, LV_PCT(100));
+        lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+    }
+    for (int i = 0; i < n; i++) {
+        bool active = has && strcmp(cur, s_screen_choices[i]) == 0;
+        screen_choice_row(body, s_screen_choices[i], active, mode, i + 1);
+    }
+
+    c->status = ui_fut_label(body, has ? "Выбрана своя схема" : "Штатный дашборд",
+                             &cyr_12, C_MUTED);
     lv_obj_set_width(c->status, LV_PCT(100));
 }
 
@@ -2619,6 +2731,12 @@ static void settings_show(screen_ctx_t *c, int tab)
         c->timer = lv_timer_create(equipment_tick, 1000, c);
         break;
     case 3:
+        limits_fill(c, c->content);
+        c->timer = lv_timer_create(limits_tick, 500, c);
+        break;
+    case 4:
+        screen_fill(c, c->content);
+        break;
     default:
         limits_fill(c, c->content);
         c->timer = lv_timer_create(limits_tick, 500, c);
@@ -2640,10 +2758,10 @@ static lv_obj_t *create_settings(ui_gen_screen_t id)
     if (!c) return NULL;
 
     lv_obj_t *bar = tile_row(body, 38);
-    static const char *names[4] = {
-        "ПАРАМЕТРЫ", "РЕЦЕПТЫ", "ОБОРУДОВАНИЕ", "ПРЕДЕЛЫ"
+    static const char *names[5] = {
+        "ПАРАМЕТРЫ", "РЕЦЕПТЫ", "ОБОРУДОВАНИЕ", "ПРЕДЕЛЫ", "ЭКРАН"
     };
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 5; i++) {
         lv_obj_t *b = lv_btn_create(bar);
         lv_obj_set_flex_grow(b, 1);
         lv_obj_set_height(b, 38);
