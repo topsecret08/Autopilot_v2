@@ -363,6 +363,7 @@ function switchMode(i) {
   renderAll();
   updateModeBar();
   updateHistoryButtons();
+  if (!state.tabs[i].undo.length) pushHistory();
   setStatus('Режим: ' + MODE_TABS[i].name + ' · ' + state.tabs[i].name + '.json');
 }
 
@@ -2461,6 +2462,7 @@ function applyTemplate(which) {
   const tpl = which === 'beer' ? templateBeer() : templateDistill();
   if (!confirm('Заменить текущий режим шаблоном «' +
     (which === 'beer' ? 'Пивоварня' : 'Дистилляция') + '»?')) return;
+  pushHistory();
   tpl.name = currentTab().name;
   state.layout.canvas = tpl.canvas;
   state.layout.layers = tpl.layers;
