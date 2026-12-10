@@ -52,6 +52,14 @@ EXTRA = [
      "ROUTE_POLICY_KEY", "RL_BUCKET_API"),
     ("/api/diag/safety", "HTTP_GET", "h_diag_safety", "ROUTE_POLICY_KEY",
      "RL_BUCKET_API"),
+    ("/api/push/vapid", "HTTP_GET", "h_vapid", "ROUTE_POLICY_READ",
+     "RL_BUCKET_API"),
+    ("/api/push/subscribe", "HTTP_POST", "h_subscribe", "ROUTE_POLICY_KEY",
+     "RL_BUCKET_API"),
+    ("/api/push/unsubscribe", "HTTP_POST", "h_unsubscribe", "ROUTE_POLICY_KEY",
+     "RL_BUCKET_API"),
+    ("/api/push/test", "HTTP_POST", "h_test", "ROUTE_POLICY_KEY",
+     "RL_BUCKET_API"),
 ]
 
 

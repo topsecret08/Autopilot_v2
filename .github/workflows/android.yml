@@ -13,6 +13,10 @@ on:
         description: "Тег релиза, в который прикрепить APK (например v2.3.0). Пусто — только artifact."
         required: false
         default: ""
+      ref:
+        description: "Git ref для сборки (ветка/тег/SHA). Пусто — main при указанном теге, иначе текущий ref."
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -24,10 +28,27 @@ jobs:
     env:
       HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
     steps:
+      - name: Resolve build ref
+        id: build_ref
+        shell: bash
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_REF: ${{ inputs.ref }}
+        run: |
+          ref="$INPUT_REF"
+          if [ -z "$ref" ]; then
+            if [ -n "$INPUT_TAG" ]; then
+              ref="refs/heads/main"
+            else
+              ref="$GITHUB_REF"
+            fi
+          fi
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+
       - name: Checkout
         uses: actions/checkout@v5
         with:
-          ref: ${{ inputs.tag != '' && format('refs/tags/{0}', inputs.tag) || github.ref }}
+          ref: ${{ steps.build_ref.outputs.ref }}
 
       - name: Setup Java
         uses: actions/setup-java@v4

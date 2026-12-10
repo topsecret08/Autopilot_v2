@@ -80,7 +80,7 @@ CH34x/CP210x (или USB-JTAG). Если плата программируетс
 В PowerShell:
 
 ```powershell
-Get-FileHash .\Automatika-v1.2.0.exe -Algorithm SHA256
+Get-FileHash .\Automatika-v2.3.0.exe -Algorithm SHA256
 ```
 
 Сравните строку `Hash` с первой колонкой в `SHA256SUMS-app.txt`. Они должны

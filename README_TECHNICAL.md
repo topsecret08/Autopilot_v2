@@ -203,7 +203,7 @@
 
 ### Вариант A. Windows-конфигуратор (рекомендуется)
 
-1. Скачайте `Automatika-v1.2.0.exe` из
+1. Скачайте `Automatika-v2.3.0.exe` из
    [страницы релизов](https://github.com/topsecret08/automatika_v2/releases/latest).
 2. Подключите плату по USB.
 3. Откройте конфигуратор, нажмите **Найти плату**.

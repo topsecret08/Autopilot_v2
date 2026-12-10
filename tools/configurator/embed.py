@@ -109,7 +109,9 @@ def start_designer_server(root: Path | None = None) -> tuple[ThreadingHTTPServer
     module.BACKUPS = data / "layout_backups"
     module.APPARATUS = data / "apparatus"
     module.LIBRARY = data / "library"
-    module.PARTS_SOURCE = Path(os.environ.get("HMI_PARTS_SOURCE", ""))
+    source = os.environ.get("HMI_PARTS_SOURCE", "").strip()
+    module.PARTS_SOURCE = (Path(source) if source
+                           else data / "no-parts-source")
     if hasattr(module, "Handler"):
         module.Handler.log_message = lambda *args, **kwargs: None
     _DESIGNER_MODULE = module

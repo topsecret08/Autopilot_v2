@@ -28,8 +28,8 @@ from .theme import (ACCENT, ACCENT_HOVER, BG, BORDER, BUTTON_HOVER, CARD, CARD_A
 ICON_PATH = (Path(sys._MEIPASS) / "tools" if getattr(sys, "frozen", False)
              else Path(__file__).resolve().parent.parent) / "automatika.ico"
 
-# Один список полей на всё приложение: страница «Параметры» правит их,
-# страница «Первичная настройка» — только регулятор. Дублей нет.
+# Один список полей на всё приложение: используется экспортом/импортом
+# настроек; отдельной страницы «Параметры» больше нет.
 CONTROL_FIELDS = [
     ("ctrl_mode", "Режим управления", "0"),
     ("out_dev", "Устройство отбора (0 valve / 1 pump)", "0"),
