@@ -112,6 +112,18 @@ def apply_theme(root: tk.Misc) -> None:
     style.configure("TProgressbar", background=ACCENT, troughcolor=CARD,
                     bordercolor=BORDER, lightcolor=ACCENT, darkcolor=ACCENT)
 
+    style.configure("Treeview", background=INPUT_BG, fieldbackground=INPUT_BG,
+                    foreground=TEXT, bordercolor=BORDER, borderwidth=0,
+                    rowheight=26)
+    style.map("Treeview",
+              background=[("selected", ACCENT)],
+              foreground=[("selected", ON_ACCENT)])
+    style.configure("Treeview.Heading", background=CARD_ALT, foreground=MUTED,
+                    relief="flat", bordercolor=BORDER, padding=6)
+    style.map("Treeview.Heading",
+              background=[("active", SURFACE_HOVER)],
+              foreground=[("active", TEXT)])
+
     style.configure("Vertical.TScrollbar", background=CARD_ALT,
                     troughcolor=BG, bordercolor=BG, arrowcolor=MUTED, width=10)
     style.map("Vertical.TScrollbar", background=[("active", BORDER_STRONG)])

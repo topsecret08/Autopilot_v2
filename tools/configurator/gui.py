@@ -2,23 +2,28 @@
 
 from __future__ import annotations
 
+import csv
+import datetime
+import json
 import os
 import sys
 import threading
+import time
 import tkinter as tk
+import webbrowser
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from . import (appupdate, i18n, release, settings_file, source_build, storage,
-               store, usb)
+from . import (appupdate, embed, i18n, release, settings_file, source_build,
+               storage, store, usb)
 from .i18n import t
 from .version import APP_VERSION
 from .param_step import adjust_text
 from .core import DeviceClient, DeviceError, file_sha256
 from .theme import (ACCENT, ACCENT_HOVER, BG, BORDER, BUTTON_HOVER, CARD, CARD_ALT, CONTROL_BG,
                     DANGER, DANGER_CONTAINER, DANGER_HOVER, FONT_FAMILY, INPUT_BG, MONO_FALLBACK,
-                    MUTED, ON_ACCENT, ON_DANGER_CONTAINER, SIDEBAR, SIDEBAR_ACTIVE, SUCCESS, TEXT,
-                    WARNING, apply_theme, card)
+                    MUTED, ON_ACCENT, ON_DANGER_CONTAINER, SIDEBAR, SIDEBAR_ACTIVE, SUBTLE, SUCCESS,
+                    TEXT, WARNING, apply_theme, card)
 
 ICON_PATH = (Path(sys._MEIPASS) / "tools" if getattr(sys, "frozen", False)
              else Path(__file__).resolve().parent.parent) / "automatika.ico"
@@ -152,11 +157,28 @@ class App(tk.Tk):
         self.monitor_after = None
         self.monitor_enabled = tk.BooleanVar(value=False)
         self.monitor_power = tk.StringVar(value="0")
+        # Скрытый набор control-полей: используется экспортом/импортом настроек.
+        self.param_vars = self._field_vars("param_vars", CONTROL_FIELDS)
+        self.device_auto = tk.BooleanVar(value=False)
+        self.device_after = None
+        self.events_auto = tk.BooleanVar(value=True)
+        self.events_after = None
+        self.events_level = tk.StringVar(value="Все")
+        self.events_query = tk.StringVar()
+        self.events_rows: dict[str, dict] = {}
+        self._lua_server = None
+        self._designer_server = None
+        self._designer_url = ""
+        self._lua_url = ""
+        self._tool_frames: dict[str, tk.Frame] = {}
+        self.current_page = "quick"
 
         self.client = DeviceClient(self.host_var.get(), self.key_var.get())
         self._pages: dict[str, tk.Frame] = {}
         self._nav_buttons: dict[str, tk.Button] = {}
+        self._web_panels: dict[str, embed.WebPanel] = {}
         self._build()
+        self.protocol("WM_DELETE_WINDOW", self._on_close)
         self.after(800, self._check_update)
 
     # ------------------------------------------------------------------
@@ -206,6 +228,7 @@ class App(tk.Tk):
             child.destroy()
         self._pages = {}
         self._nav_buttons = {}
+        self._web_panels = {}
         root = tk.Frame(self, bg=BG)
         root.pack(fill="both", expand=True)
 
@@ -227,51 +250,68 @@ class App(tk.Tk):
 
     def _build_sidebar(self) -> None:
         brand = tk.Frame(self.sidebar, bg=SIDEBAR)
-        brand.pack(fill="x", padx=16, pady=(20, 16))
+        brand.pack(fill="x", padx=18, pady=(20, 14))
         tk.Label(brand, text="Automatika", bg=SIDEBAR, fg=TEXT,
-                 font=_font(16, "bold")).pack(anchor="w")
-        tk.Label(brand, text=t("Конфигуратор устройства"), bg=SIDEBAR, fg=MUTED,
+                 font=_font(17, "bold")).pack(anchor="w")
+        tk.Label(brand, text=t("Панель управления"), bg=SIDEBAR, fg=MUTED,
                  font=_font(9)).pack(anchor="w", pady=(2, 0))
 
-        tk.Frame(self.sidebar, bg=BORDER, height=1).pack(fill="x", padx=12, pady=(0, 12))
+        tk.Frame(self.sidebar, bg=BORDER, height=1).pack(fill="x", padx=14, pady=(0, 10))
 
         nav = tk.Frame(self.sidebar, bg=SIDEBAR)
         nav.pack(fill="x", padx=10)
         items = [
-            ("quick", "Быстрый старт", "zap"),
-            ("monitor", "Мониторинг", "monitor"),
-            ("device", "Устройство", "cpu"),
-            ("setup", "Первичная настройка", "settings"),
-            ("firmware", "Прошивка", "upload"),
-            ("source", "Сборка из исходников", "zap"),
-            ("params", "Параметры", "sliders-horizontal"),
-            ("events", "События", "scroll-text"),
+            (t("Работа"), [
+                ("quick", "Обзор", "play"),
+                ("monitor", "Мониторинг", "monitor"),
+                ("events", "События", "scroll-text"),
+            ]),
+            (t("Устройство"), [
+                ("device", "Устройство", "cpu"),
+                ("setup", "Настройки", "settings"),
+                ("firmware", "Прошивка", "upload"),
+                ("source", "Сборка", "refresh-cw"),
+            ]),
+            (t("Инструменты"), [
+                ("lua", "Lua-скрипты", "scroll-text"),
+                ("designer", "Экраны HMI", "monitor"),
+            ]),
         ]
-        for key, label, icon in items:
-            btn = tk.Button(nav, text=f"  {t(label)}", anchor="w", relief="flat", bd=0,
-                            bg=SIDEBAR, fg=MUTED, activebackground=SIDEBAR_ACTIVE,
-                            activeforeground=TEXT, font=_font(10),
-                            padx=12, pady=10, cursor="hand2", compound="left",
-                            command=lambda k=key: self.show_page(k))
-            self._set_icon(btn, icon, size=18)
-            btn._icon_name = icon
-            btn.pack(fill="x", pady=2)
-            self._nav_buttons[key] = btn
+        for title, rows in items:
+            tk.Label(nav, text=title.upper(), bg=SIDEBAR, fg=SUBTLE,
+                     font=_font(8, "bold")).pack(anchor="w", padx=10, pady=(10, 4))
+            for key, label, icon in rows:
+                btn = tk.Button(nav, text=f"  {label}", anchor="w", relief="flat", bd=0,
+                                bg=SIDEBAR, fg=MUTED, activebackground=CARD_ALT,
+                                activeforeground=TEXT, font=_font(10),
+                                padx=10, pady=9, cursor="hand2", compound="left",
+                                command=lambda k=key: self.show_page(k))
+                self._set_icon(btn, icon, size=17)
+                btn._icon_name = icon
+                btn.pack(fill="x", pady=1)
+                btn.bind("<Enter>", lambda _e, b=btn: b.configure(bg=CARD_ALT))
+                btn.bind("<Leave>", lambda _e, b=btn, k=key: b.configure(
+                    bg=CARD_ALT if self.current_page == k else SIDEBAR))
+                self._nav_buttons[key] = btn
 
         bottom = tk.Frame(self.sidebar, bg=SIDEBAR)
-        bottom.pack(side="bottom", fill="x", padx=16, pady=16)
-        tk.Label(bottom, text="USB / Wi-Fi / OTA", bg=SIDEBAR, fg=MUTED,
+        bottom.pack(side="bottom", fill="x", padx=16, pady=14)
+        tk.Label(bottom, text=t("USB / Wi-Fi / OTA"), bg=SIDEBAR, fg=MUTED,
                  font=_font(9)).pack(anchor="w")
+        lang_row = tk.Frame(bottom, bg=SIDEBAR)
+        lang_row.pack(fill="x", pady=(6, 0))
+        for code, code_label in i18n.LANGUAGE_LABELS.items():
+            self._lang_btn(lang_row, code, code_label).pack(side="left", padx=(0, 4))
 
     def _build_topbar(self) -> None:
         top = tk.Frame(self.main, bg=BG)
-        top.pack(fill="x", padx=24, pady=(20, 8))
+        top.pack(fill="x", padx=24, pady=(18, 6))
         conn = card(top)
         conn.pack(fill="x")
         inner = tk.Frame(conn, bg=CARD)
-        inner.pack(fill="x", padx=16, pady=14)
+        inner.pack(fill="x", padx=16, pady=12)
 
-        tk.Label(inner, text=t("Устройство"), bg=CARD, fg=MUTED, font=_font(9)).grid(row=0, column=0, sticky="w")
+        tk.Label(inner, text=t("Адрес устройства"), bg=CARD, fg=MUTED, font=_font(9)).grid(row=0, column=0, sticky="w")
         tk.Label(inner, text=t("API-ключ"), bg=CARD, fg=MUTED, font=_font(9)).grid(row=0, column=1, sticky="w", padx=(12, 0))
 
         host_entry = tk.Entry(inner, textvariable=self.host_var, bg=CONTROL_BG, fg=TEXT,
@@ -289,27 +329,44 @@ class App(tk.Tk):
         self._btn(actions, t("Подключить"), self.refresh_device, accent=True, icon="play").pack(side="left")
 
         opts = tk.Frame(inner, bg=CARD)
-        opts.grid(row=2, column=0, columnspan=3, sticky="w", pady=(10, 0))
+        opts.grid(row=2, column=0, columnspan=3, sticky="w", pady=(8, 0))
         tk.Checkbutton(opts, text=t("Проверять TLS"), variable=self.verify_tls,
                        bg=CARD, fg=MUTED, selectcolor=CONTROL_BG, activebackground=CARD,
                        activeforeground=TEXT, highlightthickness=0, font=_font(9)).pack(side="left")
-        tk.Label(opts, text=t("Язык"), bg=CARD, fg=MUTED,
-                 font=_font(9)).pack(side="left", padx=(18, 6))
-        for code, code_label in i18n.LANGUAGE_LABELS.items():
-            self._lang_btn(opts, code, code_label).pack(side="left", padx=(0, 4))
         inner.columnconfigure(0, weight=3)
         inner.columnconfigure(1, weight=2)
 
         status_row = tk.Frame(self.main, bg=BG)
-        status_row.pack(fill="x", padx=24, pady=(0, 8))
+        status_row.pack(fill="x", padx=26, pady=(2, 0))
         self.status_dot = tk.Label(status_row, text="●", bg=BG, fg=MUTED, font=_font(10))
         self.status_dot.pack(side="left")
         tk.Label(status_row, textvariable=self.status_var, bg=BG, fg=MUTED,
                  font=_font(9)).pack(side="left", padx=(6, 0))
 
+        header = tk.Frame(self.main, bg=BG)
+        header.pack(fill="x", padx=24, pady=(14, 0))
+        self.page_title_var = tk.StringVar(value=t("Обзор"))
+        self.page_sub_var = tk.StringVar(value="")
+        tk.Label(header, textvariable=self.page_title_var, bg=BG, fg=TEXT,
+                 font=_font(20, "bold")).pack(anchor="w")
+        tk.Label(header, textvariable=self.page_sub_var, bg=BG, fg=MUTED,
+                 font=_font(10)).pack(anchor="w", pady=(2, 0))
+
+    PAGE_META = {
+        "quick": ("Обзор", "Состояние подключения, обновление прошивки и журнал."),
+        "monitor": ("Мониторинг", "Телеметрия и команды в реальном времени."),
+        "events": ("События", "Журнал устройства: фильтры, поиск и экспорт."),
+        "device": ("Устройство", "Связь, процесс, безопасность и хранилище."),
+        "setup": ("Настройки", "Wi-Fi, MQTT, Telegram, карта и файл настроек."),
+        "firmware": ("Прошивка", "Обновление по Wi-Fi (OTA)."),
+        "source": ("Сборка", "Исходники, сборка контроллера и HMI-панели."),
+        "lua": ("Lua-скрипты", "Конструктор блоков и файлы .lua."),
+        "designer": ("Экраны HMI", "Конструктор экранов и аппарата внутри приложения."),
+    }
+
     def _build_pages(self) -> None:
         container = tk.Frame(self.main, bg=BG)
-        container.pack(fill="both", expand=True, padx=24, pady=(0, 20))
+        container.pack(fill="both", expand=True, padx=24, pady=(10, 18))
         container.grid_rowconfigure(0, weight=1)
         container.grid_columnconfigure(0, weight=1)
         for name, builder in [
@@ -319,8 +376,9 @@ class App(tk.Tk):
             ("setup", self._build_setup_page),
             ("firmware", self._build_firmware_page),
             ("source", self._build_source_page),
-            ("params", self._build_params_page),
             ("events", self._build_events_page),
+            ("lua", self._build_lua_page),
+            ("designer", self._build_designer_page),
         ]:
             page = tk.Frame(container, bg=BG)
             page.grid(row=0, column=0, sticky="nsew")
@@ -331,7 +389,11 @@ class App(tk.Tk):
         page = self._pages.get(name)
         if not page:
             return
+        self.current_page = name
         page.tkraise()
+        title, subtitle = self.PAGE_META.get(name, ("", ""))
+        self.page_title_var.set(t(title))
+        self.page_sub_var.set(t(subtitle))
         for key, btn in self._nav_buttons.items():
             active = key == name
             color = TEXT if active else MUTED
@@ -340,9 +402,25 @@ class App(tk.Tk):
                           font=_font(10, "bold" if active else "normal"))
             icon = getattr(btn, "_icon_name", None)
             if icon:
-                self._set_icon(btn, icon, size=18, color=color)
+                self._set_icon(btn, icon, size=17, color=color)
+        for key, panel in getattr(self, "_web_panels", {}).items():
+            panel.set_visible(key == name)
+        if name != "events" and self.events_after:
+            self.after_cancel(self.events_after)
+            self.events_after = None
+        if name != "device" and self.device_after:
+            self.after_cancel(self.device_after)
+            self.device_after = None
+        if name in ("lua", "designer"):
+            self._open_tool_page(name)
         if name == "monitor" and self.monitor_enabled.get():
             self.refresh_monitor()
+        if name == "events" and self.events_auto.get():
+            self.load_events(silent=True)
+            self._schedule_events()
+        if name == "device" and self.device_auto.get():
+            self.refresh_device(silent=True)
+            self._schedule_device()
     # ------------------------------------------------------------------
     # UI helpers
     # ------------------------------------------------------------------
@@ -361,6 +439,8 @@ class App(tk.Tk):
                         highlightthickness=1, highlightbackground=BORDER)
         if icon:
             self._set_icon(btn, icon, size=16, color=style["icon"])
+        btn.bind("<Enter>", lambda _e, b=btn, c=style["abg"]: b.configure(bg=c))
+        btn.bind("<Leave>", lambda _e, b=btn, c=style["bg"]: b.configure(bg=c))
         return btn
 
     def _lang_btn(self, parent, code: str, label: str):
@@ -518,7 +598,8 @@ class App(tk.Tk):
     # ------------------------------------------------------------------
     def _build_quick_page(self, parent) -> None:
         page = self._scroll_page(parent)
-        _, body = self._card(page, "Быстрый старт", "Подключение по USB, скачивание релиза и обновление прошивки.")
+        _, body = self._card(page, "Обновление прошивки",
+                             "Порт, последний релиз и запись по USB.")
         row = tk.Frame(body, bg=CARD)
         row.pack(fill="x")
         tk.Label(row, text=t("Порт прошивки"), bg=CARD, fg=MUTED, font=_font(9)).pack(side="left")
@@ -555,18 +636,122 @@ class App(tk.Tk):
 
     def _build_device_page(self, parent) -> None:
         page = self._scroll_page(parent)
-        _, body = self._card(page, "Состояние устройства", "Данные /api/health, /api/state, /api/safety и capability-контракт /api/storage/status.")
+
+        top = tk.Frame(page, bg=BG)
+        top.pack(fill="x", pady=(0, 10))
+        tk.Checkbutton(top, text=t("Автообновление (5 с)"), variable=self.device_auto,
+                       command=self._toggle_device_auto, bg=BG, fg=MUTED,
+                       selectcolor=CONTROL_BG, activebackground=BG,
+                       activeforeground=TEXT, highlightthickness=0,
+                       font=_font(9)).pack(side="left")
+        self._btn(top, "Обновить", self.refresh_device, accent=True,
+                  icon="refresh-cw").pack(side="left", padx=8)
+        self._btn(top, "Диагностика", self._toggle_device_raw).pack(side="left")
+
+        _, conn = self._card(page, "Подключение",
+                             "Версия прошивки, время работы и свободная память.")
+        self.device_vars = self._stat_grid(conn, [
+            ("state", "Состояние связи"),
+            ("version", "Версия"),
+            ("uptime", "Время работы"),
+            ("heap", "Свободная память"),
+            ("host", "Адрес"),
+            ("tls", "TLS"),
+        ], columns=3)
+
+        _, proc = self._card(page, "Процесс",
+                             "Что происходит на аппарате прямо сейчас.")
+        self.process_vars = self._stat_grid(proc, [
+            ("running", "Процесс"),
+            ("stage", "Этап"),
+            ("power", "Мощность"),
+            ("cube", "Куб"),
+            ("column", "Колонна"),
+        ], columns=3)
+
+        _, safe = self._card(page, "Безопасность",
+                            "Состояние safety-цепи и аварий.")
+        self.safety_vars = self._stat_grid(safe, [
+            ("safety", "Safety"),
+            ("estop", "E-STOP"),
+            ("alarms", "Аварии"),
+        ], columns=3)
+
+        _, store_card = self._card(page, "Хранилище",
+                                  "Кто владеет данными и доступна ли карта.")
+        self.storage_vars = self._stat_grid(store_card, [
+            ("owner", "Владелец"),
+            ("sd", "TF-карта"),
+            ("free", "Свободно"),
+            ("reason", "Причина"),
+        ], columns=2)
+
+        _, actions = self._card(page, "Управление", "Команды выполняются сразу.")
+        row = tk.Frame(actions, bg=CARD)
+        row.pack(fill="x")
+        self._btn(row, "Старт", lambda: self._action("start"), accent=True,
+                  icon="play").pack(side="left")
+        self._btn(row, "Стоп", lambda: self._action("stop"), kind="danger",
+                  icon="square").pack(side="left", padx=8)
+        self._btn(row, "Сброс safety", lambda: self._action("safety")).pack(side="left")
+
+        raw_card, raw_body = self._card(
+            page, "Диагностика", "Сырые ответы /api/health, /api/state и /api/safety.")
+        self.device_raw_card = raw_card
         self.device_info = self._log_text(
-            body, height=14, wrap="word", bg=CONTROL_BG, fg=TEXT,
+            raw_body, height=14, wrap="word", bg=CONTROL_BG, fg=TEXT,
             insertbackground=TEXT, relief="flat", highlightthickness=1,
             highlightbackground=BORDER, font=_mono(10))
         self.device_info.pack(fill="both", expand=True)
-        actions = tk.Frame(body, bg=CARD)
-        actions.pack(fill="x", pady=(12, 0))
-        self._btn(actions, "Старт", lambda: self._action("start"), accent=True, icon="play").pack(side="left")
-        self._btn(actions, "Стоп", lambda: self._action("stop"), kind="danger", icon="square").pack(side="left", padx=8)
-        self._btn(actions, "Сброс safety", lambda: self._action("safety")).pack(side="left")
-        self._btn(actions, "Обновить", self.refresh_device, accent=True).pack(side="left", padx=8)
+        self.device_raw_visible = False
+        raw_card.pack_forget()
+
+    def _stat_grid(self, parent, fields, columns: int = 3) -> dict[str, tk.StringVar]:
+        grid = tk.Frame(parent, bg=CARD)
+        grid.pack(fill="x")
+        vars_map: dict[str, tk.StringVar] = {}
+        for i, (key, label) in enumerate(fields):
+            cell = tk.Frame(grid, bg=INPUT_BG, highlightbackground=BORDER,
+                            highlightthickness=1)
+            cell.grid(row=i // columns, column=i % columns, padx=4, pady=4,
+                      sticky="nsew")
+            tk.Label(cell, text=t(label), bg=INPUT_BG, fg=MUTED,
+                     font=_font(9)).pack(anchor="w", padx=10, pady=(8, 0))
+            var = tk.StringVar(value="—")
+            vars_map[key] = var
+            tk.Label(cell, textvariable=var, bg=INPUT_BG, fg=TEXT,
+                     font=_font(13, "bold")).pack(anchor="w", padx=10, pady=(2, 8))
+        for c in range(columns):
+            grid.grid_columnconfigure(c, weight=1)
+        return vars_map
+
+    def _toggle_device_raw(self) -> None:
+        self.device_raw_visible = not self.device_raw_visible
+        if self.device_raw_visible:
+            self.device_raw_card.pack(fill="x", pady=(0, 12))
+        else:
+            self.device_raw_card.pack_forget()
+
+    def _toggle_device_auto(self) -> None:
+        if self.device_auto.get():
+            self.refresh_device()
+        elif self.device_after:
+            self.after_cancel(self.device_after)
+            self.device_after = None
+
+    def _schedule_device(self) -> None:
+        if self.device_after:
+            self.after_cancel(self.device_after)
+        if not self.device_auto.get() or self.current_page != "device":
+            self.device_after = None
+            return
+        self.device_after = self.after(5000, self._device_tick)
+
+    def _device_tick(self) -> None:
+        self.device_after = None
+        if self.device_auto.get() and self.current_page == "device":
+            self.refresh_device(silent=True)
+            self._schedule_device()
 
     def _build_setup_page(self, parent) -> None:
         page = self._scroll_page(parent)
@@ -583,10 +768,6 @@ class App(tk.Tk):
         self._form_row(wifi_body, "SSID", self.wifi_ssid)
         self._form_row(wifi_body, "Пароль (пусто = открыть)", self.wifi_pass, show="•")
         self._btn(wifi_body, "Сохранить Wi-Fi", self.save_wifi, accent=True).pack(anchor="w", pady=(8, 0))
-
-        _, ctrl_body = self._card(page, "Управление", "Параметры процесса задаются на странице «Параметры». Здесь только регулятор и пороги безопасности.")
-        self._btn(ctrl_body, "Открыть «Параметры»",
-                  lambda: self.show_page("params")).pack(anchor="w")
 
         _, reg_body = self._card(page, "Регулятор и безопасность", "Параметры регулятора и выхода. Изменяйте пороги безопасности осознанно.")
         self.setup_vars = self._field_vars("setup_vars", REGULATOR_FIELDS)
@@ -750,26 +931,296 @@ class App(tk.Tk):
         self._refresh_idf_status()
         self.refresh_ports(quiet=True)
 
-    def _build_params_page(self, parent) -> None:
-        page = self._scroll_page(parent)
-        _, body = self._card(page, "Параметры управления", "Быстрый доступ к основным параметрам управления.")
-        self.param_vars = self._field_vars("param_vars", CONTROL_FIELDS)
-        for key, label, _default in CONTROL_FIELDS:
-            self._form_row(body, label, self.param_vars[key], numeric=True)
-        actions = tk.Frame(body, bg=CARD)
-        actions.pack(fill="x", pady=(10, 0))
-        self._btn(actions, "Загрузить", self.load_params).pack(side="left")
-        self._btn(actions, "Сохранить", self.save_params, accent=True).pack(side="left", padx=8)
-
     def _build_events_page(self, parent) -> None:
-        page = self._scroll_page(parent)
-        _, body = self._card(page, "Журнал событий", "Последние события устройства.")
-        self.events_text = self._log_text(
-            body, height=22, wrap="none", bg=CONTROL_BG, fg=TEXT,
-            insertbackground=TEXT, relief="flat", highlightthickness=1,
-            highlightbackground=BORDER, font=_mono(10))
-        self.events_text.pack(fill="both", expand=True)
-        self._btn(body, "Обновить", self.load_events, accent=True).pack(anchor="w", pady=(10, 0))
+        page = tk.Frame(parent, bg=BG)
+        page.pack(fill="both", expand=True)
+
+        bar = tk.Frame(page, bg=BG)
+        bar.pack(fill="x", pady=(0, 8))
+        tk.Checkbutton(bar, text=t("Автообновление (5 с)"), variable=self.events_auto,
+                       command=self._toggle_events_auto, bg=BG, fg=MUTED,
+                       selectcolor=CONTROL_BG, activebackground=BG,
+                       activeforeground=TEXT, highlightthickness=0,
+                       font=_font(9)).pack(side="left")
+        self._btn(bar, "Обновить", self.load_events, accent=True,
+                  icon="refresh-cw").pack(side="left", padx=8)
+        tk.Label(bar, text=t("Уровень"), bg=BG, fg=MUTED,
+                 font=_font(9)).pack(side="left", padx=(8, 4))
+        level_box = ttk.Combobox(bar, textvariable=self.events_level, width=8,
+                                 state="readonly", values=("Все", "INFO", "WARN", "ERROR"))
+        level_box.pack(side="left")
+        level_box.bind("<<ComboboxSelected>>", lambda _e: self._render_events())
+        search = self._entry(bar, textvariable=self.events_query, width=22)
+        search.pack(side="left", padx=8, ipady=3)
+        search.bind("<KeyRelease>", lambda _e: self._render_events())
+        self._btn(bar, "Экспорт CSV", self.export_events).pack(side="left")
+
+        wrap = tk.Frame(page, bg=CARD, highlightbackground=BORDER, highlightthickness=1)
+        wrap.pack(fill="both", expand=True)
+        columns = ("time", "level", "type", "msg")
+        self.events_tree = ttk.Treeview(wrap, columns=columns, show="headings",
+                                        selectmode="browse")
+        for key, title, width in (
+                ("time", t("Время"), 120), ("level", t("Уровень"), 80),
+                ("type", t("Тип"), 150), ("msg", t("Сообщение"), 520)):
+            self.events_tree.heading(key, text=title)
+            self.events_tree.column(key, width=width, anchor="w",
+                                    stretch=(key == "msg"))
+        self.events_tree.tag_configure("error", foreground="#FF9B9B")
+        self.events_tree.tag_configure("warn", foreground=WARNING)
+        self.events_tree.tag_configure("info", foreground=TEXT)
+        scroll = ttk.Scrollbar(wrap, orient="vertical", command=self.events_tree.yview)
+        self.events_tree.configure(yscrollcommand=scroll.set)
+        self.events_tree.pack(side="left", fill="both", expand=True)
+        scroll.pack(side="right", fill="y")
+        self.events_tree.bind("<Double-1>", self._show_event_details)
+
+    def _toggle_events_auto(self) -> None:
+        if self.events_auto.get():
+            self.load_events()
+        elif self.events_after:
+            self.after_cancel(self.events_after)
+            self.events_after = None
+
+    def _schedule_events(self) -> None:
+        if self.events_after:
+            self.after_cancel(self.events_after)
+        if not self.events_auto.get() or self.current_page != "events":
+            self.events_after = None
+            return
+        self.events_after = self.after(5000, self._events_tick)
+
+    def _events_tick(self) -> None:
+        self.events_after = None
+        if self.events_auto.get() and self.current_page == "events":
+            self.load_events(silent=True)
+            self._schedule_events()
+
+    @staticmethod
+    def _event_time(item: dict) -> float:
+        for key in ("timestamp_ms", "ts_ms", "timestamp", "ts", "time", "at"):
+            value = item.get(key)
+            if value is None:
+                continue
+            try:
+                number = float(value)
+            except (TypeError, ValueError):
+                continue
+            if number > 1e11:
+                number /= 1000.0
+            return number
+        return 0.0
+
+    @staticmethod
+    def _event_level(item: dict) -> str:
+        raw = item.get("level", item.get("severity", item.get("type", "")))
+        text = str(raw).upper()
+        if any(word in text for word in ("ERROR", "CRIT", "FAULT", "ALARM")):
+            return "ERROR"
+        if any(word in text for word in ("WARN", "ALERT")):
+            return "WARN"
+        if text in ("2", "3"):
+            return "ERROR"
+        if text == "1":
+            return "WARN"
+        return "INFO"
+
+    def _parse_events(self, data, uptime_ms: float, now: float | None = None) -> list[dict]:
+        now = time.time() if now is None else now
+        if isinstance(data, dict):
+            events = data.get("events")
+        else:
+            events = data
+        if not isinstance(events, list):
+            events = []
+        rows = []
+        for item in events:
+            if isinstance(item, dict):
+                raw_ts = self._event_time(item)
+                wall = now - max(0.0, (uptime_ms - raw_ts) / 1000.0) if uptime_ms else 0.0
+                rows.append({
+                    "ts": wall,
+                    "level": self._event_level(item),
+                    "type": str(item.get("name") or item.get("type", "")),
+                    "msg": str(item.get("msg", item.get("message", item.get("text", "")))),
+                })
+            elif isinstance(item, str):
+                rows.append({"ts": 0.0, "level": "INFO", "type": "", "msg": item})
+        rows.sort(key=lambda r: r["ts"], reverse=True)
+        seen = set()
+        unique = []
+        for row in rows:
+            key = (round(row["ts"], 3), row["type"], row["msg"])
+            if key in seen:
+                continue
+            seen.add(key)
+            unique.append(row)
+        return unique
+
+    def load_events(self, silent: bool = False) -> None:
+        def work():
+            client = self._client()
+            events = client.events(200)
+            try:
+                uptime_ms = float(client.health().get("uptime_s", 0)) * 1000.0
+            except Exception:  # noqa: BLE001
+                uptime_ms = 0.0
+            return events, uptime_ms
+        def done(result):
+            data, uptime_ms = result
+            self.events_rows = self._parse_events(data, uptime_ms)
+            self._render_events()
+            self._schedule_events()
+        self._async(work, done, silent=silent)
+
+    def _render_events(self) -> None:
+        if not hasattr(self, "events_tree"):
+            return
+        level = self.events_level.get()
+        query = self.events_query.get().strip().lower()
+        self.events_tree.delete(*self.events_tree.get_children())
+        for row in self.events_rows:
+            if level != "Все" and row["level"] != level:
+                continue
+            if query and query not in (row["msg"] + " " + row["type"]).lower():
+                continue
+            when = (datetime.datetime.fromtimestamp(row["ts"]).strftime("%d.%m %H:%M:%S")
+                    if row["ts"] else "—")
+            tag = row["level"].lower()
+            self.events_tree.insert("", "end", values=(when, row["level"], row["type"],
+                                                       row["msg"]), tags=(tag,))
+
+    def _show_event_details(self, _event=None) -> None:
+        item = self.events_tree.focus()
+        if not item:
+            return
+        values = self.events_tree.item(item, "values")
+        messagebox.showinfo(t("Событие"), "\n".join(str(v) for v in values))
+
+    def export_events(self) -> None:
+        if not self.events_rows:
+            return
+        path = filedialog.asksaveasfilename(
+            title=t("Экспорт событий"), defaultextension=".csv",
+            filetypes=[("CSV", "*.csv")], initialfile="events.csv")
+        if not path:
+            return
+        try:
+            with open(path, "w", encoding="utf-8-sig", newline="") as handle:
+                writer = csv.writer(handle, delimiter=";")
+                writer.writerow([t("Время"), t("Уровень"), t("Тип"), t("Сообщение")])
+                for row in self.events_rows:
+                    when = (datetime.datetime.fromtimestamp(row["ts"]).strftime("%Y-%m-%d %H:%M:%S")
+                            if row["ts"] else "")
+                    writer.writerow([when, row["level"], row["type"], row["msg"]])
+            self.status_var.set(t("События сохранены: {path}", path=path))
+        except OSError as exc:
+            messagebox.showerror("Automatika", str(exc))
+
+    # ------------------------------------------------------------------
+    # Embedded tools: Lua and HMI designer
+    # ------------------------------------------------------------------
+    def _build_tool_page(self, parent, name: str, title: str, subtitle: str,
+                         buttons, hint: str):
+        page = tk.Frame(parent, bg=BG)
+        page.pack(fill="both", expand=True)
+        bar = tk.Frame(page, bg=BG)
+        bar.pack(fill="x", pady=(0, 8))
+        panel = embed.WebPanel(page, BG, on_error=lambda msg, n=name: self._tool_error(n, msg))
+        self._web_panels[name] = panel
+        panel.pack(fill="both", expand=True)
+        for label, command, accent in buttons:
+            self._btn(bar, label, command, accent=accent).pack(side="left", padx=(0, 8))
+        tk.Label(bar, text=hint, bg=BG, fg=MUTED, font=_font(9)).pack(side="left", padx=8)
+        return panel
+
+    def _tool_error(self, name: str, message: str) -> None:
+        frame = self._pages.get(name)
+        if frame is None:
+            return
+        for child in frame.winfo_children():
+            if isinstance(child, tk.Label) and child.cget("fg") == DANGER:
+                child.destroy()
+        tk.Label(frame, text=t("WebView2 недоступен: {error}", error=message),
+                 bg=BG, fg=DANGER, font=_font(10), wraplength=760,
+                 justify="left").pack(anchor="w", pady=8)
+
+    def _build_lua_page(self, parent) -> None:
+        self.lua_panel = self._build_tool_page(
+            parent, "lua", "Lua-скрипты", "Конструктор блоков",
+            [("Перезагрузить", lambda: self.lua_panel.reload(), False),
+             ("Открыть в браузере", lambda: self._open_browser(self._lua_url), False),
+             ("Папка скриптов", self._open_scripts_folder, False)],
+            t("Готовый код сохраняется кнопкой «Скачать .lua» в редакторе."))
+
+    def _build_designer_page(self, parent) -> None:
+        self.designer_panel = self._build_tool_page(
+            parent, "designer", "Экраны HMI", "Конструктор экранов",
+            [("Перезагрузить", lambda: self.designer_panel.reload(), False),
+             ("Открыть в браузере", lambda: self._open_browser(self._designer_url), False),
+             ("Импорт деталей", self.import_designer_parts, False),
+             ("Папка схем", lambda: self._open_folder(embed.data_root() / "layouts"), False),
+             ("Папка аппаратов",
+              lambda: self._open_folder(embed.data_root() / "apparatus"), False)],
+            t("Схемы и аппараты сохраняются в профиль пользователя."))
+
+    def import_designer_parts(self) -> None:
+        folder = filedialog.askdirectory(title=t("Папка с деталями (категории)"))
+        if not folder:
+            return
+        embed.set_parts_source(folder)
+
+        def work():
+            return embed.import_parts(self._designer_url)
+
+        def done(data):
+            self.status_var.set(t("Детали импортированы: {n}",
+                                  n=data.get("parts", 0)))
+            self.designer_panel.reload()
+
+        self._async(work, done)
+
+    def _open_tool_page(self, name: str) -> None:
+        try:
+            if name == "lua":
+                if not self._lua_url:
+                    directory = embed.app_root() / "tools" / "lua_block_editor"
+                    self._lua_server, self._lua_url = embed.start_static_server(directory)
+                self.lua_panel.open(self._lua_url)
+            elif name == "designer":
+                if not self._designer_url:
+                    self._designer_server, self._designer_url = embed.start_designer_server()
+                self.designer_panel.open(self._designer_url)
+        except Exception as exc:  # noqa: BLE001
+            self._tool_error(name, str(exc))
+
+    @staticmethod
+    def _open_browser(url: str) -> None:
+        if url:
+            webbrowser.open(url)
+
+    @staticmethod
+    def _open_folder(path: Path) -> None:
+        try:
+            path.mkdir(parents=True, exist_ok=True)
+            if os.name == "nt":
+                os.startfile(str(path))  # type: ignore[attr-defined]
+        except OSError:
+            pass
+
+    def _open_scripts_folder(self) -> None:
+        folder = Path.home() / "Downloads"
+        self._open_folder(folder)
+
+    def _on_close(self) -> None:
+        for server in (self._lua_server, self._designer_server):
+            try:
+                if server is not None:
+                    server.shutdown()
+                    server.server_close()
+            except Exception:  # pragma: no cover - defensive
+                pass
+        self.destroy()
 
     # ------------------------------------------------------------------
     # Logging / async
@@ -795,7 +1246,7 @@ class App(tk.Tk):
         if source_box is not None:
             source_box["values"] = devices
 
-    def _async(self, work, done=None) -> None:
+    def _async(self, work, done=None, silent: bool = False) -> None:
         if self.busy:
             return
         self.busy = True
@@ -807,15 +1258,16 @@ class App(tk.Tk):
                 error = None
             except Exception as exc:  # noqa: BLE001
                 result, error = None, exc
-            self.after(0, lambda: self._finish(result, error, done))
+            self.after(0, lambda: self._finish(result, error, done, silent))
         threading.Thread(target=runner, daemon=True).start()
 
-    def _finish(self, result, error, done) -> None:
+    def _finish(self, result, error, done, silent: bool = False) -> None:
         self.busy = False
         if error is not None:
             self.status_var.set(t("Ошибка: {error}", error=error))
             self.status_dot.configure(fg=DANGER)
-            messagebox.showerror("Automatika", str(error))
+            if not silent:
+                messagebox.showerror("Automatika", str(error))
             return
         self.status_var.set(t("Готово"))
         self.status_dot.configure(fg=SUCCESS)
@@ -839,7 +1291,31 @@ class App(tk.Tk):
             store.remember(devices[0]["host"], self.key_var.get())
         self._async(work, done)
 
-    def refresh_device(self) -> None:
+    @staticmethod
+    def _fmt_uptime(seconds) -> str:
+        try:
+            seconds = int(seconds)
+        except (TypeError, ValueError):
+            return "—"
+        if seconds < 60:
+            return "%d с" % seconds
+        if seconds < 3600:
+            return "%d мин" % (seconds // 60)
+        return "%d ч %d мин" % (seconds // 3600, (seconds % 3600) // 60)
+
+    @staticmethod
+    def _fmt_bytes(value) -> str:
+        try:
+            value = int(value)
+        except (TypeError, ValueError):
+            return "—"
+        if value >= 1024 * 1024:
+            return "%.1f МБ" % (value / (1024 * 1024))
+        if value >= 1024:
+            return "%.0f КБ" % (value / 1024)
+        return "%d Б" % value
+
+    def refresh_device(self, silent: bool = False) -> None:
         def work():
             client = self._client()
             health, state, safety = client.health(), client.state(), client.safety()
@@ -850,26 +1326,52 @@ class App(tk.Tk):
             return health, state, safety, info
         def done(result):
             health, state, safety, info = result
+            self.device_vars["state"].set(t("Подключено"))
+            self.device_vars["version"].set(str(health.get("version", "?")))
+            self.device_vars["uptime"].set(self._fmt_uptime(health.get("uptime_s", 0)))
+            self.device_vars["heap"].set(self._fmt_bytes(health.get("free_heap", 0)))
+            self.device_vars["host"].set(self.host_var.get().strip() or "—")
+            self.device_vars["tls"].set(t("Да") if self.verify_tls.get() else t("Нет"))
+
+            running = bool(state.get("running"))
+            self.process_vars["running"].set(t("Запущен") if running else t("Остановлен"))
+            stage = state.get("stage") or state.get("stage_name") or "—"
+            self.process_vars["stage"].set(str(stage))
+            self.process_vars["power"].set("%s %%" % state.get("power", 0))
+            self.process_vars["cube"].set("%s °C" % state.get("cube", "—"))
+            self.process_vars["column"].set("%s °C" % state.get("col", "—"))
+
+            estop = bool(safety.get("estop"))
+            self.safety_vars["safety"].set(t("OK") if safety.get("safety", 1) else t("Авария"))
+            self.safety_vars["estop"].set(t("Нажат") if estop else t("Отпущен"))
+            alarms = safety.get("alarm_count")
+            if alarms is None:
+                alarms = state.get("alarm_count", 0)
+            self.safety_vars["alarms"].set(str(alarms))
+
+            if info:
+                self.storage_vars["owner"].set(info["owner"])
+                sd = t("Доступна") if info["bulk_available"] else t("Недоступна")
+                self.storage_vars["sd"].set(sd)
+                self.storage_vars["free"].set("—")
+                self.storage_vars["reason"].set(info["reason"] or "—")
+            else:
+                for key in self.storage_vars:
+                    self.storage_vars[key].set("—")
+
+            raw = {
+                "health": health,
+                "state": state,
+                "safety": safety,
+                "storage": info,
+            }
             self.device_info.delete("1.0", "end")
-            text = (
-                t("Хост: {host}", host=self.host_var.get()) + "\n"
-                + t("Версия: {version}", version=health.get('version', '?')) + "\n"
-                + t("Uptime: {uptime} с", uptime=health.get('uptime_s', 0)) + "\n"
-                + t("Heap: {heap} байт", heap=health.get('free_heap', 0)) + "\n"
-                + t("Процесс: запущен" if state.get('running') else "Процесс: остановлен") + "\n"
-                + t("Мощность: {power} %", power=state.get('power', 0)) + "\n"
-                + t("Куб: {cube} °C, Колонна: {col} °C",
-                    cube=state.get('cube', '—'), col=state.get('col', '—')) + "\n"
-                + t("Safety: {safety}, E-STOP: {estop}",
-                    safety=safety.get('safety', 0), estop=safety.get('estop', 0)) + "\n"
-                + storage.storage_summary(info) + "\n"
-            )
-            if info and not info["bulk_available"]:
-                text += t("Причина: {reason}",
-                          reason=info['reason'] or t("не указана")) + "\n"
-            self.device_info.insert("1.0", text)
+            self.device_info.insert("1.0", json.dumps(raw, ensure_ascii=False, indent=1))
+            self.status_dot.configure(fg=SUCCESS)
+            self.status_var.set(t("Подключено: {host}", host=self.host_var.get().strip()))
             store.remember(self.host_var.get(), self.key_var.get())
-        self._async(work, done)
+            self._schedule_device()
+        self._async(work, done, silent=silent)
 
     def _action(self, name: str) -> None:
         def work():
@@ -1299,32 +1801,12 @@ class App(tk.Tk):
         self.log(t("Запрошена отмена"))
 
     # ------------------------------------------------------------------
-    # Params
+    # Settings filling
     # ------------------------------------------------------------------
     def _fill_vars(self, mapping: dict, vars_dict: dict[str, tk.StringVar]) -> None:
         for key, value in mapping.items():
             if value is not None and key in vars_dict:
                 vars_dict[key].set(str(value))
-
-    def load_params(self) -> None:
-        def work():
-            return self._client().config()
-        def done(cfg):
-            self._fill_vars(cfg, self.param_vars)
-            self.status_var.set(t("Конфигурация загружена"))
-        self._async(work, done)
-
-    def save_params(self) -> None:
-        try:
-            body = parse_field_values(self.param_vars)
-        except ValueError as exc:
-            messagebox.showerror("Automatika", t("Некорректное значение: {key}", key=exc))
-            return
-        def work():
-            return self._client().save_control(body)
-        def done(result):
-            self.status_var.set(t("Сохранено: {result}", result=result))
-        self._async(work, done)
 
     # ------------------------------------------------------------------
     # Setup tab
@@ -1684,23 +2166,6 @@ class App(tk.Tk):
             messagebox.showinfo("Automatika",
                                 t("Обновление скачано: {path}", path=path))
         self._async(work, done)
-
-    # ------------------------------------------------------------------
-    # Events
-    # ------------------------------------------------------------------
-    def load_events(self) -> None:
-        def work():
-            return self._client().events(100)
-        def done(data):
-            self.events_text.delete("1.0", "end")
-            events = data.get("events", data if isinstance(data, list) else [])
-            for item in events:
-                if isinstance(item, dict):
-                    self.events_text.insert("end", f"{item.get('timestamp_ms', '')} {item.get('type', '')} {item.get('msg', '')}\n")
-                else:
-                    self.events_text.insert("end", f"{item}\n")
-        self._async(work, done)
-
 
     # ------------------------------------------------------------------
     # Monitor

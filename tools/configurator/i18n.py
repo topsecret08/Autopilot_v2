@@ -506,6 +506,46 @@ _EN: dict[str, str] = {
         "the .exe can be replaced on Windows only",
     "приложение запущено из исходников: замена не нужна":
         "the app runs from sources: no replacement is needed",
+    # --- новый интерфейс: обзор, устройство, события, инструменты ---
+    "Панель управления": "Control panel",
+    "USB / Wi-Fi / OTA": "USB / Wi-Fi / OTA",
+    "Работа": "Work",
+    "Инструменты": "Tools",
+    "Обзор": "Overview",
+    "События": "Events",
+    "Lua-скрипты": "Lua scripts",
+    "Экраны HMI": "HMI screens",
+    "Готовый код сохраняется кнопкой «Скачать .lua» в редакторе.":
+        "Save the generated code with the \u201cDownload .lua\u201d button in the editor.",
+    "Схемы и аппараты сохраняются в профиль пользователя.":
+        "Layouts and apparatus are stored in the user profile.",
+    "WebView2 недоступен: {error}": "WebView2 is unavailable: {error}",
+    "Время": "Time",
+    "Уровень": "Level",
+    "Тип": "Type",
+    "Сообщение": "Message",
+    "Экспорт событий": "Export events",
+    "События сохранены: {path}": "Events saved: {path}",
+    "Событие": "Event",
+    "Подключено": "Connected",
+    "Подключено: {host}": "Connected: {host}",
+    "Да": "Yes",
+    "Нет": "No",
+    "Запущен": "Running",
+    "Остановлен": "Stopped",
+    "OK": "OK",
+    "Авария": "Fault",
+    "Нажат": "Pressed",
+    "Отпущен": "Released",
+    "Доступна": "Available",
+    "Недоступна": "Unavailable",
+    "Автообновление (5 с)": "Auto refresh (5 s)",
+    "Обновление прошивки": "Firmware update",
+    "Порт, последний релиз и запись по USB.":
+        "Port, latest release and USB flashing.",
+    "Адрес устройства": "Device address",
+    "Папка с деталями (категории)": "Parts folder (categories)",
+    "Детали импортированы: {n}": "Parts imported: {n}",
 }
 
 _TRANSLATIONS: dict[str, dict[str, str]] = {"en": _EN}
