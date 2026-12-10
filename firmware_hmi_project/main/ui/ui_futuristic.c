@@ -119,6 +119,19 @@ lv_obj_t *ui_fut_label(lv_obj_t *parent, const char *txt,
     return l;
 }
 
+/* Отклик нажатия: пока палец на плитке, фон светлеет и появляется циановая
+ * подсветка. LVGL снимает LV_STATE_PRESSED сам, в том числе когда нажатие
+ * потеряно (палец ушёл в свайп), поэтому подсветка не залипает. */
+static void press_feedback(lv_obj_t *o)
+{
+    lv_obj_set_style_bg_color(o, lv_color_hex(DT_COLOR_SURFACE_HOVER),
+                              LV_STATE_PRESSED);
+    lv_obj_set_style_border_color(o, c_cyan, LV_STATE_PRESSED);
+    lv_obj_set_style_shadow_color(o, c_cyan, LV_STATE_PRESSED);
+    lv_obj_set_style_shadow_width(o, 10, LV_STATE_PRESSED);
+    lv_obj_set_style_shadow_opa(o, LV_OPA_50, LV_STATE_PRESSED);
+}
+
 lv_obj_t *ui_fut_dot(lv_obj_t *parent, lv_color_t color, int size)
 {
     lv_obj_t *d = lv_obj_create(parent);
@@ -210,6 +223,7 @@ static lv_obj_t *header_icon(lv_obj_t *parent, const char *glyph,
     if (cb) {
         lv_obj_add_flag(box, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_add_event_cb(box, cb, LV_EVENT_CLICKED, ud);
+        press_feedback(box);
     }
     return box;
 }
@@ -314,6 +328,7 @@ lv_obj_t *ui_fut_menu_button(lv_obj_t *parent, const char *icon,
     if (cb) {
         lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, user_data);
         lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
+        press_feedback(b);
     }
 
     lv_obj_t *ic = lv_obj_create(b);
@@ -366,6 +381,7 @@ lv_obj_t *ui_fut_tile_ex(lv_obj_t *parent, const char *icon, const char *title,
     if (cb) {
         lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, user_data);
         lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
+        press_feedback(b);
     }
 
     /* Иконка 26 px, чтобы длинное имя режима влезало в одну строку. */
