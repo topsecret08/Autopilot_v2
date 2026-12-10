@@ -14,6 +14,8 @@ import shutil
 from pathlib import Path
 from typing import Any, Iterable
 
+from .i18n import t
+
 SCHEMA_VERSION = 1
 SECTIONS = ("control", "wifi", "mqtt", "telegram")
 SECRET_KEYS = {
@@ -59,18 +61,19 @@ def dump_settings(data: dict) -> str:
 def parse_settings(text: str) -> dict:
     """Разобрать и проверить файл настроек."""
     if not text.strip():
-        raise SettingsError("пустой файл настроек")
+        raise SettingsError(t("пустой файл настроек"))
     try:
         raw = json.loads(text)
     except ValueError as exc:
-        raise SettingsError("файл настроек не JSON") from exc
+        raise SettingsError(t("файл настроек не JSON")) from exc
     if not isinstance(raw, dict):
-        raise SettingsError("в файле настроек нужен объект JSON")
+        raise SettingsError(t("в файле настроек нужен объект JSON"))
     schema = raw.get("schema", SCHEMA_VERSION)
     if not isinstance(schema, int) or isinstance(schema, bool):
-        raise SettingsError("поле schema должно быть числом")
+        raise SettingsError(t("поле schema должно быть числом"))
     if schema < 1 or schema > SCHEMA_VERSION:
-        raise SettingsError(f"неизвестная версия файла настроек: {schema}")
+        raise SettingsError(t("неизвестная версия файла настроек: {schema}",
+                               schema=schema))
 
     result: dict[str, Any] = {"schema": schema, "host": str(raw.get("host") or "")}
     for section in SECTIONS:
@@ -78,7 +81,8 @@ def parse_settings(text: str) -> dict:
         if value is None:
             value = {}
         if not isinstance(value, dict):
-            raise SettingsError(f"раздел {section} повреждён")
+            raise SettingsError(t("раздел {section} повреждён",
+                                  section=section))
         result[section] = {str(k): v for k, v in value.items() if v is not None}
     return result
 
@@ -94,7 +98,7 @@ def read_settings_file(path: str | Path) -> dict:
     try:
         text = Path(path).read_text(encoding="utf-8")
     except OSError as exc:
-        raise SettingsError(f"файл не прочитан: {exc}") from exc
+        raise SettingsError(t("файл не прочитан: {error}", error=exc)) from exc
     return parse_settings(text)
 
 
@@ -102,9 +106,9 @@ def card_root(path: str | Path) -> Path:
     """Проверить, что это папка карты или съёмного диска."""
     root = Path(path)
     if not root.exists():
-        raise SettingsError("папка карты не найдена")
+        raise SettingsError(t("папка карты не найдена"))
     if not root.is_dir():
-        raise SettingsError("это не папка карты")
+        raise SettingsError(t("это не папка карты"))
     return root
 
 
@@ -129,7 +133,8 @@ def read_card(root: str | Path) -> dict:
     base = card_root(root)
     target = card_settings_path(base)
     if not target.is_file():
-        raise SettingsError(f"на карте нет {CARD_CONFIG_DIR}/{CARD_SETTINGS_NAME}")
+        raise SettingsError(t("на карте нет {path}",
+                              path=f"{CARD_CONFIG_DIR}/{CARD_SETTINGS_NAME}"))
     return read_settings_file(target)
 
 
@@ -142,10 +147,11 @@ def copy_images(root: str | Path, files: Iterable[str | Path]) -> list[Path]:
     for item in files:
         source = Path(item)
         if not source.is_file():
-            raise SettingsError(f"картинка не найдена: {source.name}")
+            raise SettingsError(t("картинка не найдена: {name}",
+                                  name=source.name))
         if source.suffix.lower() not in IMAGE_SUFFIXES:
-            raise SettingsError(
-                "поддерживаются PNG, BMP и GIF: " + source.name)
+            raise SettingsError(t("поддерживаются PNG, BMP и GIF: {name}",
+                                  name=source.name))
         target = folder / source.name
         shutil.copy2(source, target)
         copied.append(target)
