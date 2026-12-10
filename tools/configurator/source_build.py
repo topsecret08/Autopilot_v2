@@ -22,6 +22,8 @@ from .i18n import t
 REPO_URL = "https://github.com/topsecret08/automatika_v2.git"
 BRANCH = "main"
 TARGET = "esp32s3"
+HMI_PROJECT = "firmware_hmi_project"
+HMI_BIN = "hmi_panel.bin"
 SHORTCUT_NAME = "IDF_v5.3.2_Powershell.lnk"
 PROFILE_NAME = "Microsoft.v5.3.2.PowerShell_profile.ps1"
 DEFAULT_SOURCE_DIR = Path.home() / ".automatika" / "src" / "automatika_v2"
@@ -182,6 +184,23 @@ def build_command(profile: str | os.PathLike[str], target: str = TARGET) -> list
             "-Command", body]
 
 
+def hmi_build_command(profile: str | os.PathLike[str],
+                      target: str = TARGET) -> list[str]:
+    """Команда сборки HMI-панели в отдельном ESP-IDF-проекте."""
+    profile_path = Path(profile).expanduser()
+    if not profile_path.is_file():
+        raise DeviceError(t("профиль IDF не найден: {path}", path=profile_path))
+    body = "; ".join([
+        ". " + _ps_quote(str(profile_path)),
+        f"idf.py -C {shlex.quote(HMI_PROJECT)} set-target {shlex.quote(target)}",
+        "if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }",
+        f"idf.py -C {shlex.quote(HMI_PROJECT)} build",
+        "exit $LASTEXITCODE",
+    ])
+    return ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
+            "-Command", body]
+
+
 def flash_args_preview(port: str, build_dir: str | os.PathLike[str]) -> list[str]:
     files = {name: Path(build_dir) / name for name, _offset, _limit in usb.FLASH_PARTS}
     return usb.build_flash_args(port, files)
@@ -319,4 +338,33 @@ def build_source(dest: str | os.PathLike[str], profile: str | os.PathLike[str],
     usb.check_sizes(files)
     if log:
         log(t("Файлы прошивки готовы: {dir}", dir=build_dir))
+    return build_dir
+
+
+def hmi_build_dir(dest: str | os.PathLike[str]) -> Path:
+    return validate_source_dir(dest) / HMI_PROJECT / "build"
+
+
+def build_hmi_source(dest: str | os.PathLike[str],
+                     profile: str | os.PathLike[str],
+                     log: LogFn | None = None) -> Path:
+    """Собирает HMI-панель из firmware_hmi_project и проверяет hmi_panel.bin."""
+    root = validate_source_dir(dest)
+    project = root / HMI_PROJECT
+    if not (project / "CMakeLists.txt").is_file():
+        raise DeviceError(t("в папке нет {project}/CMakeLists.txt: {path}",
+                             project=HMI_PROJECT, path=project))
+    command = hmi_build_command(profile)
+    if log:
+        log(t("idf.py -C {project} set-target {target} && build (профиль {profile})",
+              project=HMI_PROJECT, target=TARGET, profile=profile))
+    _run(command, root, log, "idf.py HMI")
+    build_dir = project / "build"
+    panel = build_dir / HMI_BIN
+    if not panel.is_file() or panel.stat().st_size <= 0:
+        raise DeviceError(t("HMI-сборка не создала {name}: {dir}",
+                             name=HMI_BIN, dir=build_dir))
+    if log:
+        log(t("HMI-панель готова: {path} ({size} КБ)", path=panel,
+              size=panel.stat().st_size // 1024))
     return build_dir

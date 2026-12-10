@@ -87,6 +87,15 @@ class ArgumentValidationTest(unittest.TestCase):
         self.assertIn("idf.py build", body)
         self.assertIn("$LASTEXITCODE", body)
 
+    def test_hmi_build_command_targets_separate_project(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            profile = _touch(Path(tmp) / source_build.PROFILE_NAME)
+            cmd = source_build.hmi_build_command(profile)
+        body = cmd[-1]
+        self.assertIn(f"idf.py -C {source_build.HMI_PROJECT} set-target", body)
+        self.assertIn(f"idf.py -C {source_build.HMI_PROJECT} build", body)
+        self.assertLess(body.index(str(profile)), body.index("idf.py -C"))
+
     def test_preview_shows_exact_flash_arguments(self):
         args = source_build.flash_args_preview("COM6", r"C:\work\src\automatika_v2\build")
         self.assertEqual(args[args.index("--port") + 1], "COM6")
@@ -181,6 +190,30 @@ class SourceWorkflowTest(unittest.TestCase):
             _touch(root / "CMakeLists.txt")
             with self.assertRaises(DeviceError):
                 source_build.build_source(root, Path(tmp) / "missing.ps1")
+
+    def test_hmi_build_finds_panel_artifact(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "automatika_v2"
+            profile = _touch(Path(tmp) / source_build.PROFILE_NAME)
+            project = root / source_build.HMI_PROJECT
+            _touch(project / "CMakeLists.txt")
+
+            def fake_run(args, cwd, log, label):
+                artifact = project / "build" / source_build.HMI_BIN
+                _touch(artifact)
+
+            with mock.patch.object(source_build, "_run", side_effect=fake_run):
+                build_dir = source_build.build_hmi_source(root, profile)
+            self.assertEqual(build_dir, project / "build")
+            self.assertTrue((build_dir / source_build.HMI_BIN).is_file())
+
+    def test_hmi_build_requires_project(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "automatika_v2"
+            profile = _touch(Path(tmp) / source_build.PROFILE_NAME)
+            _touch(root / "CMakeLists.txt")
+            with self.assertRaises(DeviceError):
+                source_build.build_hmi_source(root, profile)
 
     def test_pipeline_preview_contains_all_three_steps(self):
         with tempfile.TemporaryDirectory() as tmp:

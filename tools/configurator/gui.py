@@ -728,6 +728,16 @@ class App(tk.Tk):
         self._btn(actions2, "Скачать → собрать → прошить", self.full_source_pipeline,
                   accent=True, icon="play").pack(side="left", padx=8)
 
+        actions_hmi = tk.Frame(body, bg=CARD)
+        actions_hmi.pack(fill="x", pady=(8, 0))
+        self._btn(actions_hmi, "Собрать HMI-панель", self.build_hmi_source,
+                  icon="monitor").pack(side="left")
+        self._btn(actions_hmi, "Открыть папку HMI", self.open_hmi_folder,
+                  icon="folder-open").pack(side="left", padx=8)
+        tk.Label(actions_hmi,
+                 text=t("firmware_hmi_project → hmi_panel.bin"),
+                 bg=CARD, fg=MUTED, font=_font(9)).pack(side="left", padx=8)
+
         _, log_body = self._card(
             page, "Лог сборки", "Клонирование, вывод idf.py и шаги прошивки.")
         self.build_log = self._log_text(
@@ -1117,6 +1127,56 @@ class App(tk.Tk):
             self.refresh_ports(quiet=True)
 
         self._async(work, done)
+
+    def build_hmi_source(self) -> None:
+        try:
+            _url, _branch, dest = self._source_paths()
+            env = self._source_idf()
+        except DeviceError as exc:
+            messagebox.showerror("Automatika", str(exc), parent=self)
+            return
+        if not (dest / source_build.HMI_PROJECT / "CMakeLists.txt").is_file():
+            messagebox.showwarning(
+                "Automatika",
+                t("Сначала скачайте исходники (кнопка «Скачать исходники»)"),
+                parent=self)
+            return
+
+        def work():
+            self._blog_async(t("Сборка HMI-панели из {dest} через {profile} ...",
+                               dest=dest, profile=env.profile))
+            build_dir = source_build.build_hmi_source(dest, env.profile,
+                                                      self._blog_async)
+            return build_dir
+
+        def done(build_dir):
+            self.blog(t("HMI-панель собрана: {dir}", dir=build_dir))
+            panel = build_dir / source_build.HMI_BIN
+            if panel.is_file():
+                self.blog(t("Файл: {path} ({size} КБ)", path=panel,
+                            size=panel.stat().st_size // 1024))
+
+        self._async(work, done)
+
+    def open_hmi_folder(self) -> None:
+        try:
+            _url, _branch, dest = self._source_paths()
+        except DeviceError as exc:
+            messagebox.showerror("Automatika", str(exc), parent=self)
+            return
+        build_dir = source_build.hmi_build_dir(dest)
+        if not build_dir.is_dir():
+            messagebox.showwarning(
+                "Automatika", t("HMI ещё не собрана: {path}", path=build_dir),
+                parent=self)
+            return
+        try:
+            if os.name == "nt":
+                os.startfile(str(build_dir))  # type: ignore[attr-defined]
+            else:
+                self.blog(str(build_dir))
+        except OSError as exc:
+            messagebox.showerror("Automatika", str(exc), parent=self)
 
     def flash_built_firmware(self) -> None:
         try:
