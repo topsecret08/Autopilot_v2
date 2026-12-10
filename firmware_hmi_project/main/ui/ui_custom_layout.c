@@ -25,6 +25,7 @@
 
 #include "ui_fonts.h"
 #include "ui_gen_content.h"
+#include "ui_generated.h"
 #include "ui_metrics.h"
 #include "ui_nav.h"
 
@@ -144,6 +145,23 @@ static lv_color_t cl_color(const char *s, uint32_t def)
     return lv_color_hex(cl_hex(s, def));
 }
 
+static lv_opa_t cl_opa(cJSON *L, const char *key, int def)
+{
+    int v = cl_num(L, key, def);
+    if (v < 0) v = 0;
+    if (v > 100) v = 100;
+    return (lv_opa_t)((v * 255) / 100);
+}
+
+static lv_coord_t cl_radius(cJSON *L, int def)
+{
+    const char *shape = cl_str(L, "shape", "");
+    if (!strcmp(shape, "rect")) return 0;
+    if (!strcmp(shape, "pill") || !strcmp(shape, "circle"))
+        return LV_RADIUS_CIRCLE;
+    return cl_num(L, "radius", def);
+}
+
 static const lv_font_t *cl_font(int px)
 {
     if (px <= 12) return &cyr_12;
@@ -216,6 +234,35 @@ static bool cl_layout_file(const char *name, char *path, size_t len)
     return stat(path, &st) == 0;
 }
 
+/* Раскладка по умолчанию из /sdcard/layouts/index.json:
+ * {"version":1,"modes":{"0":"my_distill", ...}} */
+static bool cl_index_name(int mode, char *out, size_t len)
+{
+    const char *path = HMI_SD_MOUNT_POINT "/layouts/index.json";
+    struct stat st;
+    if (stat(path, &st) != 0) return false;
+    char *buf = malloc(4096);
+    if (!buf) return false;
+    size_t n = hmi_storage_read_file(path, buf, 4096);
+    if (!n) { free(buf); return false; }
+    cJSON *root = cJSON_Parse(buf);
+    free(buf);
+    if (!root) return false;
+    bool ok = false;
+    cJSON *modes = cJSON_GetObjectItemCaseSensitive(root, "modes");
+    if (cJSON_IsObject(modes)) {
+        char key[8];
+        snprintf(key, sizeof(key), "%d", mode);
+        cJSON *it = cJSON_GetObjectItemCaseSensitive(modes, key);
+        if (cJSON_IsString(it) && it->valuestring && it->valuestring[0]) {
+            snprintf(out, len, "%.*s", (int)len - 1, it->valuestring);
+            ok = true;
+        }
+    }
+    cJSON_Delete(root);
+    return ok;
+}
+
 int ui_custom_layout_list(char names[][64], int max)
 {
     if (!hmi_storage_sd_ready() || !names || max <= 0) return 0;
@@ -239,13 +286,19 @@ bool ui_custom_layout_name(int mode, char *out, size_t len)
     if (!hmi_storage_sd_ready()) return false;
 
     nvs_handle_t h;
-    if (nvs_open("ui", NVS_READONLY, &h) != ESP_OK) return false;
-    char key[16];
-    snprintf(key, sizeof(key), "screen_%d", mode);
-    size_t l = len;
-    esp_err_t e = nvs_get_str(h, key, out, &l);
-    nvs_close(h);
-    if (e != ESP_OK || !out[0]) { out[0] = '\0'; return false; }
+    esp_err_t e = ESP_FAIL;
+    if (nvs_open("ui", NVS_READONLY, &h) == ESP_OK) {
+        char key[16];
+        snprintf(key, sizeof(key), "screen_%d", mode);
+        size_t l = len;
+        e = nvs_get_str(h, key, out, &l);
+        nvs_close(h);
+    }
+    if (e != ESP_OK || !out[0]) {
+        /* Явного выбора нет — берём раскладку из index.json (её пишет
+         * конструктор при «Сохранить всё»). */
+        if (!cl_index_name(mode, out, len)) { out[0] = '\0'; return false; }
+    }
 
     char p[160];
     if (!cl_layout_file(out, p, sizeof(p))) { out[0] = '\0'; return false; }
@@ -493,7 +546,15 @@ static void cl_button_cb(lv_event_t *e)
         if (mode >= 0) ui_state_mode_select(mode);
     } else if (!strcmp(act, "screen")) {
         const char *target = cl_str(L, "target", "");
-        if (target[0]) ui_custom_layout_open(target, s_cur_mode_hint);
+        if (!strncmp(target, "gen:", 4)) {
+            int id = ui_gen_find(target + 4);
+            if (id >= 0)
+                ui_nav_show((ui_target_t){ UI_TARGET_GEN, (uint16_t)id });
+        } else if (!strncmp(target, "layout:", 7)) {
+            ui_custom_layout_open(target + 7, s_cur_mode_hint);
+        } else if (target[0]) {
+            ui_custom_layout_open(target, s_cur_mode_hint);
+        }
     }
 }
 
@@ -643,6 +704,7 @@ lv_obj_t *ui_custom_layout_create_named(const char *name, int mode)
             lv_obj_t *l = cl_text_in(o, "—", cl_font(cl_num(L, "font", 24)),
                                      cl_color(cl_str(L, "color", "#FFFFFF"), UI_WHITE),
                                      cl_str(L, "align", "center"), cap_h / 2);
+            lv_obj_set_style_text_opa(l, cl_opa(L, "text_opacity", 100), 0);
             if (ctx->nbinds < CL_MAX_BINDS) {
                 cl_bind_t *b = &ctx->binds[ctx->nbinds++];
                 b->lbl = l; b->sensor = sid; b->fmt = fmt; b->kind = 0;
@@ -653,6 +715,7 @@ lv_obj_t *ui_custom_layout_create_named(const char *name, int mode)
                                      cl_color(cl_str(L, "on_color", "#22C55E"),
                                               UI_BRIGHT_GREEN),
                                      cl_str(L, "align", "center"), 0);
+            lv_obj_set_style_text_opa(l, cl_opa(L, "text_opacity", 100), 0);
             if (ctx->nbinds < CL_MAX_BINDS) {
                 cl_bind_t *b = &ctx->binds[ctx->nbinds++];
                 b->lbl = l; b->kind = 1; b->source = src;
@@ -666,30 +729,64 @@ lv_obj_t *ui_custom_layout_create_named(const char *name, int mode)
             lv_obj_set_size(b, LV_PCT(100), LV_PCT(100));
             lv_obj_set_style_bg_color(b, cl_color(cl_str(L, "color", "#1E90FF"),
                                                   UI_NEON_BLUE), 0);
-            lv_obj_set_style_radius(b, cl_num(L, "radius", 12), 0);
+            lv_obj_set_style_bg_opa(b, cl_opa(L, "bg_opacity", 100), 0);
+            lv_obj_set_style_radius(b, cl_radius(L, 12), 0);
             lv_obj_set_style_shadow_width(b, 0, 0);
             const char *txt = cl_str(L, "text",
                                      !strcmp(type, "actuator") ? cl_str(L, "name", "ТЕСТ")
                                                                : "КНОПКА");
+            lv_color_t tcol = cl_color(cl_str(L, "text_color", "#FFFFFF"), UI_WHITE);
             lv_obj_t *l = lv_label_create(b);
             lv_label_set_text(l, txt);
             lv_obj_set_style_text_font(l, cl_font(cl_num(L, "font", 18)), 0);
-            lv_obj_set_style_text_color(l, cl_color(cl_str(L, "text_color", "#FFFFFF"),
-                                                    UI_WHITE), 0);
-            lv_obj_center(l);
+            lv_obj_set_style_text_color(l, tcol, 0);
+            lv_obj_set_style_text_opa(l, cl_opa(L, "text_opacity", 100), 0);
+
+            const char *bk = cl_str(L, "bind_kind", "");
+            if (bk[0]) {
+                /* Кнопка-индикатор: подпись сверху, значение снизу. */
+                lv_obj_set_style_text_font(l, &cyr_12, 0);
+                lv_obj_align(l, LV_ALIGN_TOP_MID, 0, 3);
+                lv_obj_t *v = lv_label_create(b);
+                lv_obj_set_style_text_font(v, cl_font(cl_num(L, "font", 18)), 0);
+                lv_obj_set_style_text_color(v, tcol, 0);
+                lv_obj_set_style_text_opa(v, cl_opa(L, "text_opacity", 100), 0);
+                lv_obj_align(v, LV_ALIGN_CENTER, 0, 9);
+                if (ctx->nbinds < CL_MAX_BINDS) {
+                    cl_bind_t *bd = &ctx->binds[ctx->nbinds++];
+                    bd->lbl = v;
+                    if (!strcmp(bk, "status")) {
+                        bd->kind = 1;
+                        bd->source = cl_str(L, "bind_id", "link");
+                        bd->on_text = cl_str(L, "bind_on", "ВКЛ");
+                        bd->off_text = cl_str(L, "bind_off", "ВЫКЛ");
+                        bd->on_color = cl_hex(cl_str(L, "bind_on_color", "#22C55E"),
+                                              0x22C55E);
+                        bd->off_color = cl_hex(cl_str(L, "bind_off_color", "#F97316"),
+                                               0xF97316);
+                    } else {
+                        bd->kind = 0;
+                        bd->sensor = cl_str(L, "bind_id", "tc");
+                        bd->fmt = cl_str(L, "bind_format", "%.1f");
+                    }
+                }
+            } else {
+                lv_obj_center(l);
+            }
             if (!strcmp(type, "actuator"))
                 lv_obj_add_event_cb(b, cl_actuator_cb, LV_EVENT_CLICKED, L);
             else
                 lv_obj_add_event_cb(b, cl_button_cb, LV_EVENT_CLICKED, L);
         } else if (!strcmp(type, "text")) {
-            cl_text_in(o, cl_str(L, "text", ""), cl_font(cl_num(L, "font", 16)),
-                       cl_color(cl_str(L, "color", "#E6EEF8"), UI_WHITE),
-                       cl_str(L, "align", "left"), 0);
+            lv_obj_t *l = cl_text_in(o, cl_str(L, "text", ""), cl_font(cl_num(L, "font", 16)),
+                                     cl_color(cl_str(L, "color", "#E6EEF8"), UI_WHITE),
+                                     cl_str(L, "align", "left"), 0);
+            lv_obj_set_style_text_opa(l, cl_opa(L, "text_opacity", 100), 0);
         } else if (!strcmp(type, "rect")) {
             lv_obj_set_style_bg_color(o, cl_color(cl_str(L, "color", "#121D2A"),
                                                   UI_HMI_PANEL_BG), 0);
-            lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
-            lv_obj_set_style_radius(o, cl_num(L, "radius", 0), 0);
+            lv_obj_set_style_bg_opa(o, cl_opa(L, "bg_opacity", 100), 0);
+            lv_obj_set_style_radius(o, cl_radius(L, 0), 0);
         }
     }
 

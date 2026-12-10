@@ -63,6 +63,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.static("style.css", "text/css; charset=utf-8")
         if u.path == "/api/layouts":
             return self.api_layouts()
+        if u.path == "/api/screens":
+            return self.api_screens()
         if u.path == "/api/layout":
             return self.api_layout(parse_qs(u.query))
         send(self, 404, {"error": "not found"})
@@ -88,6 +90,22 @@ class Handler(BaseHTTPRequestHandler):
                 if d.is_dir() and (d / "layout.json").is_file():
                     items.append(d.name)
         send(self, 200, {"layouts": items})
+
+    def api_screens(self):
+        items = []
+        p = ROOT / "firmware_hmi_project" / "main" / "ui" / "ui_generated.c"
+        try:
+            txt = p.read_text(encoding="utf-8")
+            m = re.search(r's_titles\[\]\s*=\s*\{(.*?)\n\};', txt, re.S)
+            if m:
+                for title, idname in re.findall(
+                        r'"((?:[^"\\]|\\.)*)"\s*,\s*/\*\s*([A-Za-z0-9_]+)\s*\*/',
+                        m.group(1)):
+                    items.append({"title": title.replace('\\"', '"'),
+                                  "idname": idname})
+        except Exception as e:
+            return send(self, 500, {"error": "ui_generated.c: " + str(e)})
+        send(self, 200, {"screens": items})
 
     def api_layout(self, q):
         name = (q.get("name") or [""])[0]
@@ -117,6 +135,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.api_export()
         if u.path == "/api/delete":
             return self.api_delete()
+        if u.path == "/api/save_index":
+            return self.api_save_index()
         send(self, 404, {"error": "not found"})
 
     def read_json(self):
@@ -173,6 +193,28 @@ class Handler(BaseHTTPRequestHandler):
                 if f.name not in keep:
                     f.unlink()
             send(self, 200, {"ok": True, "dir": str(d.relative_to(ROOT)).replace("\\", "/")})
+        except ValueError as e:
+            send(self, 400, {"error": str(e)})
+        except Exception as e:
+            send(self, 500, {"error": str(e)})
+
+    def api_save_index(self):
+        try:
+            body = self.read_json()
+            modes = body.get("modes") or {}
+            clean = {}
+            if isinstance(modes, dict):
+                for k, v in modes.items():
+                    ks = str(k)
+                    name = str(v or "")
+                    if ks.isdigit() and NAME_RE.match(name):
+                        clean[ks] = name
+            LAYOUTS.mkdir(parents=True, exist_ok=True)
+            (LAYOUTS / "index.json").write_text(
+                json.dumps({"version": 1, "modes": clean},
+                           ensure_ascii=False, indent=2),
+                encoding="utf-8")
+            send(self, 200, {"ok": True, "modes": clean})
         except ValueError as e:
             send(self, 400, {"error": str(e)})
         except Exception as e:

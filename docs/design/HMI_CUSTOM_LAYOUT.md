@@ -18,8 +18,19 @@ sdcard_src/layouts/<имя>/
 На панели: `/sdcard/layouts/<имя>/layout.json` + `assets/`.
 Если SD не смонтирована или файла нет — HMI показывает штатный дашборд.
 
-Выбор экрана для режима хранится в NVS: `ui/screen_<mode>` = имя схемы
-(пусто = штатный дашборд). Настройка — «Настройка режима → Экран».
+Раскладки по режимам и `index.json`:
+
+```
+sdcard_src/layouts/
+  index.json          # {"version":1,"modes":{"0":"my_distill","1":"my_rectify"}}
+  my_distill/layout.json
+  my_rectify/layout.json
+```
+
+Конструктор держит 8 вкладок (по режимам), каждая сохраняется в свой файл
+`<проект>_<режим>/layout.json`; «Сохранить все» пишет их и `index.json`.
+HMI при старте берёт схему режима из NVS `ui/screen_<mode>`; если там пусто —
+из `layouts/index.json`. Без SD — штатный дашборд.
 
 ## 2. Файл `layout.json`
 
@@ -72,6 +83,13 @@ sdcard_src/layouts/<имя>/
 | `text` | подпись | `text` |
 | `rect` | панель/рамка | `color` |
 
+Общие поля внешнего вида (необязательные):
+`shape` (`rounded` | `rect` | `pill` | `circle`), `radius`, `bg_opacity` 0…100,
+`text_opacity` 0…100. Для кнопок/исполнителей можно добавить индикацию прямо
+на кнопке: `bind_kind` (`sensor` | `status`), `bind_id`, `bind_format`,
+`bind_on`/`bind_off` (для статуса). Тогда сверху подпись `text`, снизу —
+живое значение.
+
 ### Датчики (`sensor`)
 
 `tc` T куба, `ts` уставка, `m` доп. температура, `p` мощность %, `lv` уровень %,
@@ -96,7 +114,10 @@ sdcard_src/layouts/<имя>/
 | `power` | `value` 0…100 | `{"cmd":"power","value":N}` |
 | `setpoint` | `mode`, `field`, `value` | `{"cmd":"mode_settings_set","mode":M,"field":F,"value":V}` |
 | `mode` | `mode` | переключение режима на HMI |
-| `screen` | `target` | открыть другой экран/схему |
+| `screen` | `target` | открыть экран HMI или другую схему |
+
+`screen.target`: `gen:<id>` (например `gen:dash_beer`) — встроенный экран,
+`layout:<имя>` — другая схема. Без префикса трактуется как имя схемы.
 
 Поля уставок (`setpoint.field`): 0 мощность, 1 отбор мл/мин, 2 T куба,
 3 T колонны, 4 ΔT, 5 стабилизация, 8 тело, 9 конец, 10 автопереход.

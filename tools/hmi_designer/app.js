@@ -79,6 +79,27 @@ const PALETTE = [
   { type: 'rect',     ico: '▭',  cap: 'Панель',      sub: 'фон/рамка' },
 ];
 
+const MODE_TABS = [
+  { key: 'distill', name: 'Дистилляция' },
+  { key: 'rectify', name: 'Ректификация' },
+  { key: 'beer',    name: 'Пивоварня' },
+  { key: 'pvk',     name: 'ПВК' },
+  { key: 'nbk',     name: 'НБК' },
+  { key: 'vacuum',  name: 'Вакуум' },
+  { key: 'double',  name: 'Двойная' },
+  { key: 'ferment', name: 'Брожение' },
+];
+
+const SHAPES = [
+  { value: 'rounded', label: 'Скруглённая' },
+  { value: 'rect',    label: 'Прямоугольник' },
+  { value: 'pill',    label: 'Таблетка' },
+  { value: 'circle',  label: 'Круг' },
+];
+
+let SCREENS = [];   /* [{idname,title}] из ui_generated.c */
+let LAYOUTS = [];   /* имена схем на сервере */
+
 const COLORS = ['#0B1118', '#121D2A', '#1E90FF', '#22D3EE', '#22C55E', '#F59E0B', '#EF4444', '#FFFFFF', '#8FA3BF'];
 
 /* ---------- state ---------- */
@@ -89,6 +110,8 @@ const state = {
   grid: true,
   snap: 10,
   clip: null,
+  mode: 0,
+  tabs: [],
   assets: new Map(), /* base -> {kind:'png'|'svg', url, w, h, blob?, text?} */
 };
 
@@ -117,6 +140,80 @@ function setStatus(text, kind) {
 
 function sanitizeName(s) {
   return String(s || '').toLowerCase().replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 32);
+}
+
+/* ============================================================
+ * Режимы: один проект — 8 вкладок, у каждой свой файл
+ * layouts/<база>_<режим>/layout.json
+ * ============================================================ */
+
+function projectBase() {
+  const el = $('layoutName');
+  return sanitizeName(el ? el.value : '') || 'my';
+}
+
+function currentTab() { return state.tabs[state.mode] || null; }
+
+function syncNames() {
+  const base = projectBase();
+  state.tabs.forEach((t, i) => { if (t.auto) t.name = base + '_' + MODE_TABS[i].key; });
+  const t = currentTab();
+  if (t) state.layout.name = t.name;
+}
+
+function stashTab() {
+  const t = currentTab();
+  if (!t) return;
+  t.layout = state.layout;
+  t.layout.name = t.name;
+}
+
+function updateModeBar() {
+  const bar = $('modesBar');
+  if (!bar) return;
+  bar.innerHTML = '';
+  MODE_TABS.forEach((m, i) => {
+    const b = document.createElement('button');
+    const t = state.tabs[i];
+    const used = t && t.layout && t.layout.layers && t.layout.layers.length > 0;
+    b.textContent = m.name + (used ? ' •' : '');
+    if (i === state.mode) b.classList.add('active');
+    b.title = t ? t.name + '.json' : '';
+    b.onclick = () => switchMode(i);
+    bar.appendChild(b);
+  });
+}
+
+function switchMode(i) {
+  if (i === state.mode || !state.tabs[i]) return;
+  stashTab();
+  state.mode = i;
+  state.sel = null;
+  state.layout = state.tabs[i].layout;
+  state.layout.name = state.tabs[i].name;
+  undoStack.length = 0;
+  redoStack.length = 0;
+  renderCanvas();
+  renderAssets();
+  renderLayers();
+  renderInspector();
+  updateModeBar();
+  pushHistory();
+  setStatus('Режим: ' + MODE_TABS[i].name + ' · ' + state.tabs[i].name + '.json');
+}
+
+function resetTabs() {
+  const base = projectBase();
+  state.tabs = MODE_TABS.map((m, i) => ({
+    key: m.key, auto: true, name: base + '_' + m.key,
+    layout: newLayout(base + '_' + m.key),
+  }));
+  state.mode = 0;
+  state.layout = state.tabs[0].layout;
+  state.sel = null;
+  undoStack.length = 0;
+  redoStack.length = 0;
+  updateModeBar();
 }
 
 /* ---------- preview sample values ---------- */
@@ -179,24 +276,56 @@ function makeLayerEl(l) {
       '<div class="txt" style="font-size:' + (l.font || 14) + 'px;color:' + col +
       ';justify-content:' + alignFlex(l.align) + '">' + esc(txt) + '</div>';
   } else if (l.type === 'button' || l.type === 'actuator') {
-    el.style.background = l.color || '#1E90FF';
-    el.style.borderRadius = (l.radius == null ? 12 : l.radius) + 'px';
-    el.innerHTML = '<div class="txt" style="font-size:' + (l.font || 18) + 'px;color:' +
-      (l.text_color || '#fff') + '">' + esc(l.text || (l.type === 'actuator' ? l.name : 'Кнопка')) + '</div>';
+    el.style.background = withAlpha(l.color || '#1E90FF',
+      l.bg_opacity == null ? 100 : l.bg_opacity);
+    el.style.borderRadius = cssRadius(l);
+    const tcol = withAlpha(l.text_color || '#FFFFFF',
+      l.text_opacity == null ? 100 : l.text_opacity);
+    const cap = l.text || (l.type === 'actuator' ? l.name : 'Кнопка');
+    if (l.bind_kind) {
+      const val = l.bind_kind === 'status'
+        ? esc(l.bind_on || 'ВКЛ')
+        : esc(fmtSample({ sensor: l.bind_id || 'tc', format: l.bind_format || '%.1f' }));
+      el.innerHTML =
+        '<div class="txt" style="flex-direction:column;gap:1px;font-size:' +
+        (l.font || 18) + 'px;color:' + tcol + '">' +
+        '<span style="font-size:10px;opacity:.75">' + esc(cap) + '</span>' +
+        '<span>' + val + '</span></div>';
+    } else {
+      el.innerHTML = '<div class="txt" style="font-size:' + (l.font || 18) +
+        'px;color:' + tcol + '">' + esc(cap) + '</div>';
+    }
   } else if (l.type === 'text') {
     el.innerHTML = '<div class="txt" style="font-size:' + (l.font || 16) + 'px;color:' +
-      (l.color || '#E6EEF8') + ';justify-content:' + alignFlex(l.align) + '">' +
+      withAlpha(l.color || '#E6EEF8', l.text_opacity == null ? 100 : l.text_opacity) +
+      ';justify-content:' + alignFlex(l.align) + '">' +
       esc(l.text || 'Текст') + '</div>';
   } else if (l.type === 'rect') {
-    el.style.background = l.color || '#121D2A';
-    el.style.borderRadius = (l.radius == null ? 0 : l.radius) + 'px';
-    if (l.border) el.style.border = '1px solid ' + l.border;
+    el.style.background = withAlpha(l.color || '#121D2A',
+      l.bg_opacity == null ? 100 : l.bg_opacity);
+    el.style.borderRadius = cssRadius(l);
   }
   return el;
 }
 
 function alignFlex(a) {
   return a === 'left' ? 'flex-start' : a === 'right' ? 'flex-end' : 'center';
+}
+
+function cssRadius(l) {
+  if (l.shape === 'pill' || l.shape === 'circle') return '999px';
+  if (l.shape === 'rect') return '0';
+  return (l.radius == null ? 12 : l.radius) + 'px';
+}
+
+function withAlpha(hex, pct) {
+  let h = String(hex || '#ffffff').replace('#', '');
+  if (h.length === 3) h = h.split('').map(c => c + c).join('');
+  const r = parseInt(h.slice(0, 2), 16) || 0;
+  const g = parseInt(h.slice(2, 4), 16) || 0;
+  const b = parseInt(h.slice(4, 6), 16) || 0;
+  const a = Math.max(0, Math.min(100, pct == null ? 100 : pct)) / 100;
+  return 'rgba(' + r + ',' + g + ',' + b + ',' + a + ')';
 }
 function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"]/g, c =>
@@ -351,6 +480,29 @@ function row(label, node) {
   r.appendChild(lb);
   r.appendChild(node);
   return r;
+}
+
+function rowRange(label, value, onchange) {
+  const r = document.createElement('div');
+  r.className = 'row';
+  const lb = document.createElement('label');
+  lb.textContent = label;
+  r.appendChild(lb);
+  const s = document.createElement('input');
+  s.type = 'range'; s.min = 0; s.max = 100; s.value = value;
+  const v = document.createElement('span');
+  v.className = 'val'; v.textContent = value;
+  s.oninput = () => { const n = parseInt(s.value, 10); v.textContent = n; onchange(n); };
+  r.appendChild(s);
+  r.appendChild(v);
+  return r;
+}
+
+function screenActionOptions() {
+  const opts = [{ value: '', label: '— выберите —' }];
+  for (const s of SCREENS) opts.push({ value: 'gen:' + s.idname, label: 'Экран: ' + s.title });
+  for (const n of LAYOUTS) opts.push({ value: 'layout:' + n, label: 'Схема: ' + n });
+  return opts;
 }
 
 function inpNum(value, onchange, opts) {
@@ -530,7 +682,8 @@ function renderInspector() {
         l.mode == null ? 0 : l.mode, v => { l.mode = parseInt(v, 10); })));
     }
     if (l.action === 'screen') {
-      g.appendChild(row('Экран', inpText(l.target || '', v => { l.target = v; })));
+      g.appendChild(row('Куда', inpSelect(screenActionOptions(), l.target || '',
+        v2 => { l.target = v2; })));
     }
 
     const v = group('Вид');
@@ -538,9 +691,41 @@ function renderInspector() {
     v.appendChild(row('Цвет', inpColor(l.color || '#1E90FF', v2 => { l.color = v2; commit(l, false); })));
     v.appendChild(row('Цвет текста', inpColor(l.text_color || '#FFFFFF', v2 => { l.text_color = v2; commit(l, false); })));
     v.appendChild(row('Шрифт', inpNum(l.font || 18, v2 => { l.font = Math.max(8, v2); commit(l, false); }, { min: 8, max: 72 })));
-    v.appendChild(row('Радиус', inpNum(l.radius == null ? 12 : l.radius, v2 => { l.radius = Math.max(0, v2); commit(l, false); }, { min: 0, max: 80 })));
+    v.appendChild(row('Форма', inpSelect(SHAPES, l.shape || 'rounded',
+      v2 => { l.shape = v2; renderCanvas(); renderInspector(); })));
+    if ((l.shape || 'rounded') === 'rounded')
+      v.appendChild(row('Радиус', inpNum(l.radius == null ? 12 : l.radius,
+        v2 => { l.radius = Math.max(0, v2); commit(l, false); }, { min: 0, max: 80 })));
+    v.appendChild(rowRange('Фон, %', l.bg_opacity == null ? 100 : l.bg_opacity,
+      v2 => { l.bg_opacity = v2; renderCanvas(); }));
+    v.appendChild(rowRange('Текст, %', l.text_opacity == null ? 100 : l.text_opacity,
+      v2 => { l.text_opacity = v2; renderCanvas(); }));
+
+    const bnd = group('Индикация на кнопке');
+    bnd.appendChild(row('Показывать', inpSelect([
+      { value: '', label: 'нет' },
+      { value: 'sensor', label: 'датчик' },
+      { value: 'status', label: 'статус' },
+    ], l.bind_kind || '', v2 => {
+      l.bind_kind = v2;
+      renderCanvas(); renderInspector();
+    })));
+    if (l.bind_kind === 'sensor') {
+      bnd.appendChild(row('Датчик', inpSelect(SENSORS.map(s => ({ value: s.id, label: s.name })),
+        l.bind_id || 'tc', v2 => { l.bind_id = v2; renderCanvas(); })));
+      bnd.appendChild(row('Формат', inpText(l.bind_format || '%.1f',
+        v2 => { l.bind_format = v2; renderCanvas(); })));
+    } else if (l.bind_kind === 'status') {
+      bnd.appendChild(row('Статус', inpSelect(STATUSES.map(s => ({ value: s.id, label: s.name })),
+        l.bind_id || 'link', v2 => { l.bind_id = v2; renderCanvas(); })));
+      bnd.appendChild(row('Вкл.', inpText(l.bind_on || 'ВКЛ',
+        v2 => { l.bind_on = v2; renderCanvas(); })));
+      bnd.appendChild(row('Выкл.', inpText(l.bind_off || 'ВЫКЛ',
+        v2 => { l.bind_off = v2; renderCanvas(); })));
+    }
     inspector.appendChild(g);
     inspector.appendChild(v);
+    inspector.appendChild(bnd);
   }
 
   if (l.type === 'actuator') {
@@ -560,6 +745,12 @@ function renderInspector() {
     g.appendChild(row('Текст', inpText(l.text || l.name, v => { l.text = v; commit(l, false); })));
     g.appendChild(row('Цвет', inpColor(l.color || '#26313F', v => { l.color = v; commit(l, false); })));
     g.appendChild(row('Шрифт', inpNum(l.font || 16, v => { l.font = Math.max(8, v); commit(l, false); }, { min: 8, max: 72 })));
+    g.appendChild(row('Форма', inpSelect(SHAPES, l.shape || 'rounded',
+      v => { l.shape = v; renderCanvas(); renderInspector(); })));
+    g.appendChild(rowRange('Фон, %', l.bg_opacity == null ? 100 : l.bg_opacity,
+      v => { l.bg_opacity = v; renderCanvas(); }));
+    g.appendChild(rowRange('Текст, %', l.text_opacity == null ? 100 : l.text_opacity,
+      v => { l.text_opacity = v; renderCanvas(); }));
     inspector.appendChild(g);
   }
 
@@ -584,13 +775,21 @@ function renderInspector() {
     g.appendChild(row('Выравн.', inpSelect([
       { value: 'left', label: 'слева' }, { value: 'center', label: 'центр' }, { value: 'right', label: 'справа' },
     ], l.align || 'center', v => { l.align = v; commit(l, false); })));
+    g.appendChild(rowRange('Прозрачность', l.text_opacity == null ? 100 : l.text_opacity,
+      v => { l.text_opacity = v; renderCanvas(); }));
     inspector.appendChild(g);
   }
 
   if (l.type === 'rect') {
     const g = group('Панель');
     g.appendChild(row('Цвет', inpColor(l.color || '#121D2A', v => { l.color = v; commit(l, false); })));
-    g.appendChild(row('Радиус', inpNum(l.radius == null ? 0 : l.radius, v => { l.radius = Math.max(0, v); commit(l, false); }, { min: 0, max: 120 })));
+    g.appendChild(row('Форма', inpSelect(SHAPES, l.shape || 'rounded',
+      v => { l.shape = v; renderCanvas(); renderInspector(); })));
+    if ((l.shape || 'rounded') === 'rounded')
+      g.appendChild(row('Радиус', inpNum(l.radius == null ? 12 : l.radius,
+        v => { l.radius = Math.max(0, v); commit(l, false); }, { min: 0, max: 120 })));
+    g.appendChild(rowRange('Прозрачность', l.bg_opacity == null ? 100 : l.bg_opacity,
+      v => { l.bg_opacity = v; renderCanvas(); }));
     inspector.appendChild(g);
   }
 
@@ -656,15 +855,15 @@ function addLayer(type) {
     const st = STATUSES[0];
     Object.assign(l, { source: st.id, on_text: st.on, off_text: st.off, on_color: '#22C55E', off_color: '#F97316', font: 14, align: 'center', h: 40 });
   } else if (type === 'button') {
-    Object.assign(l, { action: 'power', value: 60, text: 'МОЩНОСТЬ 60%', color: '#1E90FF', text_color: '#FFFFFF', font: 18, radius: 12 });
+    Object.assign(l, { action: 'power', value: 60, text: 'МОЩНОСТЬ 60%', color: '#1E90FF', text_color: '#FFFFFF', font: 18, radius: 12, shape: 'rounded', bg_opacity: 100, text_opacity: 100 });
   } else if (type === 'actuator') {
-    Object.assign(l, { channel: 3, name: ACTUATORS[3], text: ACTUATORS[3], confirm: true, color: '#26313F', text_color: '#FFFFFF', font: 16, radius: 12, w: 240 });
+    Object.assign(l, { channel: 3, name: ACTUATORS[3], text: ACTUATORS[3], confirm: true, color: '#26313F', text_color: '#FFFFFF', font: 16, radius: 12, shape: 'rounded', bg_opacity: 100, text_opacity: 100, w: 240 });
   } else if (type === 'image') {
     Object.assign(l, { asset: '', w: 240, h: 160 });
   } else if (type === 'text') {
-    Object.assign(l, { text: 'Подпись', font: 16, color: '#8FA3BF', align: 'left' });
+    Object.assign(l, { text: 'Подпись', font: 16, color: '#8FA3BF', align: 'left', text_opacity: 100 });
   } else if (type === 'rect') {
-    Object.assign(l, { color: '#121D2A', radius: 12, w: 260, h: 120 });
+    Object.assign(l, { color: '#121D2A', radius: 12, shape: 'rounded', bg_opacity: 100, w: 260, h: 120 });
   }
   state.layout.layers.push(l);
   select(l.id);
@@ -895,9 +1094,9 @@ function loadImage(url) {
  * Save / load / export
  * ============================================================ */
 
-function collectUsedAssets() {
+function collectUsedAssets(layout) {
   const used = new Set();
-  for (const l of state.layout.layers) {
+  for (const l of (layout || state.layout).layers) {
     if (l.type === 'image' && l.asset) {
       used.add(l.asset.replace(/^assets\//, '').replace(/\.(png|svg)$/i, ''));
     }
@@ -928,11 +1127,10 @@ async function svgToPngBase64(a) {
   return blobToBase64(blob);
 }
 
-async function buildPayload() {
-  const name = sanitizeName($('layoutName').value);
+async function buildPayloadFor(name, layout) {
   if (!name) throw new Error('имя схемы: латиница, цифры, _ и -');
-  state.layout.name = name;
-  const used = collectUsedAssets();
+  layout.name = name;
+  const used = collectUsedAssets(layout);
   for (const base of used) {
     if (!state.assets.has(base))
       throw new Error('нет картинки assets/' + base + '.png — импортируйте её заново');
@@ -944,33 +1142,82 @@ async function buildPayload() {
     const b64 = a.kind === 'png' ? await blobToBase64(a.blob) : await svgToPngBase64(a);
     assets.push({ path: 'assets/' + base + '.png', b64 });
   }
-  return { name, layout: state.layout, assets };
+  return { name, layout, assets };
+}
+
+async function buildPayload() {
+  return buildPayloadFor(currentTab().name, state.layout);
 }
 
 async function saveLayout() {
   try {
+    stashTab();
+    syncNames();
     setStatus('Сохранение…');
-    const payload = await buildPayload();
+    const t = currentTab();
+    const payload = await buildPayloadFor(t.name, state.layout);
     const r = await fetch('/api/save', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
-    setStatus('Сохранено: sdcard_src/layouts/' + payload.name + '/layout.json (' + payload.assets.length + ' картинок)', 'ok');
+    setStatus('Сохранено: sdcard_src/layouts/' + payload.name + '/layout.json (' +
+              payload.assets.length + ' картинок)', 'ok');
+    updateModeBar();
   } catch (e) {
     setStatus('Ошибка сохранения: ' + e.message, 'err');
   }
 }
 
+async function saveAll() {
+  try {
+    stashTab();
+    syncNames();
+    const modes = {};
+    let saved = 0;
+    for (let i = 0; i < state.tabs.length; i++) {
+      const t = state.tabs[i];
+      if (!t.layout || !t.layout.layers.length) continue;
+      setStatus('Сохранение: ' + MODE_TABS[i].name + '…');
+      const payload = await buildPayloadFor(t.name, t.layout);
+      const r = await fetch('/api/save', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(MODE_TABS[i].name + ': ' + (j.error || r.status));
+      modes[i] = t.name;
+      saved++;
+    }
+    const ri = await fetch('/api/save_index', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ modes }),
+    });
+    if (!ri.ok) throw new Error('index.json: HTTP ' + ri.status);
+    setStatus('Сохранено режимов: ' + saved + ' · index.json обновлён', 'ok');
+    updateModeBar();
+  } catch (e) {
+    setStatus('Ошибка сохранения всех: ' + e.message, 'err');
+  }
+}
+
 async function exportToCard() {
-  const name = sanitizeName($('layoutName').value);
-  if (!name) { setStatus('Сначала задайте имя схемы', 'err'); return; }
+  stashTab();
+  syncNames();
+  const t = currentTab();
+  const name = t ? t.name : '';
+  if (!name) { setStatus('Сначала задайте имя проекта', 'err'); return; }
   const drive = (prompt('Буква диска SD (например G):', 'G') || '').replace(':', '').trim().toUpperCase();
   if (!drive) return;
   try {
     setStatus('Экспорт на ' + drive + ':…');
-    await saveLayout();
+    const payload = await buildPayloadFor(name, state.layout);
+    const r0 = await fetch('/api/save', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (!r0.ok) throw new Error('save: HTTP ' + r0.status);
     const r = await fetch('/api/export', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name, drive }),
@@ -1000,9 +1247,7 @@ async function openLayout(name) {
     const r = await fetch('/api/layout?name=' + encodeURIComponent(name));
     const j = await r.json();
     if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
-    state.layout = j.layout;
     state.sel = null;
-    state.assets = new Map();
     for (const a of (j.assets || [])) {
       const url = 'data:image/png;base64,' + a.b64;
       const img = await loadImage(url);
@@ -1010,9 +1255,16 @@ async function openLayout(name) {
         kind: 'png', url, w: img.naturalWidth || 300, h: img.naturalHeight || 150,
       });
     }
-    $('layoutName').value = state.layout.name || name;
+    const t = currentTab();
+    if (t) { t.name = name; t.auto = false; t.layout = j.layout; }
+    j.layout.name = name;
+    state.layout = j.layout;
+    undoStack.length = 0;
+    redoStack.length = 0;
     renderCanvas(); renderAssets(); renderLayers(); renderInspector();
-    setStatus('Открыта схема «' + name + '»', 'ok');
+    updateModeBar();
+    pushHistory();
+    setStatus('Открыта схема «' + name + '» в режиме ' + MODE_TABS[state.mode].name, 'ok');
   } catch (e) {
     setStatus('Не удалось открыть: ' + e.message, 'err');
   }
@@ -1040,6 +1292,7 @@ async function showOpen() {  $('openModal').hidden = false;
   try {
     const r = await fetch('/api/layouts');
     const j = await r.json();
+    LAYOUTS = j.layouts || [];
     list.innerHTML = '';
     if (!j.layouts || !j.layouts.length) {
       list.innerHTML = '<div style="color:#8FA3BF">Пока нет сохранённых схем</div>';
@@ -1096,8 +1349,8 @@ function applyZoom(z) {
 function fitZoom() {
   const wrap = document.querySelector('.stage-wrap');
   if (!wrap) return 1;
-  const w = wrap.clientWidth - 96;
-  const h = wrap.clientHeight - 130;
+  const w = wrap.clientWidth - 124;
+  const h = wrap.clientHeight - 150;
   const z = Math.min(w / 800, h / 480, 1);
   applyZoom(Math.max(0.4, Math.round(z * 20) / 20));
   return z;
@@ -1111,6 +1364,7 @@ $('zoomBar').onclick = (e) => {
 };
 
 $('btnSave').onclick = saveLayout;
+$('btnSaveAll').onclick = saveAll;
 $('btnExport').onclick = exportToCard;
 $('btnDownload').onclick = downloadJson;
 $('btnOpen').onclick = showOpen;
@@ -1130,20 +1384,21 @@ $('btnSnap').onclick = () => {
 };
 
 $('btnNew').onclick = () => {
-  if (!confirm('Создать новую схему? Несохранённое будет потеряно.')) return;
-  state.layout = newLayout(sanitizeName($('layoutName').value) || 'my_screen');
-  state.sel = null;
+  if (!confirm('Создать новый проект? Несохранённое будет потеряно.')) return;
   state.assets = new Map();
-  undoStack.length = 0; redoStack.length = 0;
+  resetTabs();
   renderCanvas(); renderAssets(); renderLayers(); renderInspector();
   pushHistory();
-  setStatus('Новая схема');
+  setStatus('Новый проект: ' + projectBase() + ' (файлы ' + projectBase() + '_<режим>)');
 };
-$('layoutName').oninput = () => { state.layout.name = sanitizeName($('layoutName').value); };
+$('layoutName').oninput = () => {
+  syncNames();
+  updateModeBar();
+};
 
 function boot() {
-  state.layout = newLayout('my_screen');
-  $('layoutName').value = state.layout.name;
+  $('layoutName').value = 'my';
+  resetTabs();
   buildPalette();
   renderCanvas();
   renderAssets();
@@ -1153,7 +1408,25 @@ function boot() {
   $('btnGrid').classList.toggle('active', state.grid);
   $('btnSnap').classList.toggle('active', !!state.snap);
   pushHistory();
-  setStatus('Готово. Блоки — слева, свойства — справа. Ctrl+Z — отмена, Ctrl+S — сохранить.', 'ok');
+  setStatus('Готово. Вкладки — режимы; «Все» сохраняет каждый режим в свой файл. Ctrl+Z — отмена, Ctrl+S — сохранить.', 'ok');
+  fetchScreens();
+  fetchLayouts();
+}
+
+async function fetchScreens() {
+  try {
+    const r = await fetch('/api/screens');
+    const j = await r.json();
+    SCREENS = j.screens || [];
+  } catch (e) { SCREENS = []; }
+}
+
+async function fetchLayouts() {
+  try {
+    const r = await fetch('/api/layouts');
+    const j = await r.json();
+    LAYOUTS = j.layouts || [];
+  } catch (e) { LAYOUTS = []; }
 }
 
 boot();

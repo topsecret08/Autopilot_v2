@@ -609,6 +609,10 @@ def main():
                     shutil.copy2(os.path.join(root_dir, f),
                                  os.path.join(out, f))
             n_layouts += 1
+    idx_src = os.path.join(layouts_src, "index.json")
+    if os.path.isfile(idx_src):
+        os.makedirs(os.path.join(BASE, "layouts"), exist_ok=True)
+        shutil.copy2(idx_src, os.path.join(BASE, "layouts", "index.json"))
     print("Пользовательские экраны: %d (layouts/)" % n_layouts)
     print()
     print(f"SD-карта создана в папке ./{BASE}/")
