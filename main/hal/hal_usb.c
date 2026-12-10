@@ -19,7 +19,7 @@ static usb_mode_t s_mode = USB_MODE_OFF;
 static bool s_mounted = false;
 
 #define CDC_LINE_MAX 64
-#define CDC_INFO_CMD "AUTOMATIKA?"
+#define CDC_INFO_CMD "AUTOPILOT?"
 static char s_cdc_line[CDC_LINE_MAX];
 static size_t s_cdc_len = 0;
 
@@ -34,7 +34,7 @@ static void msc_event_cb(tinyusb_msc_event_t *event) {
     }
 }
 
-/* Ответ на «AUTOMATIKA?»: одна строка JSON. Нужен конфигуратору на ПК, чтобы
+/* Ответ на «AUTOPILOT?»: одна строка JSON. Нужен конфигуратору на ПК, чтобы
  * найти плату среди COM-портов и взять API-ключ без ручного ввода. */
 static void cdc_send_info(int itf) {
     char key[API_KEY_LEN] = {0};
@@ -42,7 +42,7 @@ static void cdc_send_info(int itf) {
 
     char out[192];
     int n = snprintf(out, sizeof(out),
-                     "{\"name\":\"Automatika\",\"version\":\"%s\",\"running\":%d,"
+                     "{\"name\":\"Autopilot\",\"version\":\"%s\",\"running\":%d,"
                      "\"api_key\":\"%s\"}\n",
                      FW_VERSION, state_get()->is_running ? 1 : 0, key);
     if (n <= 0 || n >= (int)sizeof(out)) return;
@@ -96,10 +96,10 @@ bool hal_usb_init(usb_mode_t mode) {
              mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
 
     static const char *str_desc[5] = {
-        "Automatika",
-        "Automatika V1.0.1",
+        "Autopilot",
+        "Autopilot V1.0.1",
         serial,
-        "Automatika USB",
+        "Autopilot USB",
         NULL
     };
 

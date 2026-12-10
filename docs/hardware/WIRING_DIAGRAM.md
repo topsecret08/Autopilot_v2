@@ -1,6 +1,6 @@
 # Схема подключения модулей
 
-Текстовая схема контроллера Automatika (ESP32-S3, headless + внешняя HMI по CAN/TWAI).
+Текстовая схема контроллера Autopilot (ESP32-S3, headless + внешняя HMI по CAN/TWAI).
 Источник истины — `main/config.h`; при расхождении правьте код и документацию.
 Полная распиновка: [`pinout.md`](pinout.md). Сводная схема всех модулей: [`CONNECTIONS_ALL.md`](CONNECTIONS_ALL.md). Новое расширение: [`SENSORS_ACTUATORS.md`](SENSORS_ACTUATORS.md), [`SCHEMATIC_MODULES.md`](SCHEMATIC_MODULES.md).
 

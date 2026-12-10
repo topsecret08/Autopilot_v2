@@ -3,7 +3,7 @@
 # хранение, используем двойной подход:
 #   1) EMBED_FILES — актуальная сборка, встроенная как /lfs в бинарнике
 #      прошивки (источник правды для HTTP-обработчиков);
-#   2) automatika_littlefs_image — образ build/assets.bin: позволяет
+#   2) autopilot_littlefs_image — образ build/assets.bin: позволяет
 #      обновлять PWA-файлы по отдельности прошивки раздела.
 set(WEB_DIR "${CMAKE_CURRENT_LIST_DIR}/../littlefs")
 
@@ -172,7 +172,7 @@ endif()
 # .ninja_log и запускает команду заново на каждой сборке. Здесь образ
 # собирается напрямую уже готовым littlefs-python, а интеграция с
 # `idf.py flash` повторяет логику компонента.
-function(automatika_littlefs_image partition base_dir)
+function(autopilot_littlefs_image partition base_dir)
     set(options FLASH_IN_PROJECT)
     cmake_parse_arguments(arg "${options}" "" "" ${ARGN})
 
@@ -208,4 +208,4 @@ function(automatika_littlefs_image partition base_dir)
     endif()
 endfunction()
 
-automatika_littlefs_image(assets "${WEB_DIR}" FLASH_IN_PROJECT)
+autopilot_littlefs_image(assets "${WEB_DIR}" FLASH_IN_PROJECT)

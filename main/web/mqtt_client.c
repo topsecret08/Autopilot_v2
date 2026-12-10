@@ -19,8 +19,8 @@
 
 static const char *TAG = "MQTT";
 
-#define MQTT_TOPIC_STATE "/automatika/state"
-#define MQTT_TOPIC_CMD   "/automatika/cmd"
+#define MQTT_TOPIC_STATE "/autopilot/state"
+#define MQTT_TOPIC_CMD   "/autopilot/cmd"
 
 typedef struct {
     char uri[128];

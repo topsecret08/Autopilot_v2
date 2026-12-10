@@ -13,7 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from tools import automatika_cli as cli  # noqa: E402
+from tools import autopilot_cli as cli  # noqa: E402
 from tools import gen_api_docs, gen_release_metadata  # noqa: E402
 
 
@@ -24,9 +24,9 @@ class TestCli(unittest.TestCase):
         self.assertEqual(cli.base_url("https://host"), "https://host")
 
     def test_mdns_query_contains_name(self):
-        packet = cli.build_mdns_query("automatika.local")
+        packet = cli.build_mdns_query("autopilot.local")
         self.assertEqual(packet[:4], b"\x00\x00\x00\x00")
-        self.assertIn(b"automatika", packet)
+        self.assertIn(b"autopilot", packet)
         self.assertTrue(packet.endswith(b"\x00\x00\x01\x00\x01"))
 
     def test_mdns_parse_a_record(self):
@@ -35,6 +35,18 @@ class TestCli(unittest.TestCase):
                   + socket.inet_aton("192.168.1.50"))
         self.assertEqual(cli.parse_mdns_a(header + answer), ["192.168.1.50"])
         self.assertEqual(cli.parse_mdns_a(b"short"), [])
+
+    def test_print_json_redacts_secrets(self):
+        import io
+        from contextlib import redirect_stdout
+
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            cli.print_json({"api_key": "abc", "nested": {"password": "p"},
+                            "name": "ok"})
+        self.assertNotIn("abc", buf.getvalue())
+        self.assertNotIn('"p"', buf.getvalue())
+        self.assertIn('"ok"', buf.getvalue())
 
 
 class _Handler(http.server.BaseHTTPRequestHandler):
@@ -84,7 +96,7 @@ class TestReleaseMetadata(unittest.TestCase):
     def test_sha256_and_sbom(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "fw.bin"
-            path.write_bytes(b"automatika")
+            path.write_bytes(b"autopilot")
             digest = gen_release_metadata.sha256(path)
             self.assertEqual(len(digest), 64)
 

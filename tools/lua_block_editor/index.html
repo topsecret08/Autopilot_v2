@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Конструктор Lua-сценариев — automatika_v2</title>
+  <title>Конструктор Lua-сценариев — autopilot_v2</title>
   <style>
     :root {
       --bg: #0f172a;
@@ -214,7 +214,7 @@
 <header>
   <div>
     <h1>🧱 Конструктор Lua-сценариев</h1>
-    <div class="tag">automatika_v2 · без зависимостей · работает офлайн</div>
+    <div class="tag">autopilot_v2 · без зависимостей · работает офлайн</div>
   </div>
   <div class="header-actions">
     <select id="modeSelect" title="Режим сценария"></select>
@@ -315,7 +315,7 @@
 (function () {
   'use strict';
   var G = window.LuaBlockGen;
-  var STORAGE_KEY = 'automatika_lua_blocks_v1';
+  var STORAGE_KEY = 'autopilot_lua_blocks_v1';
 
   function withDefaults(obj) {
     var out = {};
@@ -706,7 +706,7 @@
   }
 
   function highlightLuaLine(line) {
-    var re = /(--.*$)|("(?:\\.|[^"\\])*")|\b(local|function|if|then|else|end|for|do|not|break|return|while|and|or)\b|\b(automatika)\b|\b(\d+(?:\.\d+)?)\b/g;
+    var re = /(--.*$)|("(?:\\.|[^"\\])*")|\b(local|function|if|then|else|end|for|do|not|break|return|while|and|or)\b|\b(autopilot)\b|\b(\d+(?:\.\d+)?)\b/g;
     var out = '';
     var last = 0;
     var m;
@@ -847,7 +847,7 @@
 
   document.getElementById('btnExport').onclick = function () {
     var payload = {
-      app: 'automatika-lua-block-editor',
+      app: 'autopilot-lua-block-editor',
       version: 3,
       path: state.path,
       blocks: state.blocks,

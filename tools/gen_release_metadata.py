@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SBOM и метаданные релиза Automatika.
+"""SBOM и метаданные релиза Autopilot.
 
 Формирует два файла:
   * `sbom.spdx.json`   — SPDX 2.3, пакеты проекта и компонентов;
@@ -124,8 +124,8 @@ def build_sbom(version: str, git_rev: str, epoch: int,
     created = datetime.fromtimestamp(epoch, tz=timezone.utc).strftime(
         "%Y-%m-%dT%H:%M:%SZ")
     spdx_packages = [{
-        "SPDXID": "SPDXRef-Package-Automatika",
-        "name": "Automatika",
+        "SPDXID": "SPDXRef-Package-Autopilot",
+        "name": "Autopilot",
         "versionInfo": version,
         "downloadLocation": "NOASSERTION",
         "filesAnalyzed": bool(files),
@@ -153,9 +153,9 @@ def build_sbom(version: str, git_rev: str, epoch: int,
         "spdxVersion": "SPDX-2.3",
         "dataLicense": "CC0-1.0",
         "SPDXID": "SPDXRef-DOCUMENT",
-        "name": f"Automatika {version}",
+        "name": f"Autopilot {version}",
         "documentNamespace":
-            f"https://github.com/topsecret08/automatika_v2/spdx/{git_rev}",
+            f"https://github.com/topsecret08/Autopilot_v2/spdx/{git_rev}",
         "creationInfo": {
             "created": created,
             "creators": ["Tool: tools/gen_release_metadata.py"],
@@ -185,7 +185,7 @@ def main(argv: list[str] | None = None) -> int:
     sbom = build_sbom(version, git_rev, epoch, packages, file_info)
 
     manifest = {
-        "project": "Automatika",
+        "project": "Autopilot",
         "version": version,
         "git_sha": git_rev,
         "source_date_epoch": epoch,

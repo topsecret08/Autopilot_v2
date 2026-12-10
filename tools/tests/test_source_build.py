@@ -55,12 +55,12 @@ class IdfDetectionTest(unittest.TestCase):
 class ArgumentValidationTest(unittest.TestCase):
     def test_clone_args_are_fixed_and_safe(self):
         args = source_build.clone_args(
-            "https://github.com/topsecret08/automatika_v2.git", "main",
-            r"C:\work\src\automatika_v2")
+            "https://github.com/topsecret08/Autopilot_v2.git", "main",
+            r"C:\work\src\autopilot_v2")
         self.assertEqual(args[:4], ["git", "clone", "--single-branch", "--branch"])
         self.assertIn("--depth", args)
         self.assertIn("main", args)
-        self.assertIn("https://github.com/topsecret08/automatika_v2.git", args)
+        self.assertIn("https://github.com/topsecret08/Autopilot_v2.git", args)
 
     def test_bad_branch_and_url_are_rejected(self):
         with self.assertRaises(DeviceError):
@@ -97,7 +97,7 @@ class ArgumentValidationTest(unittest.TestCase):
         self.assertLess(body.index(str(profile)), body.index("idf.py -C"))
 
     def test_preview_shows_exact_flash_arguments(self):
-        args = source_build.flash_args_preview("COM6", r"C:\work\src\automatika_v2\build")
+        args = source_build.flash_args_preview("COM6", r"C:\work\src\autopilot_v2\build")
         self.assertEqual(args[args.index("--port") + 1], "COM6")
         written = [args[i] for i, a in enumerate(args) if a.startswith("0x")]
         self.assertEqual(written, [f"0x{o:X}" for _n, o, _l in usb.FLASH_PARTS])
@@ -132,7 +132,7 @@ class RunCommandTest(unittest.TestCase):
 class SourceWorkflowTest(unittest.TestCase):
     def test_clone_creates_repo(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp) / "src" / "automatika_v2"
+            root = Path(tmp) / "src" / "autopilot_v2"
 
             def fake_run(args, cwd, log, label):
                 (root / ".git").mkdir(parents=True, exist_ok=True)
@@ -145,7 +145,7 @@ class SourceWorkflowTest(unittest.TestCase):
 
     def test_existing_repo_switches_branch_without_clone(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp) / "automatika_v2"
+            root = Path(tmp) / "autopilot_v2"
             (root / ".git").mkdir(parents=True)
             calls = []
             with mock.patch.object(source_build, "_current_branch", return_value="old"):
@@ -160,7 +160,7 @@ class SourceWorkflowTest(unittest.TestCase):
 
     def test_update_uses_fast_forward_only(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp) / "automatika_v2"
+            root = Path(tmp) / "autopilot_v2"
             (root / ".git").mkdir(parents=True)
             calls = []
             with mock.patch.object(source_build, "_git",
@@ -171,7 +171,7 @@ class SourceWorkflowTest(unittest.TestCase):
 
     def test_build_requires_idf_profile_and_finds_artifacts(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp) / "automatika_v2"
+            root = Path(tmp) / "autopilot_v2"
             profile = _touch(Path(tmp) / source_build.PROFILE_NAME)
             _touch(root / "CMakeLists.txt")
 
@@ -182,18 +182,18 @@ class SourceWorkflowTest(unittest.TestCase):
             with mock.patch.object(source_build, "_run", side_effect=fake_run):
                 build_dir = source_build.build_source(root, profile)
             self.assertEqual(build_dir, root / "build")
-            self.assertTrue((build_dir / "automatika_v2.bin").is_file())
+            self.assertTrue((build_dir / "autopilot_v2.bin").is_file())
 
     def test_build_refuses_when_idf_profile_missing(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp) / "automatika_v2"
+            root = Path(tmp) / "autopilot_v2"
             _touch(root / "CMakeLists.txt")
             with self.assertRaises(DeviceError):
                 source_build.build_source(root, Path(tmp) / "missing.ps1")
 
     def test_hmi_build_finds_panel_artifact(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp) / "automatika_v2"
+            root = Path(tmp) / "autopilot_v2"
             profile = _touch(Path(tmp) / source_build.PROFILE_NAME)
             project = root / source_build.HMI_PROJECT
             _touch(project / "CMakeLists.txt")
@@ -209,7 +209,7 @@ class SourceWorkflowTest(unittest.TestCase):
 
     def test_hmi_build_requires_project(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp) / "automatika_v2"
+            root = Path(tmp) / "autopilot_v2"
             profile = _touch(Path(tmp) / source_build.PROFILE_NAME)
             _touch(root / "CMakeLists.txt")
             with self.assertRaises(DeviceError):

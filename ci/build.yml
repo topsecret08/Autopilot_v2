@@ -145,17 +145,17 @@ jobs:
           idf.py build
           idf.py size | tee build/size.txt
           python tools/check_build_size.py \
-            --map build/automatika_v2.map \
-            --bin build/automatika_v2.bin
+            --map build/autopilot_v2.map \
+            --bin build/autopilot_v2.bin
 
       - name: Upload firmware artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: automatika-${{ github.sha }}
+          name: autopilot-${{ github.sha }}
           path: |
-            build/automatika_v2.bin
-            build/automatika_v2.elf
-            build/automatika_v2.map
+            build/autopilot_v2.bin
+            build/autopilot_v2.elf
+            build/autopilot_v2.map
             build/bootloader/bootloader.bin
             build/partition_table/partition-table.bin
             build/ota_data_initial.bin
@@ -196,9 +196,9 @@ jobs:
       - name: Upload test artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: automatika-test-${{ github.sha }}
+          name: autopilot-test-${{ github.sha }}
           path: |
-            test/build/automatika_test.bin
-            test/build/automatika_test.elf
-            test/build/automatika_test.map
+            test/build/autopilot_test.bin
+            test/build/autopilot_test.elf
+            test/build/autopilot_test.map
           if-no-files-found: error

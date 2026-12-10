@@ -5,7 +5,7 @@
 // Публичный фасад дозатора (совместимый с ТЗ V0.9).
 //
 // Реальная работа с STEP/ENABLE и очередью команд живёт в control/ctrl_dose.c,
-// калибровка steps_per_ml — в core/control_config.c (NVS "automatika").
+// калибровка steps_per_ml — в core/control_config.c (NVS "autopilot").
 // Этот модуль не дублирует драйвер, а даёт стабильный API:
 //   * pump_calib_load/save — чтение/запись калибровки;
 //   * pump_dose_volume     — постановка дозы в очередь doser (не блокирует

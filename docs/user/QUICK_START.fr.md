@@ -15,7 +15,7 @@ Du déballage au premier démarrage. Les détails sont dans
 
 ## 1. Ce qu'il vous faut
 
-- Un appareil Automatika assemblé avec le firmware V2.3.0.
+- Un appareil Autopilot assemblé avec le firmware V2.3.0.
 - Un téléphone ou un ordinateur portable avec Wi-Fi 2,4 GHz.
 - Une prise 220 V avec terre et disjoncteur différentiel (RCD).
 - De l'eau de refroidissement et du liquide à distiller (au moins 15 % du volume de la cucurbite).
@@ -32,12 +32,12 @@ Du déballage au premier démarrage. Les détails sont dans
 ## 3. Connexion au Wi-Fi
 
 Au premier démarrage (ou après une réinitialisation), l'appareil crée un point d'accès
-ouvert **`Automatika-Setup`**.
+ouvert **`Autopilot-Setup`**.
 
-1. Sur le téléphone, ouvrez le Wi-Fi et connectez-vous à `Automatika-Setup`.
+1. Sur le téléphone, ouvrez le Wi-Fi et connectez-vous à `Autopilot-Setup`.
 2. Lancez l'application **ESP SoftAP Prov** (Espressif, Android/iPhone) ou
    `esp_prov.py` d'ESP-IDF.
-3. Appareil : `Automatika-Setup`, transport `softap`.
+3. Appareil : `Autopilot-Setup`, transport `softap`.
 4. Saisissez le SSID et le mot de passe de votre réseau **2,4 GHz**.
 5. Attendez le message de succès. L'appareil redémarre le Wi-Fi et rejoint votre réseau.
 
@@ -46,7 +46,7 @@ pas l'appareil en mode configuration dans un lieu fréquenté plus longtemps que
 
 ## 4. Ouvrir l'interface web
 
-1. Dans le navigateur, ouvrez `http://automatika.local`
+1. Dans le navigateur, ouvrez `http://autopilot.local`
    (si mDNS ne fonctionne pas, utilisez l'adresse IP de l'appareil dans la liste des clients de votre routeur).
 2. Allez dans **Système → Clé API**.
 3. Appuyez sur **« Générer »**. La clé est créée et enregistrée dans ce navigateur. C'est
@@ -58,7 +58,7 @@ pas l'appareil en mode configuration dans un lieu fréquenté plus longtemps que
 
 ## 5. Installer la PWA (facultatif)
 
-1. Ouvrez `https://automatika.local`.
+1. Ouvrez `https://autopilot.local`.
 2. Acceptez l'avertissement du certificat auto-signé (ou installez `cert.pem` comme
    certificat de confiance — [PWA_INSTALL.md](PWA_INSTALL.md)).
 3. Chrome (Android) : bouton **« Installer »** dans l'en-tête ou dans le menu →

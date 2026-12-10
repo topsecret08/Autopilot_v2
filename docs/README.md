@@ -1,4 +1,8 @@
-# Документация «Automatika»
+<p align="center">
+  <img src="../littlefs/icons/icon-192.png" width="96" height="96" alt="Autopilot">
+</p>
+
+# Документация «Autopilot»
 
 Документация разделена на три уровня. Начинайте с того, который совпадает
 с вашей ролью; каждый раздел самодостаточен.
@@ -45,7 +49,7 @@
 - [LEGAL_REVIEW.md](legal/LEGAL_REVIEW.md) — материалы для юридической проверки.
 - [CODE_STRUCTURE.md](developer/CODE_STRUCTURE.md) — структура кода и план
   упорядочивания.
-- Приложения: [APP.md](user/APP.md) (Windows), [AUTOMATIKA_APP.md](user/AUTOMATIKA_APP.md)
+- Приложения: [APP.md](user/APP.md) (Windows), [AUTOPILOT_APP.md](user/AUTOPILOT_APP.md)
   (Android), [CONFIGURATOR.md](user/CONFIGURATOR.md) (конфигуратор).
 
 > **Статус документации.** Схема и BOM описывают референсную сборку на

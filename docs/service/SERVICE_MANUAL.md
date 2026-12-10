@@ -1,4 +1,4 @@
-# Сервис-мануал Automatika
+# Сервис-мануал Autopilot
 
 Документ для монтажника и ремонтника. Все команды выполняются на прошивке
 V2.3.0 и соответствуют реальным обработчикам `main/web/*.c`.
@@ -82,12 +82,12 @@ V2.3.0 и соответствуют реальным обработчикам `
 
 ```bash
 # включить (нужен API-ключ)
-curl -X POST http://automatika.local/api/diag/service \
+curl -X POST http://autopilot.local/api/diag/service \
   -H "X-API-Key: <ключ>" -H "Content-Type: application/json" \
   -d '{"enabled":true}'
 
 # выключить
-curl -X POST http://automatika.local/api/diag/service \
+curl -X POST http://autopilot.local/api/diag/service \
   -H "X-API-Key: <ключ>" -H "Content-Type: application/json" \
   -d '{"enabled":false}'
 ```
@@ -98,12 +98,12 @@ curl -X POST http://automatika.local/api/diag/service \
 
 ```bash
 # 20 % на 5 секунд; после таймера прошивка сама выключает нагрев
-curl -X POST http://automatika.local/api/diag/actuators \
+curl -X POST http://autopilot.local/api/diag/actuators \
   -H "X-API-Key: <ключ>" -H "Content-Type: application/json" \
   -d '{"actuator":"heater","action":"on","pct":20,"seconds":5}'
 
 # аварийно выключить
-curl -X POST http://automatika.local/api/diag/actuators \
+curl -X POST http://autopilot.local/api/diag/actuators \
   -H "X-API-Key: <ключ>" -H "Content-Type: application/json" \
   -d '{"actuator":"heater","action":"off"}'
 ```
@@ -114,11 +114,11 @@ curl -X POST http://automatika.local/api/diag/actuators \
 ### 4.3. Клапан и насос
 
 ```bash
-curl -X POST http://automatika.local/api/diag/actuators \
+curl -X POST http://autopilot.local/api/diag/actuators \
   -H "X-API-Key: <ключ>" -H "Content-Type: application/json" \
   -d '{"actuator":"valve","action":"open"}'
 
-curl -X POST http://automatika.local/api/diag/actuators \
+curl -X POST http://autopilot.local/api/diag/actuators \
   -H "X-API-Key: <ключ>" -H "Content-Type: application/json" \
   -d '{"actuator":"pump","action":"dose","ml":10,"rate":60}'
 ```
@@ -127,7 +127,7 @@ curl -X POST http://automatika.local/api/diag/actuators \
 
 ```bash
 # канал 0 — охлаждение, 1 — вода, 2 — мешалка, 3 — резерв
-curl -X POST http://automatika.local/api/diag/actuators \
+curl -X POST http://autopilot.local/api/diag/actuators \
   -H "X-API-Key: <ключ>" -H "Content-Type: application/json" \
   -d '{"actuator":"relay","action":"set","ch":0,"state":1}'
 ```
@@ -160,13 +160,13 @@ curl -X POST http://automatika.local/api/diag/actuators \
 
 ## 6. OTA-обновление
 
-1. Скачайте `automatika_v2.bin` из GitHub Releases.
+1. Скачайте `autopilot_v2.bin` из GitHub Releases.
 2. Отправьте URL устройству:
 
 ```bash
-curl -X POST http://automatika.local/api/ota/url \
+curl -X POST http://autopilot.local/api/ota/url \
   -H "X-API-Key: <ключ>" -H "Content-Type: application/json" \
-  -d '{"url":"https://example.com/automatika_v2.bin"}'
+  -d '{"url":"https://example.com/autopilot_v2.bin"}'
 ```
 
 3. Следите за статусом: `GET /api/ota`.
@@ -207,7 +207,7 @@ curl -X POST http://automatika.local/api/ota/url \
 ## 8. Сброс к заводским настройкам
 
 ```bash
-curl -X POST http://automatika.local/api/config/import \
+curl -X POST http://autopilot.local/api/config/import \
   -H "X-API-Key: <ключ>" -H "Content-Type: application/json" \
   -d '{"reset":true}'
 ```

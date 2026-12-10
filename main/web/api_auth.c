@@ -109,9 +109,9 @@ bool api_auth_ws_handshake_ok(httpd_req_t *req) {
     char hdr[128];
     if (httpd_req_get_hdr_value_str(req, "Sec-WebSocket-Protocol",
                                      hdr, sizeof(hdr)) == ESP_OK) {
-        char *p = strstr(hdr, "automatika");
+        char *p = strstr(hdr, "autopilot");
         if (p) {
-            p += strlen("automatika");
+            p += strlen("autopilot");
             while (*p == ',' || *p == ' ') p++;
             if (*p && api_auth_ws_token_check(p)) return true;
         }

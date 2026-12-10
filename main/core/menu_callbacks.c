@@ -577,7 +577,7 @@ void cb_alc_temp(void *c) { (void)c; ui_calc_temp_abv(); }
 // ============================================================
 static void export_bf_task(void *arg) {
     (void)arg;
-    esp_err_t err = brewfather_export_batch("Automatika");
+    esp_err_t err = brewfather_export_batch("Autopilot");
     events_log(err == ESP_OK ? EVENT_INFO : EVENT_WARNING,
                "BrewFather export: %s", esp_err_to_name(err));
     vTaskDelete(NULL);
@@ -585,7 +585,7 @@ static void export_bf_task(void *arg) {
 
 static void export_cal_task(void *arg) {
     (void)arg;
-    esp_err_t err = calendar_create_reminder("Automatika: процесс",
+    esp_err_t err = calendar_create_reminder("Autopilot: процесс",
                                              "Напоминание о процессе", 10);
     events_log(err == ESP_OK ? EVENT_INFO : EVENT_WARNING,
                "Calendar export: %s", esp_err_to_name(err));

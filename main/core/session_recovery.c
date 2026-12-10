@@ -21,7 +21,7 @@ static bool s_nvs_ok = false;
 
 esp_err_t session_recovery_init(void) {
     if (s_nvs_ok) return ESP_OK;
-    s_nvs_ok = (nvs_open("automatika", NVS_READWRITE, &s_nvs) == ESP_OK);
+    s_nvs_ok = (nvs_open("autopilot", NVS_READWRITE, &s_nvs) == ESP_OK);
     if (!s_nvs_ok) {
         ESP_LOGW(TAG, "NVS open failed");
         return ESP_FAIL;

@@ -40,7 +40,7 @@ def _arg_strings(node: ast.AST) -> list[str]:
 class TestSettingsFile(unittest.TestCase):
     def _payload(self, secrets: bool = True) -> dict:
         return settings_file.build_settings(
-            "automatika.local",
+            "autopilot.local",
             {"hys": 0.5, "ctrl_mode": 1},
             {"ssid": "home", "pass": "secret"},
             {"uri": "mqtt://host", "user": "u", "pass": "p"},
@@ -53,7 +53,7 @@ class TestSettingsFile(unittest.TestCase):
             path = Path(tmp) / "settings.json"
             settings_file.write_settings_file(path, self._payload())
             data = settings_file.read_settings_file(path)
-        self.assertEqual(data["host"], "automatika.local")
+        self.assertEqual(data["host"], "autopilot.local")
         self.assertEqual(data["control"]["hys"], 0.5)
         self.assertEqual(data["wifi"]["pass"], "secret")
 
@@ -82,7 +82,7 @@ class TestSettingsFile(unittest.TestCase):
             root = Path(tmp)
             target = settings_file.write_card(root, self._payload())
             self.assertEqual(target, root / "config" /
-                             "automatika-settings.json")
+                             "autopilot-settings.json")
             self.assertEqual(settings_file.read_card(root)["control"]["ctrl_mode"], 1)
 
             image = root / "panel.png"
@@ -109,7 +109,7 @@ class TestAppUpdate(unittest.TestCase):
     def test_parse_version(self):
         self.assertEqual(appupdate.parse_version("v1.2.0"), (1, 2, 0))
         self.assertEqual(
-            appupdate.parse_version("Automatika-v1.3.4.exe"), (1, 3, 4))
+            appupdate.parse_version("Autopilot-v1.3.4.exe"), (1, 3, 4))
         self.assertEqual(appupdate.parse_version(""), ())
 
     def test_is_newer(self):
@@ -123,9 +123,9 @@ class TestAppUpdate(unittest.TestCase):
         release = {
             "tag_name": "v1.4.0",
             "assets": [
-                {"name": "automatika-firmware-v1.4.0.zip",
+                {"name": "autopilot-firmware-v1.4.0.zip",
                  "browser_download_url": "https://example.com/fw.zip"},
-                {"name": "Automatika-v1.4.0.exe",
+                {"name": "Autopilot-v1.4.0.exe",
                  "browser_download_url": "https://example.com/app.exe"},
                 {"name": "SHA256SUMS-app.txt",
                  "browser_download_url": "https://example.com/sums.txt"},
@@ -133,12 +133,12 @@ class TestAppUpdate(unittest.TestCase):
         }
         tag, name, url = appupdate.pick_app_asset(release)
         self.assertEqual(tag, "v1.4.0")
-        self.assertEqual(name, "Automatika-v1.4.0.exe")
+        self.assertEqual(name, "Autopilot-v1.4.0.exe")
         self.assertEqual(url, "https://example.com/app.exe")
 
     def test_pick_app_asset_rejects_http(self):
         release = {"tag_name": "v1", "assets": [
-            {"name": "Automatika-v1.exe", "browser_download_url": "http://x/y.exe"}]}
+            {"name": "Autopilot-v1.exe", "browser_download_url": "http://x/y.exe"}]}
         with self.assertRaises(Exception):
             appupdate.pick_app_asset(release)
 
@@ -148,9 +148,9 @@ class TestAppUpdate(unittest.TestCase):
 
     def test_replace_script(self):
         text = appupdate.replace_script_text(
-            r"C:\Apps\Automatika.exe", r"C:\Apps\Automatika-1.4.0.exe")
-        self.assertIn(r"C:\Apps\Automatika.exe", text)
-        self.assertIn(r"C:\Apps\Automatika-1.4.0.exe", text)
+            r"C:\Apps\Autopilot.exe", r"C:\Apps\Autopilot-1.4.0.exe")
+        self.assertIn(r"C:\Apps\Autopilot.exe", text)
+        self.assertIn(r"C:\Apps\Autopilot-1.4.0.exe", text)
         self.assertIn("move /y", text)
         self.assertIn("start", text)
 

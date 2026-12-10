@@ -3,7 +3,7 @@
 Чистые функции без tkinter — используются GUI и unit-тестами.
 
 Файл настроек — JSON со схемой SCHEMA_VERSION. На TF-карте он лежит в
-`<корень карты>/config/automatika-settings.json`, картинки панели — в
+`<корень карты>/config/autopilot-settings.json`, картинки панели — в
 `<корень карты>/images/`.
 """
 
@@ -24,7 +24,7 @@ SECRET_KEYS = {
     "telegram": ("token", "webhook_secret"),
 }
 CARD_CONFIG_DIR = "config"
-CARD_SETTINGS_NAME = "automatika-settings.json"
+CARD_SETTINGS_NAME = "autopilot-settings.json"
 CARD_IMAGES_DIR = "images"
 IMAGE_SUFFIXES = (".png", ".bmp", ".gif")
 
@@ -40,7 +40,7 @@ def build_settings(host: str = "", control: dict | None = None,
     """Собрать файл настроек из значений формы."""
     data: dict[str, Any] = {
         "schema": SCHEMA_VERSION,
-        "app": "Automatika configurator",
+        "app": "Autopilot configurator",
         "host": str(host or ""),
         "control": dict(control or {}),
         "wifi": dict(wifi or {}),

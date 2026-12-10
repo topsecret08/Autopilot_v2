@@ -7,4 +7,4 @@ set(EXTRA_COMPONENT_DIRS
     "${CMAKE_CURRENT_LIST_DIR}/protocol/wifi_hmi"
 )
 
-project(automatika_v2)
+project(autopilot_v2)

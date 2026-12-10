@@ -19,7 +19,7 @@
 |---|---|---|---|
 | Storage API | `main/core/storage.c`, `main/core/storage.h` | `/sdcard/*` read/write отклоняются при отключённой SD; `storage_sd_ready()` отражает локальную SD контроллера. | Gate сохранён; обходить его нельзя. |
 | SD content | `main/core/sd_content.c`, `main/core/sd_content.h` | Каталоги `/sdcard/help|recipes|lessons|schemes|calc|lang|images` считаются legacy controller paths; при `!storage_sd_ready()` операции недоступны. | PR E: UI/FOTA больше не обещают старые пути. |
-| DB | `main/db/db_manager.c`, `main/verify/verify_db.c` | DB пути на `/sdcard/automatika.db`; init отключён, если SD не ready. | PR D2/E: remote data service на HMI и явный degraded mode на контроллере. |
+| DB | `main/db/db_manager.c`, `main/verify/verify_db.c` | DB пути на `/sdcard/autopilot.db`; init отключён, если SD не ready. | PR D2/E: remote data service на HMI и явный degraded mode на контроллере. |
 | Config backup | `main/core/config_backup.c` | Экспорт/импорт по `/sdcard/*` отклоняется (storage owner HMI). | PR E: legacy-путь закрыт, backup через HMI TF / клиент. |
 
 ### 2) Web/API compatibility layer (контракт зафиксирован)

@@ -1,4 +1,4 @@
-Automatika HMI — 10 превью 800×480
+Autopilot HMI — 10 превью 800×480
 Дата: 2026-11-25
 
 Снято через Playwright/Chromium из HTML-макетов firmware_hmi/preview/.

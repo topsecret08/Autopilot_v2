@@ -1,6 +1,6 @@
 {
-  "name": "Automatika Distiller",
-  "short_name": "Automatika",
+  "name": "Autopilot Distiller",
+  "short_name": "Autopilot",
   "description": "Управление ректификацией и дистилляцией",
   "start_url": "/?tab=work",
   "scope": "/",

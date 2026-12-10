@@ -180,7 +180,7 @@ Rate limit: общий backstop 10 запросов/с, burst 20, плюс от�
 | POST | `/api/config/clear-key` | 🔑 | удалить ключ |
 | POST | `/api/backup/telegram` | 🔑 | отправить резервную копию |
 
-`POST /api/wifi` возвращает `{"status":"ok","applied":true,"reboot_required":false,"state":"connecting"}`. Креденшелы записываются в STA-конфигурацию IDF (`nvs.net80211`), provisioning/AP останавливается и выполняется переподключение без перезагрузки; если ответ уходит через setup AP, выключение AP откладывается на ~2 с. `GET /api/wifi/status`, `GET/POST /api/wifi/scan` и `POST /api/wifi` доступны с ключом либо без него, пока поднят setup AP (`Automatika-Setup`: нет STA-креденшелов или fallback AP); вне этого состояния требуется `X-API-Key`. В setup AP также можно повторно вызвать `POST /api/config/generate-key`, если ключ потерян в браузере. Результат сканирования: до 12 сетей с `ssid`, `rssi`, `channel`, `auth`; повторный запуск во время сканирования даёт `409 scan_in_progress`.
+`POST /api/wifi` возвращает `{"status":"ok","applied":true,"reboot_required":false,"state":"connecting"}`. Креденшелы записываются в STA-конфигурацию IDF (`nvs.net80211`), provisioning/AP останавливается и выполняется переподключение без перезагрузки; если ответ уходит через setup AP, выключение AP откладывается на ~2 с. `GET /api/wifi/status`, `GET/POST /api/wifi/scan` и `POST /api/wifi` доступны с ключом либо без него, пока поднят setup AP (`Autopilot-Setup`: нет STA-креденшелов или fallback AP); вне этого состояния требуется `X-API-Key`. В setup AP также можно повторно вызвать `POST /api/config/generate-key`, если ключ потерян в браузере. Результат сканирования: до 12 сетей с `ssid`, `rssi`, `channel`, `auth`; повторный запуск во время сканирования даёт `409 scan_in_progress`.
 
 ## 8. Диагностика приводов
 
@@ -209,7 +209,7 @@ Rate limit: общий backstop 10 запросов/с, burst 20, плюс от�
 | `/ws` | 🔑 токен | legacy-канал, тот же набор полей |
 | `GET /api/ws-token` | 🔑 | короткоживущий токен (60 с) для WebSocket |
 
-WebSocket-handshake требует `Sec-WebSocket-Protocol: automatika,<token>`
+WebSocket-handshake требует `Sec-WebSocket-Protocol: autopilot,<token>`
 (или `Authorization: Bearer <token>`). Постоянный API-ключ в URL не
 передаётся. Без валидного токена handshake отклоняется до регистрации
 клиента; `/ws/telemetry` защищён так же, как `/ws`.
@@ -254,15 +254,15 @@ WebSocket-handshake требует `Sec-WebSocket-Protocol: automatika,<token>`
 ## 11. Примеры
 
 ```bash
-KEY=$(curl -s -X POST http://automatika.local/api/config/generate-key \
+KEY=$(curl -s -X POST http://autopilot.local/api/config/generate-key \
       | sed -E 's/.*"api_key":"([^"]+)".*/\1/')
 
-curl -s -H "X-API-Key: $KEY" http://automatika.local/api/health
+curl -s -H "X-API-Key: $KEY" http://autopilot.local/api/health
 
 curl -s -X POST -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
-     -d '{"power":35}' http://automatika.local/api/power
+     -d '{"power":35}' http://autopilot.local/api/power
 
-curl -s -H "X-API-Key: $KEY" "http://automatika.local/api/events?limit=20"
+curl -s -H "X-API-Key: $KEY" "http://autopilot.local/api/events?limit=20"
 ```
 
 `POST /api/power` возвращает
@@ -620,6 +620,6 @@ HMI data service (`http://<hmi>/api/hmi-storage`) отдаёт capability-фла
 | POST | `/api/verify/freeze` | 🔑 | сохранить текущие коэффициенты adaptive PID |
 | POST | `/api/verify/fuzz` | 🔑 | TP/FP/FN детектора аномалий |
 
-Таблицы `verify_runs` и `verify_trace` (целевой формат) хранятся в `automatika.db`; после миграции владелец БД — HMI TF. **Текущее состояние:** SD контроллера отключена, поэтому verify DB на контроллере недоступна; read-only экспорт выполняется через HMI data service (`GET /api/hmi-storage/db/export?table=verify_runs|verify_trace`). Historic controller-local `/sdcard/automatika.db` больше не является источником истины.
+Таблицы `verify_runs` и `verify_trace` (целевой формат) хранятся в `autopilot.db`; после миграции владелец БД — HMI TF. **Текущее состояние:** SD контроллера отключена, поэтому verify DB на контроллере недоступна; read-only экспорт выполняется через HMI data service (`GET /api/hmi-storage/db/export?table=verify_runs|verify_trace`). Historic controller-local `/sdcard/autopilot.db` больше не является источником истины.
 Запись — через очередь и задачу на ядре 0; replay сравнивает пересчитанный
 выход с `value_shadow`. Полное описание — [`docs/verify.md`](../verify.md).

@@ -11,7 +11,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#define DB_PATH "/sdcard/automatika.db"
+#define DB_PATH "/sdcard/autopilot.db"
 static const char *TAG = "DB";
 
 static sqlite3 *s_db = NULL;

@@ -57,7 +57,7 @@ esp_err_t hmi_data_store_refresh_manifest(void)
     cJSON_AddStringToObject(dirs, "logs", HMI_SD_MOUNT_POINT "/logs");
     cJSON_AddStringToObject(dirs, "verify", HMI_SD_MOUNT_POINT "/verify");
     cJSON_AddStringToObject(dirs, "history", HMI_SD_MOUNT_POINT "/history");
-    cJSON_AddStringToObject(dirs, "db", HMI_SD_MOUNT_POINT "/automatika.db");
+    cJSON_AddStringToObject(dirs, "db", HMI_SD_MOUNT_POINT "/autopilot.db");
     cJSON_AddStringToObject(dirs, "backups", HMI_SD_MOUNT_POINT "/history/backups");
 
     cJSON *counts = cJSON_AddObjectToObject(root, "counts");

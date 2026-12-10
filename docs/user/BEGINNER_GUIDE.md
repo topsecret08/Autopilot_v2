@@ -1,4 +1,4 @@
-# Automatika — пошаговая инструкция для начинающих
+# Autopilot — пошаговая инструкция для начинающих
 
 Эта инструкция проведёт вас через четыре этапа: **подключение**, **прошивку**,
 **настройку** и **ежедневное использование**. Если какой-то шаг непонятен,
@@ -9,7 +9,7 @@
 
 ## ⚠️ Сначала прочтите: безопасность
 
-Автоматика управляет **нагревателем (ТЭН) на сетевом напряжении 220 В** и
+Автопилот управляет **нагревателем (ТЭН) на сетевом напряжении 220 В** и
 насосом. Ошибка может вызвать пожар, ожог или поражение током.
 
 1. **Силовую часть (220 В) подключает только человек, который умеет это делать.**
@@ -96,11 +96,11 @@
 
 ## Часть 3. Прошивка
 
-### 3.0. Самый простой способ: приложение Automatika
+### 3.0. Самый простой способ: приложение Autopilot
 
 Не нужно ничего собирать и устанавливать среду разработки.
 
-1. Скачайте `Automatika-<версия>.exe` из последнего релиза на GitHub
+1. Скачайте `Autopilot-<версия>.exe` из последнего релиза на GitHub
    (подробно — `docs/user/APP.md`).
 2. Подключите плату USB-кабелем и запустите приложение.
 3. Нажмите **Найти плату** — приложение найдёт порт и возьмёт API-ключ.
@@ -133,8 +133,8 @@ source ./export.sh
 ### 3.2. Скачивание прошивки
 
 ```bash
-git clone https://github.com/topsecret08/automatika_v2
-cd automatika_v2
+git clone https://github.com/topsecret08/Autopilot_v2
+cd Autopilot_v2
 ```
 
 ### 3.3. Сборка и прошивка
@@ -165,10 +165,10 @@ idf.py -p COM5 flash monitor
 
 ### 4.1. Wi-Fi
 
-1. При первом включении плата поднимает точку доступа **`Automatika-Setup`**.
+1. При первом включении плата поднимает точку доступа **`Autopilot-Setup`**.
 2. Подключитесь к ней с телефона или компьютера.
 3. Введите имя и пароль домашней сети.
-4. Через минуту откройте в браузере **`http://automatika.local/`**
+4. Через минуту откройте в браузере **`http://autopilot.local/`**
    (или IP-адрес из настроек роутера).
 
 Если сеть не подключилась за 60 секунд, точка доступа поднимется снова.
@@ -176,14 +176,14 @@ idf.py -p COM5 flash monitor
 ### 4.2. API-ключ (обязательно!)
 
 Без ключа все изменения настроек запрещены: это защита от посторонних.
-Если ключ уже создан, приложение «Automatika» получит его само по USB
+Если ключ уже создан, приложение «Autopilot» получит его само по USB
 (часть 3.0), вводить вручную не нужно.
 
 1. Включите **сервисный режим** (через меню или сервисную настройку NVS).
 2. Сгенерируйте ключ:
 
 ```bash
-curl -X POST http://automatika.local/api/config/generate-key
+curl -X POST http://autopilot.local/api/config/generate-key
 ```
 
 Ответ: `{"api_key":"<32 символа>"}`. **Запишите ключ** и храните его
@@ -193,7 +193,7 @@ curl -X POST http://automatika.local/api/config/generate-key
 
 ```bash
 curl -X POST -H "X-API-Key: ВАШ_КЛЮЧ" -d '{"enabled":false}' \
-     http://automatika.local/api/diag/service
+     http://autopilot.local/api/diag/service
 ```
 
 > Не используйте ключи из старых примеров: они известны всем, кто читает
@@ -219,7 +219,7 @@ curl -X POST -H "X-API-Key: ВАШ_КЛЮЧ" -d '{"enabled":false}' \
 ```bash
 curl -X POST -H "X-API-Key: КЛЮЧ" \
      -d '{"actuator":"pump","action":"dose","ml":10}' \
-     http://automatika.local/api/diag/actuators
+     http://autopilot.local/api/diag/actuators
 ```
 
 3. Измерьте мерным цилиндром фактический объём (`fact_ml`).
@@ -229,7 +229,7 @@ curl -X POST -H "X-API-Key: КЛЮЧ" \
 
 ```bash
 curl -X POST -H "X-API-Key: КЛЮЧ" -d '{"steps_per_ml":1120}' \
-     http://automatika.local/api/config
+     http://autopilot.local/api/config
 ```
 
 ### 4.5. Telegram-уведомления (по желанию)
@@ -241,8 +241,8 @@ curl -X POST -H "X-API-Key: КЛЮЧ" -d '{"steps_per_ml":1120}' \
 ```bash
 curl -X POST -H "X-API-Key: КЛЮЧ" \
      -d '{"token":"ТОКЕН_БОТА","chat_id":"ВАШ_CHAT_ID"}' \
-     http://automatika.local/api/telegram
-curl -X POST -H "X-API-Key: КЛЮЧ" http://automatika.local/api/telegram/test
+     http://autopilot.local/api/telegram
+curl -X POST -H "X-API-Key: КЛЮЧ" http://autopilot.local/api/telegram/test
 ```
 
 Если пришло тестовое сообщение, уведомления работают.
@@ -263,7 +263,7 @@ curl -X POST -H "X-API-Key: КЛЮЧ" http://automatika.local/api/telegram/test
 
 - **Внешняя HMI / веб:** интерфейс показывает температуры, мощность
   и состояние процесса. Нажатие на параметр открывает его редактирование.
-- **Браузер:** `http://automatika.local/` — тот же функционал, плюс графики.
+- **Браузер:** `http://autopilot.local/` — тот же функционал, плюс графики.
   Страницу можно установить на телефон как приложение (PWA).
 
 ### 5.2. Запуск процесса (перегонка)
@@ -308,8 +308,8 @@ curl -X POST -H "X-API-Key: КЛЮЧ" http://automatika.local/api/telegram/test
 
 ```bash
 curl -X POST -H "X-API-Key: КЛЮЧ" -H "Content-Type: application/json" \
-     -d '{"url":"https://адрес/automatika_v2.bin"}' \
-     http://automatika.local/api/ota/secure
+     -d '{"url":"https://адрес/autopilot_v2.bin"}' \
+     http://autopilot.local/api/ota/secure
 ```
 
 3. Плата перезагрузится. Если через 30 секунд работы она стабильна, новая
@@ -322,7 +322,7 @@ curl -X POST -H "X-API-Key: КЛЮЧ" -H "Content-Type: application/json" \
 
 ```bash
 curl -X POST -H "X-API-Key: КЛЮЧ" -d '{"path":"/spiffs/cfg.json"}' \
-     http://automatika.local/api/config/export
+     http://autopilot.local/api/config/export
 ```
 
 Экспортируйте конфигурацию во внутреннее хранилище (`/spiffs/...`) или

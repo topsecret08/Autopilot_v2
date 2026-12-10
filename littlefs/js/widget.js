@@ -1,8 +1,8 @@
-// Automatika — виджет: только реальный /api/state, без демо-данных.
+// Autopilot — виджет: только реальный /api/state, без демо-данных.
 (function () {
   'use strict';
 
-  var KEY = 'automatika.apiKey';
+  var KEY = 'autopilot.apiKey';
   var STAGE = [
     'Ожидание', 'Нагрев', 'Стабилизация', 'Головы', 'Тело',
     'Хвосты', 'Охлаждение', 'Готово', 'Проверка', 'Прогрев',

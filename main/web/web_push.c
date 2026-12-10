@@ -212,7 +212,7 @@ static void send_one(sub_t *s) {
     char header[] = "{\"typ\":\"JWT\",\"alg\":\"ES256\"}";
     char payload[256];
     int64_t now = (int64_t)(esp_timer_get_time() / 1000000LL);
-    snprintf(payload, sizeof(payload), "{\"aud\":\"%s\",\"exp\":%lld,\"sub\":\"mailto:automatika@local\"}",
+    snprintf(payload, sizeof(payload), "{\"aud\":\"%s\",\"exp\":%lld,\"sub\":\"mailto:autopilot@local\"}",
              aud, (long long)(now + 43200));
 
     char b64h[64], b64p[384];
@@ -338,7 +338,7 @@ static esp_err_t h_unsubscribe(httpd_req_t *req) {
 
 static esp_err_t h_test(httpd_req_t *req) {
     if (api_check_auth(req) != ESP_OK) return api_reject_unauthorized(req);
-    web_push_send("Automatika", "Тестовое уведомление", false);
+    web_push_send("Autopilot", "Тестовое уведомление", false);
     httpd_resp_set_type(req, "application/json");
     httpd_resp_sendstr(req, "{\"ok\":true}");
     return ESP_OK;

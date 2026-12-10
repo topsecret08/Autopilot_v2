@@ -1,4 +1,4 @@
-"""Tkinter-интерфейс конфигуратора Automatika."""
+"""Tkinter-интерфейс конфигуратора Autopilot."""
 
 from __future__ import annotations
 
@@ -26,7 +26,11 @@ from .theme import (ACCENT, ACCENT_HOVER, BG, BORDER, BUTTON_HOVER, CARD, CARD_A
                     TEXT, WARNING, apply_theme, card)
 
 ICON_PATH = (Path(sys._MEIPASS) / "tools" if getattr(sys, "frozen", False)
-             else Path(__file__).resolve().parent.parent) / "automatika.ico"
+             else Path(__file__).resolve().parent.parent) / "autopilot.ico"
+ASSETS_DIR = ((Path(sys._MEIPASS) / "tools" / "configurator" / "assets")
+              if getattr(sys, "frozen", False)
+              else Path(__file__).resolve().parent / "assets")
+LOGO_PATH = ASSETS_DIR / "logo.png"
 
 # Один список полей на всё приложение: используется экспортом/импортом
 # настроек; отдельной страницы «Параметры» больше нет.
@@ -117,7 +121,7 @@ class App(tk.Tk):
             self.iconbitmap(default=str(ICON_PATH))
         except tk.TclError:
             pass
-        self.title(f"{t('Automatika — Конфигуратор')} {APP_VERSION}")
+        self.title(f"{t('Autopilot — Конфигуратор')} {APP_VERSION}")
         self.geometry("1180x760")
         self.minsize(980, 640)
         self.configure(bg=BG)
@@ -129,7 +133,7 @@ class App(tk.Tk):
         data = store.load()
         last = data.get("last", {})
         build_cfg = store.load_build()
-        self.host_var = tk.StringVar(value=last.get("host", "automatika.local"))
+        self.host_var = tk.StringVar(value=last.get("host", "autopilot.local"))
         self.key_var = tk.StringVar(value=last.get("api_key", ""))
         self.card_dir_var = tk.StringVar(value=ui_cfg["card_dir"])
         self.status_var = tk.StringVar(value=t("Не подключено"))
@@ -251,9 +255,20 @@ class App(tk.Tk):
     def _build_sidebar(self) -> None:
         brand = tk.Frame(self.sidebar, bg=SIDEBAR)
         brand.pack(fill="x", padx=18, pady=(20, 14))
-        tk.Label(brand, text="Automatika", bg=SIDEBAR, fg=TEXT,
+        try:
+            self._logo = tk.PhotoImage(file=str(LOGO_PATH))
+            if self._logo.width() > 40:
+                self._logo = self._logo.subsample(
+                    max(1, self._logo.width() // 40))
+            tk.Label(brand, image=self._logo, bg=SIDEBAR).pack(side="left",
+                                                               padx=(0, 10))
+        except tk.TclError:
+            self._logo = None
+        title = tk.Frame(brand, bg=SIDEBAR)
+        title.pack(side="left", fill="x", expand=True)
+        tk.Label(title, text="Autopilot", bg=SIDEBAR, fg=TEXT,
                  font=_font(17, "bold")).pack(anchor="w")
-        tk.Label(brand, text=t("Панель управления"), bg=SIDEBAR, fg=MUTED,
+        tk.Label(title, text=t("Панель управления"), bg=SIDEBAR, fg=MUTED,
                  font=_font(9)).pack(anchor="w", pady=(2, 0))
 
         tk.Frame(self.sidebar, bg=BORDER, height=1).pack(fill="x", padx=14, pady=(0, 10))
@@ -458,7 +473,7 @@ class App(tk.Tk):
             return
         self.lang_code = i18n.get_language()
         store.remember_ui(lang=self.lang_code)
-        self.title(f"{t('Automatika — Конфигуратор')} {APP_VERSION}")
+        self.title(f"{t('Autopilot — Конфигуратор')} {APP_VERSION}")
         self._build()
 
     def _entry(self, parent, textvariable=None, show=None, width=None):
@@ -614,7 +629,7 @@ class App(tk.Tk):
         self._btn(actions, "Выбрать папку прошивки", self.pick_release_folder, icon="folder-open").pack(side="left")
 
         _, upd_body = self._card(page, "Обновление приложения",
-                                 "Проверка новой версии Automatika.exe на GitHub.")
+                                 "Проверка новой версии Autopilot.exe на GitHub.")
         tk.Label(upd_body, textvariable=self.update_status_var, bg=CARD, fg=MUTED,
                  font=_font(9), wraplength=760, justify="left").pack(anchor="w")
         upd_row = tk.Frame(upd_body, bg=CARD)
@@ -835,7 +850,7 @@ class App(tk.Tk):
 
     def _build_firmware_page(self, parent) -> None:
         page = self._scroll_page(parent)
-        _, body = self._card(page, "Прошивка по Wi-Fi (OTA)", "Загрузка одного файла automatika_v2.bin в устройство.")
+        _, body = self._card(page, "Прошивка по Wi-Fi (OTA)", "Загрузка одного файла autopilot_v2.bin в устройство.")
         row = tk.Frame(body, bg=CARD)
         row.pack(fill="x")
         self._entry(row, textvariable=self.fw_path).pack(side="left", fill="x", expand=True, ipady=4)
@@ -1115,7 +1130,7 @@ class App(tk.Tk):
                     writer.writerow([when, row["level"], row["type"], row["msg"]])
             self.status_var.set(t("События сохранены: {path}", path=path))
         except OSError as exc:
-            messagebox.showerror("Automatika", str(exc))
+            messagebox.showerror("Autopilot", str(exc))
 
     # ------------------------------------------------------------------
     # Embedded tools: Lua and HMI designer
@@ -1267,7 +1282,7 @@ class App(tk.Tk):
             self.status_var.set(t("Ошибка: {error}", error=error))
             self.status_dot.configure(fg=DANGER)
             if not silent:
-                messagebox.showerror("Automatika", str(error))
+                messagebox.showerror("Autopilot", str(error))
             return
         self.status_var.set(t("Готово"))
         self.status_dot.configure(fg=SUCCESS)
@@ -1279,7 +1294,7 @@ class App(tk.Tk):
     # ------------------------------------------------------------------
     def discover(self) -> None:
         def work():
-            from tools.automatika_cli import discover_devices
+            from tools.autopilot_cli import discover_devices
             return discover_devices()
         def done(devices):
             if not devices:
@@ -1392,7 +1407,7 @@ class App(tk.Tk):
             ports = usb.list_ports()
         except DeviceError as exc:
             if not quiet:
-                messagebox.showerror("Automatika", str(exc))
+                messagebox.showerror("Autopilot", str(exc))
             return
         devices = [p.device for p in ports]
         self._set_port_values(devices)
@@ -1413,9 +1428,9 @@ class App(tk.Tk):
             if found is None:
                 ports_desc = ", ".join(f"{p.device} ({p.description})" for p in ports) or t("нет")
                 self.qlog(t(
-                    "Плата Automatika не ответила. Найдены порты: {ports}. "
+                    "Плата Autopilot не ответила. Найдены порты: {ports}. "
                     "Для прошивки выберите порт вручную и нажмите «Обновить с последнего релиза». "
-                    "Для авто-определения нужна прошивка V1.0.1+ с USB-командой AUTOMATIKA?.",
+                    "Для авто-определения нужна прошивка V1.0.1+ с USB-командой AUTOPILOT?.",
                     ports=ports_desc))
                 return
             port, info = found
@@ -1423,7 +1438,7 @@ class App(tk.Tk):
             key = str(info.get("api_key", ""))
             if key:
                 self.key_var.set(key)
-                store.remember(self.host_var.get().strip() or "automatika.local", key)
+                store.remember(self.host_var.get().strip() or "autopilot.local", key)
             state = t("запущен") if info.get("running") else t("остановлен")
             self.qlog(t("Найдено на {port}: версия {version}, процесс {state}, API-ключ {key}.",
                         port=port.device, version=info.get('version', '?'), state=state,
@@ -1448,14 +1463,14 @@ class App(tk.Tk):
         try:
             usb.locate_artifacts(folder)
         except DeviceError as exc:
-            messagebox.showerror("Automatika", str(exc))
+            messagebox.showerror("Autopilot", str(exc))
             return
         self.release_dir = folder
         self.qlog(t("Выбрана папка прошивки: {path}", path=folder))
 
     def quick_update(self) -> None:
         if not messagebox.askyesno(
-                "Automatika",
+                "Autopilot",
                 t("Обновить прошивку с последнего релиза?\n\n"
                   "Процесс должен быть остановлен. Настройки и история сохранятся.")):
             return
@@ -1492,7 +1507,7 @@ class App(tk.Tk):
                 return "usb"
 
             self._qlog_async(t("USB-порт прошивки не найден: загружаю приложение по Wi-Fi. Assets при этом способе не обновляются."))
-            result = self._client().upload_firmware(folder / "automatika_v2.bin", require_idle=True)
+            result = self._client().upload_firmware(folder / "autopilot_v2.bin", require_idle=True)
             self._qlog_async(t("Отправлено {size} байт, SHA-256 {sha}",
                                size=result.size, sha=result.sha256))
             return "wifi"
@@ -1535,14 +1550,14 @@ class App(tk.Tk):
         except DeviceError as exc:
             self.idf_status_var.set(t("IDF не найден"))
             self.blog(str(exc))
-            messagebox.showerror("Automatika", str(exc))
+            messagebox.showerror("Autopilot", str(exc))
             return
         self.idf_status_var.set(t("IDF 5.3.2: {profile}", profile=env.profile))
         self.blog(t("IDF найден: ярлык {shortcut}, профиль {profile}",
                     shortcut=env.shortcut, profile=env.profile))
 
     def pick_source_dir(self) -> None:
-        path = filedialog.askdirectory(title=t("Папка для исходников automatika_v2"))
+        path = filedialog.askdirectory(title=t("Папка для исходников autopilot_v2"))
         if not path:
             return
         self.source_dir_var.set(path)
@@ -1553,7 +1568,7 @@ class App(tk.Tk):
         port = self.port_var.get().strip()
         if not port:
             messagebox.showwarning(
-                "Automatika", t("Выберите COM-порт (кнопка «Обновить порты»)"),
+                "Autopilot", t("Выберите COM-порт (кнопка «Обновить порты»)"),
                 parent=self)
             return ""
         return port
@@ -1573,7 +1588,7 @@ class App(tk.Tk):
         try:
             url, branch, dest = self._source_paths()
         except DeviceError as exc:
-            messagebox.showerror("Automatika", str(exc), parent=self)
+            messagebox.showerror("Autopilot", str(exc), parent=self)
             return
 
         def work():
@@ -1592,7 +1607,7 @@ class App(tk.Tk):
         try:
             _url, branch, dest = self._source_paths()
         except DeviceError as exc:
-            messagebox.showerror("Automatika", str(exc), parent=self)
+            messagebox.showerror("Autopilot", str(exc), parent=self)
             return
 
         def work():
@@ -1608,11 +1623,11 @@ class App(tk.Tk):
             _url, branch, dest = self._source_paths()
             env = self._source_idf()
         except DeviceError as exc:
-            messagebox.showerror("Automatika", str(exc), parent=self)
+            messagebox.showerror("Autopilot", str(exc), parent=self)
             return
         if not (dest / "CMakeLists.txt").is_file():
             messagebox.showwarning(
-                "Automatika",
+                "Autopilot",
                 t("Сначала скачайте репозиторий кнопкой «Скачать репозиторий»"),
                 parent=self)
             return
@@ -1635,11 +1650,11 @@ class App(tk.Tk):
             _url, _branch, dest = self._source_paths()
             env = self._source_idf()
         except DeviceError as exc:
-            messagebox.showerror("Automatika", str(exc), parent=self)
+            messagebox.showerror("Autopilot", str(exc), parent=self)
             return
         if not (dest / source_build.HMI_PROJECT / "CMakeLists.txt").is_file():
             messagebox.showwarning(
-                "Automatika",
+                "Autopilot",
                 t("Сначала скачайте исходники (кнопка «Скачать исходники»)"),
                 parent=self)
             return
@@ -1664,12 +1679,12 @@ class App(tk.Tk):
         try:
             _url, _branch, dest = self._source_paths()
         except DeviceError as exc:
-            messagebox.showerror("Automatika", str(exc), parent=self)
+            messagebox.showerror("Autopilot", str(exc), parent=self)
             return
         build_dir = source_build.hmi_build_dir(dest)
         if not build_dir.is_dir():
             messagebox.showwarning(
-                "Automatika", t("HMI ещё не собрана: {path}", path=build_dir),
+                "Autopilot", t("HMI ещё не собрана: {path}", path=build_dir),
                 parent=self)
             return
         try:
@@ -1678,7 +1693,7 @@ class App(tk.Tk):
             else:
                 self.blog(str(build_dir))
         except OSError as exc:
-            messagebox.showerror("Automatika", str(exc), parent=self)
+            messagebox.showerror("Autopilot", str(exc), parent=self)
 
     def flash_built_firmware(self) -> None:
         try:
@@ -1692,11 +1707,11 @@ class App(tk.Tk):
             usb.check_sizes(files)
             preview = "\n".join(source_build.flash_args_preview(port, build_dir))
         except DeviceError as exc:
-            messagebox.showerror("Automatika", str(exc), parent=self)
+            messagebox.showerror("Autopilot", str(exc), parent=self)
             return
 
         if not messagebox.askyesno(
-                "Automatika",
+                "Autopilot",
                 t("Прошить собранную прошивку?\n\n{preview}\n\nЗагрузчик, "
                   "таблица разделов, приложение и веб-интерфейс будут "
                   "перезаписаны. Процесс должен быть остановлен.",
@@ -1726,11 +1741,11 @@ class App(tk.Tk):
             preview = source_build.pipeline_preview(
                 url, branch, dest, env.profile, port)
         except DeviceError as exc:
-            messagebox.showerror("Automatika", str(exc), parent=self)
+            messagebox.showerror("Autopilot", str(exc), parent=self)
             return
 
         if not messagebox.askyesno(
-                "Automatika",
+                "Autopilot",
                 t("Скачать репозиторий, собрать прошивку и прошить плату?\n\n{preview}\n\nПроцесс на плате должен быть остановлен.",
                   preview=preview),
                 parent=self):
@@ -1769,7 +1784,7 @@ class App(tk.Tk):
     def upload(self) -> None:
         path = self.fw_path.get()
         if not path:
-            messagebox.showwarning("Automatika", t("Выберите .bin файл"))
+            messagebox.showwarning("Autopilot", t("Выберите .bin файл"))
             return
         self.cancel_event.clear()
         self.progress.set(0.0)
@@ -1832,7 +1847,7 @@ class App(tk.Tk):
         try:
             body = parse_field_values(self.setup_vars)
         except ValueError as exc:
-            messagebox.showerror("Automatika", t("Некорректное значение: {key}", key=exc))
+            messagebox.showerror("Autopilot", t("Некорректное значение: {key}", key=exc))
             return
         def work():
             return self._client().save_control(body)
@@ -1847,12 +1862,12 @@ class App(tk.Tk):
             key = result.get("api_key", "")
             if key:
                 self.key_var.set(key)
-                store.remember(self.host_var.get().strip() or "automatika.local", key)
+                store.remember(self.host_var.get().strip() or "autopilot.local", key)
             self.status_var.set(t("API-ключ сгенерирован"))
         self._async(work, done)
 
     def clear_api_key(self) -> None:
-        if not messagebox.askyesno("Automatika", t("Очистить API-ключ на устройстве?")):
+        if not messagebox.askyesno("Autopilot", t("Очистить API-ключ на устройстве?")):
             return
         def work():
             return self._client().clear_api_key()
@@ -1864,7 +1879,7 @@ class App(tk.Tk):
     def save_wifi(self) -> None:
         ssid = self.wifi_ssid.get().strip()
         if not ssid:
-            messagebox.showwarning("Automatika", t("SSID обязателен"))
+            messagebox.showwarning("Autopilot", t("SSID обязателен"))
             return
         pwd = self.wifi_pass.get()
         def work():
@@ -1878,10 +1893,10 @@ class App(tk.Tk):
         user = self.mqtt_user.get().strip()
         password = self.mqtt_pass.get()
         if not (uri or user or password):
-            messagebox.showwarning("Automatika", t("Пусто: сохранять нечего"))
+            messagebox.showwarning("Autopilot", t("Пусто: сохранять нечего"))
             return
         if not password and not messagebox.askyesno(
-                "Automatika", t("Пароль пустой. Стереть сохранённый пароль MQTT?")):
+                "Autopilot", t("Пароль пустой. Стереть сохранённый пароль MQTT?")):
             return
         def work():
             return self._client().mqtt(uri, user, password)
@@ -1894,10 +1909,10 @@ class App(tk.Tk):
         chat = self.tg_chat.get().strip()
         secret = self.tg_secret.get().strip()
         if not (token or chat or secret):
-            messagebox.showwarning("Automatika", t("Пусто: сохранять нечего"))
+            messagebox.showwarning("Autopilot", t("Пусто: сохранять нечего"))
             return
         if not token and not messagebox.askyesno(
-                "Automatika", t("Токен пустой. Стереть сохранённый токен бота?")):
+                "Autopilot", t("Токен пустой. Стереть сохранённый токен бота?")):
             return
         def work():
             return self._client().telegram(token, chat, secret)
@@ -1967,7 +1982,7 @@ class App(tk.Tk):
     def export_settings(self) -> None:
         path = filedialog.asksaveasfilename(
             title=t("Экспорт в файл"), defaultextension=".json",
-            initialfile="automatika-settings.json",
+            initialfile="autopilot-settings.json",
             filetypes=[("JSON", "*.json"), (t("Все файлы"), "*.*")])
         if not path:
             return
@@ -1976,12 +1991,12 @@ class App(tk.Tk):
             saved = settings_file.write_settings_file(
                 path, self._settings_payload(include_secrets))
         except (OSError, settings_file.SettingsError) as exc:
-            messagebox.showerror("Automatika", str(exc))
+            messagebox.showerror("Autopilot", str(exc))
             return
         self.status_var.set(t("Настройки сохранены: {path}", path=saved))
         if include_secrets:
             messagebox.showinfo(
-                "Automatika",
+                "Autopilot",
                 t("Настройки с секретами: файл содержит пароли. Храните его в тайне."))
 
     def import_settings(self) -> None:
@@ -1993,7 +2008,7 @@ class App(tk.Tk):
         try:
             data = settings_file.read_settings_file(path)
         except settings_file.SettingsError as exc:
-            messagebox.showerror("Automatika", str(exc))
+            messagebox.showerror("Autopilot", str(exc))
             return
         self._apply_settings(data)
         self.status_var.set(t("Настройки загружены из файла"))
@@ -2005,7 +2020,7 @@ class App(tk.Tk):
         try:
             settings_file.card_root(folder)
         except settings_file.SettingsError as exc:
-            messagebox.showerror("Automatika", str(exc))
+            messagebox.showerror("Autopilot", str(exc))
             return
         self.card_dir_var.set(folder)
         store.remember_ui(card_dir=folder)
@@ -2014,7 +2029,7 @@ class App(tk.Tk):
     def _card_dir(self) -> str:
         folder = self.card_dir_var.get().strip()
         if not folder:
-            messagebox.showwarning("Automatika", t("Выберите папку карты"))
+            messagebox.showwarning("Autopilot", t("Выберите папку карты"))
         return folder
 
     def write_settings_to_card(self) -> None:
@@ -2022,13 +2037,13 @@ class App(tk.Tk):
         if not folder:
             return
         if not messagebox.askyesno(
-                "Automatika", t("Записать файл настроек на карту панели?")):
+                "Autopilot", t("Записать файл настроек на карту панели?")):
             return
         try:
             target = settings_file.write_card(
                 folder, self._settings_payload(False))
         except (OSError, settings_file.SettingsError) as exc:
-            messagebox.showerror("Automatika", str(exc))
+            messagebox.showerror("Autopilot", str(exc))
             return
         self.status_var.set(
             t("Настройки записаны на карту: {path}", path=target))
@@ -2040,7 +2055,7 @@ class App(tk.Tk):
         try:
             data = settings_file.read_card(folder)
         except (OSError, settings_file.SettingsError) as exc:
-            messagebox.showerror("Automatika", str(exc))
+            messagebox.showerror("Autopilot", str(exc))
             return
         self._apply_settings(data)
         self._refresh_card_images_label()
@@ -2059,7 +2074,7 @@ class App(tk.Tk):
         try:
             copied = settings_file.copy_images(folder, files)
         except (OSError, settings_file.SettingsError) as exc:
-            messagebox.showerror("Automatika", str(exc))
+            messagebox.showerror("Autopilot", str(exc))
             return
         self._refresh_card_images_label()
         self.status_var.set(t("Скопировано картинок: {count}", count=len(copied)))
@@ -2073,7 +2088,7 @@ class App(tk.Tk):
         except OSError:
             images = []
         if not images:
-            messagebox.showinfo("Automatika", t("На карте нет картинок"))
+            messagebox.showinfo("Autopilot", t("На карте нет картинок"))
             return
         self.show_preview(images[0])
 
@@ -2095,7 +2110,7 @@ class App(tk.Tk):
             image = tk.PhotoImage(file=str(path))
         except tk.TclError:
             messagebox.showerror(
-                "Automatika",
+                "Autopilot",
                 t("Не удалось открыть картинку. Нужны PNG, BMP или GIF: {name}",
                   name=Path(path).name))
             return
@@ -2151,19 +2166,19 @@ class App(tk.Tk):
         self.update_status_var.set(t("Скачиваю обновление..."))
         version, url = self.latest_version, self.latest_url
         def work():
-            target = appupdate.updates_dir(store.CONFIG_DIR) / f"Automatika-{version}.exe"
+            target = appupdate.updates_dir(store.CONFIG_DIR) / f"Autopilot-{version}.exe"
             return appupdate.download_update(url, target)
         def done(result):
             path = Path(result)
             if sys.platform == "win32" and getattr(sys, "frozen", False):
                 if messagebox.askyesno(
-                        "Automatika",
+                        "Autopilot",
                         t("Обновление скачано. Приложение закроется и установит новую версию.")):
                     appupdate.apply_update(path)
                     self.destroy()
                 return
             self.update_status_var.set(t("Обновление скачано: {path}", path=path))
-            messagebox.showinfo("Automatika",
+            messagebox.showinfo("Autopilot",
                                 t("Обновление скачано: {path}", path=path))
         self._async(work, done)
 
@@ -2310,7 +2325,7 @@ class App(tk.Tk):
 
 def run(argv: list[str] | None = None) -> int:
     import argparse
-    parser = argparse.ArgumentParser(description="Automatika — Configurator")
+    parser = argparse.ArgumentParser(description="Autopilot — Configurator")
     parser.add_argument("--host", default="", help="адрес устройства")
     parser.add_argument("--api-key", default="", help="значение X-API-Key")
     parser.add_argument("--lang", default="", choices=("", "ru", "en"),

@@ -121,7 +121,7 @@
 #endif
 
 // Совместимость с ТЗ: PWM_HYSTERESIS — то же самое, что HYS.
-// Фактическое значение на старте берётся из NVS ("automatika"/"hys"),
+// Фактическое значение на старте берётся из NVS ("autopilot"/"hys"),
 // поэтому менять гистерезис можно без перепрошивки: POST /api/control.
 #define PWM_HYSTERESIS      HYS
 
@@ -255,7 +255,7 @@
 #define PATH_FIRMWARE       "/sdcard/firmware/"
 #define PATH_SCREENSHOTS    "/sdcard/screenshots/"
 #define PATH_AI             "/sdcard/ai/"
-#define PATH_DB             "/sdcard/automatika.db"
+#define PATH_DB             "/sdcard/autopilot.db"
 #define PATH_SCRIPTS_SD     "/sdcard/scripts/"
 
 // Внутренняя littlefs (раздел "assets") — скрипты, которые переживают
@@ -269,13 +269,13 @@
 // ------------------------------------------------------------
 
 // Wi-Fi provisioning (SoftAP + captive portal)
-#define PROV_AP_SSID        "Automatika-Setup"
+#define PROV_AP_SSID        "Autopilot-Setup"
 // PoP обязателен: AP доступен любому в радиусе, поэтому provisioning
 // использует security1. Значение ниже — ЗАВОДСКОЕ и известно из исходников:
 // перед прошивкой партии задайте уникальный PROV_POP_TEXT (>= 8 символов)
 // для каждого устройства или используйте общий, но не публичный PoP.
 #define PROV_POP_SECRET     1
-#define PROV_POP_TEXT       "automatika-setup"
+#define PROV_POP_TEXT       "autopilot-setup"
 #define WIFI_STA_CONNECT_TIMEOUT_MS (60 * 1000u)  // fallback в AP через 60 с
 
 // SNTP
@@ -471,7 +471,7 @@
 
 // CN и SAN самоподписанного сертификата. Обращаться к устройству нужно
 // по этому же имени (mDNS), иначе браузер сочтёт сертификат чужим.
-#define WEB_CERT_CN             "automatika.local"
+#define WEB_CERT_CN             "autopilot.local"
 #define WEB_CERT_VALID_FROM     "20250101000000"
 #define WEB_CERT_VALID_TO       "20350101000000"
 
@@ -500,7 +500,7 @@
 #define HAPTIC_ACTIVE_HIGH      1
 
 // mDNS
-#define MDNS_HOSTNAME       "automatika"
+#define MDNS_HOSTNAME       "autopilot"
 
 // Отображение
 #define I18N_DEFAULT_LANG   0        // 0 — RU, 1 — EN

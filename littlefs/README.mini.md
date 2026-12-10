@@ -14,7 +14,7 @@
 | `offline.html` | HTML-страница. |
 | `recipes.js` | Рецепты. |
 | `settings.js` | Настройки. |
-| `sw.js` | Automatika Service Worker. |
+| `sw.js` | Autopilot Service Worker. |
 | `ws.js` | WebSocket-телеметрия PWA. |
 
 ## Подпапки

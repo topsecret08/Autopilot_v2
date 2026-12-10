@@ -25,14 +25,14 @@ $env:PYTHONUTF8 = "1"
 ## 2. Основная сборка
 
 ```bash
-cd automatika_v2
+cd Autopilot_v2
 idf.py set-target esp32s3      # один раз, создаёт sdkconfig
 idf.py build
 ```
 
 Результат:
 
-- `build/automatika_v2.bin` — приложение;
+- `build/autopilot_v2.bin` — приложение;
 - `build/partition_table/partition-table.bin`;
 - `build/bootloader/bootloader.bin`;
 - `build/assets.bin` — образ littlefs 1 МиБ (PWA-оболочка).
@@ -89,7 +89,7 @@ idf.py -p COM5 app-flash monitor
 ```cmake
 set(WEB_DIR "${CMAKE_CURRENT_LIST_DIR}/../littlefs")
 # ...
-automatika_littlefs_image(assets "${WEB_DIR}" FLASH_IN_PROJECT)
+autopilot_littlefs_image(assets "${WEB_DIR}" FLASH_IN_PROJECT)
 ```
 
 Что происходит:
@@ -121,7 +121,7 @@ MSVC. Если MSVC нет, команда падает, а ninja, не запи
 
 Поэтому проект ставит `littlefs-python==0.19.0` (есть готовый wheel
 `cp314-win_amd64`) и собирает образ собственной целью
-`automatika_littlefs_image()`, повторяющей интеграцию с `idf.py flash`.
+`autopilot_littlefs_image()`, повторяющей интеграцию с `idf.py flash`.
 CLI `create` совместим; образ получается ровно 1 МиБ.
 
 ## 5. Тестовая сборка
@@ -194,19 +194,19 @@ idf.py build
 
 | Образ | Размер | Слот |
 |---|---:|---:|
-| `automatika_v2.bin` | ≈2,82 МБ (`0x2AFD90` = 2 817 936 байт) | 3 МиБ (`0x300000`, OTA) |
+| `autopilot_v2.bin` | ≈2,82 МБ (`0x2AFE80` = 2 817 152 байт) | 3 МиБ (`0x300000`, OTA) |
 | `assets.bin` | 1,0 МиБ | 1 МиБ (`assets`) |
 | bootloader | ≈23 КБ (`0x5A90`) | — |
 | `hmi_panel.bin` | ≈2,5 МБ | 3 МиБ |
 
-Запас app-раздела контроллера около 10% (`0x50270` байт), bootloader — 29%,
+Запас app-раздела контроллера около 10% (`0x50180` байт), bootloader — 29%,
 панели — около 20%. При добавлении функций проверяйте `idf.py size` и
 `idf.py -C firmware_hmi_project size` и не превышайте размер слота.
 
 ## 9. CI
 
 CI (`.github/workflows/build.yml`) собирает контроллер (`firmware (esp32s3)`)
-и HMI-панель (`hmi-firmware`, артефакт `automatika-hmi-<sha>`), запускает
+и HMI-панель (`hmi-firmware`, артефакт `autopilot-hmi-<sha>`), запускает
 модульные тесты в QEMU, cppcheck, host-тесты, E2E-тесты PWA на
 `ubuntu-24.04` и проверки генераторов (`gen_api_docs.py --check`,
 `gen_route_policy.py --check`, `gen_version_header.py --check`,

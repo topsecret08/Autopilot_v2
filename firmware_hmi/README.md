@@ -1,4 +1,4 @@
-# HMI панель Automatika (800×480)
+# HMI панель Autopilot (800×480)
 
 Вынесенная HMI на **Waveshare ESP32-S3-Touch-LCD-7**. Контроллер остаётся источником управления, PID, safety и E-STOP; HMI — master CAN-шины, отображает телеметрию и отправляет команды по whitelist.
 

@@ -5,7 +5,7 @@
 #include <stdint.h>
 
 /*
- * Reserve Wi-Fi channel protocol between Automatika controller and HMI panel.
+ * Reserve Wi-Fi channel protocol between Autopilot controller and HMI panel.
  * Transport: TCP, controller listens on port 3333, HMI connects as client
  * (default 192.168.4.1:3333). Used as fallback when CAN is unavailable and
  * for single-frame recipe/params transfer up to 2047 bytes.

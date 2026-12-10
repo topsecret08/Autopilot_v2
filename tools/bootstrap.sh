@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Сборка Automatika V0.5 alfa на Linux/macOS.
+# Сборка Autopilot V0.5 alfa на Linux/macOS.
 #
 #   ./tools/bootstrap.sh            # установить IDF 5.3.2 (если нужно) и собрать
 #   ./tools/bootstrap.sh build      # только собрать

@@ -35,14 +35,14 @@ CAN/TWAI, протокол 2.3.0), а что остаётся ответстве
 
 WebSocket `/ws/telemetry` защищён короткоживущим токеном: PWA получает
 его через `GET /api/ws-token` с `X-API-Key` и передаёт в
-`Sec-WebSocket-Protocol` (`automatika,<token>`). Постоянный API-ключ в URL
+`Sec-WebSocket-Protocol` (`autopilot,<token>`). Постоянный API-ключ в URL
 не передаётся; до успешного handshake кадры не выдаются.
 
 `POST /api/config/generate-key` при уже заданном ключе требует текущий
 ключ. Ключ хранится в NVS и не попадает в логи. Смена ключа не стирает
 остальную конфигурацию.
 
-Исключение — состояние setup AP (`Automatika-Setup`: нет STA-креденшелов
+Исключение — состояние setup AP (`Autopilot-Setup`: нет STA-креденшелов
 или не удалось подключиться и поднят fallback AP): политика
 `ROUTE_POLICY_SETUP_LOCAL` разрешает без `X-API-Key` только
 `/api/wifi/status`, `/api/wifi/scan` (GET/POST), `/api/wifi` и повторный
@@ -53,7 +53,7 @@ WebSocket `/ws/telemetry` защищён короткоживущим токен
 
 ## 3. Wi-Fi provisioning и PoP
 
-SoftAP `Automatika-Setup` доступен любому в радиусе, поэтому provisioning
+SoftAP `Autopilot-Setup` доступен любому в радиусе, поэтому provisioning
 работает в режиме **security1 с PoP** (`PROV_POP_SECRET 1`). Заводской PoP
 (`PROV_POP_TEXT`) известен из исходников и не является секретом.
 

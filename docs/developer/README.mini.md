@@ -25,7 +25,7 @@
 | `MONOREPO.md` | ТЗ. Работа в GitHub с двумя прошивками (дисплей и контроллер) в одном проекте |
 | `OTA_SIGNING.md` | Подпись образа прошивки для OTA |
 | `RELEASING.md` | Релиз двух прошивок |
-| `RS485_PROTOCOL.md` | Протокол HMI CAN (TWAI) — Automatika |
+| `RS485_PROTOCOL.md` | Протокол HMI CAN (TWAI) — Autopilot |
 | `SD_HMI_STORAGE_AUDIT.md` | SD/HMI storage audit (controller `main` @ 76b3a52) |
 | `TASK_HMI_MODES.md` | Реализация: выбор режимов в интерфейсе HMI-дисплея контроллера |
 

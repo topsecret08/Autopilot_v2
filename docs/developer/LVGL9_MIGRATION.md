@@ -12,7 +12,7 @@
 
 ## Почему проект пока на LVGL 8.3.11
 
-Automatika использует **295 вызовов LVGL 8 API** в `main/ui/` и собственный
+Autopilot использует **295 вызовов LVGL 8 API** в `main/ui/` и собственный
 порт дисплея/тача:
 
 - `lv_disp_t`, `lv_disp_get_default()`, `lv_disp_set_theme()`;

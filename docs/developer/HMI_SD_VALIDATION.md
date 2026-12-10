@@ -30,7 +30,7 @@ curl -sS http://<controller>/api/preflight | python -m json.tool
 
 ## 3. HMI data service
 
-- [ ] `GET http://<hmi>/api/hmi-storage/status` → `storage_owner=hmi_tf`, `status=available`, `capabilities.file_read=true`, `capabilities.logs=true`, `capabilities.db_export=true`, `capabilities.db_backup=true` (если `/sdcard/automatika.db` присутствует).
+- [ ] `GET http://<hmi>/api/hmi-storage/status` → `storage_owner=hmi_tf`, `status=available`, `capabilities.file_read=true`, `capabilities.logs=true`, `capabilities.db_export=true`, `capabilities.db_backup=true` (если `/sdcard/autopilot.db` присутствует).
 - [ ] В `status` есть `free_kb`/`total_kb`, `auth.required` соответствует NVS `hmi_ds/auth_req` и наличию `hmi_ds/api_key`.
 - [ ] `GET /api/hmi-storage/manifest` возвращает список доменов/файлов.
 - [ ] `GET /api/hmi-storage/file?domain=help&path=01.md&offset=0&len=4096` возвращает ровно запрошенный диапазон и заголовки `X-HMI-File-Size`, `X-HMI-Offset`, `X-HMI-Length`.

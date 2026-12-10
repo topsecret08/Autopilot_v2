@@ -66,7 +66,7 @@ def app_root() -> Path:
 
 
 def data_root() -> Path:
-    base = Path(os.environ.get("AUTOMATIKA_DATA", Path.home() / ".automatika"))
+    base = Path(os.environ.get("AUTOPILOT_DATA", Path.home() / ".autopilot"))
     root = base / "designer"
     for name in ("layouts", "layout_backups", "apparatus", "library"):
         (root / name).mkdir(parents=True, exist_ok=True)

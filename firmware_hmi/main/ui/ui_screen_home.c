@@ -136,7 +136,7 @@ lv_obj_t *ui_screen_home_create(void)
     lv_obj_set_style_bg_color(hdr, c_card, 0);
     lv_obj_set_style_border_width(hdr, 0, 0);
 
-    make_label(hdr, "AUTOMATIKA  •  ПАНЕЛЬ HMI",
+    make_label(hdr, "AUTOPILOT  •  ПАНЕЛЬ HMI",
                &cyr_28, c_text);
     make_label(hdr, "800×480 / CAN HMI=MASTER",
                &cyr_18, c_muted);

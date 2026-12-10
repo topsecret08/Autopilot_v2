@@ -1,9 +1,9 @@
-﻿# Сборка Automatika.exe. Запускать из корня репозитория:
+﻿# Сборка Autopilot.exe. Запускать из корня репозитория:
 #   powershell -ExecutionPolicy Bypass -File tools\configurator\build_exe.ps1
 $ErrorActionPreference = "Stop"
 python -m pip install -r tools/configurator/requirements.txt pyinstaller
-python -m PyInstaller --noconfirm --onefile --windowed --name Automatika `
-    --icon tools/automatika.ico --add-data "tools/automatika.ico;tools" `
+python -m PyInstaller --noconfirm --onefile --windowed --name Autopilot `
+    --icon tools/autopilot.ico --add-data "tools/autopilot.ico;tools" `
     --add-data "tools/configurator/assets;tools/configurator/assets" `
     --add-data "tools/hmi_designer/app.js;tools/hmi_designer" `
     --add-data "tools/hmi_designer/apparatus.js;tools/hmi_designer" `
@@ -17,5 +17,5 @@ python -m PyInstaller --noconfirm --onefile --windowed --name Automatika `
     --collect-data esptool --collect-all tksvg `
     --collect-all tkwebview2 --collect-all webview --collect-all pythonnet `
     --collect-all clr_loader --collect-all PIL --hidden-import clr `
-    --paths . tools/automatika_app.py
-Write-Host "Готово: dist\Automatika.exe"
+    --paths . tools/autopilot_app.py
+Write-Host "Готово: dist\Autopilot.exe"

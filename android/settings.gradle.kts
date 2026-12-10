@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Automatika"
+rootProject.name = "Autopilot"
 include(":app")

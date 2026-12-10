@@ -1,4 +1,4 @@
-# Сборка Automatika V0.5 alfa в PowerShell.
+# Сборка Autopilot V0.5 alfa в PowerShell.
 #
 #   .\tools\bootstrap.ps1 build   # прошивка
 #   .\tools\bootstrap.ps1 test    # тестовый проект

@@ -26,15 +26,15 @@ git push origin v2.3.0
 
 ## Артефакты
 
-- Контроллер: `automatika-v2.3.0.zip` (workflow `release.yml`), внутри
-  `automatika_v2.bin`, bootloader, таблица разделов, `assets.bin`,
+- Контроллер: `autopilot-v2.3.0.zip` (workflow `release.yml`), внутри
+  `autopilot_v2.bin`, bootloader, таблица разделов, `assets.bin`,
   `build-info.json`, `sbom.spdx.json`, `SHA256SUMS.txt`.
-- Windows-конфигуратор: `Automatika-v2.3.0.exe` + `SHA256SUMS-app.txt` +
+- Windows-конфигуратор: `Autopilot-v2.3.0.exe` + `SHA256SUMS-app.txt` +
   `licenses-app.zip` (workflow `app.yml`).
-- Android: `Automatika-v2.3.0.apk` + `SHA256SUMS-apk.txt`
+- Android: `Autopilot-v2.3.0.apk` + `SHA256SUMS-apk.txt`
   (workflow `android.yml`).
 - HMI: `hmi_panel.bin` — `release.yml` собирает `firmware_hmi_project`,
-  кладёт в `automatika-<тег>.zip` и прикрепляет отдельным файлом к релизу.
+  кладёт в `autopilot-<тег>.zip` и прикрепляет отдельным файлом к релизу.
 
 ## Правило
 

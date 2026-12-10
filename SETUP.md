@@ -1,4 +1,4 @@
-# Сборка и первичная настройка «Automatika»
+# Сборка и первичная настройка «Autopilot»
 
 ## 1. Требования
 
@@ -117,9 +117,9 @@ HMI-панель. Для Lua положите скрипты в `sdcard/scripts/
 2. Через 5 секунд выполняется самотест (heap, PSRAM, SD, I2C, DS18B20,
    SQLite, AI, FOTA, watchdog).
 3. Wi-Fi: при первом включении устройство поднимает точку доступа
-   `Automatika_Setup`; пароль генерируется и хранится в NVS (см. меню
+   `Autopilot_Setup`; пароль генерируется и хранится в NVS (см. меню
    «QR → AP», https через QR). Сеть задаётся `POST /api/wifi`.
-4. Найдите IP в роутере (hostname `automatika`), откройте `http://<IP>`.
+4. Найдите IP в роутере (hostname `autopilot`), откройте `http://<IP>`.
 
 ### 6.1. API-ключ (обязательно!)
 
@@ -147,7 +147,7 @@ curl -X POST -H "X-API-Key: <KEY>" -d '{"enabled":false}' \
 
 4. Дальше все POST-запросы — с `-H "X-API-Key: <KEY>"`.
 
-> Ключ по умолчанию (`AutomatikaSecret2026` из ранних черновиков) **не
+> Ключ по умолчанию (`AutopilotSecret2026` из ранних черновиков) **не
 > используется**: он известен всем, кто читает исходники.
 
 ### 6.2. Настройка управления
@@ -195,7 +195,7 @@ curl -X POST -H "X-API-Key: $KEY" http://<IP>/api/telegram/test
 
 ```bash
 curl -X POST -H "X-API-Key: $KEY" \
-     -d '{"url":"https://example.com/automatika_v2.bin"}' http://<IP>/api/ota/url
+     -d '{"url":"https://example.com/autopilot_v2.bin"}' http://<IP>/api/ota/url
 ```
 
 После перезагрузки — проверка здоровья (до 60 с), при 30 с стабильной работы
@@ -208,7 +208,7 @@ OTA работает **только по HTTPS**: сертификат серв�
 
 ```bash
 curl -X POST -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
-     -d '{"url":"https://example.com/automatika_v2.bin"}' \
+     -d '{"url":"https://example.com/autopilot_v2.bin"}' \
      http://<IP>/api/ota/secure
 ```
 
@@ -242,12 +242,12 @@ curl -H "X-API-Key: $KEY" http://<IP>/api/env
 ### 6.9. Wi-Fi provisioning, время и mDNS
 
 При первом включении (или после `wifi_prov_reset()`) устройство поднимает
-точку доступа **`Automatika-Setup`**. Подключитесь к ней и передайте
+точку доступа **`Autopilot-Setup`**. Подключитесь к ней и передайте
 SSID/пароль домашней сети через ESP SoftAP Prov.
 
 - если STA не получил IP за 60 с, AP поднимается снова;
 - после получения IP запускаются SNTP (`pool.ntp.org`) и mDNS;
-- адрес в браузере: **`http://automatika.local/`**;
+- адрес в браузере: **`http://autopilot.local/`**;
 - DS3231 (`0x68`) опционален: время из SNTP записывается в RTC и
   восстанавливается после сбоя питания.
 
@@ -298,7 +298,7 @@ curl -X POST -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
 curl -X POST -H "X-API-Key: $KEY" http://<IP>/api/backup/telegram
 ```
 
-Файл `automatika_backup.json` (без секретов) отправляется в чат из
+Файл `autopilot_backup.json` (без секретов) отправляется в чат из
 `telegram/chat`. Обратный импорт — штатный `POST /api/config/import`
 (бот не принимает файлы).
 

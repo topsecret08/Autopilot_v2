@@ -102,7 +102,7 @@ def test_overflow_banner_and_reset(make_page, base_url, api_requests):
 def test_observer_mode_blocks_commands(make_page, base_url, api_requests):
     page = make_page({"running": 0}, api_key="E2E-KEY-123")
     page.add_init_script(
-        "localStorage.setItem('automatika.ux.observer', 'true');"
+        "localStorage.setItem('autopilot.ux.observer', 'true');"
     )
     page.goto(base_url + "/?page=dashboard")
     page.wait_for_selector('#start-btn')
@@ -368,7 +368,7 @@ def test_manifest_and_offline_assets(base_url, context):
     manifest = context.request.get(base_url + "/manifest.json")
     assert manifest.ok
     data = manifest.json()
-    assert data["name"].startswith("Automatika")
+    assert data["name"].startswith("Autopilot")
     assert data["display"] in ("standalone", "fullscreen", "minimal-ui")
 
     offline = context.request.get(base_url + "/offline.html")

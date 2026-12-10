@@ -15,7 +15,7 @@ From unpacking to the first run. Details are in
 
 ## 1. What you need
 
-- An assembled Automatika device with firmware V2.3.0.
+- An assembled Autopilot device with firmware V2.3.0.
 - A phone or laptop with 2.4 GHz Wi-Fi.
 - A grounded 220 V socket with an RCD (residual current device).
 - Cooling water and liquid for distillation (at least 15 % of the still volume).
@@ -32,12 +32,12 @@ From unpacking to the first run. Details are in
 ## 3. Connecting to Wi-Fi
 
 On the first start (or after a settings reset) the device opens an open access point
-**`Automatika-Setup`**.
+**`Autopilot-Setup`**.
 
-1. On your phone, open Wi-Fi and connect to `Automatika-Setup`.
+1. On your phone, open Wi-Fi and connect to `Autopilot-Setup`.
 2. Run the **ESP SoftAP Prov** app (Espressif, Android/iPhone) or
    `esp_prov.py` from ESP-IDF.
-3. Device: `Automatika-Setup`, transport `softap`.
+3. Device: `Autopilot-Setup`, transport `softap`.
 4. Enter the SSID and password of your **2.4 GHz** network.
 5. Wait for the success message. The device restarts Wi-Fi and joins your network.
 
@@ -46,7 +46,7 @@ the device in setup mode in a crowded place longer than necessary.
 
 ## 4. Open the web interface
 
-1. In a browser open `http://automatika.local`
+1. In a browser open `http://autopilot.local`
    (if mDNS does not work, use the device IP from your router's client list).
 2. Go to **System → API key**.
 3. Press **"Generate"**. The key is created and saved in this browser. This is a
@@ -59,7 +59,7 @@ the device in setup mode in a crowded place longer than necessary.
 
 ## 5. Install the PWA (optional)
 
-1. Open `https://automatika.local`.
+1. Open `https://autopilot.local`.
 2. Accept the self-signed certificate warning (or install `cert.pem` as a trusted
    certificate — [PWA_INSTALL.md](PWA_INSTALL.md)).
 3. Chrome (Android): the **"Install"** button in the header or the menu →

@@ -16,4 +16,4 @@ set(EXTRA_COMPONENT_DIRS "../components")
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 
-project(automatika_test)
+project(autopilot_test)

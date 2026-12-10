@@ -100,10 +100,10 @@ RLS и пересчёт выполняются в задаче `ad_pid_model` н
 # разрешить модуль после проверки
 curl -X POST -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
   -d '{"module":"adaptive_pid","verified":true}' \
-  http://automatika.local/api/verify/module
+  http://autopilot.local/api/verify/module
 
 # зафиксировать текущие коэффициенты
-curl -X POST -H "X-API-Key: $KEY" http://automatika.local/api/verify/freeze
+curl -X POST -H "X-API-Key: $KEY" http://autopilot.local/api/verify/freeze
 ```
 
 ## Ограничения

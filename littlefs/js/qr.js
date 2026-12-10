@@ -1,5 +1,5 @@
 // Автономный QR-энкодер (байтовый режим, V1-4, ECC L).
-// Извлечён из C:\Projects\3\automatika_ui_v3.html (L476-776).
+// Извлечён из C:\Projects\3\autopilot_ui_v3.html (L476-776).
 // Публичный API: QR.encode(text) -> number[][] (0/1), QR.capacity=78.
 // Ошибка при превышении 78 UTF-8 байт.
 

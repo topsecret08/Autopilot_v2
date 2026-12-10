@@ -14,7 +14,7 @@ android/app/build/
 android/local.properties
 *.apk
 
-# PyInstaller (Automatika.exe собирается в CI, см. .github/workflows/app.yml)
+# PyInstaller (Autopilot.exe собирается в CI, см. .github/workflows/app.yml)
 dist/
 *.spec
 

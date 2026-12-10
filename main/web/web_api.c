@@ -1750,7 +1750,7 @@ static esp_err_t h_config_clear_key(httpd_req_t *r) {
 // POST /api/telegram/test — проверить уведомления.
 static esp_err_t h_telegram_test(httpd_req_t *r) {
     if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
-    bool queued = telegram_notify_alert("ИНФО", "Проверка уведомлений Automatika");
+    bool queued = telegram_notify_alert("ИНФО", "Проверка уведомлений Autopilot");
     char json[128];
     snprintf(json, sizeof(json),
              "{\"queued\":%d,\"configured\":%d,\"sent\":%u,\"failed\":%u}",

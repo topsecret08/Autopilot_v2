@@ -261,7 +261,7 @@ for sid, t in [
 
 out = {
     "meta": {
-        "name": "Automatika HMI menu tree",
+        "name": "Autopilot HMI menu tree",
         "resolution": "800x480",
         "lvgl": "8.3.x",
         "header_clock": True,

@@ -257,7 +257,7 @@ static char *tg_get_updates(const char *token, long long offset) {
 // ------------------------------------------------------------------
 static void send_help(const char *chat) {
     const char *text =
-        "Automatika V1.0.1\n\n"
+        "Autopilot V1.0.1\n\n"
         "Выберите задачу. Внутри группы — действия; текстовые команды\n"
         "/status, /run, /stop, /power, /param, /algo, /regulator, /log\n"
         "сохранены для совместимости.";
@@ -345,7 +345,7 @@ static void send_status(const char *chat) {
 
     char buf[768];
     snprintf(buf, sizeof(buf),
-        "Automatika\n"
+        "Autopilot\n"
         "Режим: %s\n"
         "Этап: %s\n"
         "Куб: %.1f °C\n"

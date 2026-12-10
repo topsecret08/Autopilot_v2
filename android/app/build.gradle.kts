@@ -5,11 +5,11 @@
 }
 
 android {
-    namespace = "com.automatika.app"
+    namespace = "com.autopilot.app"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.automatika.app"
+        applicationId = "com.autopilot.app"
         minSdk = 26
         targetSdk = 35
         versionCode = 15

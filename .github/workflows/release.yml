@@ -44,8 +44,8 @@ jobs:
           idf.py build
           idf.py size | tee build/size.txt
           python tools/check_build_size.py \
-            --map build/automatika_v2.map \
-            --bin build/automatika_v2.bin
+            --map build/autopilot_v2.map \
+            --bin build/autopilot_v2.bin
 
       - name: Build HMI panel firmware
         shell: bash
@@ -69,12 +69,12 @@ jobs:
           }
           KEY="$RUNNER_TEMP/ota_sign_private.pem"
           printf '%s\n' "$OTA_SIGNING_KEY" > "$KEY"
-          python tools/sign_firmware.py sign build/automatika_v2.bin \
-            --key "$KEY" --out build/automatika_v2-signed.bin
+          python tools/sign_firmware.py sign build/autopilot_v2.bin \
+            --key "$KEY" --out build/autopilot_v2-signed.bin
           # Публичный ключ в репозитории должен совпасть с секретом, иначе релиз не выходит.
-          python tools/sign_firmware.py verify build/automatika_v2-signed.bin \
+          python tools/sign_firmware.py verify build/autopilot_v2-signed.bin \
             --pub tools/keys/ota_sign_public.pem
-          mv build/automatika_v2-signed.bin build/automatika_v2.bin
+          mv build/autopilot_v2-signed.bin build/autopilot_v2.bin
           rm -f "$KEY"
 
       - name: Build and run Unity tests in QEMU
@@ -92,11 +92,11 @@ jobs:
         run: |
           set -euo pipefail
           python tools/gen_release_metadata.py \
-            --firmware build/automatika_v2.bin \
+            --firmware build/autopilot_v2.bin \
             --firmware build/bootloader/bootloader.bin \
             --firmware build/partition_table/partition-table.bin \
             --firmware build/assets.bin \
-            --test-app test/build/automatika_test.bin \
+            --test-app test/build/autopilot_test.bin \
             --sbom sbom.spdx.json \
             --manifest build-info.json
 
@@ -105,17 +105,17 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
-            NAME="automatika-${GITHUB_REF_NAME}"
+            NAME="autopilot-${GITHUB_REF_NAME}"
           else
-            NAME="automatika-manual-${GITHUB_SHA::7}"
+            NAME="autopilot-manual-${GITHUB_SHA::7}"
           fi
           mkdir -p dist
-          cp build/automatika_v2.bin build/automatika_v2.elf build/automatika_v2.map \
+          cp build/autopilot_v2.bin build/autopilot_v2.elf build/autopilot_v2.map \
              build/bootloader/bootloader.bin \
              build/partition_table/partition-table.bin \
              build/ota_data_initial.bin build/assets.bin build/size.txt dist/
           cp firmware_hmi_project/build/hmi_panel.bin dist/
-          cp test/build/automatika_test.bin dist/
+          cp test/build/autopilot_test.bin dist/
           cp sbom.spdx.json build-info.json dist/
           (cd dist && sha256sum * > SHA256SUMS.txt)
           (cd dist && zip -r "../${NAME}.zip" .)

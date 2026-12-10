@@ -12,7 +12,7 @@ LANGUAGE_LABELS = {"ru": "RU", "en": "EN"}
 
 _EN: dict[str, str] = {
     # --- окно и меню ---
-    "Automatika — Конфигуратор": "Automatika — Configurator",
+    "Autopilot — Конфигуратор": "Autopilot — Configurator",
     "Конфигуратор устройства": "Device configurator",
     "Быстрый старт": "Quick start",
     "Мониторинг": "Monitor",
@@ -140,8 +140,8 @@ _EN: dict[str, str] = {
         "ZIP and other formats are not supported: use PNG, BMP or GIF.",
     # --- прошивка ---
     "Прошивка по Wi-Fi (OTA)": "Firmware over Wi-Fi (OTA)",
-    "Загрузка одного файла automatika_v2.bin в устройство.":
-        "Uploads one file automatika_v2.bin to the device.",
+    "Загрузка одного файла autopilot_v2.bin в устройство.":
+        "Uploads one file autopilot_v2.bin to the device.",
     "Выбрать": "Choose",
     "Требовать остановленный процесс": "Require stopped process",
     "Ждать перезагрузку": "Wait for reboot",
@@ -232,10 +232,10 @@ _EN: dict[str, str] = {
     "Найдено: {count}": "Found: {count}",
     "Порты найдены: {ports}": "Ports found: {ports}",
     "нет": "none",
-    "Плата Automatika не ответила. Найдены порты: {ports}. Для прошивки выберите порт вручную и нажмите «Обновить с последнего релиза». Для авто-определения нужна прошивка V1.0.1+ с USB-командой AUTOMATIKA?.":
-        "The Automatika board did not answer. Ports found: {ports}. To flash, "
+    "Плата Autopilot не ответила. Найдены порты: {ports}. Для прошивки выберите порт вручную и нажмите «Обновить с последнего релиза». Для авто-определения нужна прошивка V1.0.1+ с USB-командой AUTOPILOT?.":
+        "The Autopilot board did not answer. Ports found: {ports}. To flash, "
         "choose the port manually and press «Update from latest release». "
-        "Auto detection needs firmware V1.0.1+ with the AUTOMATIKA? USB "
+        "Auto detection needs firmware V1.0.1+ with the AUTOPILOT? USB "
         "command.",
     "Найдено на {port}: версия {version}, процесс {state}, API-ключ {key}.":
         "Found on {port}: version {version}, process {state}, API key {key}.",
@@ -271,8 +271,8 @@ _EN: dict[str, str] = {
     "IDF не найден": "IDF not found",
     "IDF найден: ярлык {shortcut}, профиль {profile}":
         "IDF found: shortcut {shortcut}, profile {profile}",
-    "Папка для исходников automatika_v2":
-        "Folder for the automatika_v2 sources",
+    "Папка для исходников autopilot_v2":
+        "Folder for the autopilot_v2 sources",
     "Выберите COM-порт (кнопка «Обновить порты»)":
         "Choose a COM port (button «Refresh ports»)",
     "Скачиваю {url}, ветка {branch} ...": "Cloning {url}, branch {branch} ...",
@@ -334,8 +334,8 @@ _EN: dict[str, str] = {
     "На карте нет картинок": "There are no images on the card",
     "Не удалось открыть картинку. Нужны PNG, BMP или GIF: {name}":
         "Could not open the image. Use PNG, BMP or GIF: {name}",
-    "Проверка новой версии Automatika.exe на GitHub.":
-        "Checks GitHub for a new Automatika.exe version.",
+    "Проверка новой версии Autopilot.exe на GitHub.":
+        "Checks GitHub for a new Autopilot.exe version.",
     "Хранилище: нет данных": "Storage: no data",
     "Хранилище: {owner} · ожидается HMI TF":
         "Storage: {owner} · HMI TF expected",
@@ -381,10 +381,10 @@ _EN: dict[str, str] = {
         "the source folder cannot be a drive root or the home folder",
     "путь исходников содержит не-ASCII символы: idf.py может не "
     "собрать прошивку. Выберите папку без кириллицы, например "
-    "C:\\projects\\automatika_v2":
+    "C:\\projects\\autopilot_v2":
         "The source path has non-ASCII characters: idf.py may fail to build "
         "the firmware. Choose a folder without Cyrillic letters, for "
-        "example C:\\projects\\automatika_v2",
+        "example C:\\projects\\autopilot_v2",
     "профиль IDF не найден: {path}": "IDF profile not found: {path}",
     "не найдена программа {program}: {error}":
         "program {program} is not found: {error}",
@@ -491,8 +491,8 @@ _EN: dict[str, str] = {
     "поддерживаются PNG, BMP и GIF: {name}":
         "only PNG, BMP and GIF are supported: {name}",
     "ссылка на приложение не HTTPS": "the application link is not HTTPS",
-    "в релизе {tag} нет файла Automatika .exe":
-        "release {tag} has no Automatika .exe file",
+    "в релизе {tag} нет файла Autopilot .exe":
+        "release {tag} has no Autopilot .exe file",
     "echo Не удалось заменить файл. Новый файл: \"%NEW%\"\r\n":
         "echo Could not replace the file. The new file is: \"%NEW%\"\r\n",
     "замена .exe доступна только на Windows":

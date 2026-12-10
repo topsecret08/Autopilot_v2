@@ -15,7 +15,7 @@
 - STA+AP — оба
 
 ## Дополнительно
-- mDNS: automatika.local
+- mDNS: autopilot.local
 - NTP: pool.ntp.org
 - Web: http://IP/
 

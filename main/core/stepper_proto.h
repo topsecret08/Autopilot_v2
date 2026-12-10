@@ -4,7 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-// Протокол I2C-драйвера шагового двигателя Automatika.
+// Протокол I2C-драйвера шагового двигателя Autopilot.
 //
 // Кадр запроса:  AA 55 VER SEQ CMD AXIS LEN PAYLOAD... CRC8
 // Кадр ответа:   5A VER SEQ AXIS STATE FAULT LIMIT POS[4] SPEED[2] VIN[2] CRC8

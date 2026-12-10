@@ -18,7 +18,7 @@ menu "Verification / shadow mode"
 
 endmenu
 
-menu "Automatika"
+menu "Autopilot"
 
     config CONTROLLER_SD_ENABLE
         bool "Local SD card on controller (no HMI panel)"
@@ -79,7 +79,7 @@ config HMI_EXTERNAL_UI
     bool "External HMI panel on CAN (no local LVGL)"
     default n
 
-menu "Automatika HMI CAN/TWAI (external panel)"
+menu "Autopilot HMI CAN/TWAI (external panel)"
 
     config HMI_CAN_ENABLE
         bool "Enable CAN (TWAI) slave interface for HMI panel"

@@ -1,5 +1,5 @@
 /*
- * generator.js — чистый генератор Lua из блоков для automatika_v2.
+ * generator.js — чистый генератор Lua из блоков для autopilot_v2.
  * Нет зависимостей, работает в браузере и в Node.js.
  *
  * Публичный API:
@@ -278,7 +278,7 @@
 
   var DESCRIPTIONS = {
     temp_log: 'Записать в журнал температуру куба или колонны.',
-    state_log: 'Записать run/pause/emergency из automatika.state().',
+    state_log: 'Записать run/pause/emergency из autopilot.state().',
     log_power: 'Записать текущую мощность нагрева.',
     log_millis: 'Записать время с запуска скрипта.',
     log_all_sensors: 'Сразу записать куб, колонну и оба тренда.',
@@ -543,9 +543,9 @@
     var s = sensorOf(key);
     if (s.kind === 'unavailable') return 'nil';
     if (s.kind === 'rising') {
-      return '(automatika.get_rising(' + s.idx + ') and 1 or 0)';
+      return '(autopilot.get_rising(' + s.idx + ') and 1 or 0)';
     }
-    return '(automatika.get_temp(' + s.idx + ') or -999)';
+    return '(autopilot.get_temp(' + s.idx + ') or -999)';
   }
 
   function conditionExpr(params) {
@@ -623,7 +623,7 @@
       debug: !!opts.debug
     };
 
-    ctx.lines.push('-- Сгенерировано блоковым редактором automatika_v2.');
+    ctx.lines.push('-- Сгенерировано блоковым редактором autopilot_v2.');
     ctx.lines.push('-- Проверьте сценарий перед запуском на устройстве.');
     if (opts.flow && FLOW_LABELS[opts.flow] && opts.flow !== 'none') {
       ctx.lines.push('-- Режим работы: ' + FLOW_LABELS[opts.flow]);
@@ -669,12 +669,12 @@
 
     ctx.lines.push('local function main()');
     if (ctx.debug) {
-      ctx.lines.push('  automatika.log("[DEBUG] Черновик: команды не отправляются")');
+      ctx.lines.push('  autopilot.log("[DEBUG] Черновик: команды не отправляются")');
     }
     if (mode === 'estop') {
-      ctx.lines.push('  local _e_run, _e_pause, _e_estop = automatika.state()');
+      ctx.lines.push('  local _e_run, _e_pause, _e_estop = autopilot.state()');
       ctx.lines.push('  if _e_estop then');
-      ctx.lines.push('    automatika.log("E-STOP активен: сценарий прерван")');
+      ctx.lines.push('    autopilot.log("E-STOP активен: сценарий прерван")');
       ctx.lines.push('    return');
       ctx.lines.push('  end');
     }
@@ -713,7 +713,7 @@
           break;
 
         case 'log':
-          ctx.lines.push(indent + 'automatika.log(' + luaString(p.text || '') + ')');
+          ctx.lines.push(indent + 'autopilot.log(' + luaString(p.text || '') + ')');
           break;
 
         case 'temp_log': {
@@ -722,20 +722,20 @@
             ctx.warnings.push('Датчик уровня недоступен в Lua API — блок пропущен.');
             ctx.lines.push(indent + '-- Датчик уровня недоступен в Lua API');
           } else if (sensor.kind === 'rising') {
-            ctx.lines.push(indent + 'automatika.log(' +
-              luaString(sensor.label + ': ') + ' .. tostring(automatika.get_rising(' +
+            ctx.lines.push(indent + 'autopilot.log(' +
+              luaString(sensor.label + ': ') + ' .. tostring(autopilot.get_rising(' +
               sensor.idx + ')))');
           } else {
-            ctx.lines.push(indent + 'automatika.log(' +
-              luaString(sensor.label + ': ') + ' .. tostring(automatika.get_temp(' +
+            ctx.lines.push(indent + 'autopilot.log(' +
+              luaString(sensor.label + ': ') + ' .. tostring(autopilot.get_temp(' +
               sensor.idx + ')))');
           }
           break;
         }
 
         case 'state_log':
-          ctx.lines.push(indent + 'local running, paused, emergency = automatika.state()');
-          ctx.lines.push(indent + 'automatika.log("Состояние: run=" .. tostring(running) ..' +
+          ctx.lines.push(indent + 'local running, paused, emergency = autopilot.state()');
+          ctx.lines.push(indent + 'autopilot.log("Состояние: run=" .. tostring(running) ..' +
             ' " pause=" .. tostring(paused) .. " estop=" .. tostring(emergency))');
           break;
 
@@ -744,19 +744,19 @@
           break;
 
         case 'power':
-          emitGuardCall(ctx, indent, 'automatika.set_percent(' +
+          emitGuardCall(ctx, indent, 'autopilot.set_percent(' +
             clamp(num(p.percent, 0), 0, 100) + ')', 'Мощность');
           break;
 
         case 'power_off':
-          emitGuardCall(ctx, indent, 'automatika.set_percent(0)', 'Выключение нагрева');
+          emitGuardCall(ctx, indent, 'autopilot.set_percent(0)', 'Выключение нагрева');
           break;
 
         case 'power_pulse': {
           var pct = clamp(num(p.percent, 0), 0, 100);
-          emitGuardCall(ctx, indent, 'automatika.set_percent(' + pct + ')', 'Импульс');
+          emitGuardCall(ctx, indent, 'autopilot.set_percent(' + pct + ')', 'Импульс');
           emitDelay(ctx, indent, num(p.seconds, 0) * 1000);
-          emitGuardCall(ctx, indent, 'automatika.set_percent(0)', 'Конец импульса');
+          emitGuardCall(ctx, indent, 'autopilot.set_percent(0)', 'Конец импульса');
           break;
         }
 
@@ -768,37 +768,37 @@
           ctx.lines.push(indent + 'for ' + rv + ' = 0, ' + steps + ' do');
           ctx.lines.push(indent + '  local _pv = ' + from + ' + (' + (to - from) + ') * ' +
             rv + ' / ' + steps);
-          emitGuardCall(ctx, indent + '  ', 'automatika.set_percent(_pv)', 'Плавный нагрев');
+          emitGuardCall(ctx, indent + '  ', 'autopilot.set_percent(_pv)', 'Плавный нагрев');
           emitDelay(ctx, indent + '  ', clamp(num(p.stepSec, 1) * 1000, 0, 15000));
           ctx.lines.push(indent + 'end');
           break;
         }
 
         case 'log_power':
-          ctx.lines.push(indent + 'automatika.log("Мощность: " ..' +
-            ' tostring(automatika.get_power()) .. "%")');
+          ctx.lines.push(indent + 'autopilot.log("Мощность: " ..' +
+            ' tostring(autopilot.get_power()) .. "%")');
           break;
 
         case 'log_millis':
-          ctx.lines.push(indent + 'automatika.log("Время скрипта: " ..' +
-            ' tostring(automatika.millis()) .. " мс")');
+          ctx.lines.push(indent + 'autopilot.log("Время скрипта: " ..' +
+            ' tostring(autopilot.millis()) .. " мс")');
           break;
 
         case 'log_all_sensors':
-          ctx.lines.push(indent + 'automatika.log("Куб: " ..' +
-            ' tostring(automatika.get_temp(0)) .. " | Колонна: " ..' +
-            ' tostring(automatika.get_temp(1)))');
-          ctx.lines.push(indent + 'automatika.log("Тренд куба: " ..' +
-            ' tostring(automatika.get_rising(0)) .. " | Тренд колонны: " ..' +
-            ' tostring(automatika.get_rising(1)))');
+          ctx.lines.push(indent + 'autopilot.log("Куб: " ..' +
+            ' tostring(autopilot.get_temp(0)) .. " | Колонна: " ..' +
+            ' tostring(autopilot.get_temp(1)))');
+          ctx.lines.push(indent + 'autopilot.log("Тренд куба: " ..' +
+            ' tostring(autopilot.get_rising(0)) .. " | Тренд колонны: " ..' +
+            ' tostring(autopilot.get_rising(1)))');
           break;
 
         case 'dose': {
           var ml = Math.max(1, num(p.ml, 1));
           var rate = num(p.rate, 0);
           var call = rate > 0
-            ? 'automatika.dose(' + ml + ', ' + rate + ')'
-            : 'automatika.dose(' + ml + ')';
+            ? 'autopilot.dose(' + ml + ', ' + rate + ')'
+            : 'autopilot.dose(' + ml + ')';
           emitGuardCall(ctx, indent, call, 'Дозатор');
           break;
         }
@@ -820,7 +820,7 @@
           var key = p.what === 'paused' ? 2 : (p.what === 'emergency' ? 3 : 1);
           var want = p.want === 'false' ? 'false' : 'true';
           ctx.lines.push(indent + 'local ' + sv + '_run, ' + sv + '_pause, ' + sv +
-            '_estop = automatika.state()');
+            '_estop = autopilot.state()');
           ctx.lines.push(indent + 'if ' + sv + '_' +
             (key === 1 ? 'run' : key === 2 ? 'pause' : 'estop') + ' == ' + want + ' then');
           emitBlocks(p.children && p.children.then, ctx, indent + '  ');
@@ -871,21 +871,21 @@
     var left = total;
     while (left > 0) {
       var chunk = Math.min(left, LIMITS.DELAY_MAX_MS);
-      ctx.lines.push(indent + 'automatika.delay(' + chunk + ')');
+      ctx.lines.push(indent + 'autopilot.delay(' + chunk + ')');
       left -= chunk;
     }
   }
 
   function emitGuardCall(ctx, indent, call, blockLabel) {
     if (ctx.debug) {
-      ctx.lines.push(indent + 'automatika.log(' +
+      ctx.lines.push(indent + 'autopilot.log(' +
         luaString('[DEBUG] ' + blockLabel + ': ' + call) + ')');
       return;
     }
     var varName = '_ok' + (ctx.lines.length + 1);
     ctx.lines.push(indent + 'local ' + varName + ', ' + varName + '_why = ' + call);
     ctx.lines.push(indent + 'if not ' + varName + ' then');
-    ctx.lines.push(indent + '  automatika.log(' +
+    ctx.lines.push(indent + '  autopilot.log(' +
       luaString(blockLabel + ' отклонён: ') + ' .. tostring(' + varName + '_why))');
     ctx.lines.push(indent + 'end');
   }
@@ -949,11 +949,11 @@
     var built = build(b, { path: '/lfs/scripts/test.lua' });
 
     results.push(assert('Генерация кода', built.code.indexOf('local function main()') >= 0));
-    results.push(assert('Вызов get_temp(0)', built.code.indexOf('automatika.get_temp(0)') >= 0));
-    results.push(assert('Вызов set_percent(60)', built.code.indexOf('automatika.set_percent(60)') >= 0));
+    results.push(assert('Вызов get_temp(0)', built.code.indexOf('autopilot.get_temp(0)') >= 0));
+    results.push(assert('Вызов set_percent(60)', built.code.indexOf('autopilot.set_percent(60)') >= 0));
     results.push(assert('Разбиение delay 7с на 5с+2с',
-      built.code.indexOf('automatika.delay(5000)') >= 0 &&
-      built.code.indexOf('automatika.delay(2000)') >= 0));
+      built.code.indexOf('autopilot.delay(5000)') >= 0 &&
+      built.code.indexOf('autopilot.delay(2000)') >= 0));
     results.push(assert('Capabilities', built.caps.indexOf('sensor.read:cube') >= 0 &&
       built.caps.indexOf('actuator.write:heater') >= 0, built.caps.join(' ')));
     results.push(assert('Размер < 8 КБ', built.bytes < LIMITS.SCRIPT_MAX_BYTES, built.bytes + ' bytes'));
@@ -983,10 +983,10 @@
     extra.push(makeBlock('log_millis'));
     var extraCode = generateLua(extra);
     results.push(assert('Импульс мощности',
-      extraCode.indexOf('automatika.set_percent(40)') >= 0 &&
-      extraCode.indexOf('automatika.set_percent(0)') >= 0 &&
-      extraCode.indexOf('automatika.get_power()') >= 0 &&
-      extraCode.indexOf('automatika.millis()') >= 0));
+      extraCode.indexOf('autopilot.set_percent(40)') >= 0 &&
+      extraCode.indexOf('autopilot.set_percent(0)') >= 0 &&
+      extraCode.indexOf('autopilot.get_power()') >= 0 &&
+      extraCode.indexOf('autopilot.millis()') >= 0));
 
     var ramp = makeBlock('power_ramp');
     ramp.params.from = 20;
@@ -995,14 +995,14 @@
     var rampCode = generateLua([ramp]);
     results.push(assert('Плавный нагрев',
       rampCode.indexOf('for _p1 = 0, 4 do') >= 0 &&
-      rampCode.indexOf('automatika.set_percent(_pv)') >= 0));
+      rampCode.indexOf('autopilot.set_percent(_pv)') >= 0));
 
     var branch = makeBlock('if_state');
     branch.params.what = 'emergency';
     branch.params.want = 'true';
     var branchCode = generateLua([branch]);
     results.push(assert('Условие по состоянию',
-      branchCode.indexOf('automatika.state()') >= 0 &&
+      branchCode.indexOf('autopilot.state()') >= 0 &&
       branchCode.indexOf('_s1_estop == true') >= 0));
 
     results.push(assert('Шаблоны', TEMPLATES.length >= 4 && !!makeTemplate('pulse_test')));
@@ -1010,12 +1010,12 @@
     var rising = makeBlock('temp_log');
     rising.params.sensor = 'rising_cube';
     var risingCode = generateLua([rising]);
-    results.push(assert('Датчик тренда', risingCode.indexOf('automatika.get_rising(0)') >= 0));
+    results.push(assert('Датчик тренда', risingCode.indexOf('autopilot.get_rising(0)') >= 0));
 
     var all = generateLua([makeBlock('log_all_sensors')]);
     results.push(assert('Все датчики сразу',
-      all.indexOf('automatika.get_temp(1)') >= 0 &&
-      all.indexOf('automatika.get_rising(1)') >= 0));
+      all.indexOf('autopilot.get_temp(1)') >= 0 &&
+      all.indexOf('autopilot.get_rising(1)') >= 0));
 
     var level = makeBlock('temp_log');
     level.params.sensor = 'level';
@@ -1041,7 +1041,7 @@
     });
     results.push(assert('Режим повтора до условия',
       repeatBuilt.code.indexOf('for _m1 = 1, 3 do') >= 0 &&
-      repeatBuilt.code.indexOf('automatika.get_rising(1)') >= 0 &&
+      repeatBuilt.code.indexOf('autopilot.get_rising(1)') >= 0 &&
       repeatBuilt.caps.indexOf('sensor.read:column') >= 0));
 
     var estopBuilt = build([makeBlock('log')], { mode: 'estop' });

@@ -1,4 +1,4 @@
-// Automatika PWA — glass UI.
+// Autopilot PWA — glass UI.
 //
 // Работает только с реальными эндпоинтами прошивки:
 //   GET  /api/state, /api/control, /api/health, /api/events,
@@ -39,7 +39,7 @@ import './qr.js';
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
-const STORAGE_KEY = 'automatika.apiKey';
+const STORAGE_KEY = 'autopilot.apiKey';
 const APP_VERSION = 'V1.0.1';
 
 const STAGE_NAMES = [
@@ -117,7 +117,7 @@ let logFilter = 'all';
 let simTimer = null;
 
 const TEMP_HISTORY_MAX = 7200;          // ~2 часа при 1 Гц
-const TEMP_HISTORY_KEY = 'automatika.tempHistory';
+const TEMP_HISTORY_KEY = 'autopilot.tempHistory';
 const TEMP_HISTORY_TTL = 6 * 3600;      // хранить не старше 6 часов
 let powerDragging = false;
 let deferredPrompt = null;
@@ -216,12 +216,12 @@ function ensureApiKeyDialog() {
   modal.innerHTML = `
     <form id="api-key-form" class="temp-sheet">
       <div class="temp-head">
-        <div class="temp-title">API-ключ Automatika</div>
+        <div class="temp-title">API-ключ Autopilot</div>
         <button type="button" class="btn-icon" id="api-key-close" aria-label="Закрыть">×</button>
       </div>
       <div class="card-row-sub">
         Введите ключ из конфигуратора или QR-кода устройства. Если устройство
-        в режиме «Automatika-Setup», можно создать новый ключ.
+        в режиме «Autopilot-Setup», можно создать новый ключ.
       </div>
       <input id="api-key-input" class="input" type="password" autocomplete="off"
              spellcheck="false" placeholder="X-API-Key">
@@ -548,7 +548,7 @@ async function connectWS() {
     if (tokenResponse.ok) {
       const tokenData = await tokenResponse.json();
       if (tokenData && tokenData.token) {
-        protocols = ['automatika', tokenData.token];
+        protocols = ['autopilot', tokenData.token];
       }
     }
   } catch (_) { /* ниже попробуем без subprotocol */ }
@@ -3867,7 +3867,7 @@ async function renderOta() {
       <form id="ota-form" class="card">
         <div class="field">
           <label class="field-label" for="ota-url">HTTPS-ссылка на .bin</label>
-          <input id="ota-url" class="input" type="url" placeholder="https://example.com/automatika_v2.bin">
+          <input id="ota-url" class="input" type="url" placeholder="https://example.com/autopilot_v2.bin">
         </div>
         <button class="btn btn-primary btn-block" type="submit">Проверить и обновить</button>
         <p class="hint mt-8">
@@ -3922,7 +3922,7 @@ function renderApi() {
         <div id="key-status" class="hint mt-8" role="status"></div>
         <p class="hint mt-8">
           Ключ хранится только в localStorage этого браузера. Если устройство
-          в режиме «Automatika-Setup», ключ можно создать заново; иначе введите
+          в режиме «Autopilot-Setup», ключ можно создать заново; иначе введите
           ключ из конфигуратора или QR-кода устройства.
         </p>
       </div>
@@ -4019,7 +4019,7 @@ async function renderAbout() {
   app.innerHTML = `
     <section class="section">
       <div class="card">
-        <div class="card-row"><span class="card-row-title">Устройство</span><span class="card-row-value">Automatika</span></div>
+        <div class="card-row"><span class="card-row-title">Устройство</span><span class="card-row-value">Autopilot</span></div>
         <div class="card-row"><span class="card-row-title">Платформа</span><span class="card-row-value">ESP32-S3</span></div>
         <div class="card-row"><span class="card-row-title">Прошивка</span><span class="card-row-value" id="about-version">—</span></div>
         <div class="card-row"><span class="card-row-title">Uptime</span><span class="card-row-value" id="about-uptime">—</span></div>
@@ -4139,7 +4139,7 @@ function updateInstallHint() {
   if (window.matchMedia('(display-mode: standalone)').matches) {
     hint.textContent = 'Уже установлено';
   } else if (location.protocol !== 'https:' && location.hostname !== 'localhost') {
-    hint.textContent = 'Нужен HTTPS: откройте https://automatika.local';
+    hint.textContent = 'Нужен HTTPS: откройте https://autopilot.local';
   } else if (deferredPrompt) {
     hint.textContent = 'Готово к установке';
   } else {

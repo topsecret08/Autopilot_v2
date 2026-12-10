@@ -133,7 +133,7 @@ def make_signals() -> None:
     img = Image.new("RGB", (W, H), WHITE)
     d = ImageDraw.Draw(img)
 
-    d.text((60, 30), "Automatika — схема подключения всех модулей",
+    d.text((60, 30), "Autopilot — схема подключения всех модулей",
            font=ft_h1, fill=INK)
     d.text((60, 84),
            "Сигналы и модули. Источник истины: main/config.h, sdkconfig.",
@@ -284,7 +284,7 @@ def make_signals() -> None:
         "GPIO19 TXD / GPIO20 RXD",
         "onboard TJA1051",
         "Wi-Fi: HMI data service",
-        "AP: Automatika-HMI-Setup",
+        "AP: Autopilot-HMI-Setup",
     ], COLORS["hmi"])
     box(d, 2060, 1370, 540, 320, "HMI TF-карта", [
         "MOSI GPIO11, SCK GPIO12",
@@ -324,7 +324,7 @@ def make_power() -> None:
     W, H = 2500, 1380
     img = Image.new("RGB", (W, H), WHITE)
     d = ImageDraw.Draw(img)
-    d.text((60, 30), "Automatika — питание и безопасность",
+    d.text((60, 30), "Autopilot — питание и безопасность",
            font=ft_h1, fill=INK)
     d.text((60, 84), "Эталонная логика. Механический E-STOP обязателен.",
            font=ft_body, fill=MUTED)

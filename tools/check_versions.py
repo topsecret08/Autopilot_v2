@@ -80,7 +80,7 @@ def check() -> list[str]:
         errors.append("gen_release_metadata.py must read VERSION.json")
 
     workflow = BUILD_YML.read_text(encoding="utf-8")
-    if not re.search(r"name:\s*automatika-\$\{\{\s*steps\.ver\.outputs\.version\s*\}\}",
+    if not re.search(r"name:\s*autopilot-\$\{\{\s*steps\.ver\.outputs\.version\s*\}\}",
                      workflow):
         errors.append("firmware artifact name must come from VERSION.json")
 

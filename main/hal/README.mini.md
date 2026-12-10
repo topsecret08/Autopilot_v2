@@ -23,7 +23,7 @@
 | `hal_safety_relay.c`, `hal_safety_relay.h` | Блокировки и безопасность. |
 | `hal_sd.c`, `hal_sd.h` | Исходный код C. |
 | `hal_touch.h` | Заголовочный файл C/C++. |
-| `hal_usb.c`, `hal_usb.h` | Ответ на «AUTOMATIKA?»: одна строка JSON. Нужен конфигуратору на ПК, чтобы |
+| `hal_usb.c`, `hal_usb.h` | Ответ на «AUTOPILOT?»: одна строка JSON. Нужен конфигуратору на ПК, чтобы |
 | `i2c_stepper.c`, `i2c_stepper.h` | Шаговый двигатель. |
 | `pressure_pt506.c`, `pressure_pt506.h` | Исходный код C. |
 | `pressure_sensor.c`, `pressure_sensor.h` | Датчики. |

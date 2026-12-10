@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   app:
-    name: Automatika.exe (Windows)
+    name: Autopilot.exe (Windows)
     runs-on: windows-latest
     steps:
       - name: Resolve build ref
@@ -52,10 +52,10 @@ jobs:
       - name: Unit tests
         run: python -m unittest discover -s tools/tests -t .
 
-      - name: Build Automatika.exe
+      - name: Build Autopilot.exe
         run: >-
           python -m PyInstaller --noconfirm --onefile --windowed
-          --name Automatika --icon tools/automatika.ico --add-data "tools/automatika.ico;tools" --add-data "tools/configurator/assets;tools/configurator/assets"
+          --name Autopilot --icon tools/autopilot.ico --add-data "tools/autopilot.ico;tools" --add-data "tools/configurator/assets;tools/configurator/assets"
           --add-data "tools/hmi_designer/app.js;tools/hmi_designer" --add-data "tools/hmi_designer/apparatus.js;tools/hmi_designer"
           --add-data "tools/hmi_designer/index.html;tools/hmi_designer" --add-data "tools/hmi_designer/style.css;tools/hmi_designer"
           --add-data "tools/hmi_designer/schema.py;tools/hmi_designer" --add-data "tools/hmi_designer/serve.py;tools/hmi_designer"
@@ -63,7 +63,7 @@ jobs:
           --add-data "tools/lua_block_editor/index.html;tools/lua_block_editor" --add-data "tools/lua_block_editor/generator.js;tools/lua_block_editor"
           --collect-data esptool --collect-all tksvg --collect-all tkwebview2 --collect-all webview
           --collect-all pythonnet --collect-all clr_loader --collect-all PIL --hidden-import clr
-          --paths . tools/automatika_app.py
+          --paths . tools/autopilot_app.py
 
       - name: Name artifacts
         shell: pwsh
@@ -73,8 +73,8 @@ jobs:
           $release = $env:INPUT_TAG
           if (-not $release -and $env:GITHUB_REF_TYPE -eq 'tag') { $release = $env:GITHUB_REF_NAME }
           $label = if ($release) { $release } else { "manual-$($env:GITHUB_SHA.Substring(0,7))" }
-          $exe = "Automatika-$label.exe"
-          Copy-Item dist/Automatika.exe $exe
+          $exe = "Autopilot-$label.exe"
+          Copy-Item dist/Autopilot.exe $exe
           $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
           "$hash  $exe" | Set-Content -Encoding ascii SHA256SUMS-app.txt
           "APP_EXE=$exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
@@ -90,7 +90,7 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: automatika-app-${{ github.sha }}
+          name: autopilot-app-${{ github.sha }}
           path: |
             ${{ env.APP_EXE }}
             SHA256SUMS-app.txt
