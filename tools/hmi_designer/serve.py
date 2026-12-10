@@ -399,6 +399,12 @@ class Handler(BaseHTTPRequestHandler):
                 raise ApiError(400, "картинки больше 32 МБ")
             decoded.append((path, data))
 
+        used = {str(l.get("asset")) for l in (layout.get("layers") or [])
+                if isinstance(l, dict) and l.get("type") == "image"}
+        missing = used - {p for p, _ in decoded}
+        if missing:
+            raise ApiError(400, "нет картинок: " + ", ".join(sorted(missing)))
+
         try:
             d = safe_child(LAYOUTS, name)
         except ValueError:
@@ -595,6 +601,19 @@ class Handler(BaseHTTPRequestHandler):
                 members.setdefault(m.group(1), {})[m.group(2)] = data
         if not members:
             raise ApiError(400, "в ZIP нет схем")
+        for name, files in members.items():
+            if "layout.json" not in files:
+                continue
+            try:
+                lay = json.loads(files["layout.json"].decode("utf-8"))
+            except Exception:
+                raise ApiError(400, "битый layout.json: " + name)
+            used = {str(l.get("asset")) for l in (lay.get("layers") or [])
+                    if isinstance(l, dict) and l.get("type") == "image"}
+            missing = used - set(files)
+            if missing:
+                raise ApiError(400, "в схеме %s нет картинок: %s" %
+                               (name, ", ".join(sorted(missing))))
 
         LAYOUTS.mkdir(parents=True, exist_ok=True)
         tmp_root = LAYOUTS / (".import-" + secrets.token_hex(6))
