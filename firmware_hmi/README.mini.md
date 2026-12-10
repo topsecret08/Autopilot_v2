@@ -13,7 +13,7 @@
 
 | Папка | Назначение |
 |---|---|
-| [`main/`](main/README.mini.md) | Основные тесты. |
+| [`main/`](main/README.mini.md) | Прототип UI: метрики, экраны, шрифты. |
 | [`preview/`](preview/README.mini.md) | Превью/скриншоты. |
 | [`tools/`](tools/README.mini.md) | Утилиты и инструменты. |
 | [`ui_tree/`](ui_tree/README.mini.md) | Подпапка проекта (см. её `README.mini.md`). |

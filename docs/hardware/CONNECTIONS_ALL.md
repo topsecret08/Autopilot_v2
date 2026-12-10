@@ -39,7 +39,7 @@
 | 47 | `SAFETY_RELAY_GPIO` | out | fail-safe реле, heartbeat |
 | 48 | `EXT_WDT_DONE_GPIO` | out | DONE внешнего watchdog |
 
-**Свободны/запрещены:** GPIO 10–13 — бывшая SD контроллера, сейчас хранилище перенесено на HMI TF; GPIO 21 — бывший DE/RE, сейчас не используется; GPIO 19/20 — USB контроллера; GPIO 22–25 отсутствуют у ESP32-S3; GPIO 26–37 заняты flash/PSRAM; GPIO 43/44 — UART0 логи; GPIO 0/3/45/46 — strapping.
+**Свободны/запрещены:** GPIO 10–13 — SPI-SD контроллера, по умолчанию отключён (`CONFIG_CONTROLLER_SD_ENABLE`), иначе данные на HMI TF; GPIO 21 — бывший DE/RE, сейчас не используется; GPIO 19/20 — USB контроллера; GPIO 22–25 отсутствуют у ESP32-S3; GPIO 26–37 заняты flash/PSRAM; GPIO 43/44 — UART0 логи; GPIO 0/3/45/46 — strapping.
 
 ## 4. I2C-устройства
 

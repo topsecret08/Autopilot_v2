@@ -16,7 +16,7 @@
 | Папка | Назначение |
 |---|---|
 | [`components/`](components/README.mini.md) | Компоненты ESP-IDF. |
-| [`main/`](main/README.mini.md) | Основные тесты. |
+| [`main/`](main/README.mini.md) | Исходники прошивки панели: UI, CAN, хранилище, Wi-Fi. |
 | [`tests/`](tests/README.mini.md) | Тесты. |
 
 > Описания составлены по именам файлов и первым комментариям.
