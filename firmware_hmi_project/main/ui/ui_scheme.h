@@ -25,8 +25,9 @@ extern "C" {
  *      "text": "Куб", "font": 18, "color": "#A9DCFF"},
  *     {"type": "value", "x": 60, "y": 110, "w": 220, "h": 44,
  *      "font": 28, "color": "#22D3EE", "decimals": 1, "suffix": " °C",
- *      "rotate": 0,
  *      "bind": {"source": "mode_field", "mode": 1, "field": 2}},
+ *     {"type": "image", "x": 310, "y": 250, "rotate": 90,
+ *      "file": "images/cube.png"},
  *     {"type": "button", "x": 600, "y": 396, "w": 160, "h": 56,
  *      "text": "STOP", "font": 18, "color": "#3A2023",
  *      "border": "#6B3035", "radius": 10,
@@ -35,13 +36,24 @@ extern "C" {
  * }
  *
  * Поля блока:
- *   type    panel | text | value | button
+ *   type    panel | text | value | button | image
  *   x,y,w,h пиксели на панели 800x480; w/h = 0 — по размеру текста
  *   color   заливка "#RRGGBB"; border — рамка; radius — скругление, px
  *   font    12, 14, 16, 18, 20, 24, 28, 32; text_color — цвет текста
  *   align   left | center | right
- *   rotate  0 | 90 | 180 | 270 — поворот блока
  *   decimals, suffix — для type=value
+ *
+ * Картинка (type=image):
+ *   file    PNG на TF-карте: "images/cube.png" или "/sdcard/images/cube.png"
+ *   x,y     левый верхний угол; размер — как у файла
+ *   rotate  угол поворота в градусах: 0, 90, 180, 270 (годится любой 0..359)
+ *   w,h     ширина и высота рамки, если картинки нет на карте (по умолчанию
+ *           160x80). На саму картинку не влияют.
+ *
+ * LVGL берёт PNG прямо с карты и держит раскодированные картинки в своём
+ * кеше, поэтому файл не занимает память контроллера постоянно.
+ * Поворот работает только у картинок. У блоков panel/text/value/button поля
+ * rotate нет: LVGL 8 не поворачивает эти виджеты.
  *   bind    {"source":"mode_field","mode":M,"field":F} |
  *           {"source":"param","index":I}
  *   action  {"type":"cmd","cmd":"start","mode":M,"value":V}   — команда

@@ -19,8 +19,12 @@
 #define SCHEME_TICK_MS     250
 #define SCHEME_ARG_NONE    (-1000000)
 #define SCHEME_SHOWN_MAX   24
+#define SCHEME_PATH_MAX    80
+#define SCHEME_IMAGE_MAX_PIXELS (800 * 480)
+#define SCHEME_IMAGE_BOX_W 160
+#define SCHEME_IMAGE_BOX_H 80
 
-typedef enum { B_PANEL, B_TEXT, B_VALUE, B_BUTTON } block_kind_t;
+typedef enum { B_PANEL, B_TEXT, B_VALUE, B_BUTTON, B_IMAGE } block_kind_t;
 typedef enum { SRC_NONE, SRC_MODE_FIELD, SRC_PARAM } source_kind_t;
 typedef enum { ACT_NONE, ACT_CMD, ACT_PARAM_EDIT, ACT_ACTUATOR } action_kind_t;
 
@@ -129,17 +133,6 @@ static lv_text_align_t arg_align(const cJSON *o)
 
 /* ------------------------------------------------------------- построение */
 
-/* LVGL 8 не поворачивает произвольные виджеты: transform_angle рисует
- * объект через слой, и такой блок пропадает с экрана. Пока поворот
- * поддерживаем только для картинок (следующий шаг), поле rotate читаем,
- * но к тексту и кнопкам не применяем. */
-static void apply_rotate(lv_obj_t *o, int deg)
-{
-    (void)o;
-    if (deg != 0)
-        ESP_LOGW(TAG, "rotate %d skipped: only images rotate", deg);
-}
-
 static void place(lv_obj_t *o, const cJSON *b)
 {
     int32_t x = arg_int(b, "x", 0);
@@ -151,7 +144,6 @@ static void place(lv_obj_t *o, const cJSON *b)
     lv_obj_clear_flag(o, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_style_pad_all(o, 0, 0);
     lv_obj_set_style_shadow_width(o, 0, 0);
-    apply_rotate(o, arg_int(b, "rotate", 0));
 }
 
 static lv_obj_t *make_panel(const cJSON *b)
@@ -165,6 +157,21 @@ static lv_obj_t *make_panel(const cJSON *b)
     lv_obj_set_style_border_color(p, arg_color(b, "border", DT_COLOR_HMI_PANEL_BORDER), 0);
     lv_obj_set_style_border_width(p, arg_int(b, "border_width", 1), 0);
     return p;
+}
+
+/* Путь картинки на карте: "images/cube.png" -> "S:/images/cube.png".
+ * Принимаем и полный путь "/sdcard/images/cube.png". */
+static bool image_path(const char *file, char *out, size_t len)
+{
+    if (!file || !file[0]) return false;
+    const char *p = file;
+    if (p[0] == 'S' && p[1] == ':') p += 2;
+    size_t root = strlen(HMI_SD_MOUNT_POINT);
+    if (strncmp(p, HMI_SD_MOUNT_POINT, root) == 0) p += root;
+    while (*p == '/' || *p == '\\') p++;
+    if (!*p || strstr(p, "..")) return false;
+    snprintf(out, len, "S:/%s", p);
+    return true;
 }
 
 static lv_obj_t *make_label(lv_obj_t *parent, const cJSON *b, const char *text,
@@ -187,6 +194,76 @@ static void make_clickable(lv_obj_t *o, int idx)
 {
     lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(o, block_clicked, LV_EVENT_CLICKED, (void *)(intptr_t)idx);
+}
+
+/* Рамка на месте картинки, если файла нет на карте или он слишком большой. */
+static lv_obj_t *make_image_missing(const cJSON *b, const char *name, const char *reason)
+{
+    lv_obj_t *p = lv_obj_create(s_root);
+    if (!p) return NULL;
+    lv_obj_set_pos(p, arg_int(b, "x", 0), arg_int(b, "y", 0));
+    lv_obj_set_size(p, arg_int(b, "w", SCHEME_IMAGE_BOX_W),
+                    arg_int(b, "h", SCHEME_IMAGE_BOX_H));
+    lv_obj_clear_flag(p, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_radius(p, 8, 0);
+    lv_obj_set_style_bg_color(p, lv_color_hex(0x1A0E12), 0);
+    lv_obj_set_style_bg_opa(p, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(p, 1, 0);
+    lv_obj_set_style_border_color(p, lv_color_hex(0x6B3035), 0);
+    lv_obj_set_style_pad_all(p, 4, 0);
+
+    lv_obj_t *l = lv_label_create(p);
+    if (l) {
+        lv_label_set_text_fmt(l, "%s\n%s", reason, name);
+        lv_obj_set_style_text_font(l, &cyr_12, 0);
+        lv_obj_set_style_text_color(l, lv_color_hex(0xC9A0A6), 0);
+        lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+        lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
+        lv_obj_set_width(l, LV_PCT(100));
+        lv_obj_center(l);
+    }
+    return p;
+}
+
+/* Картинка с TF-карты. Размер берётся из файла, поворот — вокруг центра.
+ * Данные файла LVGL читает по мере отрисовки и хранит в кеше картинок,
+ * в оперативную память целиком файл не грузится. */
+static bool make_image(const cJSON *b, block_t *blk)
+{
+    char file[48];
+    char src[SCHEME_PATH_MAX];
+    arg_str(b, "file", file, sizeof(file));
+    if (!image_path(file, src, sizeof(src))) {
+        ESP_LOGW(TAG, "image block: no \"file\"");
+        return false;
+    }
+
+    lv_img_header_t info;
+    if (lv_img_decoder_get_info(src, &info) != LV_RES_OK || info.w == 0 || info.h == 0) {
+        ESP_LOGW(TAG, "image not found: %s", src);
+        blk->obj = make_image_missing(b, file, "нет картинки");
+        return blk->obj != NULL;
+    }
+    if ((int32_t)info.w * (int32_t)info.h > SCHEME_IMAGE_MAX_PIXELS) {
+        ESP_LOGW(TAG, "image too big: %s %ux%u", src, (unsigned)info.w, (unsigned)info.h);
+        blk->obj = make_image_missing(b, file, "картинка большая");
+        return blk->obj != NULL;
+    }
+
+    lv_obj_t *img = lv_img_create(s_root);
+    if (!img) return false;
+    lv_img_set_src(img, src);
+    lv_obj_set_pos(img, arg_int(b, "x", 0), arg_int(b, "y", 0));
+    lv_obj_clear_flag(img, LV_OBJ_FLAG_SCROLLABLE);
+
+    int deg = arg_int(b, "rotate", 0);
+    deg = ((deg % 360) + 360) % 360;
+    if (deg != 0) {
+        lv_img_set_pivot(img, info.w / 2, info.h / 2);
+        lv_img_set_angle(img, (int16_t)(deg * 10));
+    }
+    blk->obj = img;
+    return true;
 }
 
 /* ---------------------------------------------------------------- действия */
@@ -459,6 +536,10 @@ static bool add_block(const cJSON *b, int idx)
         place(blk->lbl, b);
         blk->obj = blk->lbl;
         if (blk->act != ACT_NONE) make_clickable(blk->lbl, idx);
+    } else if (strcmp(type, "image") == 0) {
+        blk->kind = B_IMAGE;
+        if (!make_image(b, blk)) return false;
+        if (blk->act != ACT_NONE) make_clickable(blk->obj, idx);
     } else if (strcmp(type, "text") == 0) {
         char text[96];
         arg_str(b, "text", text, sizeof(text));

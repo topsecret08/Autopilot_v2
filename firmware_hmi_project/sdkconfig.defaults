@@ -75,6 +75,16 @@ CONFIG_LV_USE_LABEL=y
 CONFIG_LV_USE_CHART=y
 CONFIG_LV_USE_BAR=y
 
+# Схема экрана показывает картинки с TF-карты. LVGL читает PNG из файла через
+# драйвер stdio: буква диска 'S' (83), путь /sdcard. Раскодированные картинки
+# лежат в кеше LVGL (LV_IMG_CACHE_DEF_SIZE), а не в памяти постоянно.
+CONFIG_LV_USE_FS_STDIO=y
+CONFIG_LV_FS_STDIO_LETTER=83
+CONFIG_LV_FS_STDIO_PATH="/sdcard"
+CONFIG_LV_FS_STDIO_CACHE_SIZE=0
+CONFIG_LV_USE_PNG=y
+CONFIG_LV_IMG_CACHE_DEF_SIZE=4
+
 # Built-in Montserrat fonts are kept ONLY for LV_SYMBOL_* glyphs.
 # All Cyrillic text uses generated cyr_XX fonts from main/ui/fonts/.
 CONFIG_LV_FONT_MONTSERRAT_12=y
