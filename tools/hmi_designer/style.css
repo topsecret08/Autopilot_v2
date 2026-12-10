@@ -355,14 +355,14 @@ h3:first-child { margin-top: 2px; }
 .actions-row button { flex: 1; padding: 7px; font-size: 12px; }
 .actions-row.icons button { padding: 5px 0; font-size: 14px; }
 
-/* ---------- status ---------- */
-.status {
+/* ---------- status bar ---------- */
+.statusbar {
   display: flex; align-items: center; padding: 0 12px;
   background: var(--panel); border-top: 1px solid var(--line);
   color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden;
 }
-.status.err { color: #ffb4be; }
-.status.ok { color: #a7f3c5; }
+.statusbar.err { color: #ffb4be; }
+.statusbar.ok { color: #a7f3c5; }
 
 /* ---------- modal ---------- */
 .modal { position: fixed; inset: 0; background: #000a; display: flex; align-items: center; justify-content: center; z-index: 50; }

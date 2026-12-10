@@ -729,6 +729,15 @@ static void cl_button_cb(lv_event_t *e)
         cl_send_or_confirm(L, "{\"cmd\":\"pid_autotune_stop\"}", "PID автотюн: стоп");
     } else if (!strcmp(act, "mode")) {
         if (mode >= 0) ui_state_mode_select(mode);
+    } else if (!strcmp(act, "actuator_test")) {
+        int ch = cl_num(L, "channel", 0);
+        int ms = cl_num(L, "ms", 3000);
+        if (ms < 100) ms = 100;
+        if (ms > 60000) ms = 60000;
+        snprintf(cmd, sizeof(cmd),
+                 "{\"cmd\":\"actuator_test\",\"channel\":%d,\"ms\":%d}", ch, ms);
+        snprintf(msg, sizeof(msg), "Тест канала %d", ch);
+        cl_send_or_confirm(L, cmd, msg);
     } else if (!strcmp(act, "back")) {
         ui_nav_back();
     } else if (!strcmp(act, "screen")) {

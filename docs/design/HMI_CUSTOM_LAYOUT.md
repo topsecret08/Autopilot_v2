@@ -152,6 +152,7 @@ HMI при старте берёт схему режима из NVS `ui/screen_<
 | `setpoint` | `mode`, `field`, `value` | `{"cmd":"mode_settings_set","mode":M,"field":F,"value":V}` |
 | `mode` | `mode` | переключение режима на HMI |
 | `screen` | `target` | открыть экран HMI или другую схему |
+| `actuator_test` | `channel`, `ms` | `{"cmd":"actuator_test","channel":N,"ms":3000}` |
 | `safety_reset` | — | `{"cmd":"safety_reset"}` |
 | `overflow_reset` | — | `{"cmd":"overflow_reset"}` |
 | `boost_start/stop` | — | `{"cmd":"boost","action":"start|stop"}` |
@@ -194,7 +195,8 @@ HMI при старте берёт схему режима из NVS `ui/screen_<
 - автосохранение в браузере и восстановление после закрытия;
 - «Сохранить» — `layout.json` в `sdcard_src/layouts/<имя>/`;
 - «На карту» — текущая схема; «Проект → Опубликовать все» — все режимы +
-  `index.json` на смонтированную SD.
+  `index.json` на смонтированную SD; «Сделать экраном режима» привязывает
+  открытую схему к текущему режиму в `index.json`.
 
 Запуск:
 

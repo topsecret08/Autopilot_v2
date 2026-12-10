@@ -52,6 +52,7 @@ FIELDS = {
 
 ACTIONS = {
     "start", "stop", "power", "setpoint", "mode", "screen",
+    "actuator_test",
     "safety_reset", "overflow_reset", "boost_start", "boost_stop",
     "pid_autotune_start", "pid_autotune_stop", "reset_mode", "back",
 }
@@ -228,6 +229,8 @@ def validate_layout(layout):
                                              "уставка вне %g…%g" % (lo, hi), tag))
             if action == "screen" and not str(layer.get("target") or "").strip():
                 issues.append(_issue("error", "target", "не выбран экран назначения", tag))
+            if action == "actuator_test" and not _in_range(layer.get("channel", 0), 0, 21):
+                issues.append(_issue("error", "channel", "канал исполнителя 0…21", tag))
             if action in ("start", "stop") and layer.get("confirm") not in (True, False, None):
                 issues.append(_issue("warning", "confirm", "confirm: true/false", tag))
         elif t == "actuator":

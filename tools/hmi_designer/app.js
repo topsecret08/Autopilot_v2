@@ -39,6 +39,7 @@ const ACTIONS = [
   { id: 'setpoint',           name: 'Уставка режима',           params: ['mode', 'field', 'value'] },
   { id: 'mode',               name: 'Выбрать режим',            params: ['mode'] },
   { id: 'screen',             name: 'Открыть экран',            params: ['target'] },
+  { id: 'actuator_test',      name: 'Проверка исполнителя',      params: ['channel'], confirm: true },
   { id: 'safety_reset',       name: 'Сброс аварий безопасности', confirm: true },
   { id: 'overflow_reset',     name: 'Сброс переполнения',        confirm: true },
   { id: 'boost_start',        name: 'Разгон: старт',             confirm: true },
@@ -175,7 +176,7 @@ function sanitizeName(s) {
 }
 function setStatus(text, kind) {
   statusBar.textContent = text;
-  statusBar.className = 'status' + (kind ? ' ' + kind : '');
+  statusBar.className = 'statusbar' + (kind ? ' ' + kind : '');
 }
 function findSensor(id) { return SENSORS.find(s => s.id === id) || SENSORS[0]; }
 function findStatus(id) { return STATUSES.find(s => s.id === id) || STATUSES[0]; }
@@ -943,6 +944,7 @@ function rowRange(label, value, onchange) {
   const v = document.createElement('span');
   v.className = 'val'; v.textContent = value;
   s.oninput = () => { const n = parseInt(s.value, 10); v.textContent = n; onchange(n); };
+  s.onchange = () => snapshotSoon();
   r.appendChild(s); r.appendChild(v);
   return r;
 }
@@ -1070,6 +1072,7 @@ function renderInspector() {
   const opVal = document.createElement('span');
   opVal.className = 'val'; opVal.textContent = op.value;
   op.oninput = () => { l.opacity = parseInt(op.value, 10); opVal.textContent = op.value; renderCanvas(); };
+  op.onchange = () => snapshotSoon();
   opRow.appendChild(op); opRow.appendChild(opVal);
   common.appendChild(opRow);
   inspector.appendChild(common);
@@ -1318,6 +1321,13 @@ function renderButtonInspector(l) {
   if (l.action === 'mode') {
     g.appendChild(row('Режим', inpSelect(MODES.map(m => ({ value: m.id, label: m.name })),
       l.mode == null ? 0 : l.mode, v => { l.mode = parseInt(v, 10); snapshotSoon(); })));
+  }
+  if (l.action === 'actuator_test') {
+    g.appendChild(row('Канал', inpSelect(ACTUATORS.map((n, i) => ({ value: i, label: (i + ': ') + n })),
+      l.channel == null ? 0 : l.channel, v => { l.channel = parseInt(v, 10); snapshotSoon(); })));
+    g.appendChild(row('Время, мс', inpNum(l.ms == null ? 3000 : l.ms,
+      v => { l.ms = clamp(parseInt(v, 10) || 0, 100, 60000); snapshotSoon(); },
+      { min: 100, max: 60000, step: 100 })));
   }
   if (l.action === 'screen') {
     g.appendChild(row('Куда', inpSelect(screenActionOptions(), l.target || '',
@@ -2194,9 +2204,11 @@ async function saveLayout() {
       payload.assets.length + ' картинок' + (warns ? ', предупреждений: ' + warns : '') + ')', 'ok');
     updateModeBar();
     fetchLayouts();
+    return true;
   } catch (e) {
     setStatus('Ошибка сохранения: ' + e.message, 'err');
     if (e.issues) showValidation(e.issues, 'сервер отклонил сохранение');
+    return false;
   }
 }
 
@@ -2242,7 +2254,7 @@ async function exportToCard() {
   if (!drive) return;
   try {
     setStatus('Экспорт на ' + drive + ':…');
-    await saveLayout();
+    if (!await saveLayout()) throw new Error('схема не сохранена');
     const j = await postJson('/api/export', { name: t.name, drive });
     setStatus('Скопировано на ' + drive + ':\\layouts\\' + t.name + ' — можно вставлять карту', 'ok');
   } catch (e) {
@@ -2484,6 +2496,21 @@ function duplicateMode() {
   setStatus('Режим «' + MODE_TABS[i].name + '» получил копию текущей схемы', 'ok');
 }
 
+async function assignCurrentAsMode() {
+  try {
+    if (!await saveLayout()) return;
+    const t = currentTab();
+    const r = await fetch('/api/index');
+    const j = await r.json();
+    const modes = Object.assign({}, j.modes || {}, { [state.mode]: t.name });
+    await postJson('/api/save_index', { modes });
+    setStatus('Схема «' + t.name + '» назначена экраном режима ' +
+      MODE_TABS[state.mode].name, 'ok');
+  } catch (e) {
+    setStatus('Назначить экран не удалось: ' + e.message, 'err');
+  }
+}
+
 async function downloadZip() {
   stashTab(); syncNames();
   const modes = await saveAll(true);
@@ -2699,6 +2726,7 @@ $('tplBeer').onclick = () => applyTemplate('beer');
 $('btnProject').onclick = showProject;
 $('projectClose').onclick = () => { $('projectModal').hidden = true; };
 $('btnPublishAll').onclick = exportAllToCard;
+$('btnAssignMode').onclick = assignCurrentAsMode;
 $('btnZipDown').onclick = downloadZip;
 $('zipFile').onchange = (e) => {
   const f = e.target.files && e.target.files[0];
