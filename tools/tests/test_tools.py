@@ -36,6 +36,18 @@ class TestCli(unittest.TestCase):
         self.assertEqual(cli.parse_mdns_a(header + answer), ["192.168.1.50"])
         self.assertEqual(cli.parse_mdns_a(b"short"), [])
 
+    def test_print_json_redacts_secrets(self):
+        import io
+        from contextlib import redirect_stdout
+
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            cli.print_json({"api_key": "abc", "nested": {"password": "p"},
+                            "name": "ok"})
+        self.assertNotIn("abc", buf.getvalue())
+        self.assertNotIn('"p"', buf.getvalue())
+        self.assertIn('"ok"', buf.getvalue())
+
 
 class _Handler(http.server.BaseHTTPRequestHandler):
     key = ""

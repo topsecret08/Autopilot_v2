@@ -196,8 +196,22 @@ def discover_devices(timeout: float = 2.0) -> list[dict]:
 # ---------------------------------------------------------------------------
 # Команды
 # ---------------------------------------------------------------------------
+SENSITIVE_KEYS = ("password", "passwd", "token", "secret", "api_key",
+                  "apikey", "authorization", "x-api-key")
+
+
+def _redact(value):
+    """Скрывает секреты в выводе CLI (CodeQL: clear-text logging)."""
+    if isinstance(value, dict):
+        return {k: ("***" if str(k).lower() in SENSITIVE_KEYS else _redact(v))
+                for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_redact(item) for item in value]
+    return value
+
+
 def print_json(value) -> None:
-    print(json.dumps(value, ensure_ascii=False, indent=2))
+    print(json.dumps(_redact(value), ensure_ascii=False, indent=2))
 
 
 def cmd_discover(args, cfg) -> int:
