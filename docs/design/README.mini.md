@@ -8,7 +8,9 @@
 | Файл | Назначение |
 |---|---|
 | `DESIGN_SYSTEM.md` | Automatika Design System |
+| `HMI_CUSTOM_LAYOUT.md` | Формат схем экранов HMI (JSON v2), графики, аппарат, горячие клавиши |
 | `HMI_INTERFACE_RULES.md` | Правила интерфейса HMI 800×480: сетка, палитра, компоненты, состояния |
+| `MODES_DATA_MATRIX.md` | Данные и поля по режимам процесса |
 | `hmi_sketches.html` | Каркасные наброски экранов HMI 800×480 |
 
 ## Подпапки

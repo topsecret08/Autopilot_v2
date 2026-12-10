@@ -593,7 +593,7 @@ SHA256SUMS-apk.txt         # APK
 ## 15. Доставка
 
 1. Настоящий ТЗ (`TZ_GITHUB_MONOREPO.md` → `docs/developer/MONOREPO.md`).
-2. `VERSION.json` + `tools/gen_protocol_version.py` + `docs/COMPATIBILITY.md`.
+2. `VERSION.json` + `protocol/tools/gen_protocol_version.py` + `docs/COMPATIBILITY.md`.
 3. `protocol/` с компонентом и тестами.
 4. `firmware_hmi_project/` — второй ESP-IDF-проект, `firmware_hmi/` — генератор UI.
 5. Обновлённые `.github/workflows/build.yml` и `.github/workflows/release.yml`.

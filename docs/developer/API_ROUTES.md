@@ -1,8 +1,8 @@
 # HTTP API
 
-Сгенерировано `tools/gen_api_docs.py` из таблиц маршрутов `main/web/web_api.c` и `firmware_hmi_project/main/hmi_data_service.c`.
+Сгенерировано `tools/gen_api_docs.py` из таблиц маршрутов `main/web/web_api.c`, `main/web/web_push.c` и `firmware_hmi_project/main/hmi_data_service.c`.
 
-Всего маршрутов: 135.
+Всего маршрутов: 139.
 
 ## HTTP API контроллера
 
@@ -77,6 +77,10 @@
 | `DELETE` | `/api/profiles` | `h_profiles` | ключ |
 | `GET` | `/api/profiles` | `h_profiles` | ключ |
 | `POST` | `/api/profiles` | `h_profiles` | ключ |
+| `POST` | `/api/push/subscribe` | `h_subscribe` | ключ |
+| `POST` | `/api/push/test` | `h_test` | ключ |
+| `POST` | `/api/push/unsubscribe` | `h_unsubscribe` | ключ |
+| `GET` | `/api/push/vapid` | `h_vapid` | ключ |
 | `GET` | `/api/recipe` | `h_recipe_get` | ключ |
 | `GET` | `/api/recipes` | `h_recipes_list` | ключ |
 | `GET` | `/api/remote` | `h_remote` | ключ |

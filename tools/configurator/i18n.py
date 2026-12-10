@@ -91,10 +91,6 @@ _EN: dict[str, str] = {
     "Пароль (пусто = открыть)": "Password (empty = open)",
     "Сохранить Wi-Fi": "Save Wi-Fi",
     "Управление": "Control",
-    "Параметры процесса задаются на странице «Параметры». Здесь только регулятор и пороги безопасности.":
-        "Process parameters are on the «Parameters» page. This page keeps "
-        "only the regulator and safety thresholds.",
-    "Открыть «Параметры»": "Open «Parameters»",
     "Регулятор и безопасность": "Regulator and safety",
     "Параметры регулятора и выхода. Изменяйте пороги безопасности осознанно.":
         "Regulator and output settings. Change safety thresholds carefully.",
@@ -174,9 +170,6 @@ _EN: dict[str, str] = {
     "Клонирование, вывод idf.py и шаги прошивки.":
         "Clone, idf.py output and flash steps.",
     # --- параметры ---
-    "Параметры управления": "Control parameters",
-    "Быстрый доступ к основным параметрам управления.":
-        "Quick access to the main control parameters.",
     "Загрузить": "Load",
     "Сохранить": "Save",
     # поля

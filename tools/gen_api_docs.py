@@ -20,6 +20,7 @@ MAIN = ROOT / "main"
 C_API_DOC = ROOT / "docs" / "developer" / "C_API.md"
 ROUTES_DOC = ROOT / "docs" / "developer" / "API_ROUTES.md"
 WEB_API = MAIN / "web" / "web_api.c"
+WEB_PUSH = MAIN / "web" / "web_push.c"
 HMI_API = ROOT / "firmware_hmi_project" / "main" / "hmi_data_service.c"
 
 ROUTE_ENTRY = re.compile(
@@ -197,15 +198,17 @@ def _routes_from(text: str) -> list[tuple[str, str, str, str]]:
 
 def render_routes() -> str:
     web_text = WEB_API.read_text(encoding="utf-8", errors="replace")
+    push_text = WEB_PUSH.read_text(encoding="utf-8", errors="replace")
     hmi_text = HMI_API.read_text(encoding="utf-8", errors="replace")
-    web_rows = sorted(_routes_from(web_text))
+    web_rows = sorted(_routes_from(web_text) + _routes_from(push_text))
     hmi_rows = sorted(_routes_from(hmi_text))
 
     out = [
         "# HTTP API",
         "",
         "Сгенерировано `tools/gen_api_docs.py` из таблиц маршрутов "
-        "`main/web/web_api.c` и `firmware_hmi_project/main/hmi_data_service.c`.",
+        "`main/web/web_api.c`, `main/web/web_push.c` и "
+        "`firmware_hmi_project/main/hmi_data_service.c`.",
         "",
         f"Всего маршрутов: {len(web_rows) + len(hmi_rows)}.",
         "",
