@@ -27,6 +27,7 @@
 #define G_EDGE_TOP   80    /* свайп вниз должен начаться у верхней кромки */
 #define G_EDGE_BOT   400   /* свайп вверх — у нижней кромки */
 #define G_EDGE_X     80    /* назад/вперёд — свайп от боковой кромки */
+#define G_SCROLL_EPS 2     /* остаток прокрутки, который считаем нулём */
 
 /* Действие кнопки: (kind << 12) | index. */
 #define ACT_TARGET  1
@@ -42,6 +43,8 @@ static lv_obj_t *s_quick;
 
 static lv_point_t s_start;
 static bool s_start_ok;
+/* Нажатие началось внутри прокручиваемого списка. */
+static bool s_start_scroll;
 
 static ui_target_t s_targets[16];
 static int s_targets_n;
@@ -348,6 +351,28 @@ static void quick_open(void)
 
 /* ---------------------------------------------------------------- gestures */
 
+/* Может ли прокручиваемый контейнер ещё ехать хотя бы в одну сторону.
+ * Если контент целиком влез, свайп по нему ничего не прокручивает и
+ * навигацию забирать незачем. */
+static bool scroller_can_move(lv_obj_t *o)
+{
+    if (!lv_obj_has_flag(o, LV_OBJ_FLAG_SCROLLABLE)) return false;
+    if (!(lv_obj_get_scroll_dir(o) & (LV_DIR_VER | LV_DIR_HOR))) return false;
+    return lv_obj_get_scroll_top(o) > G_SCROLL_EPS ||
+           lv_obj_get_scroll_bottom(o) > G_SCROLL_EPS ||
+           lv_obj_get_scroll_left(o) > G_SCROLL_EPS ||
+           lv_obj_get_scroll_right(o) > G_SCROLL_EPS;
+}
+
+static bool started_in_scroller(lv_obj_t *o)
+{
+    while (o) {
+        if (scroller_can_move(o)) return true;
+        o = lv_obj_get_parent(o);
+    }
+    return false;
+}
+
 static bool is_interactive(lv_obj_t *o)
 {
     while (o) {
@@ -371,6 +396,18 @@ static void on_screen_pressed(lv_event_t *e)
     if (!indev) return;
     lv_indev_get_point(indev, &s_start);
     s_start_ok = true;
+    /* Запоминаем на нажатии: список может уехать под пальцем, и на
+     * отпускании его уже не найти. */
+    s_start_scroll = started_in_scroller(lv_indev_get_obj_act());
+}
+
+/* Нажатие потеряно (палец ушёл, начался скролл, объект удалён): точка
+ * старта больше не годна, иначе следующий свайп сработает без нажатия. */
+static void on_screen_press_lost(lv_event_t *e)
+{
+    (void)e;
+    s_start_ok = false;
+    s_start_scroll = false;
 }
 
 static void on_screen_gesture(lv_event_t *e)
@@ -391,17 +428,18 @@ static void on_screen_gesture(lv_event_t *e)
 
     switch (dir) {
     case LV_DIR_RIGHT:
-        /* «Назад»: от левой кромки или с любого места вне виджетов. */
+        /* «Назад»: от левой кромки или с любого места вне виджетов.
+         * Внутри списка свайп не забираем: кромка главнее (как в Android). */
         if (s_start_ok && s_start.x <= G_EDGE_X)
             ui_nav_back();
-        else if (!on_widget && !ui_state_settings_swipe(-1))
+        else if (!on_widget && !s_start_scroll && !ui_state_settings_swipe(-1))
             ui_nav_back();
         break;
     case LV_DIR_LEFT:
         /* «Вперёд»: от правой кромки или с любого места вне виджетов. */
         if (s_start_ok && s_start.x >= G_W - G_EDGE_X)
             ui_nav_forward();
-        else if (!on_widget && !ui_state_settings_swipe(1))
+        else if (!on_widget && !s_start_scroll && !ui_state_settings_swipe(1))
             ui_nav_forward();
         break;
     case LV_DIR_BOTTOM:
@@ -414,6 +452,7 @@ static void on_screen_gesture(lv_event_t *e)
         break;
     }
     s_start_ok = false;
+    s_start_scroll = false;
 }
 
 static void on_screen_deleted(lv_event_t *e)
@@ -426,7 +465,10 @@ void ui_gestures_attach(lv_obj_t *scr)
     if (!scr || scr == s_attached) return;
     s_attached = scr;
     ui_gestures_enable_bubbling(scr);
+    s_start_ok = false;
+    s_start_scroll = false;
     lv_obj_add_event_cb(scr, on_screen_pressed, LV_EVENT_PRESSED, NULL);
+    lv_obj_add_event_cb(scr, on_screen_press_lost, LV_EVENT_PRESS_LOST, NULL);
     lv_obj_add_event_cb(scr, on_screen_gesture, LV_EVENT_GESTURE, NULL);
     lv_obj_add_event_cb(scr, on_screen_deleted, LV_EVENT_DELETE, NULL);
 }
