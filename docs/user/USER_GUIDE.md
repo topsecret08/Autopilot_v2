@@ -233,11 +233,12 @@ curl -X POST -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
   Inline-кнопки: «Запуск», «Стоп», «Статус», «Журнал», «Сбросить E-STOP».
   `/power` не обходит E-STOP и safety; загрузка профиля из бота не
   поддерживается — только список.
-- **PWA push**: Service Worker принимает push-сообщения. Серверная часть
+- **PWA push**: Service Worker принимает push-сообщения, серверная часть
   Web Push (VAPID) реализована: ключи генерируются при первом запуске,
   подписки принимаются через `/api/push/subscribe`, уведомления отправляются
   параллельно с Telegram. Эндпоинты: `/api/push/vapid`, `/api/push/subscribe`,
-  `/api/push/unsubscribe`, `/api/push/test`.
+  `/api/push/unsubscribe`, `/api/push/test`. Кнопки подписки в интерфейсе
+  пока нет — подписка добавляется вручную (см. «Ограничения»).
 
 ## 12. Offline-режим PWA
 

@@ -39,6 +39,30 @@ idf.py build
 
 `idf.py flash` пишет всё, включая `assets.bin` по смещению `0x920000`.
 
+## 2.1. Сборка HMI-панели
+
+Панель — отдельный ESP-IDF-проект `firmware_hmi_project/` (Waveshare
+ESP32-S3-Touch-LCD-7 800×480, LVGL). Собирается отдельно, контроллер не
+затрагивает:
+
+```bash
+idf.py -C firmware_hmi_project set-target esp32s3   # один раз
+idf.py -C firmware_hmi_project build
+idf.py -C firmware_hmi_project size
+```
+
+Результат — `firmware_hmi_project/build/hmi_panel.bin` (≈2,5 МБ из 3 МБ слота)
+и `bootloader.bin`/`partition-table.bin` для панели. Прошивка:
+
+```bash
+idf.py -C firmware_hmi_project -p COM5 flash monitor
+```
+
+Скрипт оформления экранов (`firmware_hmi/tools/gen_ui.py`) и превью
+`firmware_hmi/preview/` относятся к генерации UI, а не к сборке прошивки:
+после правки `firmware_hmi/ui_tree/menu_tree.json` их перегенерируют перед
+сборкой (см. `docs/developer/RELEASING.md`).
+
 ## 3. Прошивка и монитор
 
 ```bash
@@ -148,26 +172,48 @@ idf.py set-target esp32s3
 idf.py build
 ```
 
+Полезные опции `main/Kconfig.projbuild` (по умолчанию — из
+`sdkconfig.defaults`):
+
+| Опция | По умолчанию | Назначение |
+|---|---|---|
+| `CONFIG_HMI_EXTERNAL_UI` | `y` | контроллер без локального дисплея, UI на HMI-панели |
+| `CONFIG_HMI_CAN_ENABLE` | `n` | связь с панелью по CAN (TWAI), пины `HMI_CAN_*` |
+| `CONFIG_CONTROLLER_SD_ENABLE` | `n` | своя microSD на контроллере (SPI), если панели с TF нет |
+| `CONFIG_LOOP_VERIFY_ENABLE` | `y` | проверка контура датчик → регулятор → исполнитель |
+| `CONFIG_EQ_LOCK_ENABLE` | `y` | блокировка равновесия на этапах ректификации |
+
+`CONFIG_CONTROLLER_SD_ENABLE=y` включает `main/core/sd_resilience.c`:
+контроллер работает без IO/CAN-узла, карта монтируется локально, пути
+`/sdcard/...` остаются прежними. Включать только при отсутствии HMI-панели
+с TF-картой — иначе два владельца хранилища конфликтуют.
+
 ## 8. Размеры и запас
 
 Ориентиры для текущей сборки:
 
 | Образ | Размер | Слот |
 |---|---:|---:|
-| `automatika_v2.bin` | ≈2,8 МБ (`0x2EB980` = 3 062 144 байт) | 3 МиБ (`0x300000`, OTA) |
+| `automatika_v2.bin` | ≈2,82 МБ (`0x2AFD90` = 2 817 936 байт) | 3 МиБ (`0x300000`, OTA) |
 | `assets.bin` | 1,0 МиБ | 1 МиБ (`assets`) |
-| bootloader | ≈23 КБ | — |
+| bootloader | ≈23 КБ (`0x5A90`) | — |
+| `hmi_panel.bin` | ≈2,5 МБ | 3 МиБ |
 
-Запас app-раздела около 3% (`0x14680` байт). При добавлении функций проверяйте
-`idf.py size` и не превышайте размер слота.
+Запас app-раздела контроллера около 10% (`0x50270` байт), bootloader — 29%,
+панели — около 20%. При добавлении функций проверяйте `idf.py size` и
+`idf.py -C firmware_hmi_project size` и не превышайте размер слота.
 
 ## 9. CI
 
-CI (`.github/workflows/build.yml`) собирает прошивку (`firmware (esp32s3)`),
-запускает модульные тесты в QEMU, cppcheck, host-тесты, E2E-тесты PWA и проверку
-API-документации (`tools/gen_api_docs.py --check`). Сборка Windows-приложения
-(`app.yml`), APK (`android.yml`) и релиз (`release.yml`) выполняются по тегу `v*`
-или вручную через `workflow_dispatch`.
+CI (`.github/workflows/build.yml`) собирает контроллер (`firmware (esp32s3)`)
+и HMI-панель (`hmi-firmware`, артефакт `automatika-hmi-<sha>`), запускает
+модульные тесты в QEMU, cppcheck, host-тесты, E2E-тесты PWA на
+`ubuntu-24.04` и проверки генераторов (`gen_api_docs.py --check`,
+`gen_route_policy.py --check`, `gen_version_header.py --check`,
+`check_versions.py --check`, `gen_design_tokens.py`, `gen_screen_tree_html.py`).
+Сборка Windows-приложения (`app.yml`) и релиз (`release.yml`) выполняются по
+тегу `v*` или вручную через `workflow_dispatch`; Android (`android.yml`) —
+ещё и на PR, если менялся `android/**`.
 
 Локальная проверка ссылок:
 
@@ -179,8 +225,9 @@ npx markdown-link-check -q docs/**/*.md README.md USER_GUIDE.md
 
 1. `idf.py build` — зелёный.
 2. `build/assets.bin` существует и ровно 1 МиБ.
-3. `test/` собирается.
-4. Версия обновлена в `main/config.h` (`FW_VERSION`).
+3. `idf.py -C firmware_hmi_project build` — зелёный, `hmi_panel.bin` на месте.
+4. Версия обновлена в `VERSION.json`, затем `python tools/gen_version_header.py --write`;
+   `python tools/check_versions.py --check` без расхождений.
 5. `CACHE_NAME` в `littlefs/sw.js` обновлён (иначе старая оболочка).
 6. Ссылки в документации не битые.
 7. В diff нет ключей, токенов и паролей.

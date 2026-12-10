@@ -5,8 +5,8 @@
 ## Назначение
 
 Полный комплект материалов по вынесенному HMI на CAN (TWAI) для Waveshare
-ESP32-S3-Touch-LCD-7 (800×480): дерево меню (216 экранов), генератор LVGL,
-кириллические шрифты, минимальный ESP-IDF проект и чек-лист первого запуска.
+ESP32-S3-Touch-LCD-7 (800×480): дерево меню (127 экранов), генератор LVGL,
+кириллические шрифты, ESP-IDF проект панели и чек-лист первого запуска.
 
 Рабочие параметры связи: **CAN 2.0A/TWAI 500 kbps**, 11-bit std, DLC=8, LE,
 `POLL` каждые **200 мс** (`HMI_POLL_MS`), протокол `CAN_HMI v2.3.0`.
@@ -21,18 +21,21 @@ ESP32-S3-Touch-LCD-7 (800×480): дерево меню (216 экранов), г�
 - `docs/user/FIRST_BOOT_HMI.md` — чек-лист первого запуска (RGB, GT911, CAN, TF, safety).
 - `Automatika_chat_2026-11-24.txt`, `conversation.md` — сохранённая переписка.
 
-### Прошивка HMI (`firmware_hmi/`)
+### Генератор UI (`firmware_hmi/`)
 
-- `main/ui/ui_metrics.h` — масштабы 1.5 / 1.35 / 1.2 и futuristic-палитра.
-- `main/ui/ui_futuristic.h/.c` — шапка, часы, стеклянные панели, `?` и `fx`.
-- `main/ui/ui_generated.h/.c` — 216 экранов (не редактировать вручную).
-- `main/ui/ui_screen_rectification.*`, `ui_screen_menu.*`, `ui_screens_modes.*` — 5 ручных экранов.
-- `main/ui/ui_fonts.h`, `main/ui/fonts/cyr_12…32.c` — кириллические шрифты DejaVu Sans.
-- `ui_tree/menu_tree.json` — подтверждённое дерево меню.
-- `tools/make_menu_tree.py`, `tools/gen_ui.py`, `tools/gen_fonts.sh`, `tools/sync_project.sh`.
-- `preview/*.html` — HTML-превьи с часами и иконками; `preview/hmi_more.html` — 5 новых экранов.
-- `preview/ten/*.png` — 10 актуальных PNG-превью 800×480 (сняты через Playwright).
-- `tools/make_more_previews.py`, `tools/render_ten_node.js` — генерация и рендер превью.
+- `ui_tree/menu_tree.json` — источник дерева экранов: 127 (31 меню, 96 экранов).
+- `main/ui/ui_metrics.h` — масштабы 1.5 / 1.35 / 1.2.
+- `main/ui/ui_futuristic.h/.c`, `ui_generated.h/.c` — прототип: шапка, часы,
+  панели; `ui_generated.c` больше не содержит полный набор экранов.
+- `main/ui/ui_screen_rectification.*`, `ui_screen_menu.*`, `ui_screens_modes.*` —
+  ручные экраны прототипа.
+- `main/ui/ui_fonts.h`, `main/ui/fonts/cyr_12…32.c` — кириллические шрифты
+  DejaVu Sans.
+- `tools/make_menu_tree.py`, `tools/gen_ui.py`, `tools/gen_fonts.sh`,
+  `tools/sync_project.sh` — генерация и синхронизация в
+  `firmware_hmi_project/main/ui/` (там же `ui_gen_content.c`).
+- `preview/*.html` — HTML-превью; `preview/ten/*.png` — 10 PNG 800×480;
+  `tools/make_more_previews.py`, `tools/render_ten_node.js` — рендер.
 
 ### ESP-IDF проект (`firmware_hmi_project/`)
 

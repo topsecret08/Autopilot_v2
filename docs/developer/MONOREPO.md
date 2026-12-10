@@ -3,7 +3,12 @@
 Версия: 1.0
 Дата: 2026-11-24
 Статус: проект
-Связано с: `docs/developer/CAN_PROTOCOL.md` (устаревший, см. CAN_HMI)
+Связано с: `docs/developer/RS485_PROTOCOL.md` (CAN_HMI)
+
+> Документ вырос из ТЗ. Актуальны структура (раздел 3), локальные команды
+> (7.1) и релиз (9.2–9.3); разделы 7.2–7.3, 8 и 14 — проектные требования и
+> история внедрения (часть ещё не реализована: OTA панели, выбор платы в
+> конфигураторе). Состав релиза — [`docs/RELEASES.md`](../RELEASES.md).
 
 ---
 
@@ -37,7 +42,7 @@
 **Монорепозиторий без переезда корневого проекта.**
 
 - Корень остаётся **прошивкой контроллера** — это сохраняет все текущие пути, скрипты, конфигуратор и workflow-ы.
-- HMI добавляется в отдельную папку `firmware_hmi/` как второй самостоятельный ESP-IDF-проект.
+- HMI добавляется отдельным ESP-IDF-проектом `firmware_hmi_project/`; папка `firmware_hmi/` — генератор UI (дерево меню, превью, шрифты).
 - Общий CAN-протокол выносится в `protocol/can_hmi/` и подключается к обоим проектам через `EXTRA_COMPONENT_DIRS`.
 - **Git submodules не используются**: протокол меняется атомарно вместе с обеими сторонами, submodule создал бы рассогласование pin-ов.
 
@@ -64,51 +69,58 @@ automatika_v2/
 ├─ partitions.csv
 ├─ sdkconfig.defaults
 ├─ test/                          # host + QEMU тесты контроллера
-├─ tools/                         # конфигуратор, генераторы, build_all.py (новое)
+├─ tools/                         # конфигуратор, генераторы, импорт деталей
 │
-├─ firmware_hmi/                  # НОВЫЙ второй ESP-IDF-проект
+├─ firmware_hmi_project/          # второй ESP-IDF-проект (прошивка панели)
 │  ├─ CMakeLists.txt              # project(automatika_hmi)
 │  ├─ sdkconfig.defaults          # LVGL 8.3, RGB 800x480, PSRAM
-│  ├─ partitions.csv              # свой размер app (графика вынесена на панель)
+│  ├─ partitions.csv              # свой размер app (графика на панели)
 │  ├─ main/
 │  │  ├─ main.c
-│  │  ├─ hmi_can.c/.h             # CAN master, POLL/CMD/ACK
+│  │  ├─ hmi_can.c/.h             # CAN master: POLL/CMD/ACK
+│  │  ├─ hmi_data_service.c/.h    # HTTP data service, логи, рецепты
+│  │  ├─ hmi_storage.c/.h         # TF-карта, manifest, импорт
+│  │  ├─ hmi_wifi.c/.h            # STA + fallback AP
 │  │  ├─ ui/                      # экраны 800x480
-│  │  └─ hal/                     # RGB, GT911, CH422G, TWAI CAN
+│  │  └─ ai/                      # экранные предикторы панели
 │  ├─ components/
-│  │  └─ waveshare_rgb_lcd_port/  # из примера Waveshare 08_lvgl_v8_demo
-│  └─ test/                       # тесты HMI на host
+│  │  └─ waveshare_rgb_lcd_port/  # RGB, GT911, CH422G из примера Waveshare
+│  └─ tests/                      # host-тесты протокола панели
 │
-├─ protocol/                      # НОВЫЙ общий источник истины
-│  ├─ can_hmi_proto.h/.c       # бинарные CAN кадры, IDs, pack/unpack
-│  ├─ can_hmi_ids.h            # (в can_hmi_proto.h) IDs/команды/флаги
-│  ├─ crc16.c/.h                  # CRC-16/CCITT-FALSE
-│  ├─ component/CMakeLists.txt    # компонент can_hmi
-│  ├─ tests/                      # тестовые векторы, повреждённый кадр, таймаут
-│  └─ generated/protocol_version.h# ГЕНЕРИРУЕТСЯ из VERSION.json
+├─ firmware_hmi/                  # генератор UI панели
+│  ├─ ui_tree/menu_tree.json      # дерево экранов (источник)
+│  ├─ tools/gen_ui.py             # генерирует ui_gen_content.c
+│  ├─ main/ui/                    # прототип: метрики, домашний экран
+│  └─ preview/                    # 10 превью 800x480 + потоки
+│
+├─ protocol/                      # общий источник истины
+│  ├─ can_hmi/                    # CAN-протокол: can_hmi_proto.c/.h
+│  ├─ wifi_hmi/                   # Wi-Fi/HMI протокол: wifi_hmi_proto.c/.h
+│  ├─ generated/protocol_version.h# ГЕНЕРИРУЕТСЯ из VERSION.json
+│  └─ tools/gen_protocol_version.py
 │
 ├─ docs/
-│  ├─ developer/MONOREPO.md       # настоящий ТЗ
-│  ├─ developer/CAN_PROTOCOL.md # формат кадра
+│  ├─ developer/MONOREPO.md       # устройство монорепозитория
+│  ├─ developer/RS485_PROTOCOL.md # CAN_HMI: формат кадра, ID, обмен
 │  ├─ developer/RELEASING.md      # пошаговый релиз
 │  ├─ COMPATIBILITY.md            # матрица совместимости
 │  └─ FLASHING.md                 # какой bin куда прошивать
 │
-├─ VERSION.json                   # НОВЫЙ единый манифест версий
+├─ VERSION.json                   # единый манифест версий
 └─ .github/
    ├─ CODEOWNERS
    ├─ PULL_REQUEST_TEMPLATE.md
    └─ workflows/
-      ├─ build.yml                # расширить: controller + hmi + protocol
-      ├─ release.yml              # расширить: два zip + manifest
-      ├─ app.yml                  # без изменений
-      ├─ android.yml              # без изменений
-      └─ codeql.yml               # без изменений
+      ├─ build.yml                # контроллер + HMI + тесты
+      ├─ release.yml              # zip, hmi_panel.bin, SBOM, подпись
+      ├─ app.yml                  # Windows-конфигуратор
+      ├─ android.yml              # APK
+      └─ codeql.yml               # CodeQL
 ```
 
 Правила:
 
-1. `firmware_hmi/` — **полноценный проект**, а не подпапка `main/`. У него свой `sdkconfig`, свой `build/`, свой `partition table`.
+1. `firmware_hmi_project/` — **полноценный проект**, а не подпапка `main/`. У него свой `sdkconfig`, свой `build/`, своя таблица разделов.
 2. `protocol/` — **не копируется** в оба проекта. Подключается через CMake:
    ```cmake
    set(EXTRA_COMPONENT_DIRS "${CMAKE_CURRENT_LIST_DIR}/../protocol/can_hmi")
@@ -201,7 +213,7 @@ HMI при `PING/GET_CONFIG` сверяет `protocol_version`. Контролл
 | Ветка | Назначение |
 |---|---|
 | `main` | единственная стабильная. Релизы только отсюда |
-| `feat/hmi-<имя>` | изменения только в `firmware_hmi/` |
+| `feat/hmi-<имя>` | изменения в `firmware_hmi_project/` и `firmware_hmi/` |
 | `feat/ctrl-<имя>` | изменения только в контроллере |
 | `feat/can-hmi-<имя>` | изменения в `protocol/` и обеих сторонах одновременно |
 | `fix/hmi-<имя>`, `fix/ctrl-<имя>` | hotfix по аналогии |
@@ -228,7 +240,7 @@ HMI при `PING/GET_CONFIG` сверяет `protocol_version`. Контролл
 ```markdown
 ## Что затронуто
 - [ ] controller (main/)
-- [ ] hmi (firmware_hmi/)
+- [ ] hmi (firmware_hmi_project/)
 - [ ] protocol (protocol/)
 - [ ] ci/docs/tools
 
@@ -252,7 +264,7 @@ HMI при `PING/GET_CONFIG` сверяет `protocol_version`. Контролл
 ```text
 /main/                     @topsecret08
 /components/               @topsecret08
-/firmware_hmi/             @hmi-maintainer
+/firmware_hmi_project/     @hmi-maintainer
 /protocol/                 @topsecret08 @hmi-maintainer
 /VERSION.json              @topsecret08 @hmi-maintainer
 /.github/workflows/        @topsecret08 @hmi-maintainer
@@ -269,11 +281,14 @@ HMI при `PING/GET_CONFIG` сверяет `protocol_version`. Контролл
 
 | Файл | Ответственность |
 |---|---|
-| `can_hmi_proto.h` | CAN IDs, функции упаковки/распаковки |
-| `crc16.c/.h` | CRC-16/CCITT-FALSE, poly `0x1021`, init `0xFFFF` |
-| `can_hmi_proto.h` | константы `CMD`/`ACK`/флагов |
+| `can_hmi/can_hmi_proto.h` | CAN IDs, константы `CMD`/`ACK`/флагов, структуры кадров |
+| `can_hmi/can_hmi_proto.c` | упаковка/распаковка, `can_hmi_crc16()` (CRC-16/CCITT-FALSE, poly `0x1021`, init `0xFFFF`) |
+| `wifi_hmi/wifi_hmi_proto.c/.h` | кадры Wi-Fi/HMI-обмена |
 | `generated/protocol_version.h` | версия протокола |
-| `tests/` | тесты кадра на host (CRC, LEN, SEQ, NODE, TYPE, timeout) |
+| `can_hmi/CMakeLists.txt` | компонент `can_hmi` |
+
+Тесты кадра (CRC, LEN, SEQ, NODE, TYPE, timeout) — в
+`firmware_hmi_project/tests/run_test_proto.sh` (host).
 
 ### 6.2. Подключение к контроллеру
 
@@ -289,7 +304,7 @@ REQUIRES ... can_hmi
 
 ### 6.3. Подключение к HMI
 
-В `firmware_hmi/main/CMakeLists.txt` — так же:
+В `firmware_hmi_project/main/CMakeLists.txt` — так же:
 
 ```cmake
 set(EXTRA_COMPONENT_DIRS "${CMAKE_CURRENT_LIST_DIR}/../protocol/can_hmi")
@@ -299,7 +314,7 @@ REQUIRES ... can_hmi
 
 ### 6.4. Запреты
 
-- ❌ Дублировать `crc16()` в двух прошивках.
+- ❌ Дублировать `can_hmi_crc16()` в двух прошивках.
 - ❌ Хранить JSON-поля телеметрии сразу в двух `struct` без общего header.
 - ❌ Менять формат кадра без bump `protocol.version` и обновления `docs/COMPATIBILITY.md`.
 - ❌ Хранить пароли/API-ключи в `protocol/`.
@@ -314,19 +329,15 @@ REQUIRES ... can_hmi
 |---|---|
 | Собрать контроллер | `idf.py set-target esp32s3 && idf.py build` |
 | Собрать HMI | `idf.py -C firmware_hmi_project set-target esp32s3 && idf.py -C firmware_hmi_project build` |
-| Собрать оба | `python tools/build_all.py --all` |
+| Собрать оба | обе команды выше по очереди (скрипта-обёртки нет) |
 | Размеры | `idf.py size` / `idf.py -C firmware_hmi_project size` |
 | Прошить контроллер | `Automatika.exe` или `idf.py flash` |
-| Прошить HMI | `python tools/flash_hmi.py --port COMx` или `idf.py -C firmware_hmi_project flash monitor` |
-| Запустить тесты протокола | `python -m pytest protocol/tests -q` |
+| Прошить HMI | `idf.py -C firmware_hmi_project -p COMx flash monitor` |
+| Тесты протокола | `bash firmware_hmi_project/tests/run_test_proto.sh` |
+| Тесты Python | `python -m unittest discover -s tools/tests` |
 
-`tools/build_all.py` — новый враппер, который последовательно вызывает оба `idf.py` и печатает сводку:
-
-```text
-controller : OK  2.65 MB / 3.00 MB  (12% free)
-hmi        : OK  1.81 MB / 3.00 MB  (40% free)
-protocol   : 2.3.0 OK
-```
+Сборка из исходников в Windows-конфигураторе делает то же самое: страница
+«Сборка из исходников» → «Собрать прошивку» / «Собрать HMI-панель».
 
 ### 7.2. Защита от перепрошивки
 
@@ -343,7 +354,8 @@ protocol   : 2.3.0 OK
 ### 7.3. Разделы flash
 
 - Контроллер: **не менять** `partitions.csv` в этом ТЗ (3 МБ слоты OTA, assets 1 МБ, storage 6 МБ).
-- HMI: свой `firmware_hmi/partitions.csv`. Рекомендуется 2 слота по 2 МБ + NVS; `assets` не нужен — UI встроен в прошивку.
+- HMI: свой `firmware_hmi_project/partitions.csv` — `nvs`, `phy_init` и один
+  `factory` 3 МБ; OTA на панели не используется, UI встроен в прошивку.
 - OTA-пути на сервере обновлений:
   - `.../controller/manifest.json` → `automatika_v2.bin`;
   - `.../hmi/manifest.json` → `hmi_panel.bin`.
@@ -420,7 +432,7 @@ protocol   : 2.3.0 OK
         - 'sdkconfig.defaults'
         - 'partitions.csv'
       hmi:
-        - 'firmware_hmi/**'
+        - 'firmware_hmi_project/**'
       protocol:
         - 'protocol/**'
         - 'VERSION.json'
@@ -462,31 +474,28 @@ SHA256SUMS-apk.txt         # APK
 Образ HMI панели `hmi_panel.bin` собирается в `release.yml`, входит в zip
 релиза и прикрепляется отдельным файлом.
 
-### 9.2. Изменения в `release.yml`
+### 9.2. `release.yml`
 
-> Сейчас `release.yml` собирает и публикует один zip контроллера
-> (`automatika-<тег>.zip`); образ HMI выходит отдельным CI-артефактом
-> `automatika-hmi-<sha>` из `build.yml`. Пункты ниже — план перехода на два zip.
-
-1. Сохранить `SOURCE_DATE_EPOCH` из `git log -1 --format=%ct` — он уже есть, применить к обеим сборкам.
-2. Собрать контроллер командой `idf.py build`.
-3. Собрать HMI командой `idf.py -C firmware_hmi_project build`.
-4. Вызвать `tools/gen_release_metadata.py` дважды:
-   - с `--target controller`;
-   - с `--target hmi`.
-5. Упаковать `dist/controller/` и `dist/hmi/` в отдельные zip.
-6. Сгенерировать `manifest.json` из `VERSION.json`, добавить в него `git_sha` и `sha256` обоих zip.
-7. Прикрепить всё к релизу через `softprops/action-gh-release@v2`.
+1. `SOURCE_DATE_EPOCH` из `git log -1 --format=%ct` — одинаковое время для
+   контроллера и панели.
+2. Собрать контроллер (`idf.py build`), подписать OTA (`tools/sign_firmware.py`).
+3. Собрать HMI (`idf.py -C firmware_hmi_project build`).
+4. `tools/gen_release_metadata.py` → `build-info.json` + `sbom.spdx.json`.
+5. Сложить в `dist/`: `automatika_v2.bin`, bootloader, таблицу разделов,
+   `ota_data_initial.bin`, `assets.bin`, `hmi_panel.bin`, `build-info.json`,
+   `sbom.spdx.json`, `size.txt`; `SHA256SUMS.txt` по всем файлам.
+6. Упаковать один zip `automatika-<тег>.zip`; `hmi_panel.bin` дополнительно
+   прикрепить отдельным файлом к релизу.
+7. Опубликовать через `softprops/action-gh-release@v2`.
 
 ### 9.3. Проверка релиза
 
-Перед публикацией CI должен проверить:
+Перед публикацией CI проверяет:
 
-- оба zip содержат `automatika_v2.bin` / `hmi_panel.bin`;
-- `project_name` в `build-info-*.json` различается;
-- `protocol.version` одинаков в обоих `build-info`;
-- `sha256` в `SHA256SUMS-*.txt` совпадают с файлами;
-- `manifest.json` проходит `python -m json.tool`.
+- zip содержит `automatika_v2.bin`, `assets.bin` и `hmi_panel.bin`;
+- `build-info.json` содержит версии контроллера, HMI и протокола;
+- `sha256` в `SHA256SUMS*.txt` совпадают с файлами;
+- `sbom.spdx.json` валиден как SPDX.
 
 ### 9.4. Откат
 
@@ -501,7 +510,7 @@ SHA256SUMS-apk.txt         # APK
 | Файл | Содержание |
 |---|---|
 | `docs/developer/MONOREPO.md` | этот ТЗ, структура, правила работы |
-| `docs/developer/CAN_PROTOCOL.md` | CAN IDs, бинарные кадры, телеметрия/команды |
+| `docs/developer/RS485_PROTOCOL.md` | CAN IDs, бинарные кадры, телеметрия/команды |
 | `docs/developer/RELEASING.md` | чек-лист релиза: bump → PR → tag → проверить ресурсы |
 | `docs/COMPATIBILITY.md` | матрица версий прошивок и протокола |
 | `docs/FLASHING.md` | таблица «плата → bin → команда» |
@@ -524,7 +533,7 @@ SHA256SUMS-apk.txt         # APK
 | Host-тесты контроллера | существующие `test/host` + новый `can_hmi_dispatcher` |
 | QEMU | существующие Unity-тесты контроллера |
 | Bench | кабель 10 м, E-STOP, обрыв A/B, 24 ч CRC-счётчик |
-| Release | два zip, манифест, контрольные суммы, project_name |
+| Release | zip + `hmi_panel.bin`, контрольные суммы |
 
 ### 11.2. Критерии приёмки
 
@@ -546,7 +555,7 @@ SHA256SUMS-apk.txt         # APK
 |---|---|
 | Owner | релизы, branch protection, секреты |
 | Controller maintainer | PR в `main/`, `components/`, `tools/` |
-| HMI maintainer | PR в `firmware_hmi/` |
+| HMI maintainer | PR в `firmware_hmi_project/` |
 | Protocol reviewer | обязателен на `protocol/` и `VERSION.json` |
 | CI-бот | запись артефактов, публикация релиза по тегу |
 
@@ -556,11 +565,11 @@ SHA256SUMS-apk.txt         # APK
 
 | Риск | Митигация |
 |---|---|
-| Два `idf.py` в одном репо путают разработчика | `tools/build_all.py`, явные `-C firmware_hmi`, документ `MONOREPO.md` |
+| Два `idf.py` в одном репо путают разработчика | явная папка проекта `-C firmware_hmi_project`, документ `MONOREPO.md` |
 | Расхождение версий протокола | единый `VERSION.json` + генерация header + CI `version-check` |
-| Прошивка HMI в контроллер | `project_name`, `board_id`, отдельные zip, OTA guard |
+| Прошивка HMI в контроллер | `project_name`, `board_id`, отдельные файлы `automatika_v2.bin` / `hmi_panel.bin`, OTA guard |
 | HMI-PR ломает контроллер | paths-filter + обязательные checks; протокол всегда проверяется |
-| Раздувание релиза | два zip вместо одного, artifact retention 30 дней |
+| Раздувание релиза | один zip + `hmi_panel.bin`, artifact retention 30 дней |
 | Потеря совместимости | `docs/COMPATIBILITY.md`, `PROTOCOL_VERSION` в ACK/PONG |
 | Конфликт LVGL 8 (HMI) и удаление LVGL из контроллера | разные `sdkconfig.defaults`, разные `idf_component.yml` |
 
@@ -572,10 +581,10 @@ SHA256SUMS-apk.txt         # APK
 |---|---|---|
 | 0 | Зафиксировать `VERSION.json`, `docs/COMPATIBILITY.md`, CODEOWNERS, PR-шаблон | правила зафиксированы |
 | 1 | Добавить `protocol/` и `can_hmi` компонент, golden tests | общий код протокола |
-| 2 | Добавить `firmware_hmi/` со скелетом Waveshare + CAN | вторая прошивка собирается |
+| 2 | Добавить `firmware_hmi_project/` со скелетом Waveshare + CAN | вторая прошивка собирается |
 | 3 | Расширить `build.yml`: hmi-firmware, protocol-tests, version-check | CI видит обе прошивки |
 | 4 | Добавить CAN-стек в контроллер, вырезать графику из сборки | контроллер получает ~0,4 МБ flash |
-| 5 | Расширить `release.yml`: два zip + manifest | один тег = две прошивки |
+| 5 | `release.yml`: один zip + `hmi_panel.bin` отдельным файлом | один тег = обе прошивки |
 | 6 | Обновить README/FLASHING/конфигуратор | пользователь понимает, что куда прошивать |
 | 7 (опция) | Переезд контроллера в `firmware_controller/` | симметричная структура, после стабилизации |
 
@@ -586,7 +595,7 @@ SHA256SUMS-apk.txt         # APK
 1. Настоящий ТЗ (`TZ_GITHUB_MONOREPO.md` → `docs/developer/MONOREPO.md`).
 2. `VERSION.json` + `tools/gen_protocol_version.py` + `docs/COMPATIBILITY.md`.
 3. `protocol/` с компонентом и тестами.
-4. `firmware_hmi/` — второй ESP-IDF-проект.
+4. `firmware_hmi_project/` — второй ESP-IDF-проект, `firmware_hmi/` — генератор UI.
 5. Обновлённые `.github/workflows/build.yml` и `.github/workflows/release.yml`.
-6. `tools/build_all.py`, `tools/flash_hmi.py`, обновлённый конфигуратор.
-7. Протокол приёмки: логи CI, скриншот релиза с двумя zip, акт стендового теста.
+6. Конфигуратор: сборка контроллера и HMI из исходников.
+7. Протокол приёмки: логи CI, скриншот релиза с `hmi_panel.bin`, акт стендового теста.
