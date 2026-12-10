@@ -417,6 +417,25 @@ _EN: dict[str, str] = {
     "idf.py set-target {target} && idf.py build (профиль {profile})":
         "idf.py set-target {target} && idf.py build (profile {profile})",
     "Файлы прошивки готовы: {dir}": "Firmware files are ready: {dir}",
+    "Собрать HMI-панель": "Build HMI panel",
+    "Открыть папку HMI": "Open HMI folder",
+    "Сначала скачайте исходники (кнопка «Скачать исходники»)":
+        "Download the sources first (the \"Download sources\" button)",
+    "Сборка HMI-панели из {dest} через {profile} ...":
+        "Building the HMI panel from {dest} with {profile} ...",
+    "HMI-панель собрана: {dir}": "HMI panel built: {dir}",
+    "HMI ещё не собрана: {path}": "HMI panel is not built yet: {path}",
+    "Файл: {path} ({size} КБ)": "File: {path} ({size} KB)",
+    "firmware_hmi_project → hmi_panel.bin":
+        "firmware_hmi_project → hmi_panel.bin",
+    "в папке нет {project}/CMakeLists.txt: {path}":
+        "the folder has no {project}/CMakeLists.txt: {path}",
+    "idf.py -C {project} set-target {target} && build (профиль {profile})":
+        "idf.py -C {project} set-target {target} && build (profile {profile})",
+    "HMI-сборка не создала {name}: {dir}":
+        "the HMI build did not create {name}: {dir}",
+    "HMI-панель готова: {path} ({size} КБ)":
+        "HMI panel is ready: {path} ({size} KB)",
     # --- сетевые ошибки и OTA ---
     "устройство": "the device",
     "{where} не найдено в сети: проверьте адрес, что плата "
