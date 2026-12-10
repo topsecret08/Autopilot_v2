@@ -417,6 +417,51 @@ _EN: dict[str, str] = {
     "idf.py set-target {target} && idf.py build (профиль {profile})":
         "idf.py set-target {target} && idf.py build (profile {profile})",
     "Файлы прошивки готовы: {dir}": "Firmware files are ready: {dir}",
+    # --- сетевые ошибки и OTA ---
+    "устройство": "the device",
+    "{where} не найдено в сети: проверьте адрес, что плата "
+    "включена и подключена к Wi-Fi, либо используйте USB":
+        "{where} is not found on the network: check the address, that the "
+        "board is on and connected to Wi-Fi, or use USB",
+    "{where} не отвечает (тайм-аут)":
+        "{where} does not answer (timeout)",
+    "{where} отказало в соединении: прошивка не слушает "
+    "этот адрес":
+        "{where} refused the connection: the firmware does not listen on "
+        "this address",
+    "HTTP {code}: {raw}": "HTTP {code}: {raw}",
+    "файл не найден: {path}": "file not found: {path}",
+    "пустой образ": "the image is empty",
+    "образ {size} байт больше слота OTA ({limit})":
+        "the image of {size} bytes is larger than the OTA slot ({limit})",
+    "процесс запущен: остановите его перед обновлением":
+        "the process is running: stop it before updating",
+    "не задан адрес устройства": "the device address is not set",
+    "загрузка отменена": "the upload is cancelled",
+    "OTA HTTP {status}: {raw}": "OTA HTTP {status}: {raw}",
+    "OTA отклонён: {raw}": "OTA rejected: {raw}",
+    "сеть: {error}": "network: {error}",
+    "устройство не вернулось за {timeout} с ({error})":
+        "the device did not come back in {timeout} s ({error})",
+    # --- релизы ---
+    "опубликованных релизов пока нет": "there are no published releases yet",
+    "GitHub HTTP {code}": "GitHub HTTP {code}",
+    "нет доступа к GitHub: {error}": "no access to GitHub: {error}",
+    "Ссылка релиза не HTTPS": "The release link is not HTTPS",
+    " Доступные assets: {names}": " Available assets: {names}",
+    "В релизе {tag} нет архива прошивки (.zip).{hint} "
+    "Скачайте ZIP прошивки вручную и выберите папку.":
+        "Release {tag} has no firmware archive (.zip).{hint} Download the "
+        "firmware ZIP by hand and choose the folder.",
+    "загрузка не удалась: {error}": "download failed: {error}",
+    "небезопасный путь в архиве: {member}":
+        "unsafe path in the archive: {member}",
+    "нет {name} в архиве прошивки":
+        "the firmware archive has no {name}",
+    "контрольная сумма не совпала: {name}":
+        "checksum mismatch: {name}",
+    "в SHA256SUMS нет ни одного файла из архива":
+        "SHA256SUMS lists no file from the archive",
 }
 
 _TRANSLATIONS: dict[str, dict[str, str]] = {"en": _EN}
