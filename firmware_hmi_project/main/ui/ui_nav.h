@@ -26,6 +26,7 @@ typedef enum {
     UI_TARGET_NET,
     UI_TARGET_RECIPES,
     UI_TARGET_CALC,      /* id = index в списке /sdcard/calc (ui_docs) */
+    UI_TARGET_CUSTOM,    /* id = режим, 0xFE = схема по имени в pending */
 } ui_target_kind_t;
 
 typedef struct {

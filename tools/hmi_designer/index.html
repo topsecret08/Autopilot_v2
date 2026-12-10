@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HMI · Конструктор экранов</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="dot"></span> HMI · Конструктор экранов</div>
+
+  <label class="name-field">Схема
+    <input id="layoutName" value="my_screen" spellcheck="false" autocomplete="off">
+  </label>
+
+  <div class="spacer"></div>
+
+  <div class="zoom" id="zoomBar">
+    <button data-zoom="0.5" title="50%">50%</button>
+    <button data-zoom="0.75" title="75%">75%</button>
+    <button data-zoom="1" class="active" title="100%">100%</button>
+  </div>
+
+  <div class="toolgroup">
+    <button id="btnUndo" class="icon" title="Отменить (Ctrl+Z)" disabled>↶</button>
+    <button id="btnRedo" class="icon" title="Повторить (Ctrl+Y)" disabled>↷</button>
+    <button id="btnGrid" class="icon toggle" title="Сетка 20 px">#</button>
+    <button id="btnSnap" class="icon toggle" title="Привязка к 10 px">⌗</button>
+  </div>
+
+  <button id="btnNew" class="ghost" title="Новая схема">Новая</button>
+  <button id="btnOpen" class="ghost" title="Открыть схему из репозитория">Открыть</button>
+  <button id="btnDownload" class="ghost" title="Скачать layout.json">JSON</button>
+  <button id="btnExport" class="ghost" title="Скопировать на SD">На карту</button>
+  <button id="btnSaveAll" class="ghost" title="Сохранить все режимы разными файлами">Все</button>
+  <button id="btnSave" class="primary" title="Сохранить текущий режим">Сохранить</button>
+</header>
+
+<nav class="modes" id="modesBar"></nav>
+
+<main>
+  <aside class="palette">
+    <h3>Блоки</h3>
+    <div id="palette" class="palette-grid"></div>
+
+    <h3>Картинки</h3>
+    <div id="assetsBar" class="assets-bar"></div>
+    <label class="import">
+      + PNG / SVG
+      <input type="file" id="fileAssets" multiple accept=".png,.svg,image/png,image/svg+xml">
+    </label>
+
+    <h3>Слои</h3>
+    <ul id="layers" class="layers"></ul>
+  </aside>
+
+  <section class="stage-wrap">
+    <div class="stage-box" id="stageBox">
+      <div class="stage" id="stage">
+        <div class="canvas" id="canvas"></div>
+        <div class="sel" id="sel" hidden>
+          <span class="h nw" data-h="nw"></span><span class="h n" data-h="n"></span><span class="h ne" data-h="ne"></span>
+          <span class="h w" data-h="w"></span><span class="h e" data-h="e"></span>
+          <span class="h sw" data-h="sw"></span><span class="h s" data-h="s"></span><span class="h se" data-h="se"></span>
+          <span class="h rot" data-h="rot" title="Поворот">⟳</span>
+        </div>
+      </div>
+    </div>
+    <div class="stage-hint">Холст 800×480 · тяните блоки мышью · углы — размер · ⟳ — поворот · Delete — удалить</div>
+  </section>
+
+  <aside class="inspector" id="inspector">
+    <div class="empty">Выберите блок на холсте</div>
+  </aside>
+</main>
+
+<footer id="status" class="status">Готово</footer>
+
+<!-- Открыть схему -->
+<div class="modal" id="openModal" hidden>
+  <div class="modal-card">
+    <h3>Открыть схему</h3>
+    <div id="openList" class="open-list"></div>
+    <div class="modal-actions">
+      <button class="ghost" id="openCancel">Отмена</button>
+    </div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

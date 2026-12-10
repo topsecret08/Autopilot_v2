@@ -64,6 +64,16 @@ CONFIG_LV_COLOR_DEPTH_16=y
 CONFIG_LV_MEM_CUSTOM=y
 CONFIG_LV_MEMCPY_MEMSET_STD=y
 CONFIG_LV_ATTRIBUTE_FAST_MEM_USE_IRAM=y
+
+# Пользовательские экраны конструктора: картинки читаются прямо с TF-карты
+# через LVGL FS (буква S -> /sdcard), PNG-декодер встроенный. Кэш на 6
+# картинок — чтобы не перечитывать SD на каждую перерисовку; данные лежат в
+# PSRAM, а не в flash.
+CONFIG_LV_USE_FS_POSIX=y
+CONFIG_LV_FS_POSIX_LETTER=83
+CONFIG_LV_FS_POSIX_PATH="/sdcard"
+CONFIG_LV_USE_PNG=y
+CONFIG_LV_IMG_CACHE_DEF_SIZE=6
 # CONFIG_LV_COLOR_SCREEN_TRANSP is not set
 # CONFIG_LV_USE_LOG is not set
 # CONFIG_LV_USE_PERF_MONITOR is not set

@@ -35,6 +35,7 @@
 #include "ai/page_predictor.h"
 #include "ui_generated.h"
 #include "ui_gen_content.h"
+#include "ui_custom_layout.h"
 #include "ui_docs.h"
 #include "ui_gestures.h"
 #include "ui_nav.h"
@@ -113,11 +114,23 @@ static void nav_show(ui_target_t t)
 {
     if (!lvgl_lock(-1)) return;
 
+    ui_custom_layout_delete_popup();
+
     lv_obj_t *old = lv_scr_act();
     switch (t.kind) {
     case UI_TARGET_CALC:
         ui_docs_calc_file_create((int)t.id);
         break;
+    case UI_TARGET_CUSTOM: {
+        lv_obj_t *s = (t.id == 0xFE)
+            ? ui_custom_layout_create_named(ui_custom_layout_pending(), 0)
+            : ui_custom_layout_create((int)t.id);
+        if (!s) {
+            ESP_LOGW(TAG, "custom screen unavailable, fallback to dashboard");
+            ui_gen_screen_create(ui_state_start_screen(), NULL);
+        }
+        break;
+    }
     case UI_TARGET_GEN:
     default:
         ui_state_note_screen((ui_gen_screen_t)t.id);
@@ -155,9 +168,14 @@ static void lvgl_task(void *arg)
     if (lvgl_lock(-1)) {
         ui_gen_init_overlays();
         ui_gen_screen_t start = ui_state_start_screen();
-        ESP_LOGI(TAG, "ui: restore screen %d", (int)start);
+        int cmode = ui_custom_layout_start_mode();
+        ESP_LOGI(TAG, "ui: restore %s %d", cmode >= 0 ? "custom mode" : "screen",
+                 cmode >= 0 ? cmode : (int)start);
         ui_nav_bind(nav_show);
-        ui_nav_reset((ui_target_t){ UI_TARGET_GEN, (uint16_t)start });
+        if (cmode >= 0)
+            ui_nav_reset((ui_target_t){ UI_TARGET_CUSTOM, (uint16_t)cmode });
+        else
+            ui_nav_reset((ui_target_t){ UI_TARGET_GEN, (uint16_t)start });
         ui_gestures_init();
         lv_timer_create(hmi_ui_tick_cb, HMI_POLL_MS, NULL);
         lvgl_unlock();
