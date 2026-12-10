@@ -180,8 +180,10 @@ def test_apparatus_constructor(page):
     assert p.locator(".app-part").count() == 2
 
     p.locator("#appPipe").click()
-    p.locator(".app-part").nth(0).click(position={"x": 4, "y": 4})
-    p.locator(".app-part").nth(1).click(position={"x": 4, "y": 4})
+    for idx in (0, 1):
+        box = p.locator(".app-part").nth(idx).bounding_box()
+        assert box and box["width"] > 0 and box["height"] > 0
+        p.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     p.wait_for_timeout(200)
     assert p.locator(".app-pipe").count() == 1
 
