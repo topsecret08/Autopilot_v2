@@ -1025,6 +1025,38 @@ class App(tk.Tk):
             return "WARN"
         return "INFO"
 
+    def _parse_events(self, data, uptime_ms: float, now: float | None = None) -> list[dict]:
+        now = time.time() if now is None else now
+        if isinstance(data, dict):
+            events = data.get("events")
+        else:
+            events = data
+        if not isinstance(events, list):
+            events = []
+        rows = []
+        for item in events:
+            if isinstance(item, dict):
+                raw_ts = self._event_time(item)
+                wall = now - max(0.0, (uptime_ms - raw_ts) / 1000.0) if uptime_ms else 0.0
+                rows.append({
+                    "ts": wall,
+                    "level": self._event_level(item),
+                    "type": str(item.get("name") or item.get("type", "")),
+                    "msg": str(item.get("msg", item.get("message", item.get("text", "")))),
+                })
+            elif isinstance(item, str):
+                rows.append({"ts": 0.0, "level": "INFO", "type": "", "msg": item})
+        rows.sort(key=lambda r: r["ts"], reverse=True)
+        seen = set()
+        unique = []
+        for row in rows:
+            key = (round(row["ts"], 3), row["type"], row["msg"])
+            if key in seen:
+                continue
+            seen.add(key)
+            unique.append(row)
+        return unique
+
     def load_events(self, silent: bool = False) -> None:
         def work():
             client = self._client()
@@ -1036,36 +1068,7 @@ class App(tk.Tk):
             return events, uptime_ms
         def done(result):
             data, uptime_ms = result
-            now = time.time()
-            if isinstance(data, dict):
-                events = data.get("events")
-            else:
-                events = data
-            if not isinstance(events, list):
-                events = []
-            rows = []
-            for item in events:
-                if isinstance(item, dict):
-                    raw_ts = self._event_time(item)
-                    wall = now - max(0.0, (uptime_ms - raw_ts) / 1000.0) if uptime_ms else 0.0
-                    rows.append({
-                        "ts": wall,
-                        "level": self._event_level(item),
-                        "type": str(item.get("name") or item.get("type", "")),
-                        "msg": str(item.get("msg", item.get("message", item.get("text", "")))),
-                    })
-                elif isinstance(item, str):
-                    rows.append({"ts": 0.0, "level": "INFO", "type": "", "msg": item})
-            rows.sort(key=lambda r: r["ts"], reverse=True)
-            seen = set()
-            unique = []
-            for row in rows:
-                key = (round(row["ts"], 3), row["type"], row["msg"])
-                if key in seen:
-                    continue
-                seen.add(key)
-                unique.append(row)
-            self.events_rows = unique
+            self.events_rows = self._parse_events(data, uptime_ms)
             self._render_events()
             self._schedule_events()
         self._async(work, done, silent=silent)
