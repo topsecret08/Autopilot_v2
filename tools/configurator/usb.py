@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Callable
 
 from .core import DeviceError
+from .i18n import t
 
 INFO_REQUEST = b"AUTOMATIKA?\n"
 ESPRESSIF_VID = 0x303A
@@ -51,7 +52,8 @@ def _serial_module():
         import serial  # type: ignore[import-not-found]
     except ImportError as exc:
         raise DeviceError(
-            "не установлен pyserial: pip install -r tools/configurator/requirements.txt"
+            t("не установлен pyserial: pip install -r "
+              "tools/configurator/requirements.txt")
         ) from exc
     return serial
 
@@ -130,13 +132,13 @@ def guess_flash_port(ports: list[PortInfo], cdc_device: str = "") -> str:
 def check_idle(info: dict | None) -> None:
     """Не даёт прошивать или обновлять во время процесса."""
     if info is not None and info.get("running"):
-        raise DeviceError("процесс запущен: остановите его перед прошивкой")
+        raise DeviceError(t("процесс запущен: остановите его перед прошивкой"))
 
 
 def locate_artifacts(root: Path) -> dict[str, Path]:
     """Ищет файлы прошивки в папке, в том числе в build/ после idf.py build."""
     if not root.is_dir():
-        raise DeviceError(f"папка не найдена: {root}")
+        raise DeviceError(t("папка не найдена: {root}", root=root))
     found: dict[str, Path] = {}
     for name, _offset, _limit in FLASH_PARTS:
         matches = sorted(root.rglob(name))
@@ -144,7 +146,8 @@ def locate_artifacts(root: Path) -> dict[str, Path]:
             found[name] = matches[0]
     missing = [name for name, _o, _l in FLASH_PARTS if name not in found]
     if missing:
-        raise DeviceError("в папке нет файлов: " + ", ".join(missing))
+        raise DeviceError(t("в папке нет файлов: {names}",
+                             names=", ".join(missing)))
     return found
 
 
@@ -152,9 +155,10 @@ def check_sizes(files: dict[str, Path]) -> None:
     for name, _offset, limit in FLASH_PARTS:
         size = files[name].stat().st_size
         if size <= 0:
-            raise DeviceError(f"пустой файл: {name}")
+            raise DeviceError(t("пустой файл: {name}", name=name))
         if size > limit:
-            raise DeviceError(f"{name}: {size} байт больше раздела ({limit})")
+            raise DeviceError(t("{name}: {size} байт больше раздела ({limit})",
+                                 name=name, size=size, limit=limit))
 
 
 def build_flash_args(port: str, files: dict[str, Path]) -> list[str]:
@@ -209,7 +213,8 @@ def run_esptool(args: list[str], log: Callable[[str], None] | None = None) -> No
         import esptool  # type: ignore[import-not-found]
     except ImportError as exc:
         raise DeviceError(
-            "не установлен esptool: pip install -r tools/configurator/requirements.txt"
+            t("не установлен esptool: pip install -r "
+              "tools/configurator/requirements.txt")
         ) from exc
 
     sink = _LineSink(log)
@@ -228,14 +233,15 @@ def run_esptool(args: list[str], log: Callable[[str], None] | None = None) -> No
     finally:
         sink.flush()
     if code != 0:
-        raise DeviceError("esptool завершился с ошибкой: " + " | ".join(sink.tail[-5:]))
+        raise DeviceError(t("esptool завершился с ошибкой: {tail}",
+                             tail=" | ".join(sink.tail[-5:])))
 
 
 def flash_usb(port: str, root: Path, *, info: dict | None = None,
               log: Callable[[str], None] | None = None) -> None:
     """Прошивает приложение, веб-интерфейс и загрузчик через esptool."""
     if not port:
-        raise DeviceError("не выбран порт для прошивки")
+        raise DeviceError(t("не выбран порт для прошивки"))
     check_idle(info)
     files = locate_artifacts(root)
     check_sizes(files)

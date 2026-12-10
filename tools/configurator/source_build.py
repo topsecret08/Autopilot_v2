@@ -17,6 +17,7 @@ from typing import Callable, Sequence
 
 from . import usb
 from .core import DeviceError
+from .i18n import t
 
 REPO_URL = "https://github.com/topsecret08/automatika_v2.git"
 BRANCH = "main"
@@ -105,9 +106,9 @@ def find_idf(explicit_shortcut: str | os.PathLike[str] | None = None) -> IdfEnv:
                      if p.is_file()), None)
     if shortcut is None:
         raise DeviceError(
-            "не найден ярлык IDF_v5.3.2_Powershell.lnk на Рабочем столе или в меню "
-            "Пуск. Установите ESP-IDF 5.3.2 через ESP-IDF Tools Installer и "
-            "перезапустите приложение"
+            t("не найден ярлык {name} на Рабочем столе или в меню Пуск. "
+              "Установите ESP-IDF 5.3.2 через ESP-IDF Tools Installer и "
+              "перезапустите приложение", name=SHORTCUT_NAME)
         )
 
     args = _read_shortcut_args(shortcut)
@@ -116,8 +117,9 @@ def find_idf(explicit_shortcut: str | os.PathLike[str] | None = None) -> IdfEnv:
     profile = next((p for p in candidates if p is not None and p.is_file()), None)
     if profile is None:
         raise DeviceError(
-            f"ярлык {shortcut} найден, но профиль {PROFILE_NAME} не найден. "
-            "Проверьте установку IDF_v5.3.2_Powershell"
+            t("ярлык {shortcut} найден, но профиль {profile} не найден. "
+              "Проверьте установку IDF_v5.3.2_Powershell",
+              shortcut=shortcut, profile=PROFILE_NAME)
         )
     return IdfEnv(shortcut=shortcut, profile=profile, shortcut_args=args)
 
@@ -125,14 +127,16 @@ def find_idf(explicit_shortcut: str | os.PathLike[str] | None = None) -> IdfEnv:
 def validate_repo_url(url: str) -> str:
     url = str(url).strip()
     if not re.fullmatch(r"(?:https://|git@)[\w.\-:/~]+", url):
-        raise DeviceError("некорректный URL репозитория: " + (url or "пусто"))
+        raise DeviceError(t("некорректный URL репозитория: {value}",
+                             value=url or t("пусто")))
     return url
 
 
 def validate_branch(branch: str) -> str:
     branch = str(branch).strip()
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/\-]*", branch):
-        raise DeviceError("некорректная ветка: " + (branch or "пусто"))
+        raise DeviceError(t("некорректная ветка: {value}",
+                             value=branch or t("пусто")))
     return branch
 
 
@@ -141,13 +145,16 @@ def validate_source_dir(path: str | os.PathLike[str]) -> Path:
     try:
         resolved = dest.resolve()
     except OSError as exc:
-        raise DeviceError("некорректная папка исходников: " + str(exc)) from exc
+        raise DeviceError(t("некорректная папка исходников: {error}",
+                             error=exc)) from exc
     if resolved == Path(resolved.anchor) or resolved == Path.home().resolve():
-        raise DeviceError("папка исходников не может быть корнем диска или домашней папкой")
+        raise DeviceError(t("папка исходников не может быть корнем диска "
+                             "или домашней папкой"))
     if any(ord(ch) > 127 for ch in str(resolved)):
         raise DeviceError(
-            "путь исходников содержит не-ASCII символы: idf.py может не собрать "
-            "прошивку. Выберите папку без кириллицы, например C:\\projects\\automatika_v2")
+            t("путь исходников содержит не-ASCII символы: idf.py может не "
+              "собрать прошивку. Выберите папку без кириллицы, например "
+              "C:\\projects\\automatika_v2"))
     return dest
 
 
@@ -163,7 +170,7 @@ def build_command(profile: str | os.PathLike[str], target: str = TARGET) -> list
     """Команда PowerShell, загружающая профиль IDF 5.3.2 и собирающая прошивку."""
     profile_path = Path(profile).expanduser()
     if not profile_path.is_file():
-        raise DeviceError("профиль IDF не найден: " + str(profile_path))
+        raise DeviceError(t("профиль IDF не найден: {path}", path=profile_path))
     body = "; ".join([
         ". " + _ps_quote(str(profile_path)),
         f"idf.py set-target {shlex.quote(target)}",
@@ -205,20 +212,24 @@ def _run(args: Sequence[str], cwd: Path, log: LogFn | None, label: str) -> None:
             errors="replace", bufsize=1, creationflags=_CREATE_NO_WINDOW,
         )
     except FileNotFoundError as exc:
-        raise DeviceError(f"не найдена программа {args[0]}: {exc}") from exc
+        raise DeviceError(t("не найдена программа {program}: {error}",
+                             program=args[0], error=exc)) from exc
     except OSError as exc:
-        raise DeviceError(f"не удалось запустить {args[0]}: {exc}") from exc
+        raise DeviceError(t("не удалось запустить {program}: {error}",
+                             program=args[0], error=exc)) from exc
 
     if proc.stdout is None:  # pragma: no cover — всегда запрашиваем PIPE
         proc.wait()
-        raise DeviceError(f"не удалось прочитать вывод {args[0]}")
+        raise DeviceError(t("не удалось прочитать вывод {program}",
+                             program=args[0]))
     for line in proc.stdout:
         text = line.rstrip()
         if text and log is not None:
             log(text)
     code = proc.wait()
     if code != 0:
-        raise DeviceError(f"{label} завершился с кодом {code}")
+        raise DeviceError(t("{label} завершился с кодом {code}",
+                             label=label, code=code))
 
 
 def _git(args: Sequence[str], cwd: Path, log: LogFn | None, label: str) -> None:
@@ -247,25 +258,28 @@ def clone_repo(url: str, branch: str, dest: str | os.PathLike[str],
     if root.exists():
         if not (root / ".git").is_dir():
             if any(root.iterdir()):
-                raise DeviceError(
-                    f"папка {root} не пуста и не является git-репозиторием")
+                raise DeviceError(t("папка {path} не пуста и не является "
+                                     "git-репозиторием", path=root))
             root.rmdir()
         else:
             current = _current_branch(root)
             if current and current != branch:
                 if log:
-                    log(f"Переключаю существующий репозиторий: {current} → {branch}")
+                    log(t("Переключаю существующий репозиторий: {current} → {branch}",
+                          current=current, branch=branch))
                 _git(["checkout", branch], root, log, "git checkout")
             elif log:
-                log(f"Репозиторий уже есть: {root} (ветка {current or branch})")
+                log(t("Репозиторий уже есть: {path} (ветка {branch})",
+                      path=root, branch=current or branch))
             return root
 
     root.parent.mkdir(parents=True, exist_ok=True)
     if log:
-        log(f"git clone {url} → {root} (ветка {branch})")
+        log(t("git clone {url} → {path} (ветка {branch})",
+              url=url, path=root, branch=branch))
     _run(clone_args(url, branch, root), root.parent, log, "git clone")
     if not (root / ".git").exists():
-        raise DeviceError("git clone не создал репозиторий: " + str(root))
+        raise DeviceError(t("git clone не создал репозиторий: {path}", path=root))
     return root
 
 
@@ -275,7 +289,7 @@ def update_repo(dest: str | os.PathLike[str], branch: str,
     root = validate_source_dir(dest)
     branch = validate_branch(branch)
     if not (root / ".git").is_dir():
-        raise DeviceError("репозиторий не найден: " + str(root))
+        raise DeviceError(t("репозиторий не найден: {path}", path=root))
     _git(["fetch", "origin", branch], root, log, "git fetch")
     _git(["checkout", branch], root, log, "git checkout")
     _git(["pull", "--ff-only", "origin", branch], root, log, "git pull")
@@ -294,15 +308,15 @@ def build_source(dest: str | os.PathLike[str], profile: str | os.PathLike[str],
     """Собирает прошивку через профиль IDF 5.3.2 и проверяет результат."""
     root = validate_source_dir(dest)
     if not (root / "CMakeLists.txt").is_file():
-        raise DeviceError("в папке нет CMakeLists.txt: " + str(root))
+        raise DeviceError(t("в папке нет CMakeLists.txt: {path}", path=root))
     command = build_command(profile)
     if log:
-        log("idf.py set-target " + TARGET + " && idf.py build (профиль "
-            + str(profile) + ")")
+        log(t("idf.py set-target {target} && idf.py build (профиль {profile})",
+              target=TARGET, profile=profile))
     _run(command, root, log, "idf.py")
     build_dir = root / "build"
     files = usb.locate_artifacts(build_dir)
     usb.check_sizes(files)
     if log:
-        log("Файлы прошивки готовы: " + str(build_dir))
+        log(t("Файлы прошивки готовы: {dir}", dir=build_dir))
     return build_dir

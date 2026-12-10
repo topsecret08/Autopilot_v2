@@ -10,6 +10,7 @@ import zipfile
 from pathlib import Path
 
 from .core import DeviceError
+from .i18n import t
 from . import store
 
 REPO = "topsecret08/automatika_v2"
@@ -31,10 +32,10 @@ def fetch_latest_release(api_url: str = LATEST_API, timeout: float = 15.0) -> di
             return json.loads(resp.read().decode("utf-8", "replace"))
     except urllib.error.HTTPError as exc:
         if exc.code == 404:
-            raise DeviceError("опубликованных релизов пока нет") from exc
-        raise DeviceError(f"GitHub HTTP {exc.code}") from exc
+            raise DeviceError(t("опубликованных релизов пока нет")) from exc
+        raise DeviceError(t("GitHub HTTP {code}", code=exc.code)) from exc
     except (urllib.error.URLError, OSError, ValueError) as exc:
-        raise DeviceError(f"нет доступа к GitHub: {exc}") from exc
+        raise DeviceError(t("нет доступа к GitHub: {error}", error=exc)) from exc
 
 
 def pick_release_asset(release: dict) -> tuple[str, str, str]:
@@ -51,7 +52,7 @@ def pick_release_asset(release: dict) -> tuple[str, str, str]:
             continue
         url = str(asset.get("browser_download_url", ""))
         if not url.startswith("https://"):
-            raise DeviceError("Ссылка релиза не HTTPS")
+            raise DeviceError(t("Ссылка релиза не HTTPS"))
         score = 0
         if "firmware" in lower:
             score += 3
@@ -65,10 +66,11 @@ def pick_release_asset(release: dict) -> tuple[str, str, str]:
         _, name, url = candidates[0]
         return tag, name, url
     names = [str(a.get("name", "")) for a in assets]
-    hint = f" Доступные assets: {', '.join(names[:8])}" if names else ""
+    hint = t(" Доступные assets: {names}", names=", ".join(names[:8])) if names else ""
     raise DeviceError(
-        f"В релизе {tag or 'latest'} нет архива прошивки (.zip).{hint} "
-        "Скачайте ZIP прошивки вручную и выберите папку.")
+        t("В релизе {tag} нет архива прошивки (.zip).{hint} "
+          "Скачайте ZIP прошивки вручную и выберите папку.",
+          tag=tag or "latest", hint=hint))
 
 
 def download(url: str, dest: Path, timeout: float = 60.0) -> Path:
@@ -82,7 +84,7 @@ def download(url: str, dest: Path, timeout: float = 60.0) -> Path:
                     break
                 out.write(chunk)
     except (urllib.error.URLError, OSError) as exc:
-        raise DeviceError(f"загрузка не удалась: {exc}") from exc
+        raise DeviceError(t("загрузка не удалась: {error}", error=exc)) from exc
     return dest
 
 
@@ -93,7 +95,8 @@ def extract(archive: Path, dest: Path) -> Path:
         for member in zf.namelist():
             target = (dest / member).resolve()
             if root not in target.parents and target != root:
-                raise DeviceError(f"небезопасный путь в архиве: {member}")
+                raise DeviceError(t("небезопасный путь в архиве: {member}",
+                                     member=member))
         zf.extractall(dest)
     return dest
 
@@ -102,7 +105,7 @@ def verify_sums(folder: Path) -> int:
     """Сверяет файлы с SHA256SUMS.txt. Возвращает число проверенных файлов."""
     sums = folder / SUMS_NAME
     if not sums.is_file():
-        raise DeviceError(f"нет {SUMS_NAME} в архиве прошивки")
+        raise DeviceError(t("нет {name} в архиве прошивки", name=SUMS_NAME))
     checked = 0
     for line in sums.read_text(encoding="utf-8").splitlines():
         parts = line.split(maxsplit=1)
@@ -114,10 +117,11 @@ def verify_sums(folder: Path) -> int:
             continue
         digest = hashlib.sha256(target.read_bytes()).hexdigest()
         if digest != expected:
-            raise DeviceError(f"контрольная сумма не совпала: {name}")
+            raise DeviceError(t("контрольная сумма не совпала: {name}",
+                                 name=name))
         checked += 1
     if checked == 0:
-        raise DeviceError("в SHA256SUMS нет ни одного файла из архива")
+        raise DeviceError(t("в SHA256SUMS нет ни одного файла из архива"))
     return checked
 
 
