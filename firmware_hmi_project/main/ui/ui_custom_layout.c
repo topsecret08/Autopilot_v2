@@ -33,6 +33,8 @@ static const char *TAG = "ui_custom";
 
 #define CL_MAX_BINDS 72
 #define CL_MAX_VIS   64
+#define CL_MAX_CHARTS 8
+#define CL_MAX_MARKS  6
 #define CL_JSON_MAX  (32 * 1024)
 
 typedef struct {
@@ -71,6 +73,24 @@ typedef struct {
 } cl_vis_t;
 
 typedef struct {
+    lv_obj_t *line;
+    lv_obj_t *lbl;
+    int x;
+} cl_mark_t;
+
+typedef struct {
+    lv_obj_t *root;
+    lv_obj_t *chart;
+    int points;
+    int width;
+    int top;
+    int last_stg;
+    int nmark;
+    uint32_t color;
+    cl_mark_t marks[CL_MAX_MARKS];
+} cl_chart_t;
+
+typedef struct {
     lv_obj_t *scr;
     cJSON *json;
     lv_timer_t *timer;
@@ -79,6 +99,8 @@ typedef struct {
     cl_bind_t binds[CL_MAX_BINDS];
     int nvis;
     cl_vis_t vis[CL_MAX_VIS];
+    int ncharts;
+    cl_chart_t charts[CL_MAX_CHARTS];
 } cl_ctx_t;
 
 static lv_obj_t *s_confirm;
@@ -219,6 +241,15 @@ static const char *cl_stage(uint8_t stg)
         "Ожидание", "Нагрев", "Стабилизация", "Головы", "Тело",
         "Хвосты", "Охлаждение", "Готово", "Проверка", "Разгон",
         "Работа", "Ошибка"
+    };
+    return stg < 12 ? n[stg] : "?";
+}
+
+static const char *cl_stage_short(uint8_t stg)
+{
+    static const char *n[] = {
+        "ожид", "нагр", "стаб", "головы", "тело", "хвосты",
+        "охл", "готово", "пров", "разгон", "работа", "ошибка"
     };
     return stg < 12 ? n[stg] : "?";
 }
@@ -447,6 +478,66 @@ static void cl_replace_braces(char *out, size_t n, const char *src, int value)
     snprintf(out, n, "%.*s%d%s", (int)(p - src), src, value, p + 2);
 }
 
+static void cl_chart_del_mark(cl_chart_t *c, int i)
+{
+    if (!c || i < 0 || i >= c->nmark) return;
+    if (c->marks[i].line) lv_obj_del(c->marks[i].line);
+    if (c->marks[i].lbl) lv_obj_del(c->marks[i].lbl);
+    for (int k = i; k + 1 < c->nmark; k++)
+        c->marks[k] = c->marks[k + 1];
+    c->nmark--;
+}
+
+static void cl_chart_add_mark(cl_chart_t *c, uint8_t stg)
+{
+    if (!c || !c->root) return;
+    if (c->nmark >= CL_MAX_MARKS) cl_chart_del_mark(c, 0);
+
+    lv_obj_t *line = lv_obj_create(c->root);
+    lv_obj_set_size(line, 1, LV_PCT(100));
+    lv_obj_set_pos(line, c->width - 2, 0);
+    lv_obj_set_style_bg_color(line, lv_color_hex(c->color), 0);
+    lv_obj_set_style_bg_opa(line, LV_OPA_70, 0);
+    lv_obj_set_style_border_width(line, 0, 0);
+    lv_obj_set_style_radius(line, 0, 0);
+    lv_obj_set_style_pad_all(line, 0, 0);
+    lv_obj_clear_flag(line, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+
+    lv_obj_t *lbl = lv_label_create(c->root);
+    lv_label_set_text(lbl, cl_stage_short(stg));
+    lv_obj_set_style_text_font(lbl, &cyr_12, 0);
+    lv_obj_set_style_text_color(lbl, lv_color_hex(c->color), 0);
+    lv_obj_set_pos(lbl, c->width > 34 ? c->width - 30 : 0, c->top + 1);
+
+    c->marks[c->nmark].line = line;
+    c->marks[c->nmark].lbl = lbl;
+    c->marks[c->nmark].x = c->width - 2;
+    c->nmark++;
+    c->last_stg = stg;
+}
+
+static void cl_chart_tick(cl_chart_t *c, uint8_t stg)
+{
+    if (!c || !c->root) return;
+    if (c->last_stg < 0 || (uint8_t)c->last_stg != stg)
+        cl_chart_add_mark(c, stg);
+
+    int step = c->width / (c->points > 0 ? c->points : 60);
+    if (step < 1) step = 1;
+    for (int i = c->nmark - 1; i >= 0; i--) {
+        c->marks[i].x -= step;
+        if (c->marks[i].x < -48) {
+            cl_chart_del_mark(c, i);
+            continue;
+        }
+        if (c->marks[i].line)
+            lv_obj_set_x(c->marks[i].line, c->marks[i].x);
+        if (c->marks[i].lbl)
+            lv_obj_set_x(c->marks[i].lbl,
+                         c->marks[i].x > 30 ? c->marks[i].x - 28 : 0);
+    }
+}
+
 static bool cl_vis_ok(const cl_vis_t *v, const hmi_telemetry_t *tm)
 {
     if (!v || !v->kind) return true;
@@ -538,6 +629,9 @@ static void cl_update(cl_ctx_t *ctx)
             lv_chart_set_next_value(b->chart, b->series, v);
         }
     }
+
+    for (int i = 0; i < ctx->ncharts; i++)
+        cl_chart_tick(&ctx->charts[i], tm->stg);
 
     for (int i = 0; i < ctx->nvis; i++) {
         cl_vis_t *v = &ctx->vis[i];
@@ -1257,7 +1351,6 @@ lv_obj_t *ui_custom_layout_create_named(const char *name, int mode)
                 cl_bind_thresholds(b, L, UI_WHITE);
             }
         } else if (!strcmp(type, "chart")) {
-            const char *sid = cl_str(L, "sensor", "tc");
             int lo = cl_num(L, "min", 0);
             int hi = cl_num(L, "max", 100);
             if (hi <= lo) hi = lo + 1;
@@ -1265,7 +1358,12 @@ lv_obj_t *ui_custom_layout_create_named(const char *name, int mode)
             if (points < 10) points = 10;
             if (points > 120) points = 120;
             lv_obj_t *ch = lv_chart_create(o);
-            lv_obj_set_size(ch, LV_PCT(100), LV_PCT(100));
+            int legend = cl_bool(L, "legend", true);
+            int lh = legend ? 18 : 0;
+            int ch_h = cl_num(L, "h", 40);
+            if (lh >= ch_h) lh = 0;
+            lv_obj_set_size(ch, LV_PCT(100), lh ? (ch_h - lh) : LV_PCT(100));
+            lv_obj_set_pos(ch, 0, lh);
             lv_chart_set_type(ch, LV_CHART_TYPE_LINE);
             lv_chart_set_point_count(ch, (uint16_t)points);
             lv_chart_set_range(ch, LV_CHART_AXIS_PRIMARY_Y, lo, hi);
@@ -1276,15 +1374,60 @@ lv_obj_t *ui_custom_layout_create_named(const char *name, int mode)
             lv_obj_set_style_border_width(ch, 0, 0);
             lv_obj_set_style_radius(ch, cl_radius(L, 10), 0);
             lv_obj_set_style_pad_all(ch, 2, 0);
-            lv_chart_series_t *ser = lv_chart_add_series(ch,
-                cl_color(cl_str(L, "color", "#22D3EE"), UI_NEON_CYAN),
-                LV_CHART_AXIS_PRIMARY_Y);
-            for (int k = 0; k < points; k++)
-                lv_chart_set_next_value(ch, ser, lo);
-            if (ctx->nbinds < CL_MAX_BINDS) {
-                cl_bind_t *b = &ctx->binds[ctx->nbinds++];
-                b->kind = 3; b->chart = ch; b->series = ser;
-                b->sensor = sid; b->min = lo; b->max = hi; b->points = points;
+
+            lv_obj_t *lrow = NULL;
+            if (lh) {
+                lrow = lv_obj_create(o);
+                lv_obj_set_pos(lrow, 0, 0);
+                lv_obj_set_size(lrow, LV_PCT(100), lh);
+                lv_obj_set_style_bg_opa(lrow, LV_OPA_TRANSP, 0);
+                lv_obj_set_style_border_width(lrow, 0, 0);
+                lv_obj_set_style_pad_all(lrow, 0, 0);
+                lv_obj_set_style_pad_gap(lrow, 8, 0);
+                lv_obj_set_flex_flow(lrow, LV_FLEX_FLOW_ROW);
+                lv_obj_set_flex_align(lrow, LV_FLEX_ALIGN_START,
+                                      LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+                lv_obj_clear_flag(lrow, LV_OBJ_FLAG_SCROLLABLE |
+                                        LV_OBJ_FLAG_CLICKABLE);
+            }
+
+            cJSON *arr = cJSON_GetObjectItemCaseSensitive(L, "series");
+            int ns = (cJSON_IsArray(arr) && cJSON_GetArraySize(arr) > 0)
+                     ? cJSON_GetArraySize(arr) : 1;
+            if (ns > 4) ns = 4;
+            for (int si = 0; si < ns; si++) {
+                cJSON *S = (cJSON_IsArray(arr) && si < cJSON_GetArraySize(arr))
+                           ? cJSON_GetArrayItem(arr, si) : L;
+                if (!cJSON_IsObject(S)) S = L;
+                const char *sid = cl_str(S, "sensor", cl_str(L, "sensor", "tc"));
+                uint32_t col = cl_hex(cl_str(S, "color",
+                    cl_str(L, "color", "#22D3EE")), UI_NEON_CYAN);
+                lv_chart_series_t *ser = lv_chart_add_series(ch,
+                    lv_color_hex(col), LV_CHART_AXIS_PRIMARY_Y);
+                for (int k = 0; k < points; k++)
+                    lv_chart_set_next_value(ch, ser, lo);
+                if (ctx->nbinds < CL_MAX_BINDS) {
+                    cl_bind_t *b = &ctx->binds[ctx->nbinds++];
+                    b->kind = 3; b->chart = ch; b->series = ser;
+                    b->sensor = sid; b->min = lo; b->max = hi; b->points = points;
+                }
+                if (lrow) {
+                    lv_obj_t *lb = lv_label_create(lrow);
+                    lv_label_set_text(lb, cl_str(S, "label", sid));
+                    lv_obj_set_style_text_font(lb, &cyr_12, 0);
+                    lv_obj_set_style_text_color(lb, lv_color_hex(col), 0);
+                }
+            }
+            if (cl_bool(L, "show_stages", false) &&
+                ctx->ncharts < CL_MAX_CHARTS) {
+                cl_chart_t *c = &ctx->charts[ctx->ncharts++];
+                c->root = o;
+                c->chart = ch;
+                c->points = points;
+                c->width = cl_num(L, "w", 100);
+                c->top = lh;
+                c->last_stg = -1;
+                c->color = cl_hex(cl_str(L, "stage_color", "#F59E0B"), 0xF59E0B);
             }
         } else if (!strcmp(type, "alarm")) {
             uint32_t on_c = cl_hex(cl_str(L, "color", "#7F1D1D"), 0x7F1D1D);

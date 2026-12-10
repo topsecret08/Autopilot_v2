@@ -197,8 +197,18 @@ def validate_layout(layout):
                 images.add(asset)
         elif t in ("sensor", "bar", "chart"):
             sid = layer.get("sensor")
-            if sid not in SENSORS:
+            if t == "chart" and isinstance(layer.get("series"), list) and layer["series"]:
+                series = layer["series"]
+                if len(series) > 4:
+                    issues.append(_issue("error", "series", "в графике максимум 4 серии", tag))
+                for si, ser in enumerate(series):
+                    if not isinstance(ser, dict) or ser.get("sensor") not in SENSORS:
+                        issues.append(_issue("error", "series",
+                                             "серия %d: неизвестный датчик" % (si + 1), tag))
+            elif sid not in SENSORS:
                 issues.append(_issue("error", "sensor", "неизвестный датчик: %r" % (sid,), tag))
+            if t == "chart" and not _in_range(layer.get("points", 60), 10, 120):
+                issues.append(_issue("warning", "points", "точек графика: 10…120", tag))
             if t in ("bar", "chart"):
                 lo, hi = _num(layer.get("min")), _num(layer.get("max"))
                 if lo is not None and hi is not None and hi <= lo:
