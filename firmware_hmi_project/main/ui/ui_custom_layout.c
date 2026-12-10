@@ -31,11 +31,16 @@
 
 static const char *TAG = "ui_custom";
 
-#define CL_MAX_BINDS 64
+#define CL_MAX_BINDS 72
+#define CL_MAX_VIS   64
 #define CL_JSON_MAX  (32 * 1024)
 
 typedef struct {
     lv_obj_t *lbl;
+    lv_obj_t *bar;
+    lv_obj_t *chart;
+    lv_obj_t *obj;
+    lv_chart_series_t *series;
     const char *sensor;   /* sensor id */
     const char *fmt;      /* printf format */
     const char *source;   /* status source */
@@ -43,8 +48,27 @@ typedef struct {
     const char *off_text;
     uint32_t on_color;
     uint32_t off_color;
-    int kind;             /* 0 sensor, 1 status */
+    uint32_t base_color;
+    uint32_t warn_color;
+    uint32_t alarm_color;
+    double warn_above;
+    double alarm_above;
+    double warn_below;
+    double alarm_below;
+    int kind;             /* 0 sensor, 1 status, 2 bar, 3 chart, 4 alarm */
+    int min;
+    int max;
+    int points;
 } cl_bind_t;
+
+typedef struct {
+    lv_obj_t *obj;
+    const char *kind;     /* "status" | "sensor" */
+    const char *id;
+    int op;               /* 0 >, 1 <, 2 >=, 3 <= */
+    double value;
+    bool on;
+} cl_vis_t;
 
 typedef struct {
     lv_obj_t *scr;
@@ -53,6 +77,8 @@ typedef struct {
     int mode;
     int nbinds;
     cl_bind_t binds[CL_MAX_BINDS];
+    int nvis;
+    cl_vis_t vis[CL_MAX_VIS];
 } cl_ctx_t;
 
 static lv_obj_t *s_confirm;
@@ -60,6 +86,9 @@ static int s_cur_mode_hint;
 static char s_pending[40];
 static lv_obj_t *s_toast;
 static lv_timer_t *s_toast_timer;
+static char s_pending_cmd[192];
+static char s_pending_msg[96];
+static lv_obj_t *s_input;
 
 /* ---------------------------------------------------------------- toast */
 
@@ -216,6 +245,56 @@ static int cl_alarms(const hmi_telemetry_t *tm)
     return n;
 }
 
+/* Числовое значение датчика для шкал, графиков и условий. */
+static double cl_sensor_num(const char *id, const hmi_telemetry_t *tm, bool *ok)
+{
+    if (!tm) tm = hmi_telemetry_get();
+    *ok = true;
+    if (!id) { *ok = false; return 0; }
+    if (!strcmp(id, "tc")) return (double)tm->tc;
+    if (!strcmp(id, "ts")) return (double)tm->ts;
+    if (!strcmp(id, "m")) return (double)tm->m;
+    if (!strcmp(id, "p")) return (double)tm->p;
+    if (!strcmp(id, "lv")) return (double)tm->lv;
+    if (!strcmp(id, "flow")) return (double)tm->flow;
+    if (!strcmp(id, "baro")) return (double)tm->baro * 1000.0;
+    if (!strcmp(id, "pt506_bar")) return (double)tm->pt506_bar;
+    if (!strcmp(id, "heads")) return (double)tm->heads;
+    if (!strcmp(id, "body")) return (double)tm->body;
+    if (!strcmp(id, "tails")) return (double)tm->tails;
+    if (!strcmp(id, "alarm_count")) return (double)cl_alarms(tm);
+    if (!strcmp(id, "stg")) return (double)tm->stg;
+    if (!strcmp(id, "elapsed")) return (double)tm->elapsed;
+    if (!strcmp(id, "frac")) {
+        if (!strcmp(tm->frac, "heads")) return 1;
+        if (!strcmp(tm->frac, "body")) return 2;
+        if (!strcmp(tm->frac, "tails")) return 3;
+        return 0;
+    }
+    *ok = false;
+    return 0;
+}
+
+static uint32_t cl_thr_color(const cl_bind_t *b, double v)
+{
+    if (isfinite(b->alarm_above) && v >= b->alarm_above) return b->alarm_color;
+    if (isfinite(b->warn_above) && v >= b->warn_above) return b->warn_color;
+    if (isfinite(b->alarm_below) && v <= b->alarm_below) return b->alarm_color;
+    if (isfinite(b->warn_below) && v <= b->warn_below) return b->warn_color;
+    return b->base_color;
+}
+
+static void cl_bind_thresholds(cl_bind_t *b, cJSON *L, uint32_t def)
+{
+    b->base_color = cl_hex(cl_str(L, "color", "#FFFFFF"), def);
+    b->warn_color = cl_hex(cl_str(L, "warn_color", "#F59E0B"), 0xF59E0B);
+    b->alarm_color = cl_hex(cl_str(L, "alarm_color", "#EF4444"), 0xEF4444);
+    b->warn_above = cl_dnum(L, "warn_above", NAN);
+    b->alarm_above = cl_dnum(L, "alarm_above", NAN);
+    b->warn_below = cl_dnum(L, "warn_below", NAN);
+    b->alarm_below = cl_dnum(L, "alarm_below", NAN);
+}
+
 static const char *cl_mode_key(int mode)
 {
     static const char *k[9] = {
@@ -368,17 +447,76 @@ static void cl_replace_braces(char *out, size_t n, const char *src, int value)
     snprintf(out, n, "%.*s%d%s", (int)(p - src), src, value, p + 2);
 }
 
+static bool cl_vis_ok(const cl_vis_t *v, const hmi_telemetry_t *tm)
+{
+    if (!v || !v->kind) return true;
+    if (!strcmp(v->kind, "status"))
+        return cl_status_on(v->id, tm) == v->on;
+    bool ok = false;
+    double n = cl_sensor_num(v->id, tm, &ok);
+    if (!ok) return true;
+    if (v->op == 0) return n > v->value;
+    if (v->op == 1) return n < v->value;
+    if (v->op == 2) return n >= v->value;
+    if (v->op == 3) return n <= v->value;
+    return true;
+}
+
 static void cl_update(cl_ctx_t *ctx)
 {
     if (!ctx) return;
     const hmi_telemetry_t *tm = hmi_telemetry_get();
     for (int i = 0; i < ctx->nbinds; i++) {
         cl_bind_t *b = &ctx->binds[i];
-        if (!b->lbl) continue;
         char buf[96];
-        if (b->kind == 0) {
-            cl_sensor_text(b->sensor, b->fmt, tm, buf, sizeof(buf));
-        } else {
+        if (b->kind == 4) {
+            int n = cl_alarms(tm);
+            bool on = n > 0;
+            const char *src = on ? b->on_text : b->off_text;
+            if (!src) src = on ? "АВАРИИ: {}" : "Норма";
+            if (on) cl_replace_braces(buf, sizeof(buf), src, n);
+            else snprintf(buf, sizeof(buf), "%s", src);
+            if (b->lbl && strcmp(lv_label_get_text(b->lbl), buf) != 0)
+                lv_label_set_text(b->lbl, buf);
+            if (b->obj) {
+                uint32_t c = on ? b->on_color : b->off_color;
+                if (lv_color_to32(lv_obj_get_style_bg_color(b->obj, 0)) != c)
+                    lv_obj_set_style_bg_color(b->obj, lv_color_hex(c), 0);
+            }
+            continue;
+        }
+        bool ok = false;
+        double num = cl_sensor_num(b->sensor, tm, &ok);
+        if (b->kind == 0 || b->kind == 2) {
+            if (!b->lbl && b->kind == 0) continue;
+            if (b->kind == 0) {
+                cl_sensor_text(b->sensor, b->fmt, tm, buf, sizeof(buf));
+            } else {
+                cl_sensor_text(b->sensor, b->fmt, tm, buf, sizeof(buf));
+                if (b->bar && ok) {
+                    int v = (int)lround(num);
+                    if (v < b->min) v = b->min;
+                    if (v > b->max) v = b->max;
+                    if (lv_bar_get_value(b->bar) != v)
+                        lv_bar_set_value(b->bar, v, LV_ANIM_OFF);
+                    uint32_t c = cl_thr_color(b, num);
+                    if (lv_color_to32(lv_obj_get_style_bg_color(b->bar,
+                            LV_PART_INDICATOR)) != c)
+                        lv_obj_set_style_bg_color(b->bar, lv_color_hex(c),
+                                                  LV_PART_INDICATOR);
+                }
+            }
+            if (b->lbl) {
+                if (strcmp(lv_label_get_text(b->lbl), buf) != 0)
+                    lv_label_set_text(b->lbl, buf);
+                if (ok) {
+                    uint32_t c = cl_thr_color(b, num);
+                    if (lv_color_to32(lv_obj_get_style_text_color(b->lbl, 0)) != c)
+                        lv_obj_set_style_text_color(b->lbl, lv_color_hex(c), 0);
+                }
+            }
+        } else if (b->kind == 1) {
+            if (!b->lbl) continue;
             bool on = cl_status_on(b->source, tm);
             const char *txt = on ? (b->on_text ? b->on_text : "ВКЛ")
                                  : (b->off_text ? b->off_text : "ВЫКЛ");
@@ -390,9 +528,24 @@ static void cl_update(cl_ctx_t *ctx)
             if (lv_color_to32(lv_obj_get_style_text_color(b->lbl, 0)) !=
                 lv_color_to32(c))
                 lv_obj_set_style_text_color(b->lbl, c, 0);
+            if (strcmp(lv_label_get_text(b->lbl), buf) != 0)
+                lv_label_set_text(b->lbl, buf);
+        } else if (b->kind == 3) {
+            if (!b->chart || !b->series || !ok) continue;
+            int v = (int)lround(num);
+            if (v < b->min) v = b->min;
+            if (v > b->max) v = b->max;
+            lv_chart_set_next_value(b->chart, b->series, v);
         }
-        if (strcmp(lv_label_get_text(b->lbl), buf) != 0)
-            lv_label_set_text(b->lbl, buf);
+    }
+
+    for (int i = 0; i < ctx->nvis; i++) {
+        cl_vis_t *v = &ctx->vis[i];
+        if (!v->obj) continue;
+        bool show = cl_vis_ok(v, tm);
+        bool hidden = lv_obj_has_flag(v->obj, LV_OBJ_FLAG_HIDDEN);
+        if (show && hidden) lv_obj_clear_flag(v->obj, LV_OBJ_FLAG_HIDDEN);
+        if (!show && !hidden) lv_obj_add_flag(v->obj, LV_OBJ_FLAG_HIDDEN);
     }
 }
 
@@ -416,20 +569,22 @@ static void cl_confirm_cancel(lv_event_t *e)
 
 static void cl_confirm_ok(lv_event_t *e)
 {
-    int ch = (int)(intptr_t)lv_event_get_user_data(e);
-    char cmd[96];
-    snprintf(cmd, sizeof(cmd),
-             "{\"cmd\":\"actuator_test\",\"channel\":%d,\"ms\":3000}", ch);
-    if (hmi_can_enqueue_cmd(cmd) == ESP_OK)
-        cl_toast("Тест канала запущен (3 с)", true);
-    else
-        cl_toast("CAN занят — тест не отправлен", false);
+    (void)e;
+    if (s_pending_cmd[0]) {
+        bool ok = hmi_can_enqueue_cmd(s_pending_cmd) == ESP_OK;
+        cl_toast(ok ? s_pending_msg : "CAN занят", ok);
+        s_pending_cmd[0] = '\0';
+    }
     cl_confirm_close();
 }
 
-static void cl_actuator_confirm(int ch, const char *name)
+/* Общее подтверждение опасной команды. */
+static void cl_confirm_show(const char *cmd, const char *title,
+                            const char *sub, const char *yes_text)
 {
     cl_confirm_close();
+    snprintf(s_pending_cmd, sizeof(s_pending_cmd), "%s", cmd ? cmd : "");
+
     lv_obj_t *top = lv_layer_top();
     s_confirm = lv_obj_create(top);
     lv_obj_set_size(s_confirm, 460, 196);
@@ -446,15 +601,15 @@ static void cl_actuator_confirm(int ch, const char *name)
                           LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
 
     lv_obj_t *t = lv_label_create(s_confirm);
-    lv_label_set_text(t, "ПРОВЕРКА ИСПОЛНИТЕЛЯ");
+    lv_label_set_text(t, title ? title : "ПОДТВЕРДИТЕ КОМАНДУ");
     lv_obj_set_style_text_font(t, &cyr_18, 0);
     lv_obj_set_style_text_color(t, lv_color_hex(UI_NEON_CYAN), 0);
     lv_obj_t *n = lv_label_create(s_confirm);
-    lv_label_set_text(n, name && name[0] ? name : "канал");
+    lv_label_set_text(n, sub && sub[0] ? sub : "команда");
     lv_obj_set_style_text_font(n, &cyr_16, 0);
     lv_obj_set_style_text_color(n, lv_color_hex(UI_WHITE), 0);
     lv_obj_t *t2 = lv_label_create(s_confirm);
-    lv_label_set_text(t2, "Тест 3 секунды. Убедитесь, что это безопасно.");
+    lv_label_set_text(t2, "Проверьте, что это безопасно.");
     lv_obj_set_style_text_font(t2, &cyr_12, 0);
     lv_obj_set_style_text_color(t2, lv_color_hex(UI_MUTED_BLUE), 0);
 
@@ -483,12 +638,32 @@ static void cl_actuator_confirm(int ch, const char *name)
     lv_obj_set_flex_grow(yes, 1);
     lv_obj_set_height(yes, 44);
     lv_obj_set_style_bg_color(yes, lv_color_hex(UI_NEON_BLUE), 0);
-    lv_obj_add_event_cb(yes, cl_confirm_ok, LV_EVENT_CLICKED,
-                        (void *)(intptr_t)ch);
+    lv_obj_add_event_cb(yes, cl_confirm_ok, LV_EVENT_CLICKED, NULL);
     lv_obj_t *yl = lv_label_create(yes);
-    lv_label_set_text(yl, "ТЕСТ");
+    lv_label_set_text(yl, yes_text && yes_text[0] ? yes_text : "ВЫПОЛНИТЬ");
     lv_obj_set_style_text_font(yl, &cyr_14, 0);
     lv_obj_center(yl);
+}
+
+static void cl_send_or_confirm(cJSON *L, const char *cmd, const char *msg)
+{
+    if (cl_bool(L, "confirm", false)) {
+        snprintf(s_pending_msg, sizeof(s_pending_msg), "%s", msg ? msg : "Команда");
+        cl_confirm_show(cmd, "ПОДТВЕРДИТЕ КОМАНДУ", msg, "ВЫПОЛНИТЬ");
+    } else {
+        bool ok = hmi_can_enqueue_cmd(cmd) == ESP_OK;
+        cl_toast(ok ? msg : "CAN занят", ok);
+    }
+}
+
+static void cl_actuator_confirm(int ch, const char *name)
+{
+    char cmd[96];
+    snprintf(cmd, sizeof(cmd),
+             "{\"cmd\":\"actuator_test\",\"channel\":%d,\"ms\":3000}", ch);
+    snprintf(s_pending_msg, sizeof(s_pending_msg), "Тест канала запущен (3 с)");
+    cl_confirm_show(cmd, "ПРОВЕРКА ИСПОЛНИТЕЛЯ",
+                    name && name[0] ? name : "канал", "ТЕСТ");
 }
 
 static void cl_actuator_cb(lv_event_t *e)
@@ -512,38 +687,50 @@ static void cl_button_cb(lv_event_t *e)
     if (!L) return;
     const char *act = cl_str(L, "action", "");
     int mode = cl_num(L, "mode", -1);
+    char cmd[192];
+    char msg[96];
 
     if (!strcmp(act, "start")) {
-        char cmd[96];
         const char *key = cl_mode_key(mode >= 0 ? mode : s_cur_mode_hint);
         snprintf(cmd, sizeof(cmd), "{\"cmd\":\"start\",\"mode\":\"%s\"}", key);
-        bool ok = hmi_can_enqueue_cmd(cmd) == ESP_OK;
-        cl_toast(ok ? "Пуск отправлен" : "CAN занят", ok);
+        cl_send_or_confirm(L, cmd, "Пуск режима");
     } else if (!strcmp(act, "stop")) {
-        bool ok = hmi_can_enqueue_cmd("{\"cmd\":\"stop\"}") == ESP_OK;
-        cl_toast(ok ? "Стоп отправлен" : "CAN занят", ok);
+        cl_send_or_confirm(L, "{\"cmd\":\"stop\"}", "Стоп");
     } else if (!strcmp(act, "power")) {
-        char cmd[64];
         int v = cl_num(L, "value", 0);
         snprintf(cmd, sizeof(cmd), "{\"cmd\":\"power\",\"value\":%d}", v);
-        bool ok = hmi_can_enqueue_cmd(cmd) == ESP_OK;
-        char msg[48];
         snprintf(msg, sizeof(msg), "Мощность %d%%", v);
-        cl_toast(ok ? msg : "CAN занят", ok);
+        cl_send_or_confirm(L, cmd, msg);
     } else if (!strcmp(act, "setpoint")) {
-        char cmd[128];
         int m = mode >= 0 ? mode : s_cur_mode_hint;
         int field = cl_num(L, "field", 0);
         double value = cl_dnum(L, "value", 0.0);
         snprintf(cmd, sizeof(cmd),
                  "{\"cmd\":\"mode_settings_set\",\"mode\":%d,\"field\":%d,\"value\":%.3f}",
                  m, field, value);
-        bool ok = hmi_can_enqueue_cmd(cmd) == ESP_OK;
-        char msg[64];
         snprintf(msg, sizeof(msg), "Уставка: %.3g", value);
-        cl_toast(ok ? msg : "CAN занят", ok);
+        cl_send_or_confirm(L, cmd, msg);
+    } else if (!strcmp(act, "reset_mode")) {
+        int m = mode >= 0 ? mode : s_cur_mode_hint;
+        snprintf(cmd, sizeof(cmd),
+                 "{\"cmd\":\"mode_settings_reset\",\"mode\":%d}", m);
+        cl_send_or_confirm(L, cmd, "Сброс уставок режима");
+    } else if (!strcmp(act, "safety_reset")) {
+        cl_send_or_confirm(L, "{\"cmd\":\"safety_reset\"}", "Сброс аварий");
+    } else if (!strcmp(act, "overflow_reset")) {
+        cl_send_or_confirm(L, "{\"cmd\":\"overflow_reset\"}", "Сброс переполнения");
+    } else if (!strcmp(act, "boost_start")) {
+        cl_send_or_confirm(L, "{\"cmd\":\"boost\",\"action\":\"start\"}", "Разгон: старт");
+    } else if (!strcmp(act, "boost_stop")) {
+        cl_send_or_confirm(L, "{\"cmd\":\"boost\",\"action\":\"stop\"}", "Разгон: стоп");
+    } else if (!strcmp(act, "pid_autotune_start")) {
+        cl_send_or_confirm(L, "{\"cmd\":\"pid_autotune_start\"}", "PID автотюн: старт");
+    } else if (!strcmp(act, "pid_autotune_stop")) {
+        cl_send_or_confirm(L, "{\"cmd\":\"pid_autotune_stop\"}", "PID автотюн: стоп");
     } else if (!strcmp(act, "mode")) {
         if (mode >= 0) ui_state_mode_select(mode);
+    } else if (!strcmp(act, "back")) {
+        ui_nav_back();
     } else if (!strcmp(act, "screen")) {
         const char *target = cl_str(L, "target", "");
         if (!strncmp(target, "gen:", 4)) {
@@ -555,6 +742,8 @@ static void cl_button_cb(lv_event_t *e)
         } else if (target[0]) {
             ui_custom_layout_open(target, s_cur_mode_hint);
         }
+    } else {
+        cl_toast("Действие не поддержано", false);
     }
 }
 
@@ -609,9 +798,202 @@ static void cl_delete_cb(lv_event_t *e)
     cl_ctx_t *ctx = (cl_ctx_t *)lv_event_get_user_data(e);
     if (!ctx) return;
     cl_confirm_close();
+    if (s_input) { lv_obj_del(s_input); s_input = NULL; }
     if (ctx->timer) { lv_timer_del(ctx->timer); ctx->timer = NULL; }
     if (ctx->json) { cJSON_Delete(ctx->json); ctx->json = NULL; }
     free(ctx);
+}
+
+static void cl_parse_vis(cl_ctx_t *ctx, lv_obj_t *o, cJSON *L)
+{
+    cJSON *c = cJSON_GetObjectItemCaseSensitive(L, "show_if");
+    if (!cJSON_IsObject(c) || ctx->nvis >= CL_MAX_VIS) return;
+    const char *kind = cl_str(c, "kind", "");
+    if (!kind[0]) return;
+    cl_vis_t *v = &ctx->vis[ctx->nvis++];
+    v->obj = o;
+    v->kind = kind;
+    v->id = cl_str(c, "id", "");
+    const char *op = cl_str(c, "op", ">");
+    v->op = !strcmp(op, "<") ? 1 : !strcmp(op, ">=") ? 2 :
+            !strcmp(op, "<=") ? 3 : 0;
+    v->value = cl_dnum(c, "value", 0);
+    v->on = cl_bool(c, "on", true);
+}
+
+/* --------------------------------------------------------- slider/input */
+
+static void cl_slider_cb(lv_event_t *e)
+{
+    lv_event_code_t code = lv_event_get_code(e);
+    if (code != LV_EVENT_RELEASED && code != LV_EVENT_VALUE_CHANGED) return;
+    cJSON *L = (cJSON *)lv_event_get_user_data(e);
+    lv_obj_t *s = lv_event_get_target(e);
+    if (!L || !s) return;
+
+    double lo = cl_dnum(L, "min", 0);
+    double hi = cl_dnum(L, "max", 100);
+    int scale = (hi - lo) <= 200 ? 10 : 1;
+    double v = lv_slider_get_value(s) / (double)scale;
+
+    lv_obj_t *lbl = (lv_obj_t *)lv_obj_get_user_data(s);
+    if (lbl) {
+        char b[32];
+        if (scale == 10) snprintf(b, sizeof(b), "%.1f", v);
+        else snprintf(b, sizeof(b), "%.0f", v);
+        lv_label_set_text(lbl, b);
+    }
+    if (code != LV_EVENT_RELEASED) return;
+
+    char cmd[192], msg[96];
+    int mode = cl_num(L, "mode", -1);
+    if (!strcmp(cl_str(L, "action", "power"), "power")) {
+        snprintf(cmd, sizeof(cmd), "{\"cmd\":\"power\",\"value\":%d}",
+                 (int)lround(v));
+        snprintf(msg, sizeof(msg), "Мощность %d%%", (int)lround(v));
+    } else {
+        int m = mode >= 0 ? mode : s_cur_mode_hint;
+        int field = cl_num(L, "field", 0);
+        snprintf(cmd, sizeof(cmd),
+                 "{\"cmd\":\"mode_settings_set\",\"mode\":%d,\"field\":%d,\"value\":%.3f}",
+                 m, field, v);
+        snprintf(msg, sizeof(msg), "Уставка: %.3g", v);
+    }
+    cl_send_or_confirm(L, cmd, msg);
+}
+
+static lv_obj_t *s_input_ta;
+static lv_obj_t *s_input_lbl;
+static cJSON *s_input_L;
+
+static void cl_input_close(void)
+{
+    if (s_input) { lv_obj_del(s_input); s_input = NULL; }
+    s_input_ta = NULL;
+    s_input_lbl = NULL;
+    s_input_L = NULL;
+}
+
+static void cl_input_cancel(lv_event_t *e)
+{
+    (void)e;
+    cl_input_close();
+}
+
+static void cl_input_ok(lv_event_t *e)
+{
+    (void)e;
+    if (!s_input_L || !s_input_ta) return;
+    cJSON *L = s_input_L;
+    double lo = cl_dnum(L, "min", 0);
+    double hi = cl_dnum(L, "max", 100);
+    double v = strtod(lv_textarea_get_text(s_input_ta), NULL);
+    if (v < lo) v = lo;
+    if (v > hi) v = hi;
+    cJSON_ReplaceItemInObjectCaseSensitive(L, "value", cJSON_CreateNumber(v));
+    if (s_input_lbl) {
+        char b[32];
+        snprintf(b, sizeof(b), "%.3g", v);
+        lv_label_set_text(s_input_lbl, b);
+    }
+    cl_input_close();
+
+    char cmd[192], msg[96];
+    if (!strcmp(cl_str(L, "action", "power"), "power")) {
+        snprintf(cmd, sizeof(cmd), "{\"cmd\":\"power\",\"value\":%d}",
+                 (int)lround(v));
+        snprintf(msg, sizeof(msg), "Мощность %d%%", (int)lround(v));
+    } else {
+        int m = cl_num(L, "mode", -1);
+        if (m < 0) m = s_cur_mode_hint;
+        int field = cl_num(L, "field", 0);
+        snprintf(cmd, sizeof(cmd),
+                 "{\"cmd\":\"mode_settings_set\",\"mode\":%d,\"field\":%d,\"value\":%.3f}",
+                 m, field, v);
+        snprintf(msg, sizeof(msg), "Уставка: %.3g", v);
+    }
+    cl_send_or_confirm(L, cmd, msg);
+}
+
+static void cl_input_open(cJSON *L)
+{
+    cl_input_close();
+    s_input_L = L;
+    lv_obj_t *top = lv_layer_top();
+    s_input = lv_obj_create(top);
+    lv_obj_set_size(s_input, 520, 380);
+    lv_obj_center(s_input);
+    lv_obj_set_style_bg_color(s_input, lv_color_hex(UI_HMI_PANEL_BG), 0);
+    lv_obj_set_style_border_color(s_input, lv_color_hex(UI_NEON_BLUE), 0);
+    lv_obj_set_style_border_width(s_input, 2, 0);
+    lv_obj_set_style_radius(s_input, 14, 0);
+    lv_obj_set_style_pad_all(s_input, 12, 0);
+    lv_obj_set_style_pad_gap(s_input, 8, 0);
+    lv_obj_clear_flag(s_input, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_flex_flow(s_input, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(s_input, LV_FLEX_ALIGN_START,
+                          LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+
+    lv_obj_t *t = lv_label_create(s_input);
+    lv_label_set_text(t, cl_str(L, "label", "ВВОД ЗНАЧЕНИЯ"));
+    lv_obj_set_style_text_font(t, &cyr_16, 0);
+    lv_obj_set_style_text_color(t, lv_color_hex(UI_NEON_CYAN), 0);
+
+    s_input_ta = lv_textarea_create(s_input);
+    lv_obj_set_size(s_input_ta, LV_PCT(100), 48);
+    lv_textarea_set_one_line(s_input_ta, true);
+    lv_textarea_set_accepted_chars(s_input_ta, "0123456789.-");
+    char init[32];
+    snprintf(init, sizeof(init), "%.3g", cl_dnum(L, "value", 0));
+    lv_textarea_set_text(s_input_ta, init);
+    lv_obj_set_style_text_font(s_input_ta, &cyr_18, 0);
+
+    lv_obj_t *kb = lv_keyboard_create(s_input);
+    lv_obj_set_size(kb, 496, 170);
+    lv_keyboard_set_mode(kb, LV_KEYBOARD_MODE_NUMBER);
+    lv_keyboard_set_textarea(kb, s_input_ta);
+
+    lv_obj_t *row = lv_obj_create(s_input);
+    lv_obj_set_size(row, LV_PCT(100), 44);
+    lv_obj_set_style_bg_opa(row, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(row, 0, 0);
+    lv_obj_set_style_pad_all(row, 0, 0);
+    lv_obj_set_style_pad_gap(row, 10, 0);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
+
+    lv_obj_t *no = lv_btn_create(row);
+    lv_obj_set_flex_grow(no, 1);
+    lv_obj_set_height(no, 40);
+    lv_obj_set_style_bg_color(no, lv_color_hex(UI_HMI_PANEL_BG), 0);
+    lv_obj_set_style_border_color(no, lv_color_hex(UI_HMI_BORDER), 0);
+    lv_obj_set_style_border_width(no, 1, 0);
+    lv_obj_add_event_cb(no, cl_input_cancel, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *nl = lv_label_create(no);
+    lv_label_set_text(nl, "ОТМЕНА");
+    lv_obj_set_style_text_font(nl, &cyr_14, 0);
+    lv_obj_center(nl);
+
+    lv_obj_t *yes = lv_btn_create(row);
+    lv_obj_set_flex_grow(yes, 1);
+    lv_obj_set_height(yes, 40);
+    lv_obj_set_style_bg_color(yes, lv_color_hex(UI_NEON_BLUE), 0);
+    lv_obj_add_event_cb(yes, cl_input_ok, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *yl = lv_label_create(yes);
+    lv_label_set_text(yl, "ОТПРАВИТЬ");
+    lv_obj_set_style_text_font(yl, &cyr_14, 0);
+    lv_obj_center(yl);
+}
+
+static void cl_input_cb(lv_event_t *e)
+{
+    cJSON *L = (cJSON *)lv_event_get_user_data(e);
+    lv_obj_t *o = lv_event_get_target(e);
+    lv_obj_t *lbl = o ? (lv_obj_t *)lv_obj_get_user_data(o) : NULL;
+    if (L) {
+        cl_input_open(L);
+        s_input_lbl = lbl;
+    }
 }
 
 lv_obj_t *ui_custom_layout_create_named(const char *name, int mode)
@@ -659,6 +1041,8 @@ lv_obj_t *ui_custom_layout_create_named(const char *name, int mode)
         if (!cJSON_IsObject(L)) continue;
         const char *type = cl_str(L, "type", "");
         lv_obj_t *o = cl_layer(scr, L);
+        if (cl_bool(L, "hidden", false)) { lv_obj_del(o); continue; }
+        cl_parse_vis(ctx, o, L);
 
         if (!strcmp(type, "image")) {
             const char *asset = cl_str(L, "asset", "");
@@ -708,6 +1092,7 @@ lv_obj_t *ui_custom_layout_create_named(const char *name, int mode)
             if (ctx->nbinds < CL_MAX_BINDS) {
                 cl_bind_t *b = &ctx->binds[ctx->nbinds++];
                 b->lbl = l; b->sensor = sid; b->fmt = fmt; b->kind = 0;
+                cl_bind_thresholds(b, L, UI_WHITE);
             }
         } else if (!strcmp(type, "status")) {
             const char *src = cl_str(L, "source", "link");
@@ -778,15 +1163,203 @@ lv_obj_t *ui_custom_layout_create_named(const char *name, int mode)
             else
                 lv_obj_add_event_cb(b, cl_button_cb, LV_EVENT_CLICKED, L);
         } else if (!strcmp(type, "text")) {
-            lv_obj_t *l = cl_text_in(o, cl_str(L, "text", ""), cl_font(cl_num(L, "font", 16)),
-                                     cl_color(cl_str(L, "color", "#E6EEF8"), UI_WHITE),
-                                     cl_str(L, "align", "left"), 0);
+            lv_obj_t *l = lv_label_create(o);
+            lv_label_set_text(l, cl_str(L, "text", ""));
+            lv_obj_set_style_text_font(l, cl_font(cl_num(L, "font", 16)), 0);
+            lv_obj_set_style_text_color(l,
+                cl_color(cl_str(L, "color", "#E6EEF8"), UI_WHITE), 0);
             lv_obj_set_style_text_opa(l, cl_opa(L, "text_opacity", 100), 0);
+            const char *align = cl_str(L, "align", "left");
+            lv_obj_set_style_text_align(l,
+                !strcmp(align, "left") ? LV_TEXT_ALIGN_LEFT :
+                !strcmp(align, "right") ? LV_TEXT_ALIGN_RIGHT :
+                                          LV_TEXT_ALIGN_CENTER, 0);
+            const char *wrap = cl_str(L, "wrap", "clip");
+            lv_label_set_long_mode(l,
+                !strcmp(wrap, "wrap") ? LV_LABEL_LONG_WRAP :
+                !strcmp(wrap, "dots") ? LV_LABEL_LONG_DOT :
+                                        LV_LABEL_LONG_CLIP);
+            lv_obj_set_width(l, LV_PCT(100));
+            lv_obj_set_height(l, LV_PCT(100));
+            int ls = cl_num(L, "line_space", 0);
+            if (ls) lv_obj_set_style_text_line_space(l, ls, 0);
+            const char *va = cl_str(L, "valign", "middle");
+            lv_obj_align(l,
+                !strcmp(va, "top") ? LV_ALIGN_TOP_LEFT :
+                !strcmp(va, "bottom") ? LV_ALIGN_BOTTOM_LEFT :
+                                        LV_ALIGN_LEFT_MID, 0, 0);
         } else if (!strcmp(type, "rect")) {
             lv_obj_set_style_bg_color(o, cl_color(cl_str(L, "color", "#121D2A"),
                                                   UI_HMI_PANEL_BG), 0);
             lv_obj_set_style_bg_opa(o, cl_opa(L, "bg_opacity", 100), 0);
             lv_obj_set_style_radius(o, cl_radius(L, 0), 0);
+            int bw = cl_num(L, "border_width", 0);
+            if (bw > 0) {
+                lv_obj_set_style_border_width(o, bw, 0);
+                lv_obj_set_style_border_color(o,
+                    cl_color(cl_str(L, "border_color", "#223247"), UI_HMI_BORDER), 0);
+            }
+        } else if (!strcmp(type, "bar")) {
+            const char *sid = cl_str(L, "sensor", "lv");
+            int lo = cl_num(L, "min", 0);
+            int hi = cl_num(L, "max", 100);
+            if (hi <= lo) hi = lo + 1;
+            lv_obj_t *bar = lv_bar_create(o);
+            lv_obj_set_size(bar, LV_PCT(100), LV_PCT(100));
+            lv_bar_set_range(bar, lo, hi);
+            lv_bar_set_value(bar, lo, LV_ANIM_OFF);
+            lv_obj_set_style_bg_color(bar,
+                cl_color(cl_str(L, "bg_color", "#121D2A"), UI_HMI_PANEL_BG),
+                LV_PART_MAIN);
+            lv_obj_set_style_bg_opa(bar, cl_opa(L, "bg_opacity", 100),
+                                    LV_PART_MAIN);
+            lv_obj_set_style_bg_color(bar,
+                cl_color(cl_str(L, "color", "#1E90FF"), UI_NEON_BLUE),
+                LV_PART_INDICATOR);
+            lv_obj_set_style_radius(bar, cl_radius(L, 10), LV_PART_MAIN);
+            lv_obj_set_style_radius(bar, cl_radius(L, 10), LV_PART_INDICATOR);
+            lv_obj_set_style_border_width(bar, 0, 0);
+            lv_obj_set_style_pad_all(bar, 0, 0);
+            lv_obj_clear_flag(bar, LV_OBJ_FLAG_SCROLLABLE |
+                                   LV_OBJ_FLAG_CLICKABLE);
+
+            const char *cap = cl_str(L, "label", "");
+            lv_obj_t *val = NULL;
+            if (cap[0]) {
+                lv_obj_t *c = lv_label_create(o);
+                lv_label_set_text(c, cap);
+                lv_obj_set_style_text_font(c, &cyr_12, 0);
+                lv_obj_set_style_text_color(c, lv_color_hex(UI_MUTED_BLUE), 0);
+                lv_obj_align(c, LV_ALIGN_TOP_LEFT, 8, 3);
+            }
+            if (cl_bool(L, "show_value", true)) {
+                val = lv_label_create(o);
+                lv_label_set_text(val, "—");
+                lv_obj_set_style_text_font(val, cl_font(cl_num(L, "font", 14)), 0);
+                lv_obj_set_style_text_color(val,
+                    cl_color(cl_str(L, "color", "#FFFFFF"), UI_WHITE), 0);
+                lv_obj_align(val, LV_ALIGN_RIGHT_MID, -8, 0);
+            }
+            if (ctx->nbinds < CL_MAX_BINDS) {
+                cl_bind_t *b = &ctx->binds[ctx->nbinds++];
+                b->kind = 2; b->bar = bar; b->lbl = val;
+                b->sensor = sid; b->fmt = cl_str(L, "format", "%.0f");
+                b->min = lo; b->max = hi;
+                cl_bind_thresholds(b, L, UI_WHITE);
+            }
+        } else if (!strcmp(type, "chart")) {
+            const char *sid = cl_str(L, "sensor", "tc");
+            int lo = cl_num(L, "min", 0);
+            int hi = cl_num(L, "max", 100);
+            if (hi <= lo) hi = lo + 1;
+            int points = cl_num(L, "points", 60);
+            if (points < 10) points = 10;
+            if (points > 120) points = 120;
+            lv_obj_t *ch = lv_chart_create(o);
+            lv_obj_set_size(ch, LV_PCT(100), LV_PCT(100));
+            lv_chart_set_type(ch, LV_CHART_TYPE_LINE);
+            lv_chart_set_point_count(ch, (uint16_t)points);
+            lv_chart_set_range(ch, LV_CHART_AXIS_PRIMARY_Y, lo, hi);
+            lv_chart_set_div_line_count(ch, 0, 0);
+            lv_obj_set_style_bg_color(ch,
+                cl_color(cl_str(L, "bg_color", "#0B1118"), UI_HMI_BG_DEEP), 0);
+            lv_obj_set_style_bg_opa(ch, cl_opa(L, "bg_opacity", 100), 0);
+            lv_obj_set_style_border_width(ch, 0, 0);
+            lv_obj_set_style_radius(ch, cl_radius(L, 10), 0);
+            lv_obj_set_style_pad_all(ch, 2, 0);
+            lv_chart_series_t *ser = lv_chart_add_series(ch,
+                cl_color(cl_str(L, "color", "#22D3EE"), UI_NEON_CYAN),
+                LV_CHART_AXIS_PRIMARY_Y);
+            for (int k = 0; k < points; k++)
+                lv_chart_set_next_value(ch, ser, lo);
+            if (ctx->nbinds < CL_MAX_BINDS) {
+                cl_bind_t *b = &ctx->binds[ctx->nbinds++];
+                b->kind = 3; b->chart = ch; b->series = ser;
+                b->sensor = sid; b->min = lo; b->max = hi; b->points = points;
+            }
+        } else if (!strcmp(type, "alarm")) {
+            uint32_t on_c = cl_hex(cl_str(L, "color", "#7F1D1D"), 0x7F1D1D);
+            uint32_t off_c = cl_hex(cl_str(L, "normal_color", "#14532D"), 0x14532D);
+            lv_obj_set_style_bg_color(o, lv_color_hex(on_c), 0);
+            lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
+            lv_obj_set_style_radius(o, cl_radius(L, 10), 0);
+            lv_obj_t *l = lv_label_create(o);
+            lv_label_set_text(l, cl_str(L, "text", "АВАРИИ: {}"));
+            lv_obj_set_style_text_font(l, cl_font(cl_num(L, "font", 16)), 0);
+            lv_obj_set_style_text_color(l, lv_color_hex(UI_WHITE), 0);
+            lv_obj_center(l);
+            if (ctx->nbinds < CL_MAX_BINDS) {
+                cl_bind_t *b = &ctx->binds[ctx->nbinds++];
+                b->kind = 4; b->obj = o; b->lbl = l;
+                b->on_text = cl_str(L, "text", "АВАРИИ: {}");
+                b->off_text = cl_str(L, "normal_text", "Норма");
+                b->on_color = on_c; b->off_color = off_c;
+            }
+        } else if (!strcmp(type, "slider")) {
+            int lo = cl_num(L, "min", 0);
+            int hi = cl_num(L, "max", 100);
+            if (hi <= lo) hi = lo + 1;
+            int scale = (hi - lo) <= 200 ? 10 : 1;
+            int val0 = cl_num(L, "value", lo);
+            if (val0 < lo) val0 = lo;
+            if (val0 > hi) val0 = hi;
+            const char *cap = cl_str(L, "label", "");
+            if (cap[0]) {
+                lv_obj_t *c = lv_label_create(o);
+                lv_label_set_text(c, cap);
+                lv_obj_set_style_text_font(c, &cyr_12, 0);
+                lv_obj_set_style_text_color(c, lv_color_hex(UI_MUTED_BLUE), 0);
+                lv_obj_align(c, LV_ALIGN_TOP_LEFT, 0, 0);
+            }
+            lv_obj_t *s = lv_slider_create(o);
+            lv_obj_set_size(s, LV_PCT(100), 10);
+            lv_slider_set_range(s, lo * scale, hi * scale);
+            lv_slider_set_value(s, val0 * scale, LV_ANIM_OFF);
+            lv_obj_align(s, LV_ALIGN_CENTER, 0, 4);
+            lv_obj_set_style_bg_color(s, lv_color_hex(UI_HMI_BORDER),
+                                      LV_PART_MAIN);
+            lv_obj_set_style_bg_color(s,
+                cl_color(cl_str(L, "color", "#1E90FF"), UI_NEON_BLUE),
+                LV_PART_INDICATOR);
+            lv_obj_set_style_bg_color(s, lv_color_hex(UI_WHITE),
+                                      LV_PART_KNOB);
+            lv_obj_set_style_pad_all(s, 0, 0);
+            lv_obj_set_style_radius(s, LV_RADIUS_CIRCLE, LV_PART_MAIN);
+            lv_obj_t *v = lv_label_create(o);
+            lv_label_set_text_fmt(v, "%.1f", (double)val0);
+            lv_obj_set_style_text_font(v, &cyr_14, 0);
+            lv_obj_set_style_text_color(v, lv_color_hex(UI_WHITE), 0);
+            lv_obj_align(v, LV_ALIGN_BOTTOM_RIGHT, 0, 0);
+            lv_obj_set_user_data(s, v);
+            lv_obj_add_event_cb(s, cl_slider_cb, LV_EVENT_ALL, L);
+        } else if (!strcmp(type, "input")) {
+            lv_obj_set_style_bg_color(o,
+                cl_color(cl_str(L, "color", "#121D2A"), UI_HMI_PANEL_BG), 0);
+            lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
+            lv_obj_set_style_radius(o, cl_radius(L, 10), 0);
+            lv_obj_set_style_border_width(o, 1, 0);
+            lv_obj_set_style_border_color(o, lv_color_hex(UI_HMI_BORDER), 0);
+            lv_obj_t *l = lv_label_create(o);
+            char buf[32];
+            snprintf(buf, sizeof(buf), "%.3g", cl_dnum(L, "value", 0));
+            lv_label_set_text(l, buf);
+            lv_obj_set_style_text_font(l, &cyr_18, 0);
+            lv_obj_set_style_text_color(l, lv_color_hex(UI_WHITE), 0);
+            lv_obj_align(l, LV_ALIGN_LEFT_MID, 12, 2);
+            lv_obj_set_user_data(o, l);
+            lv_obj_t *pen = lv_label_create(o);
+            lv_label_set_text(pen, LV_SYMBOL_EDIT);
+            lv_obj_set_style_text_color(pen, lv_color_hex(UI_MUTED_BLUE), 0);
+            lv_obj_align(pen, LV_ALIGN_RIGHT_MID, -10, 0);
+            const char *cap = cl_str(L, "label", "");
+            if (cap[0]) {
+                lv_obj_t *c = lv_label_create(o);
+                lv_label_set_text(c, cap);
+                lv_obj_set_style_text_font(c, &cyr_12, 0);
+                lv_obj_set_style_text_color(c, lv_color_hex(UI_MUTED_BLUE), 0);
+                lv_obj_align(c, LV_ALIGN_BOTTOM_LEFT, 10, 0);
+            }
+            lv_obj_add_event_cb(o, cl_input_cb, LV_EVENT_CLICKED, L);
         }
     }
 
