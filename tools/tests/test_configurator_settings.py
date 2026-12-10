@@ -181,7 +181,8 @@ class TestI18n(unittest.TestCase):
     def test_every_gui_string_is_translated(self):
         missing = []
         for name in ("gui.py", "storage.py", "usb.py", "source_build.py",
-                     "release.py", "core.py"):
+                     "release.py", "core.py", "settings_file.py",
+                     "appupdate.py"):
             for text in _call_strings(PKG / name):
                 if not i18n.has_translation(text):
                     missing.append(f"{name}: {text}")
@@ -190,7 +191,8 @@ class TestI18n(unittest.TestCase):
     def test_usb_and_build_messages_are_translated(self):
         """Сообщения USB и сборки есть в словаре и переводятся на английский."""
         texts = []
-        for name in ("usb.py", "source_build.py", "release.py", "core.py"):
+        for name in ("usb.py", "source_build.py", "release.py", "core.py",
+                     "settings_file.py", "appupdate.py"):
             texts.extend(_call_strings(PKG / name))
         self.assertGreater(len(texts), 40)
         for text in texts:

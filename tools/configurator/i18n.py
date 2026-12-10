@@ -462,6 +462,31 @@ _EN: dict[str, str] = {
         "checksum mismatch: {name}",
     "в SHA256SUMS нет ни одного файла из архива":
         "SHA256SUMS lists no file from the archive",
+    # --- файл настроек, карта и обновление приложения ---
+    "пустой файл настроек": "the settings file is empty",
+    "файл настроек не JSON": "the settings file is not JSON",
+    "в файле настроек нужен объект JSON":
+        "the settings file needs a JSON object",
+    "поле schema должно быть числом": "the schema field must be a number",
+    "неизвестная версия файла настроек: {schema}":
+        "unknown settings file version: {schema}",
+    "раздел {section} повреждён": "section {section} is broken",
+    "файл не прочитан: {error}": "the file is not read: {error}",
+    "папка карты не найдена": "the card folder is not found",
+    "это не папка карты": "this is not a card folder",
+    "на карте нет {path}": "the card has no {path}",
+    "картинка не найдена: {name}": "image not found: {name}",
+    "поддерживаются PNG, BMP и GIF: {name}":
+        "only PNG, BMP and GIF are supported: {name}",
+    "ссылка на приложение не HTTPS": "the application link is not HTTPS",
+    "в релизе {tag} нет файла Automatika .exe":
+        "release {tag} has no Automatika .exe file",
+    "echo Не удалось заменить файл. Новый файл: \"%NEW%\"\r\n":
+        "echo Could not replace the file. The new file is: \"%NEW%\"\r\n",
+    "замена .exe доступна только на Windows":
+        "the .exe can be replaced on Windows only",
+    "приложение запущено из исходников: замена не нужна":
+        "the app runs from sources: no replacement is needed",
 }
 
 _TRANSLATIONS: dict[str, dict[str, str]] = {"en": _EN}

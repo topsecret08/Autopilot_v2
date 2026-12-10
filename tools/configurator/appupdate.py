@@ -14,6 +14,7 @@ from pathlib import Path
 
 from . import release
 from .core import DeviceError
+from .i18n import t
 from .version import APP_VERSION
 
 ASSET_SUFFIX = ".exe"
@@ -53,14 +54,14 @@ def pick_app_asset(release_data: dict) -> tuple[str, str, str]:
             continue
         url = str(asset.get("browser_download_url", ""))
         if not url.startswith("https://"):
-            raise DeviceError("ссылка на приложение не HTTPS")
+            raise DeviceError(t("ссылка на приложение не HTTPS"))
         score = 1
         if tag and tag.lower() in lower:
             score += 2
         candidates.append((score, name, url))
     if not candidates:
         raise DeviceError(
-            f"в релизе {tag or 'latest'} нет файла Automatika .exe")
+            t("в релизе {tag} нет файла Automatika .exe", tag=tag or "latest"))
     candidates.sort(key=lambda item: (-item[0], item[1]))
     _, name, url = candidates[0]
     return tag, name, url
@@ -101,8 +102,8 @@ def replace_script_text(current_exe: str | Path, new_exe: str | Path) -> str:
         'start "" "%OLD%"\r\n'
         "goto end\r\n"
         ":giveup\r\n"
-        f'echo Не удалось заменить файл. Новый файл: "%NEW%"\r\n'
-        "pause\r\n"
+        + t("echo Не удалось заменить файл. Новый файл: \"%NEW%\"\r\n")
+        + "pause\r\n"
         ":end\r\n"
         "del \"%~f0\" >nul 2>&1\r\n"
     )
@@ -118,9 +119,9 @@ def write_replace_script(current_exe: str | Path, new_exe: str | Path) -> Path:
 def apply_update(new_exe: str | Path) -> Path:
     """Запустить замену запущенного .exe после выхода приложения."""
     if sys.platform != "win32":
-        raise DeviceError("замена .exe доступна только на Windows")
+        raise DeviceError(t("замена .exe доступна только на Windows"))
     if not getattr(sys, "frozen", False):
-        raise DeviceError("приложение запущено из исходников: замена не нужна")
+        raise DeviceError(t("приложение запущено из исходников: замена не нужна"))
     current = Path(sys.executable)
     script = write_replace_script(current, new_exe)
     flags = 0
