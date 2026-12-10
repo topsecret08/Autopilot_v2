@@ -15,13 +15,17 @@ const app = {
   zoom: 1,
   cat: 'all',
   search: '',
+  layerFilter: '',
   undo: [],
   redo: [],
   dirty: false,
 };
 
 let appReady = false;
-const appImgCache = new Map();
+let appSaveTimer = null;
+const APP_AUTOSAVE = 'hmi.apparatus.autosave.v1';
+let appImgCache = new Map();
+let appPartDragId = null;
 
 function appParts() { return app.doc && Array.isArray(app.doc.parts) ? app.doc.parts : []; }
 function appPipes() { return app.doc && Array.isArray(app.doc.pipes) ? app.doc.pipes : []; }
@@ -69,6 +73,9 @@ function appRedo() {
 function appSetDoc(doc) {
   app.doc = doc || appNewDoc();
   app.doc.canvas = app.doc.canvas || { w: 800, h: 480, bg: 'transparent' };
+  app.doc.canvas.bg = app.doc.canvas.bg || 'transparent';
+  app.doc.canvas.w = app.doc.canvas.w || 800;
+  app.doc.canvas.h = app.doc.canvas.h || 480;
   app.doc.parts = Array.isArray(app.doc.parts) ? app.doc.parts : [];
   app.doc.pipes = Array.isArray(app.doc.pipes) ? app.doc.pipes : [];
   app.undo.length = 0; app.redo.length = 0;
@@ -87,8 +94,10 @@ function showView(name) {
   $('viewApparatus').classList.toggle('active', isApp);
   if (isApp) {
     if (!appReady) initApparatus();
+    document.title = (app.dirty ? '* ' : '') + 'HMI · Аппарат';
     setTimeout(fitAppZoom, 30);
   } else {
+    if (typeof updateTitle === 'function') updateTitle();
     renderAll();
   }
 }
@@ -108,10 +117,14 @@ function rotPoint(p, lx, ly) {
 }
 
 function partPort(p, side) {
-  if (side === 'n') return rotPoint(p, p.x + p.w / 2, p.y);
-  if (side === 's') return rotPoint(p, p.x + p.w / 2, p.y + p.h);
-  if (side === 'w') return rotPoint(p, p.x, p.y + p.h / 2);
-  return rotPoint(p, p.x + p.w, p.y + p.h / 2);
+  let lx, ly;
+  if (side === 'n') { lx = p.x + p.w / 2; ly = p.y; }
+  else if (side === 's') { lx = p.x + p.w / 2; ly = p.y + p.h; }
+  else if (side === 'w') { lx = p.x; ly = p.y + p.h / 2; }
+  else { lx = p.x + p.w; ly = p.y + p.h / 2; }
+  if (p.flipX) lx = p.x + p.w - (lx - p.x);
+  if (p.flipY) ly = p.y + p.h - (ly - p.y);
+  return rotPoint(p, lx, ly);
 }
 
 function sideDir(side) {
@@ -166,6 +179,17 @@ function pipePathD(pipe) {
   return 'M ' + pts.map(p => p.x.toFixed(1) + ' ' + p.y.toFixed(1)).join(' L ');
 }
 
+function pipeArrowPoints(pipe) {
+  const pts = pipePoints(pipe);
+  if (pts.length < 2) return null;
+  const a = pts[pts.length - 2], b = pts[pts.length - 1];
+  const ang = Math.atan2(b.y - a.y, b.x - a.x);
+  const size = Math.max(6, (pipe.width || 5) * 2.2);
+  const p1 = { x: b.x - Math.cos(ang - 0.45) * size, y: b.y - Math.sin(ang - 0.45) * size };
+  const p2 = { x: b.x - Math.cos(ang + 0.45) * size, y: b.y - Math.sin(ang + 0.45) * size };
+  return [b, p1, p2];
+}
+
 /* ---------------- библиотека ---------------- */
 
 async function loadParts() {
@@ -209,11 +233,27 @@ function renderLibrary() {
   for (const p of list) {
     const b = document.createElement('button');
     b.className = 'app-part-card';
-    b.title = p.label + ' · ' + p.w + '×' + p.h;
+    b.title = p.label + ' · ' + p.w + '×' + p.h +
+      ' — клик: добавить, двойной клик: заменить выбранную';
     b.innerHTML = '<img loading="lazy" src="/api/part?thumb=1&id=' +
       encodeURIComponent(p.id) + '" alt="">' +
       '<span>' + esc(p.label) + '</span>';
-    b.onclick = () => addPart(p.id);
+    b.draggable = true;
+    b.ondragstart = (ev) => {
+      appPartDragId = p.id;
+      ev.dataTransfer.effectAllowed = 'copy';
+      ev.dataTransfer.setData('text/plain', p.id);
+    };
+    let clickTimer = null;
+    b.onclick = () => {
+      if (clickTimer) clearTimeout(clickTimer);
+      clickTimer = setTimeout(() => { clickTimer = null; addPart(p.id); }, 180);
+    };
+    b.ondblclick = (ev) => {
+      ev.preventDefault();
+      if (clickTimer) { clearTimeout(clickTimer); clickTimer = null; }
+      replaceSelectedPart(p.id);
+    };
     grid.appendChild(b);
   }
   if (!list.length) grid.innerHTML = '<div class="hint-small">Ничего не найдено</div>';
@@ -261,6 +301,10 @@ function freeSpot(w, h) {
 }
 
 function addPart(partId) {
+  addPartAt(partId, null);
+}
+
+function addPartAt(partId, at) {
   const meta = (app.library.parts || []).find(p => p.id === partId);
   if (!meta) return;
   appPush();
@@ -268,14 +312,31 @@ function addPart(partId) {
   const k = Math.min(maxSide / Math.max(1, meta.w), maxSide / Math.max(1, meta.h), 1);
   const w = Math.max(24, Math.round(meta.w * k));
   const h = Math.max(24, Math.round(meta.h * k));
-  const spot = freeSpot(w, h);
+  const spot = at
+    ? { x: Math.round(at.x - w / 2), y: Math.round(at.y - h / 2) }
+    : freeSpot(w, h);
   const p = {
     id: 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
     partId, label: meta.label,
     x: spot.x, y: spot.y, w, h, rot: 0, opacity: 100,
+    flipX: false, flipY: false,
   };
   app.doc.parts.push(p);
   app.sel = p.id; app.selKind = 'part';
+  renderApp();
+  return p;
+}
+
+function replaceSelectedPart(partId) {
+  const p = appSelectedPart();
+  const meta = (app.library.parts || []).find(x => x.id === partId);
+  if (!p || !meta) return;
+  appPush();
+  p.partId = partId;
+  p.label = meta.label;
+  p.flipX = false;
+  p.flipY = false;
+  setStatus('Деталь заменена: ' + meta.label, 'ok');
   renderApp();
 }
 
@@ -344,6 +405,16 @@ function renderAppCanvasOnly() {
     path.setAttribute('stroke', pipe.color || '#9AA7B8');
     path.setAttribute('stroke-width', String(pipe.width || 4));
     svg.appendChild(path);
+    if (pipe.arrow !== false) {
+      const ar = pipeArrowPoints(pipe);
+      if (ar) {
+        const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+        poly.setAttribute('points', ar.map(p => p.x.toFixed(1) + ',' + p.y.toFixed(1)).join(' '));
+        poly.setAttribute('fill', pipe.color || '#9AA7B8');
+        poly.setAttribute('class', 'app-pipe-arrow');
+        svg.appendChild(poly);
+      }
+    }
   }
 
   for (const p of appParts()) {
@@ -355,7 +426,8 @@ function renderAppCanvasOnly() {
     el.style.width = p.w + 'px';
     el.style.height = p.h + 'px';
     el.style.opacity = (p.opacity == null ? 100 : p.opacity) / 100;
-    el.style.transform = 'rotate(' + (p.rot || 0) + 'deg)';
+    el.style.transform = 'rotate(' + (p.rot || 0) + 'deg)' +
+      (p.flipX ? ' scaleX(-1)' : '') + (p.flipY ? ' scaleY(-1)' : '');
     const img = document.createElement('img');
     img.src = '/api/part?id=' + encodeURIComponent(p.partId);
     img.alt = p.label || '';
@@ -403,11 +475,32 @@ function renderAppCanvasOnly() {
       selectApp('part', p.id);
       startMove(e, p);
     };
+    el.oncontextmenu = (ev) => {
+      ev.preventDefault();
+      selectApp('part', p.id);
+      showCtxMenu(ev.clientX, ev.clientY, [
+        { label: 'Копия', action: duplicateAppPart },
+        { label: 'Отразить ↔', action: () => { appPush(); p.flipX = !p.flipX; renderApp(); } },
+        { label: 'Отразить ↕', action: () => { appPush(); p.flipY = !p.flipY; renderApp(); } },
+        { sep: true },
+        { label: 'Удалить', danger: true, action: deleteAppSelection },
+      ]);
+    };
     cv.appendChild(el);
   }
 
   renderAppLayers();
   updateAppDirty();
+  scheduleAppAutosave();
+}
+
+function scheduleAppAutosave() {
+  if (!appReady) return;
+  if (appSaveTimer) clearTimeout(appSaveTimer);
+  appSaveTimer = setTimeout(() => {
+    appSaveTimer = null;
+    try { localStorage.setItem(APP_AUTOSAVE, JSON.stringify(app.doc)); } catch (e) { /* quota */ }
+  }, 700);
 }
 
 function renderApp() {
@@ -425,6 +518,10 @@ function renderAppLayers() {
     sub: 'P' + (i + 1) }));
   appPipes().forEach((p, i) => rows.push({ kind: 'pipe', id: p.id,
     title: 'Труба ' + (i + 1), sub: 'T' }));
+  const flt = (app.layerFilter || '').trim().toLowerCase();
+  const shown = flt ? rows.filter(r => r.title.toLowerCase().includes(flt)) : rows;
+  rows.length = 0;
+  rows.push(...shown);
   rows.reverse();
   for (const r of rows) {
     const li = document.createElement('li');
@@ -432,6 +529,26 @@ function renderAppLayers() {
     li.innerHTML = '<span class="t">' + r.sub + '</span>' +
       '<span class="n">' + esc(r.title) + '</span>';
     li.onclick = () => selectApp(r.kind, r.id);
+    li.oncontextmenu = (ev) => {
+      ev.preventDefault();
+      selectApp(r.kind, r.id);
+      if (r.kind === 'part') {
+        const p = appPartById(r.id);
+        showCtxMenu(ev.clientX, ev.clientY, [
+          { label: 'Копия', action: duplicateAppPart },
+          { label: 'Отразить ↔', action: () => { appPush(); p.flipX = !p.flipX; renderApp(); } },
+          { label: 'Отразить ↕', action: () => { appPush(); p.flipY = !p.flipY; renderApp(); } },
+          { label: 'Выше', action: () => moveAppPart(p, +1) },
+          { label: 'Ниже', action: () => moveAppPart(p, -1) },
+          { sep: true },
+          { label: 'Удалить', danger: true, action: deleteAppSelection },
+        ]);
+      } else {
+        showCtxMenu(ev.clientX, ev.clientY, [
+          { label: 'Удалить трубу', danger: true, action: deleteAppSelection },
+        ]);
+      }
+    };
     if (r.kind === 'part') {
       li.draggable = true;
       li.title = 'Перетащите, чтобы изменить порядок';
@@ -479,6 +596,8 @@ function updateAppDirty() {
   $('appSave').classList.toggle('primary', app.dirty);
   $('appUndo').disabled = app.undo.length === 0;
   $('appRedo').disabled = app.redo.length === 0;
+  if (document.body.classList.contains('apparatus-view'))
+    document.title = (app.dirty ? '* ' : '') + 'HMI · Аппарат';
 }
 
 /* ---------------- перемещение/ресайз ---------------- */
@@ -494,6 +613,15 @@ function startMove(e, p) {
   if (e.button !== 0) return;
   e.preventDefault();
   appPush();
+  if (e.altKey) {
+    const c = JSON.parse(JSON.stringify(p));
+    c.id = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+    app.doc.parts.push(c);
+    app.sel = c.id;
+    app.selKind = 'part';
+    p = c;
+    renderAppCanvasOnly();
+  }
   $('appCanvas').classList.add('dragging');
   appDrag = { mode: 'move', p, sx: e.clientX, sy: e.clientY, ox: p.x, oy: p.y };
   window.addEventListener('pointermove', appDragMove);
@@ -557,6 +685,7 @@ function appDragMove(e) {
     p.h = Math.round(h / 2) * 2;
   }
   renderAppCanvasOnly();
+  showCoords(p.x, p.y, p.w, p.h);
 }
 
 function appDragEnd() {
@@ -564,6 +693,8 @@ function appDragEnd() {
   window.removeEventListener('pointermove', appDragMove);
   $('appCanvas').classList.remove('dragging');
   renderApp();
+  const p = appSelectedPart();
+  if (p) showCoords(p.x, p.y, p.w, p.h);
 }
 
 /* ---------------- трубы ---------------- */
@@ -612,6 +743,7 @@ function addPipe(aId, aSide, bId, bSide) {
     to: { part: bId, side: sb },
     color: '#B8C4D6',
     width: 5,
+    arrow: true,
   };
   app.doc.pipes.push(pipe);
   app.pipeStart = null;
@@ -655,6 +787,10 @@ function renderAppInspector() {
       { min: -180, max: 180, step: 1 })));
     g.appendChild(rowRange('Прозрачность', part.opacity == null ? 100 : part.opacity,
       v => { part.opacity = v; renderAppCanvasOnly(); }));
+    g.appendChild(rowCheck('Отразить ↔', part.flipX === true,
+      v => { part.flipX = v; renderAppCanvasOnly(); }));
+    g.appendChild(rowCheck('Отразить ↕', part.flipY === true,
+      v => { part.flipY = v; renderAppCanvasOnly(); }));
     const ar = document.createElement('div');
     ar.className = 'actions-row';
     ar.appendChild(btn('Выше', () => moveAppPart(part, +1)));
@@ -689,6 +825,8 @@ function renderAppInspector() {
       { value: 'n', label: 'N' }, { value: 'e', label: 'E' },
       { value: 's', label: 'S' }, { value: 'w', label: 'W' },
     ], pipe.to.side, v => { pipe.to.side = v; renderAppCanvasOnly(); })));
+    g.appendChild(rowCheck('Стрелка потока', pipe.arrow !== false,
+      v => { pipe.arrow = v; renderAppCanvasOnly(); }));
     ins.appendChild(g);
     const act = group('Действия');
     act.appendChild(btn('Удалить трубу', deleteAppSelection, 'danger'));
@@ -744,6 +882,7 @@ function moveAppPart(p, dir) {
 /* ---------------- масштаб ---------------- */
 
 function applyAppZoom(z) {
+  z = clamp(z, 0.4, 3);
   app.zoom = z;
   $('appStage').style.transform = 'scale(' + z + ')';
   $('appStageBox').style.width = Math.round(800 * z) + 'px';
@@ -762,6 +901,17 @@ function fitAppZoom() {
   const h = wrap.clientHeight - 90;
   const z = Math.min(w / 800, h / 480, 1);
   applyAppZoom(Math.max(0.4, Math.round(z * 20) / 20));
+}
+
+function appZoomAt(clientX, clientY, z) {
+  const before = $('appCanvas').getBoundingClientRect();
+  const cx = (clientX - before.left) / app.zoom;
+  const cy = (clientY - before.top) / app.zoom;
+  applyAppZoom(z);
+  const after = $('appCanvas').getBoundingClientRect();
+  const wrap = document.querySelector('.app-stage-wrap');
+  wrap.scrollLeft += after.left + cx * app.zoom - clientX;
+  wrap.scrollTop += after.top + cy * app.zoom - clientY;
 }
 
 /* ---------------- сохранение/открытие ---------------- */
@@ -862,6 +1012,18 @@ async function flattenBlob() {
     ctx.moveTo(pts[0].x, pts[0].y);
     for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
     ctx.stroke();
+    if (pipe.arrow !== false) {
+      const ar = pipeArrowPoints(pipe);
+      if (ar) {
+        ctx.fillStyle = pipe.color || '#9AA7B8';
+        ctx.beginPath();
+        ctx.moveTo(ar[0].x, ar[0].y);
+        ctx.lineTo(ar[1].x, ar[1].y);
+        ctx.lineTo(ar[2].x, ar[2].y);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
   }
   for (const p of appParts()) {
     let img;
@@ -871,6 +1033,8 @@ async function flattenBlob() {
     const cx = p.x + p.w / 2, cy = p.y + p.h / 2;
     ctx.translate(cx, cy);
     ctx.rotate((p.rot || 0) * Math.PI / 180);
+    if (p.flipX) ctx.scale(-1, 1);
+    if (p.flipY) ctx.scale(1, -1);
     ctx.drawImage(img, -p.w / 2, -p.h / 2, p.w, p.h);
     ctx.restore();
   }
@@ -908,14 +1072,21 @@ async function insertAppGroup() {
     for (const p of appParts()) {
       let img;
       try { img = await partImage(p.partId); } catch (e) { continue; }
-      let base = used.get(p.partId);
+      let base = used.get(p.partId + (p.flipX || p.flipY ? '|flip' : ''));
+      let blob = null;
       if (!base) {
-        const blob = await fetch('/api/part?id=' + encodeURIComponent(p.partId))
-          .then(r => r.blob());
-        base = 'lib_' + sanitizeName(p.partId.replace('/', '_'));
+        if (p.flipX || p.flipY) {
+          blob = await partBlob(p);
+          base = 'libflip_' + p.id;
+        } else {
+          blob = await fetch('/api/part?id=' + encodeURIComponent(p.partId))
+            .then(r => r.blob());
+          base = 'lib_' + sanitizeName(p.partId.replace('/', '_'));
+        }
         const url = URL.createObjectURL(blob);
-        state.assets.set(base, { kind: 'png', blob, url, w: img.naturalWidth, h: img.naturalHeight });
-        used.set(p.partId, base);
+        state.assets.set(base, { kind: 'png', blob, url,
+          w: img.naturalWidth, h: img.naturalHeight });
+        used.set(p.partId + (p.flipX || p.flipY ? '|flip' : ''), base);
       }
       state.layout.layers.push({
         id: uid(), type: 'image', asset: 'assets/' + base + '.png',
@@ -954,7 +1125,7 @@ function pipeBBox(pipe) {
   const pts = pipePoints(pipe);
   if (!pts.length) return { x: 0, y: 0, w: 1, h: 1 };
   const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
-  const pad = Math.max(4, (pipe.width || 4) / 2 + 2);
+  const pad = Math.max(8, (pipe.width || 5) * 2.5 + 4);
   const x = Math.min(...xs) - pad, y = Math.min(...ys) - pad;
   return {
     x: Math.round(x), y: Math.round(y),
@@ -963,8 +1134,19 @@ function pipeBBox(pipe) {
   };
 }
 
-async function pipeBlob(pipe) {
-  const bb = pipeBBox(pipe);
+async function partBlob(p) {
+  const img = await partImage(p.partId);
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, img.naturalWidth || 1);
+  c.height = Math.max(1, img.naturalHeight || 1);
+  const ctx = c.getContext('2d');
+  ctx.translate(p.flipX ? c.width : 0, p.flipY ? c.height : 0);
+  ctx.scale(p.flipX ? -1 : 1, p.flipY ? -1 : 1);
+  ctx.drawImage(img, 0, 0, c.width, c.height);
+  return new Promise(res => c.toBlob(res, 'image/png'));
+}
+
+async function pipeBlob(pipe) {  const bb = pipeBBox(pipe);
   const c = document.createElement('canvas');
   c.width = bb.w; c.height = bb.h;
   const ctx = c.getContext('2d');
@@ -976,6 +1158,18 @@ async function pipeBlob(pipe) {
   ctx.moveTo(pts[0].x - bb.x, pts[0].y - bb.y);
   for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x - bb.x, pts[i].y - bb.y);
   ctx.stroke();
+  if (pipe.arrow !== false) {
+    const ar = pipeArrowPoints(pipe);
+    if (ar) {
+      ctx.fillStyle = pipe.color || '#9AA7B8';
+      ctx.beginPath();
+      ctx.moveTo(ar[0].x - bb.x, ar[0].y - bb.y);
+      ctx.lineTo(ar[1].x - bb.x, ar[1].y - bb.y);
+      ctx.lineTo(ar[2].x - bb.x, ar[2].y - bb.y);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
   return new Promise(res => c.toBlob(res, 'image/png'));
 }
 
@@ -984,6 +1178,11 @@ async function pipeBlob(pipe) {
 function initApparatus() {
   appReady = true;
   appSetDoc(appNewDoc());
+  try {
+    const saved = JSON.parse(localStorage.getItem(APP_AUTOSAVE) || 'null');
+    if (saved && Array.isArray(saved.parts) && saved.parts.length)
+      appSetDoc(saved);
+  } catch (e) { /* ignore */ }
   renderApp();
 
   $('viewScreens').onclick = () => showView('screens');
@@ -1016,6 +1215,50 @@ function initApparatus() {
     app.dirty = true;
     updateAppDirty();
   };
+  $('appLayerSearch').oninput = () => {
+    app.layerFilter = $('appLayerSearch').value;
+    renderAppLayers();
+  };
+  const acv = $('appCanvas');
+  acv.addEventListener('dragover', (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
+  acv.addEventListener('drop', (e) => {
+    e.preventDefault();
+    const id = appPartDragId || e.dataTransfer.getData('text/plain');
+    if (!id) return;
+    const pt = appPoint(e);
+    addPartAt(id, pt);
+    appPartDragId = null;
+  });
+  acv.addEventListener('pointermove', (e) => {
+    if (appDrag) return;
+    const p = appPoint(e);
+    showCoords(p.x, p.y);
+  });
+  acv.addEventListener('pointerleave', () => showCoords(null));
+  const appWrap = document.querySelector('.app-stage-wrap');
+  appWrap.addEventListener('wheel', (e) => {
+    if (!e.ctrlKey) return;
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.2 : 1 / 1.2;
+    appZoomAt(e.clientX, e.clientY, clamp(app.zoom * factor, 0.4, 3));
+  }, { passive: false });
+  appWrap.addEventListener('pointerdown', (e) => {
+    if (!(spaceDown || e.button === 1)) return;
+    e.preventDefault(); e.stopPropagation();
+    const sl = appWrap.scrollLeft, st = appWrap.scrollTop;
+    const sx = e.clientX, sy = e.clientY;
+    appWrap.classList.add('panning');
+    const move = (ev) => {
+      appWrap.scrollLeft = sl - (ev.clientX - sx);
+      appWrap.scrollTop = st - (ev.clientY - sy);
+    };
+    const up = () => {
+      appWrap.classList.remove('panning');
+      window.removeEventListener('pointermove', move);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up, { once: true });
+  }, true);
   $('appZoomBar').onclick = (e) => {
     const z = e.target.dataset.azoom;
     if (z) applyAppZoom(parseFloat(z));
@@ -1024,6 +1267,27 @@ function initApparatus() {
     if ($('apparatusMain').hidden) return;
     const t = e.target;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA')) return;
+    if (e.code === 'Space') {
+      spaceDown = true;
+      document.body.classList.add('space-pan');
+      e.preventDefault();
+      return;
+    }
+    if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (e.key === 'f' || e.key === 'F') { e.preventDefault(); fitAppZoom(); return; }
+      if (e.key === '1') { e.preventDefault(); applyAppZoom(1); return; }
+      if (e.key === '3') { e.preventDefault(); applyAppZoom(3); return; }
+      if (e.key === 'F1') { e.preventDefault(); $('helpModal').hidden = false; return; }
+      if (e.key === 'F2') {
+        const p = appSelectedPart();
+        if (p) {
+          e.preventDefault();
+          const v = prompt('Имя детали:', p.label || '');
+          if (v != null) { p.label = v.slice(0, 40); renderApp(); }
+        }
+        return;
+      }
+    }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
       e.preventDefault(); e.shiftKey ? appRedo() : appUndo(); return;
     }
@@ -1031,12 +1295,19 @@ function initApparatus() {
       e.preventDefault(); saveApp(); return;
     }
     if (e.key === 'Escape') {
+      closeCtxMenu();
       app.pipeStart = null; app.tool = 'select';
       $('appPipe').classList.remove('active');
       selectApp(null, null); return;
     }
     if (e.key === 'Delete' || e.key === 'Backspace') {
       e.preventDefault(); deleteAppSelection();
+    }
+  });
+  window.addEventListener('keyup', (e) => {
+    if (e.code === 'Space') {
+      spaceDown = false;
+      document.body.classList.remove('space-pan');
     }
   });
   window.addEventListener('resize', () => { if (!$('apparatusMain').hidden) fitAppZoom(); });
