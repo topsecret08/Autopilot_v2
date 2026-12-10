@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "name": "example",
+  "canvas": { "w": 800, "h": 480, "bg": "#0B1118" },
+  "layers": [
+    { "id": "t1", "type": "text", "text": "ДИСТИЛЛЯЦИЯ", "x": 24, "y": 14, "w": 260, "h": 28,
+      "rot": 0, "font": 18, "color": "#8FA3BF", "align": "left" },
+    { "id": "st1", "type": "status", "source": "link", "on_text": "СВЯЗЬ ЕСТЬ", "off_text": "НЕТ СВЯЗИ",
+      "on_color": "#22C55E", "off_color": "#F97316", "x": 590, "y": 12, "w": 186, "h": 32,
+      "rot": 0, "font": 13, "align": "center" },
+    { "id": "s1", "type": "sensor", "sensor": "tc", "format": "%.1f °C", "label": "T куба",
+      "x": 300, "y": 70, "w": 240, "h": 64, "rot": 0, "font": 30, "color": "#FFFFFF", "align": "center" },
+    { "id": "s2", "type": "sensor", "sensor": "stg", "format": "%s", "label": "Стадия",
+      "x": 300, "y": 144, "w": 240, "h": 44, "rot": 0, "font": 20, "color": "#22D3EE", "align": "center" },
+    { "id": "s3", "type": "sensor", "sensor": "p", "format": "%.0f %%", "label": "Мощность",
+      "x": 300, "y": 196, "w": 150, "h": 44, "rot": 0, "font": 20, "color": "#F59E0B", "align": "center" },
+    { "id": "s4", "type": "sensor", "sensor": "body", "format": "%lu мл", "label": "Отбор",
+      "x": 458, "y": 196, "w": 150, "h": 44, "rot": 0, "font": 20, "color": "#FFFFFF", "align": "center" },
+    { "id": "b1", "type": "button", "action": "power", "value": 60, "text": "МОЩНОСТЬ 60%",
+      "x": 300, "y": 262, "w": 240, "h": 54, "rot": 0, "color": "#1E90FF", "text_color": "#FFFFFF", "font": 18, "radius": 12 },
+    { "id": "b2", "type": "button", "action": "start", "text": "СТАРТ",
+      "x": 300, "y": 336, "w": 116, "h": 54, "rot": 0, "color": "#16A34A", "text_color": "#FFFFFF", "font": 18, "radius": 12 },
+    { "id": "b3", "type": "button", "action": "stop", "text": "СТОП",
+      "x": 424, "y": 336, "w": 116, "h": 54, "rot": 0, "color": "#DC2626", "text_color": "#FFFFFF", "font": 18, "radius": 12 },
+    { "id": "a1", "type": "actuator", "channel": 2, "name": "Клапан «Головы» (GPA0)", "confirm": true,
+      "text": "ПРОВЕРКА: ГОЛОВЫ", "x": 300, "y": 406, "w": 240, "h": 50, "rot": 0,
+      "color": "#26313F", "text_color": "#FFFFFF", "font": 15, "radius": 12 }
+  ]
+}
