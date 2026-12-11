@@ -38,7 +38,9 @@ float     level_get_raw_percent(void);      /* без гистерезиса */
 
 bool      level_is_available(void);
 bool      level_is_too_low(void);
-bool      level_is_overflow(void);
+bool      level_is_overflow(void);   /* XKC receiver = приёмная ёмкость полна */
+bool      level_is_flood(void);      /* XKC diopter = захлёб в царге */
+
 // Датчик включён и объявлен обязательным, но не инициализировался.
 bool      level_is_required_fault(void);
 const char *level_state_name(void);

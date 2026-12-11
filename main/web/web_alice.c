@@ -2,6 +2,7 @@
 #include "rate_limit.h"
 #include "core/state.h"
 #include "core/events.h"
+#include "core/flags.h"
 #include "core/skill_auth.h"
 #include "control/ctrl_heater.h"
 #include "control/ctrl_safety.h"
@@ -40,6 +41,10 @@ static void reply(httpd_req_t *r, const char *text, bool end) {
 }
 
 static esp_err_t h_alice(httpd_req_t *r) {
+    if (!flags_get_by_key("alice")) {
+        httpd_resp_send_err(r, HTTPD_403_FORBIDDEN, "{\"error\":\"alice disabled\"}");
+        return ESP_FAIL;
+    }
     if (!skill_token_check_header(r)) {
         httpd_resp_send_err(r, HTTPD_401_UNAUTHORIZED, "{\"error\":\"skill token\"}");
         return ESP_FAIL;

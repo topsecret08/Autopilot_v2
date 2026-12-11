@@ -15,6 +15,7 @@
 #include "control/fraction_periodic.h"
 #include "control/adaptive_pid.h"
 #include "control/ctrl_scale.h"
+#include "control/ctrl_time_predict.h"
 #include "verify/shadow.h"
 #include "modes/mode_base.h"
 
@@ -109,6 +110,7 @@ esp_err_t process_control_start(const char *mode_id) {
 
     fsel_apply_mode_defaults(type);
     abv_reset();
+    time_predict_reset();
 
     s->type = type;
     s->is_running = true;

@@ -95,20 +95,34 @@ static esp_err_t read_raw(int32_t *pressure_raw, int32_t *temp_raw) {
 float pressure_xgzp6897d_kpa(void) {
 #if !XGZP6897D_ENABLED
     return NAN;
+#else
+    return s_ready ? s_kpa : NAN;
+#endif
+}
+
+// Опрос выполняется expansion-задачей; safety/CAN читают кэш без I2C
+// транзакции (иначе 20 мс задержки в аварийной задаче и в CAN-снимке).
+void pressure_xgzp6897d_poll(void) {
+#if !XGZP6897D_ENABLED
+    return;
 #endif
     int32_t p_raw = 0, t_raw = 0;
     if (read_raw(&p_raw, &t_raw) != ESP_OK) {
         s_ready = false;
-        return NAN;
+        s_kpa = NAN;
+        return;
     }
-    s_ready = true;
-    // Common XGZP6897D conversion: pressure Pa = raw / 65536 * range? varies by variant.
-    // Use configurable scale: assume 64k counts per kPa range factor.
+    // Формула зависит от варианта XGZP6897D (0..range кПа на полной шкале
+    // 2^23); коэффициент проверяется на стенде.
     float kpa = ((float)p_raw / 8388608.0f) * XGZP6897D_RANGE_KPA;
-    if (!isfinite(kpa)) kpa = NAN;
+    if (!isfinite(kpa)) {
+        s_ready = false;
+        s_kpa = NAN;
+        return;
+    }
     s_kpa = kpa;
     s_temp = (float)t_raw / 65536.0f;
-    return s_kpa;
+    s_ready = true;
 }
 
 float pressure_xgzp6897d_temp_c(void) { return s_temp; }

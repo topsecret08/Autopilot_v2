@@ -386,9 +386,10 @@
 #define REG_SSVR_POWER_SQRT          1
 
 // Обратная связь исполнителей (loop_verify).
-// 0=NONE, 1=GPIO, 2=CURRENT (ADS1115), 3=PWM_CAPTURE (stub).
+// 0=NONE, 1=GPIO, 2=CURRENT (ADS1115), 3=PWM_CAPTURE (GPIO-обратная связь).
 #define ACT_READBACK_BACKEND         0
 #define ACT_READBACK_GPIO           -1
+#define ACT_READBACK_PWM_GPIO       -1   // вход захвата PWM (например, выход SSR)
 #define ACT_READBACK_ADC_CHANNEL     0
 #define ACT_READBACK_FULL_SCALE      32767.0f
 

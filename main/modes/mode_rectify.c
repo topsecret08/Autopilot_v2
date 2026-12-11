@@ -20,6 +20,7 @@
 #include "control/flood_detector.h"
 #include "control/ctrl_scale.h"
 #include "control/reflux.h"
+#include "control/ctrl_autolearn.h"
 #include "core/eq_lock.h"
 #include "core/stab_detect.h"
 #include "control/ctrl_safety.h"
@@ -37,6 +38,8 @@ static float s_flood_time = 0;
 static float s_flood_hold = 0;
 static bool  s_flooded = false;
 static bool  s_stab_before_body = false;
+static bool  s_predec_started = false;
+static float s_predec_cube = 0;
 static stab_detector_t s_stab;
 static eq_lock_t s_eq;
 static volume_feedback_t s_heads_fb;
@@ -58,6 +61,8 @@ static proc_stage_t r_init(void) {
     s_stage = ST_PRECHECK;
     s_stab_time = 0;
     s_head_stable_time = 0;
+    s_predec_started = false;
+    s_predec_cube = 0;
     s_last_col = 0;
     s_rise_acc = 0.0f;
     s_flood_time = 0;
@@ -339,6 +344,7 @@ static proc_stage_t r_update(float dt) {
         }
         if (st->heads_collected_ml > st->target_heads_ml ||
             col >= corrected(HEADS_END_T, p_hpa)) {
+            autolearn_observe_heads(s_head_stable_time, STAB_TOL);
             if (eq_lock_phase(&s_eq) != EQ_IDLE) eq_lock_release(&s_eq);
             // Достабилизация после отбора голов перед возобновлением отбора тела.
             s_stab_before_body = true;
@@ -391,6 +397,10 @@ static proc_stage_t r_update(float dt) {
         if (flags_get_by_key("predecrement")) {
             float dist = st->predec_distance;
             if ((cube - BODY_END_T) > -dist && ctrl_forecast_rate() > 0.05f) {
+                if (!s_predec_started) {
+                    s_predec_started = true;
+                    s_predec_cube = cube;
+                }
                 rate *= (1.0f - st->predec_step);
                 st->predec_count++;
             }
@@ -418,6 +428,12 @@ static proc_stage_t r_update(float dt) {
             }
         }
         if (cube >= corrected(BODY_END_T, p_hpa)) {
+            autolearn_observe_tail(cube, fabsf(cube - BODY_END_T) < 3.0f);
+            if (s_predec_started) {
+                autolearn_observe_predec(s_predec_cube, BODY_END_T,
+                                         cube > BODY_END_T + 1.0f);
+                s_predec_started = false;
+            }
             if (eq_lock_phase(&s_eq) != EQ_IDLE) eq_lock_release(&s_eq);
             s_stage = ST_TAILS;
             volume_feedback_begin(&s_tails_fb);

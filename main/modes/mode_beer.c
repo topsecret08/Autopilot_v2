@@ -2,6 +2,7 @@
 #include "config.h"
 #include "core/state.h"
 #include "core/events.h"
+#include "core/flags.h"
 #include "core/hw_profile.h"
 #include "hal/hal_1wire.h"
 #include "hal/hal_relay.h"
@@ -27,12 +28,13 @@ static bool step_is_heat(uint8_t type) {
 }
 
 static void stirrer_set(bool on) {
-    if (hw_has_device(HW_DEV_STIRRER))
-        (void)ctrl_stepper_stirrer(on, false, 60.0f);
+    if (hw_has_device(HW_DEV_STIRRER) && flags_get_by_key("stirrer"))
+        (void)ctrl_stepper_stirrer(on, flags_get_by_key("stirrer_reverse"), 60.0f);
 }
 
 static void cooling_set(bool on) {
     if (!hw_has_device(HW_DEV_COOLING_PUMP)) return;
+    if (!flags_get_by_key("cool_wort")) on = false;
     hal_relay_set(RELAY_COOLING_PUMP, on);
     hal_relay_set(RELAY_WATER_VALVE, on);
 }

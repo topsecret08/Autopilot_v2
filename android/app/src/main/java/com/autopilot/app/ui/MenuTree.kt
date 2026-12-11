@@ -87,19 +87,14 @@ private val MENU_FLAGS: List<MenuItem> = listOf(
     MenuItem(id = "fl.alice", icon = "☐", title = "Яндекс.Алиса", type = MenuType.TOGGLE, nvsKey = "alice", requiredRole = 3, helpId = "46_alice"),
     MenuItem(id = "fl.tg", icon = "☐", title = "Telegram", type = MenuType.TOGGLE, nvsKey = "telegram", requiredRole = 3, helpId = "47_telegram"),
     MenuItem(id = "fl.ntp", icon = "☑", title = "NTP", type = MenuType.TOGGLE, nvsKey = "ntp", requiredRole = 2, helpId = "48_ntp"),
-    MenuItem(id = "fl.api", icon = "☑", title = "Web API", type = MenuType.TOGGLE, nvsKey = "web_api", requiredRole = 2, helpId = "49_web_api"),
-    MenuItem(id = "fl.varp", icon = "☑", title = "Датчик паров спирта", type = MenuType.TOGGLE, nvsKey = "vapor_sensor", requiredRole = 2, helpId = "31_mq3"),
-    MenuItem(id = "fl.i2c", icon = "☑", title = "Мониторинг I2C", type = MenuType.TOGGLE, nvsKey = "i2c_mon", requiredRole = 2),
     MenuItem(id = "fl.res", icon = "☑", title = "Восстановление", type = MenuType.TOGGLE, nvsKey = "auto_restore", requiredRole = 2, helpId = "52_recovery"),
     MenuItem(id = "fl.snd", icon = "☑", title = "Звуковые оповещения", type = MenuType.TOGGLE, nvsKey = "sound", requiredRole = 1),
-    MenuItem(id = "fl.lgs", icon = "☑", title = "Экран логов", type = MenuType.TOGGLE, nvsKey = "logs_screen", requiredRole = 1),
-    MenuItem(id = "fl.mns", icon = "☑", title = "Ручное управление", type = MenuType.TOGGLE, nvsKey = "manual_screen", requiredRole = 1),
 )
 
 private val MENU_SETTINGS: List<MenuItem> = listOf(
     MenuItem(id = "s.hw", icon = "🔌", title = "Конфигурация оборудования", type = MenuType.SCREEN, action = "cb_settings_hw", requiredRole = 2),
     MenuItem(id = "s.kit", icon = "📦", title = "Мой комплект", type = MenuType.SCREEN, action = "cb_settings_kit", requiredRole = 2),
-    MenuItem(id = "s.fl", icon = "🎚", title = "Флаги функций (24)", type = MenuType.SUBMENU, children = MENU_FLAGS, requiredRole = 2, helpId = "90_whatsnew"),
+    MenuItem(id = "s.fl", icon = "🎚", title = "Флаги функций", type = MenuType.SUBMENU, children = MENU_FLAGS, requiredRole = 2, helpId = "90_whatsnew"),
     MenuItem(id = "s.cal", icon = "🌡", title = "Точная калибровка DS18B20", type = MenuType.SCREEN, action = "cb_senscal_open", requiredRole = 2, helpId = "101_sensor_calib"),
     MenuItem(id = "s.pid", icon = "🎛", title = "Автотюнинг PID", type = MenuType.SCREEN, action = "cb_settings_pid", requiredRole = 2, helpId = "13_autotune"),
     MenuItem(id = "s.mn", icon = "🧪", title = "Ручное управление", type = MenuType.SCREEN, action = "cb_settings_manual", requiredRole = 2),
@@ -131,7 +126,6 @@ private val MENU_SCALE_MENU: List<MenuItem> = listOf(
 
 private val MENU_AI_MENU: List<MenuItem> = listOf(
     MenuItem(id = "ai.status", icon = "📊", title = "Статус AI", type = MenuType.SCREEN, action = "cb_ai_status", helpId = "59_ai"),
-    MenuItem(id = "ai.cache", icon = "💾", title = "AI-кэш страниц", type = MenuType.TOGGLE, nvsKey = "ai.cache", requiredRole = 2, helpId = "60_ai_cache"),
     MenuItem(id = "ai.cache_cfg", icon = "⚙", title = "Настройки кэша", type = MenuType.SCREEN, action = "cb_ai_cache_cfg", requiredRole = 2),
     MenuItem(id = "ai.predict", icon = "🔮", title = "Предсказание экранов", type = MenuType.SCREEN, action = "cb_ai_predict", helpId = "61_ai_predict"),
     MenuItem(id = "ai.action", icon = "🎯", title = "Предсказание действий", type = MenuType.SCREEN, action = "cb_ai_action", helpId = "62_ai_action"),
@@ -162,7 +156,6 @@ private val MENU_TM_MENU: List<MenuItem> = listOf(
     MenuItem(id = "tm.stats", icon = "📊", title = "Статистика", type = MenuType.SCREEN, action = "cb_tm_stats", helpId = "73_tinyml"),
     MenuItem(id = "tm.train", icon = "🧠", title = "Обучить", type = MenuType.ACTION, action = "cb_tm_train", requiredRole = 2),
     MenuItem(id = "tm.reset", icon = "⟲", title = "Сброс модели", type = MenuType.ACTION, action = "cb_tm_reset", requiredRole = 3),
-    MenuItem(id = "tm.on", icon = "✓", title = "Использовать ML-прогноз", type = MenuType.TOGGLE, nvsKey = "tm.use", requiredRole = 2),
 )
 
 private val MENU_DB_MENU: List<MenuItem> = listOf(
