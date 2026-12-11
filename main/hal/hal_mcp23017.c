@@ -3,6 +3,7 @@
 #include "config.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
 #include "freertos/task.h"
 
 #define MCP23017_REG_IODIRA   0x00
@@ -16,8 +17,17 @@
 
 static const char *TAG = "MCP23017";
 static i2c_master_dev_handle_t s_dev = NULL;
+static SemaphoreHandle_t s_mtx = NULL;
 static uint8_t s_olat_a = 0x00; // GPA outputs, default OFF
 static uint8_t s_olat_b = 0x00;
+
+static void mcp_lock(void) {
+    if (s_mtx) xSemaphoreTake(s_mtx, portMAX_DELAY);
+}
+
+static void mcp_unlock(void) {
+    if (s_mtx) xSemaphoreGive(s_mtx);
+}
 
 static esp_err_t wr8(uint8_t reg, uint8_t val) {
     if (!s_dev) return ESP_ERR_INVALID_STATE;
@@ -32,6 +42,7 @@ static esp_err_t rd8(uint8_t reg, uint8_t *val) {
 
 esp_err_t hal_mcp23017_init(void) {
     if (s_dev) return ESP_OK;
+    if (!s_mtx) s_mtx = xSemaphoreCreateMutex();
     i2c_device_config_t cfg = {
         .dev_addr_length = I2C_ADDR_BIT_LEN_7,
         .device_address = I2C_ADDR_MCP23017,
@@ -60,32 +71,41 @@ bool hal_mcp23017_is_ready(void) { return s_dev != NULL; }
 esp_err_t hal_mcp23017_write_pin(uint8_t pin, bool high) {
     if (pin > 15) return ESP_ERR_INVALID_ARG;
     if (!s_dev) return ESP_ERR_INVALID_STATE;
+    mcp_lock();
+    esp_err_t err;
     if (pin < 8) {
         uint8_t bit = (uint8_t)(1u << pin);
         if (high) s_olat_a |= bit; else s_olat_a &= (uint8_t)~bit;
-        return wr8(MCP23017_REG_OLATA, s_olat_a);
+        err = wr8(MCP23017_REG_OLATA, s_olat_a);
     } else {
         uint8_t bit = (uint8_t)(1u << (pin - 8));
         if (high) s_olat_b |= bit; else s_olat_b &= (uint8_t)~bit;
-        return wr8(MCP23017_REG_OLATB, s_olat_b);
+        err = wr8(MCP23017_REG_OLATB, s_olat_b);
     }
+    mcp_unlock();
+    return err;
 }
 
 esp_err_t hal_mcp23017_write_mask(uint16_t mask, uint16_t value) {
     if (!s_dev) return ESP_ERR_INVALID_STATE;
+    mcp_lock();
     s_olat_a = (s_olat_a & ~(uint8_t)(mask & 0xFF)) | (uint8_t)(value & mask & 0xFF);
     esp_err_t e1 = wr8(MCP23017_REG_OLATA, s_olat_a);
     uint8_t mask_b = (uint8_t)((mask >> 8) & 0xFF);
     uint8_t val_b  = (uint8_t)((value >> 8) & 0xFF);
     s_olat_b = (s_olat_b & ~mask_b) | (val_b & mask_b);
     esp_err_t e2 = wr8(MCP23017_REG_OLATB, s_olat_b);
+    mcp_unlock();
     return e1 == ESP_OK ? e2 : e1;
 }
 
 uint16_t hal_mcp23017_read_inputs(void) {
     uint8_t a = 0, b = 0;
-    if (rd8(MCP23017_REG_GPIOA, &a) != ESP_OK) return 0;
-    if (rd8(MCP23017_REG_GPIOB, &b) != ESP_OK) return 0;
+    mcp_lock();
+    esp_err_t e1 = rd8(MCP23017_REG_GPIOA, &a);
+    esp_err_t e2 = rd8(MCP23017_REG_GPIOB, &b);
+    mcp_unlock();
+    if (e1 != ESP_OK || e2 != ESP_OK) return 0;
     return (uint16_t)a | ((uint16_t)b << 8);
 }
 
@@ -97,6 +117,8 @@ bool hal_mcp23017_read_pin(uint8_t pin) {
 
 void hal_mcp23017_all_off(void) {
     if (!s_dev) return;
+    mcp_lock();
     s_olat_a = 0;
     wr8(MCP23017_REG_OLATA, 0x00);
+    mcp_unlock();
 }
