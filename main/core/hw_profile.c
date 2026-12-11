@@ -257,7 +257,18 @@ bool hw_temp_available(hw_temp_role_t role) {
     int pidx = s_cfg.temp[role];
     int bidx = s_cfg.temp_backup[role];
     int cnt = hal_1wire_count();
-    return (pidx >= 0 && pidx < cnt) || (bidx >= 0 && bidx < cnt);
+    int64_t now = esp_timer_get_time();
+    // Индекс в списке — ещё не значит «датчик отвечает»: после обрыва
+    // кэш перестаёт обновляться, и роль должна считаться недоступной.
+    if (pidx >= 0 && pidx < cnt) {
+        int64_t last = hal_1wire_last_update_us(pidx);
+        if (last > 0 && now - last < 3000000LL) return true;
+    }
+    if (bidx >= 0 && bidx < cnt) {
+        int64_t last = hal_1wire_last_update_us(bidx);
+        if (last > 0 && now - last < 3000000LL) return true;
+    }
+    return false;
 }
 
 float hw_temp_read(hw_temp_role_t role) {

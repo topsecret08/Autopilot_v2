@@ -91,7 +91,7 @@ static float predec_factor(float cube) {
     }
 
     /* трендовый срез: температура растёт быстрее нормы */
-    if (hal_1wire_rising(0)) factor *= PREDEC_TREND_CUT;
+    if (hw_temp_rising(HW_TEMP_CUBE)) factor *= PREDEC_TREND_CUT;
 
     return factor;
 }

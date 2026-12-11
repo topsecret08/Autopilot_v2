@@ -13,6 +13,8 @@ static scale_t s;
 static nvs_handle_t nvs;
 static uint32_t s_calib_start = 0;
 static float s_calib_known_weight = 0;
+/* Требуется пересинхронизировать фильтр/учёт после тары (offset изменился). */
+static volatile bool s_tare_dirty = false;
 
 // ---- Multi-point calibration / linearization ----
 #define SCALE_CAL_PTS_MAX 6
@@ -71,11 +73,17 @@ static void save_calib(void) {
 
 void scale_tare_now(void) {
     s.state = SCALE_TARING;
-    hx711_tare(&s.hw, 20);
+    bool ok = hx711_tare(&s.hw, 20);
+    if (!ok) {
+        s.state = s.hw.calibrated ? SCALE_READY : SCALE_IDLE;
+        events_log(EVENT_WARNING, "Scale: tare failed (HX711 not responding)");
+        return;
+    }
     s.tare_grams = 0;
     s.total_grams = 0;
     s.total_ml = 0;
     s.state = SCALE_READY;
+    s_tare_dirty = true;
     save_calib();
     events_log(EVENT_INFO, "Scale: tare done (offset=%d)", s.hw.offset);
 }
@@ -90,6 +98,10 @@ void scale_reset_session(void) {
 }
 
 void scale_start_calibration(float known_weight_g) {
+    if (!isfinite(known_weight_g) || known_weight_g <= 0.0f) {
+        events_log(EVENT_WARNING, "Scale: calibration refused (bad weight)");
+        return;
+    }
     s.state = SCALE_CALIBRATING;
     s_calib_known_weight = known_weight_g;
     s_calib_start = (uint32_t)(esp_timer_get_time() / 1000);
@@ -100,11 +112,17 @@ bool scale_calibration_step(void) {
     if (s.state != SCALE_CALIBRATING) return false;
 
     int32_t raw = hx711_read_avg(&s.hw, 30);
+    if (raw == INT32_MIN) return false;      /* нет связи с HX711 */
     int32_t delta = raw - s.hw.offset;
 
     if (fabsf((float)delta) < 100) return false;
 
     s.hw.scale = (float)delta / s_calib_known_weight;
+    if (!isfinite(s.hw.scale) || s.hw.scale <= 0.0f) {
+        events_log(EVENT_WARNING, "Scale: calibration failed (bad scale)");
+        s.state = SCALE_READY;
+        return false;
+    }
     s.state = SCALE_READY;
     save_calib();
     events_log(EVENT_INFO, "Scale: calibrated scale=%.3f (%.1f g)",
@@ -117,7 +135,7 @@ void scale_set_density(float d) {
 }
 
 bool  scale_is_stable(void)          { return s.stable; }
-bool  scale_is_ready(void)           { return s.state == SCALE_READY; }
+bool  scale_is_ready(void)           { return s.state == SCALE_READY && s.fail_count < 3; }
 float scale_get_flow_ml_min(void)    { return s.flow_ml_per_min; }
 float scale_get_total_ml(void)       { return s.total_ml; }
 float scale_get_weight_g(void)        { return s.grams_filtered; }
@@ -128,8 +146,8 @@ void scale_update_state(process_state_t *st, bool indicator_active, float collec
     bool ready = scale_is_ready();
     st->scale_ready = ready;
     st->scale_indicator_active = ready && indicator_active;
-    st->scale_weight_g = ready ? s.grams_filtered : 0.0f;
-    st->scale_flow_ml_min = ready ? s.flow_ml_per_min : 0.0f;
+    st->scale_weight_g = (ready && isfinite(s.grams_filtered)) ? s.grams_filtered : 0.0f;
+    st->scale_flow_ml_min = (ready && isfinite(s.flow_ml_per_min)) ? s.flow_ml_per_min : 0.0f;
     st->scale_collected_ml = (ready && indicator_active && isfinite(collected_ml) && collected_ml > 0.0f)
                                   ? collected_ml : 0.0f;
 }
@@ -153,6 +171,29 @@ void scale_task(void *arg) {
         }
 
         float g = hx711_read_grams(&s.hw);
+        if (!isfinite(g)) {
+            /* HX711 не отвечает: не выдаём «замороженный» вес как валидный. */
+            if (s.fail_count < 100) s.fail_count++;
+            if (s.fail_count == 3)
+                events_log(EVENT_WARNING, "Scale: HX711 read failure");
+            vTaskDelay(pdMS_TO_TICKS(500));
+            continue;
+        }
+        if (s.fail_count >= 3)
+            events_log(EVENT_INFO, "Scale: HX711 recovered");
+        s.fail_count = 0;
+
+        if (s_tare_dirty) {
+            /* После тары offset изменился скачком: перезапускаем фильтр и
+             * учёт, иначе первый dg даст ложный всплеск расхода/объёма. */
+            s_tare_dirty = false;
+            s.grams_filtered = g;
+            last_g = g;
+            last_ms = (uint32_t)(esp_timer_get_time() / 1000);
+            memset(s.window, 0, sizeof(s.window));
+            s.window_idx = 0;
+            read_count = 5;
+        }
 
         if (read_count < 5) s.grams_filtered = g;
         else s.grams_filtered = 0.7f * s.grams_filtered + 0.3f * g;
@@ -162,7 +203,14 @@ void scale_task(void *arg) {
         uint32_t now_ms = (uint32_t)(esp_timer_get_time() / 1000);
         float dt_s = (now_ms - last_ms) / 1000.0f;
 
-        if (dt_s > 0.1f) {
+        if (dt_s > 2.0f) {
+            /* Пауза/блокировка задачи (калибровка, NVS): не считаем скачок
+             * веса расходом, просто пересинхронизируемся. */
+            memset(s.window, 0, sizeof(s.window));
+            s.window_idx = 0;
+            last_g = s.grams_filtered;
+            last_ms = now_ms;
+        } else if (dt_s > 0.1f) {
             float dg = s.grams_filtered - last_g;
             float inst_flow = dg / dt_s * 60.0f;
 
@@ -188,14 +236,24 @@ void scale_task(void *arg) {
             last_ms = now_ms;
         }
 
-        if (s.auto_tare && s.stable && fabsf(s.grams_filtered) < s.auto_tare_threshold_g) {
+        if (s.auto_tare && s.stable &&
+            fabsf(s.grams_filtered) < s.auto_tare_threshold_g) {
             static uint32_t zero_since = 0;
+            static bool zero_latched = false;
             if (zero_since == 0) zero_since = now_ms;
-            if (now_ms - zero_since > 10000) {
-                hx711_tare(&s.hw, 10);
-                save_calib();
+            if (!zero_latched && now_ms - zero_since > 10000) {
+                /* Один раз на «пустые весы», а не каждые 10 с: иначе NVS
+                 * перезаписывается 8640 раз в сутки. */
+                if (hx711_tare(&s.hw, 10)) {
+                    save_calib();
+                    s_tare_dirty = true;
+                    zero_latched = true;
+                }
                 zero_since = 0;
             }
+        } else {
+            zero_since = 0;
+            zero_latched = false;
         }
 
         vTaskDelay(pdMS_TO_TICKS(500));
@@ -209,6 +267,10 @@ bool scale_calib_points_add(float known_g) {
     if (!isfinite(known_g) || known_g <= 0.0f) return false;
     if (s_pts_n == 0) scale_pts_load();
     int32_t raw = hx711_read_avg(&s.hw, 20);
+    if (raw == INT32_MIN) {
+        events_log(EVENT_WARNING, "Scale: calib point read failed");
+        return false;
+    }
     s_pts[s_pts_n].raw = raw;
     s_pts[s_pts_n].g = known_g;
     s_pts_n++;
@@ -236,7 +298,7 @@ bool scale_calib_points_apply(void) {
     double a = (n*sum_xy - sum_x*sum_y) / den; // g per raw
     double b = (sum_y - a*sum_x) / n;
     if (fabs(a) < 1e-12) return false;
-    s.hw.scale = (float)a;
+    s.hw.scale = (float)(1.0 / a);   /* hx711_read_grams: /scale */
     s.hw.offset = (int32_t)(-b/a);
     s.hw.calibrated = true;
     s.state = SCALE_READY;

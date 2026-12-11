@@ -230,12 +230,14 @@ typedef struct {
 
 typedef struct {
     uint8_t seq;
-    int16_t  pt506_x1000;     /* bar */
-    int16_t  xgzp_x10;        /* kPa */
+    int16_t  pt506_x1000;     /* bar; INT16_MIN = нет достоверных данных */
+    int16_t  xgzp_x10;        /* kPa; INT16_MIN = нет достоверных данных */
     uint8_t  zmpt_v1;         /* V, 0-255 */
     uint8_t  zmpt_v2;
     uint8_t  zmpt_v3;
-    uint8_t  zmpt_fault_phase;/* bit0..2 phases, bit7 fault */
+    uint8_t  zmpt_fault_phase;/* bit0..2 phases, bit7 fault; кадр F без
+                               * свободного байта, поэтому поле пока не
+                               * передаётся по CAN (см. can_hmi_proto.c) */
 } can_hmi_tlm_f_t;
 
 typedef struct {
@@ -326,6 +328,7 @@ static inline void can_hmi_put_u32(uint8_t *p, uint32_t v) {
 }
 
 static inline int16_t can_hmi_temp_to_x100(float t) {
+    if (t != t) return (int16_t)-12700;   /* NAN -> -127.00 °C: датчик отказал */
     if (t < -1000.0f) t = -1000.0f;
     if (t > 1000.0f) t = 1000.0f;
     return (int16_t)(t * 100.0f);

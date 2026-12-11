@@ -32,6 +32,7 @@ typedef struct {
 
     // резервный C-PID
     double integral, prev_err;
+    bool   have_prev;
 
     // режим BANG-BANG
     bool   bang_on;
@@ -42,6 +43,8 @@ typedef struct {
     float at_output_hi, at_output_lo;
     float at_result_kp, at_result_ki, at_result_kd;
     float at_peak_hi, at_peak_lo;
+    float at_ext[4];      /* экстремумы, достигнутые между переходами */
+    int   at_ext_count;
     float at_last_peaks[4];
     int   at_peak_count;
     bool  at_done;
@@ -51,6 +54,7 @@ typedef struct {
 static pid_t p;
 static adaptive_pid_t s_apid;
 static bool s_apid_ready;
+static int64_t s_apid_last_us;
 
 static void ensure_handle(void) {
     if (p.h != 0) return;
@@ -85,6 +89,7 @@ void ctrl_pid_init_ext(float kp, float ki, float kd, float sp,
     p.bang_on = false;
     p.at_peak_hi = -1000.0f;
     p.at_peak_lo = 1000.0f;
+    s_apid_last_us = 0;
 
     if (adaptive_pid_init(&s_apid, (float)p.kp, (float)p.ki, (float)p.kd,
                           0.0f, (float)p.out_max) == ESP_OK) {
@@ -99,9 +104,10 @@ void ctrl_pid_init(float kp, float ki, float kd, float sp) {
 }
 
 void ctrl_pid_set_tunings(float kp, float ki, float kd) {
-    if (kp > 0.0f) p.kp = kp;
-    if (ki > 0.0f) p.ki = ki;
-    if (kd > 0.0f) p.kd = kd;
+    /* 0 разрешён: так штатно отключаются I- и D-составляющие. */
+    if (isfinite(kp) && kp >= 0.0f) p.kp = kp;
+    if (isfinite(ki) && ki >= 0.0f) p.ki = ki;
+    if (isfinite(kd) && kd >= 0.0f) p.kd = kd;
     if (p.h) autopid_set_gains(p.h, p.kp, p.ki, p.kd);
 }
 
@@ -114,7 +120,9 @@ void ctrl_pid_set_setpoint(float sp) {
     float slope = hal_1wire_slope(p.channel);
     if ((slope > (float)TREND_THRESHOLD || hal_1wire_rising(p.channel)) &&
         PID_PREDEC_GAIN > 0.0f) {
-        float corr = slope * PID_PREDEC_GAIN * 0.01f;
+        /* slope — °C/мин (temp_filter уже умножил на 60), поэтому
+         * PID_PREDEC_GAIN задаётся прямо в °C на 1 °C/мин. */
+        float corr = slope * PID_PREDEC_GAIN;
         if (corr > 0.0f) eff = sp - corr;
     }
 
@@ -149,16 +157,38 @@ static float at_run(float in) {
 
     float sign = (in > (float)p.sp) ? 1.0f : -1.0f;
     if (p.at_prev_sign != 0.0f && sign != p.at_prev_sign) {
+        /* Завершился полупериод: фиксируем достигнутый экстремум и
+         * начинаем измерять следующий. Иначе «амплитуда» включает весь
+         * первоначальный разогрев (20→80 °C) и Ku занижается на порядки. */
+        float ext = (p.at_prev_sign > 0.0f) ? p.at_peak_hi : p.at_peak_lo;
+        if (p.at_ext_count < 4) {
+            p.at_ext[p.at_ext_count++] = ext;
+        } else {
+            memmove(&p.at_ext[0], &p.at_ext[1], 3 * sizeof(p.at_ext[0]));
+            p.at_ext[3] = ext;
+        }
+        p.at_peak_hi = in;
+        p.at_peak_lo = in;
+
         if (p.at_peak_count < 4) {
             p.at_last_peaks[p.at_peak_count++] =
                 (float)(esp_timer_get_time() / 1000);
         }
-        if (p.at_peak_count >= 4) {
-            float period = (p.at_last_peaks[3] - p.at_last_peaks[1]) / 2.0f / 1000.0f;
-            float amp = fabsf(p.at_peak_hi - p.at_peak_lo) / 2.0f;
+        if (p.at_peak_count >= 4 && p.at_ext_count >= 3) {
+            // Переходы через уставку идут каждые полпериода: между 1-м и
+            // 3-м переходом ровно один период.
+            float period = (p.at_last_peaks[3] - p.at_last_peaks[1]) / 1000.0f;
+            float lo = p.at_ext[1], hi = p.at_ext[1];
+            for (int i = 2; i < p.at_ext_count; i++) {
+                if (p.at_ext[i] < lo) lo = p.at_ext[i];
+                if (p.at_ext[i] > hi) hi = p.at_ext[i];
+            }
+            float amp = fabsf(hi - lo) / 2.0f;
             if (amp > 0.01f && period > 0.01f) {
-                float Ku = 4.0f * (p.at_output_hi - p.at_output_lo) /
-                           (M_PI * amp * 2.0f);
+                // Реле переключается между at_output_lo и at_output_hi:
+                // амплитуда реле d = (hi-lo)/2, Ku = 4d/(pi*a) = 2(hi-lo)/(pi*a).
+                float Ku = 2.0f * (p.at_output_hi - p.at_output_lo) /
+                           (M_PI * amp);
                 float Tu = period;
                 float kp = 0.6f * Ku;
                 float ki = kp / (0.5f * Tu);
@@ -189,6 +219,12 @@ float ctrl_pid_compute(float in) {
     if (!pid_input_valid(in)) {
         p.out = 0.0;
         p.bang_on = false;
+        p.integral = 0.0;
+        p.prev_err = 0.0;
+        p.have_prev = false;
+        /* Отмечаем момент отказа: иначе первый шаг после восстановления
+         * датчика получит dt в десятки секунд и скачок выхода. */
+        p.last_us = esp_timer_get_time();
         return 0.0f;
     }
 
@@ -214,6 +250,19 @@ float ctrl_pid_compute(float in) {
 
     if (p.h) {
         autopid_run(p.h);         /* обновляет p.out через указатель */
+        /* Anti-windup для библиотечного AutoPID: у него нет условного
+         * интегрирования, и за долгий разогрев интеграл набирается на весь
+         * диапазон насыщения. Ограничиваем его значениями, из которых выход
+         * ещё может вернуться в [out_min, out_max]. */
+        if (p.ki > 0.0) {
+            double err = p.sp - p.in;
+            double i = autopid_get_integral(p.h);
+            double i_hi = (p.out_max - p.kp * err) / p.ki;
+            double i_lo = (p.out_min - p.kp * err) / p.ki;
+            if (i > i_hi) i = i_hi;
+            if (i < i_lo) i = i_lo;
+            if (isfinite(i)) autopid_set_integral(p.h, i);
+        }
         return (float)p.out;
     }
 
@@ -224,21 +273,31 @@ float ctrl_pid_compute(float in) {
 
     double dt = (double)(now - p.last_us) / 1e6;
     if (dt <= 0.0) dt = 0.001;
+    bool restart = (dt > 2.0);   /* пауза/перезапуск: не интегрируем скачок */
+    if (restart) {
+        dt = 0.001;
+        p.have_prev = false;
+    }
     p.last_us = now;
 
     double err = p.sp - p.in;
     p.integral += (err + p.prev_err) / 2.0 * dt;
+    double deriv = 0.0;
+    if (p.have_prev)
+        deriv = (err - p.prev_err) / dt;
     p.prev_err = err;
+    p.have_prev = true;
 
-    double out = p.kp * err + p.ki * p.integral;
+    double out = p.kp * err + p.ki * p.integral + p.kd * deriv;
 
     if (out > p.out_max) {
         out = p.out_max;
-        if (p.ki > 0.0) p.integral -= err * dt;    /* anti-windup */
+        /* back-calculation: возвращаем интегратор к границе насыщения */
+        if (p.ki > 0.0) p.integral = (out - p.kp * err - p.kd * deriv) / p.ki;
     }
     if (out < p.out_min) {
         out = p.out_min;
-        if (p.ki > 0.0) p.integral -= err * dt;
+        if (p.ki > 0.0) p.integral = (out - p.kp * err - p.kd * deriv) / p.ki;
     }
 
     p.out = out;
@@ -257,6 +316,7 @@ float ctrl_pid_compute_and_apply_scaled(float input, float scale) {
     bool want_adaptive = s_apid_ready && adaptive_pid_is_enabled() &&
                          control_config_get_adaptive_pid();
     if (!want_adaptive) {
+        s_apid_last_us = 0;
         (void)safety_gate_submit("heater_pid", legacy);
         return ctrl_heater_get_percent();
     }
@@ -267,7 +327,20 @@ float ctrl_pid_compute_and_apply_scaled(float input, float scale) {
                  verify_is_module_verified("adaptive_pid") &&
                  ctrl_safety_ok();
 
-    float dt = (p.sample_ms > 0.0) ? (float)(p.sample_ms / 1000.0) : 1.0f;
+    /* Реальный интервал между вызовами, а не номинальный sample_ms:
+     * mode_task вызывает расчёт каждые 500 мс независимо от настройки,
+     * и фиктивный dt искажал интеграл, D-канал и RLS-идентификацию. */
+    int64_t now_us = esp_timer_get_time();
+    float dt;
+    if (s_apid_last_us > 0) {
+        dt = (float)(now_us - s_apid_last_us) / 1e6f;
+        if (dt < 0.05f) dt = 0.05f;
+        if (dt > 5.0f) dt = 0.05f;   /* пауза/перезапуск — без скачка */
+    } else {
+        dt = (p.sample_ms > 0.0) ? (float)(p.sample_ms / 1000.0) : 1.0f;
+    }
+    s_apid_last_us = now_us;
+
     float out = adaptive_pid_step(&s_apid, (float)p.sp, input, dt, allow) * scale;
     if (out < 0.0f) out = 0.0f;
     if (out > (float)p.out_max) out = (float)p.out_max;
@@ -287,6 +360,7 @@ float ctrl_pid_compute_and_apply_scaled(float input, float scale) {
 void ctrl_pid_autotune_start(void) {
     p.at_active = true;
     p.at_peak_count = 0;
+    p.at_ext_count = 0;
     p.at_done = false;
     p.at_peak_hi = -1000.0f;
     p.at_peak_lo = 1000.0f;

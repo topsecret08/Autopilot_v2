@@ -97,9 +97,9 @@ bool can_hmi_pack_tlm_f(uint8_t d[8], const can_hmi_tlm_f_t *s) {
     can_hmi_put_i16(&d[1], s->pt506_x1000);
     can_hmi_put_i16(&d[3], s->xgzp_x10);
     d[5] = s->zmpt_v1; d[6] = s->zmpt_v2; d[7] = s->zmpt_v3;
-    /* zmpt_fault_phase packed in ACK/config or we accept drop; better pack in byte spare?
-     * No spare. Put fault in bit7 of v1/v2/v3? no. Use separate ACK data.
-     * Keep simple: store fault in v3 high bit? no. We'll pack fault into SNAPSHOT ack data. */
+    /* В кадре F (seq + 2×int16 + 3×uint8) свободных байт нет, поэтому
+     * zmpt_fault_phase здесь не передаётся. Поле в структуре оставлено для
+     * будущего расширения (отдельный кадр/ACK), чтобы не менять API. */
     (void)s->zmpt_fault_phase;
     return true;
 }

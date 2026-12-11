@@ -81,7 +81,7 @@ Rate limit: общий backstop 10 запросов/с, burst 20, плюс от�
 
 ```json
 {"baro":{"present":1,"hpa":1012.40,"boiling_c":100.02},
- "column":{"kpa":0.00,"source":"none"},
+ "column":{"kpa":0.00,"source":"bmp280"},
  "flow":{"present":1,"lpm":2.10,"ok":1},
  "fraction":"body","reflux_ratio":3.00,"reflux":0}
 ```
@@ -466,8 +466,9 @@ HTTP 403
 4. компенсация давления относительно 1013.25 гПа.
 
 `hal_1wire_read()` возвращает сглаженное значение, `hal_1wire_read_fast()` —
-сырое для safety, `hal_1wire_read_compensated(idx, hpa)` — с поправкой,
-`hal_1wire_trend(idx)` — тренд. Невалидное значение — `NAN`.
+последний сэмпл с калибровкой (для safety, без дополнительной фильтрации),
+`hal_1wire_read_compensated(idx, hpa)` — с поправкой, `hal_1wire_trend(idx)` —
+тренд. Невалидное значение/отказ датчика — `-127.0` (не `NAN`).
 
 Внешний регулятор (`control/regulator_driver.c`) выбирается в
 `POST /api/control` полем `regulator`:

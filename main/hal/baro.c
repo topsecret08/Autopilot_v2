@@ -267,6 +267,10 @@ void baro_task(void *arg) {
             }
         } else {
             fails = 0;
+            if (!s_available) {
+                s_available = true;
+                events_log(EVENT_INFO, "Baro: BMP280 recovered");
+            }
             // Температура у платы — единственный источник ambient_temp в состоянии.
             process_state_t *st = state_get();
             if (st && isfinite(s_temperature_c)) st->ambient_temp = s_temperature_c;

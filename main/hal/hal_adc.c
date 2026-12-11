@@ -5,6 +5,7 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
 #include "freertos/task.h"
 
 #define REG_CONV   0x00
@@ -30,6 +31,27 @@ typedef struct {
 
 static adc_dev_t s_adc1 = { .addr = I2C_ADDR_ADS1115, .name = "ADS1115#1" };
 static adc_dev_t s_adc2 = { .addr = I2C_ADDR_ADS1115_2, .name = "ADS1115#2" };
+static SemaphoreHandle_t s_adc_mtx = NULL;
+static StaticSemaphore_t s_adc_mtx_buf;
+static portMUX_TYPE s_adc_mtx_init = portMUX_INITIALIZER_UNLOCKED;
+
+static SemaphoreHandle_t adc_mutex(void) {
+    // Ленивое создание: статическая инициализация мьютекса FreeRTOS
+    // невозможна, а два потока при старте не должны создать его дважды.
+    taskENTER_CRITICAL(&s_adc_mtx_init);
+    if (!s_adc_mtx) s_adc_mtx = xSemaphoreCreateMutexStatic(&s_adc_mtx_buf);
+    taskEXIT_CRITICAL(&s_adc_mtx_init);
+    return s_adc_mtx;
+}
+
+static void adc_lock(void) {
+    SemaphoreHandle_t m = adc_mutex();
+    if (m) xSemaphoreTake(m, portMAX_DELAY);
+}
+
+static void adc_unlock(void) {
+    if (s_adc_mtx) xSemaphoreGive(s_adc_mtx);
+}
 
 static void adc_pause(adc_dev_t *adc) {
     if (adc->dev) {
@@ -68,13 +90,21 @@ static bool adc_ensure(adc_dev_t *adc) {
 }
 
 static int16_t adc_read_addr(adc_dev_t *adc, int ch) {
-    if (!adc_ensure(adc) || ch < 0 || ch > 3) return 0;
+    if (ch < 0 || ch > 3) return 0;
+    adc_lock();
+    int16_t result = 0;
+    if (!adc_ensure(adc)) {
+        adc_unlock();
+        return 0;
+    }
 
     uint16_t mux = (uint16_t)((0x4 + ch) << 12);
-    uint16_t cfg = mux | PGA_6144 | MODE_SINGLE | DR_128 | COMP_OFF;
+    // OS=1 запускает single-shot преобразование; без него ADS1115 спит.
+    uint16_t cfg = 0x8000 | mux | PGA_6144 | MODE_SINGLE | DR_128 | COMP_OFF;
     uint8_t wr[3] = { REG_CONFIG, (uint8_t)(cfg >> 8), (uint8_t)(cfg & 0xFF) };
     if (i2c_master_transmit(adc->dev, wr, sizeof(wr), 100) != ESP_OK) {
         adc_pause(adc);
+        adc_unlock();
         return 0;
     }
 
@@ -83,9 +113,12 @@ static int16_t adc_read_addr(adc_dev_t *adc, int ch) {
     uint8_t rd[2];
     if (i2c_master_transmit_receive(adc->dev, &reg, 1, rd, 2, 100) != ESP_OK) {
         adc_pause(adc);
+        adc_unlock();
         return 0;
     }
-    return (int16_t)((rd[0] << 8) | rd[1]);
+    result = (int16_t)((rd[0] << 8) | rd[1]);
+    adc_unlock();
+    return result;
 }
 
 int16_t hal_adc_raw(int ch) { return adc_read_addr(&s_adc1, ch); }
@@ -95,9 +128,24 @@ static float raw_to_v(float raw) { return (raw / 32768.0f) * 6.144f; }
 
 static hampel_t s_filt[4];
 static bool s_filt_ready = false;
+static SemaphoreHandle_t s_filt_mtx = NULL;
+static StaticSemaphore_t s_filt_mtx_buf;
+static portMUX_TYPE s_filt_mtx_init = portMUX_INITIALIZER_UNLOCKED;
+
+static void filt_lock(void) {
+    taskENTER_CRITICAL(&s_filt_mtx_init);
+    if (!s_filt_mtx) s_filt_mtx = xSemaphoreCreateMutexStatic(&s_filt_mtx_buf);
+    taskEXIT_CRITICAL(&s_filt_mtx_init);
+    if (s_filt_mtx) xSemaphoreTake(s_filt_mtx, portMAX_DELAY);
+}
+
+static void filt_unlock(void) {
+    if (s_filt_mtx) xSemaphoreGive(s_filt_mtx);
+}
 
 static float adc_read_filtered(int ch) {
     if (ch < 0 || ch > 3) return 0.0f;
+    filt_lock();
     if (!s_filt_ready) {
         for (int i = 0; i < 4; i++) hampel_init(&s_filt[i], 0.2f);
         s_filt_ready = true;
@@ -107,6 +155,7 @@ static float adc_read_filtered(int ch) {
     float v = hampel_process(&s_filt[ch], raw, &outlier);
     if (outlier)
         ESP_LOGW(TAG, "ADC ch%d outlier raw=%.1f (count=%u)", ch, raw, (unsigned)s_filt[ch].outlier_cnt);
+    filt_unlock();
     return v;
 }
 

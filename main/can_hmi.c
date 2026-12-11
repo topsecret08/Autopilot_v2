@@ -52,6 +52,22 @@
 
 static const char *TAG = "CAN_HMI";
 
+/* Приведение float к целому для CAN-кадра: NAN/Inf не должны попадать в
+ * приведение (это UB), насыщение — по границам типа. */
+static int16_t can_i16_from_float(float v, float scale) {
+    if (!isfinite(v)) return INT16_MIN;   /* нет достоверного значения */
+    float x = v * scale;
+    if (x > 32767.0f) x = 32767.0f;
+    if (x < -32767.0f) x = -32767.0f;
+    return (int16_t)x;
+}
+
+static uint8_t can_u8_from_float(float v) {
+    if (!isfinite(v) || v < 0.0f) return 0;
+    if (v > 255.0f) return 255;
+    return (uint8_t)v;
+}
+
 #ifndef CONFIG_HMI_CAN_ENABLE
 #define CONFIG_HMI_CAN_ENABLE 0
 #endif
@@ -233,11 +249,11 @@ static void send_telemetry_snapshot(uint8_t seq, bool via_wifi)
     };
     can_hmi_tlm_f_t f = {
         .seq = seq,
-        .pt506_x1000 = (int16_t)(pt506_pressure_bar() * 1000.0f),
-        .xgzp_x10 = (int16_t)(pressure_xgzp6897d_kpa() * 10.0f),
-        .zmpt_v1 = (uint8_t)(zmpt_rms_phase_v(0) < 0 ? 0 : (zmpt_rms_phase_v(0) > 255 ? 255 : zmpt_rms_phase_v(0))),
-        .zmpt_v2 = (uint8_t)(zmpt_rms_phase_v(1) < 0 ? 0 : (zmpt_rms_phase_v(1) > 255 ? 255 : zmpt_rms_phase_v(1))),
-        .zmpt_v3 = (uint8_t)(zmpt_rms_phase_v(2) < 0 ? 0 : (zmpt_rms_phase_v(2) > 255 ? 255 : zmpt_rms_phase_v(2))),
+        .pt506_x1000 = can_i16_from_float(pt506_pressure_bar(), 1000.0f),
+        .xgzp_x10 = can_i16_from_float(pressure_xgzp6897d_kpa(), 10.0f),
+        .zmpt_v1 = can_u8_from_float(zmpt_rms_phase_v(0)),
+        .zmpt_v2 = can_u8_from_float(zmpt_rms_phase_v(1)),
+        .zmpt_v3 = can_u8_from_float(zmpt_rms_phase_v(2)),
         .zmpt_fault_phase = (uint8_t)(zmpt_rms_fault() ? 0x80u : 0u),
     };
     uint32_t elapsed32 = s.elapsed_sec;

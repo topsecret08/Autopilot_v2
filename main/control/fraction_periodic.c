@@ -375,8 +375,11 @@ void fsel_update(float t_stage, float t_cube, float pressure_hpa) {
         }
 
         {
-            int ch = (cfg.sensor == FSEL_SENSOR_CUBE) ? 0 : 1;
-            float trend = hal_1wire_trend(ch);
+            // Тренд берём по роли, а не по индексу 0/1: профиль может
+            // назначить куб/колонну на другие датчики.
+            hw_temp_role_t role = (cfg.sensor == FSEL_SENSOR_CUBE)
+                                      ? HW_TEMP_CUBE : HW_TEMP_COLUMN;
+            float trend = hw_temp_slope(role);
             s_st.trend_c_per_min = trend;
 
             algo_config_t ac = {

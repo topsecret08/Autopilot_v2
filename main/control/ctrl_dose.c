@@ -48,6 +48,8 @@ static volatile bool  s_busy = false;
 static volatile bool  s_nbk_feed_dir = false; // false=TAKEOFF, true=NBK_FEED
 static volatile float s_rate = 0.0f;
 static volatile float s_total_ml = 0.0f;
+/* Запрос немедленного прекращения текущей выдачи (E-STOP/STOP). */
+static volatile bool  s_abort = false;
 
 static bool s_ledc_ready = false;
 
@@ -109,7 +111,10 @@ static void pump_enable(bool on) {
 }
 
 // Выдача шагов. Не блокирует httpd: всегда из задачи «doser».
-static esp_err_t pump_run_steps(uint32_t total, uint32_t step_us) {
+static esp_err_t pump_run_steps(uint32_t total, uint32_t step_us,
+                                uint32_t *out_done)
+{
+    if (out_done) *out_done = 0;
     if (total == 0) return ESP_OK;
     if (!s_gpio_ready) return ESP_ERR_INVALID_STATE;
 
@@ -118,21 +123,24 @@ static esp_err_t pump_run_steps(uint32_t total, uint32_t step_us) {
 
     esp_err_t err = ESP_OK;
     uint32_t guard = 0;
+    uint32_t done = 0;
 
     for (uint32_t i = 0; i < total; i++) {
         gpio_set_level(step, 1);
         esp_rom_delay_us(PUMP_STEP_US);
         gpio_set_level(step, 0);
+        done++;
 
         if ((++guard & 0x1F) == 0) {
             WD_FEED("doser");
-            if (!guard_ok()) { err = ESP_ERR_INVALID_STATE; break; }
+            if (!guard_ok() || s_abort) { err = ESP_ERR_INVALID_STATE; break; }
         }
         esp_rom_delay_us(step_us);
     }
 
     gpio_set_level(step, 0);
     pump_enable(false);
+    if (out_done) *out_done = done;
     return err;
 }
 
@@ -183,6 +191,7 @@ static void exec_volume(float volume_ml, float rate_mlmin) {
                                  CTRL_DOSE_MAX_RATE_MLMIN);
 
     output_device_t dev = control_config_get_output_device();
+    s_abort = false;         /* новый цикл выдачи */
     s_busy = true;
     s_rate = rate_mlmin;
 
@@ -198,8 +207,11 @@ static void exec_volume(float volume_ml, float rate_mlmin) {
     } else if (dev == OUTPUT_DEVICE_PUMP) {
         uint32_t spm = control_config_get_steps_per_ml();
         uint32_t total = (uint32_t)(volume_ml * (float)spm);
-        err = pump_run_steps(total, rate_to_step_us(rate_mlmin, spm));
-        done_ml = (total < 0xFFFFFFFFu) ? (float)total / (float)spm : volume_ml;
+        uint32_t done_steps = 0;
+        err = pump_run_steps(total, rate_to_step_us(rate_mlmin, spm), &done_steps);
+        // Фактически выданный объём, а не запрошенный: при STOP/аварии
+        // цикл прерывается на середине.
+        done_ml = (spm > 0) ? (float)done_steps / (float)spm : 0.0f;
     } else if (s_ledc_ready) {
         float frac = pump_rate_to_frac(rate_mlmin);
         if (frac <= 0.0f) frac = 0.05f;
@@ -207,7 +219,7 @@ static void exec_volume(float volume_ml, float rate_mlmin) {
         if (frac < 0.005f) frac = 0.005f;
         solenoid_duty(frac * 1000.0f);
         while ((float)(esp_timer_get_time() - t0) < secs * 1e6f) {
-            if (!guard_ok()) { err = ESP_ERR_INVALID_STATE; break; }
+            if (!guard_ok() || s_abort) { err = ESP_ERR_INVALID_STATE; break; }
             WD_FEED("doser");
             vTaskDelay(pdMS_TO_TICKS(100));
             done_ml = rate_mlmin * (float)(esp_timer_get_time() - t0) / 6e7f;
@@ -221,7 +233,7 @@ static void exec_volume(float volume_ml, float rate_mlmin) {
         if (frac < 0.02f) frac = 0.02f;
         valve_set_pct(VALVE_BODY, frac * 100.0f);
         while ((float)(esp_timer_get_time() - t0) < secs * 1e6f) {
-            if (!guard_ok()) { err = ESP_ERR_INVALID_STATE; break; }
+            if (!guard_ok() || s_abort) { err = ESP_ERR_INVALID_STATE; break; }
             WD_FEED("doser");
             vTaskDelay(pdMS_TO_TICKS(100));
             done_ml = rate_mlmin * (float)(esp_timer_get_time() - t0) / 6e7f;
@@ -318,6 +330,7 @@ void ctrl_dose_task(void *arg) {
             solenoid_duty(0);
             valve_set_pct(VALVE_BODY, 0);
             s_busy = false;
+            s_abort = false;   /* STOP уже отработал: следующая доза разрешена */
             continue;
         }
         if (!guard_ok()) {
@@ -355,7 +368,8 @@ bool ctrl_dose_set_rate(float rate_ml_per_min) {
 }
 
 void ctrl_dose_stop(void) {
-    if (!s_queue) return;
+    s_abort = true;          /* прервать текущий блокирующий цикл выдачи */
+    if (!s_queue) { s_abort = false; return; }
     dose_msg_t msg = { .cmd = DOSE_CMD_STOP };
     (void)xQueueSend(s_queue, &msg, pdMS_TO_TICKS(50));
     pump_enable(false);
@@ -379,8 +393,12 @@ esp_err_t ctrl_dose_volume_blocking(float volume_ml, float rate_ml_per_min) {
 
     uint32_t spm = control_config_get_steps_per_ml();
     uint32_t total = (uint32_t)(volume_ml * (float)spm);
-    esp_err_t err = pump_run_steps(total, rate_to_step_us(rate_ml_per_min, spm));
-    if (err == ESP_OK) s_total_ml += volume_ml;
+    uint32_t done_steps = 0;
+    s_abort = false;
+    esp_err_t err = pump_run_steps(total, rate_to_step_us(rate_ml_per_min, spm),
+                                  &done_steps);
+    if (err == ESP_OK && spm > 0)
+        s_total_ml += (float)done_steps / (float)spm;
     return err;
 }
 
@@ -408,14 +426,17 @@ void ctrl_dose_process(float rate_ml_min, float dt, int valve_idx) {
     float ml = rate_ml_min * dt / 60.0f;
 
     if (dev == OUTPUT_DEVICE_PUMP) {
-        /* копим доли мл и дозируем раз в шаг */
+        /* Копим доли мл и дозируем раз в шаг. Пока дозатор занят, порцию
+         * НЕ выбрасываем — она останется в накопителе до следующего тика.
+         * s_total_ml здесь не увеличиваем: фактический объём учитывает
+         * exec_volume() по реально выданным шагам, иначе двойной учёт. */
         s_proc_accum_ml += ml;
-        if (s_proc_accum_ml >= 1.0f) {
+        if (s_proc_accum_ml > 100.0f) s_proc_accum_ml = 100.0f;
+        if (s_proc_accum_ml >= 1.0f && !s_busy) {
             float chunk = s_proc_accum_ml;
-            s_proc_accum_ml = 0.0f;
-            if (!s_busy) ctrl_dose_volume(chunk, rate_ml_min);
+            if (ctrl_dose_volume(chunk, rate_ml_min))
+                s_proc_accum_ml = 0.0f;
         }
-        s_total_ml += ml;
         return;
     }
 

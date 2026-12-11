@@ -268,6 +268,8 @@ esp_err_t ctrl_stepper_stirrer(bool on, bool reverse, float rpm) {
     if (!hw_has_device(HW_DEV_STIRRER)) return ESP_ERR_NOT_SUPPORTED;
     if (!s_cfg.enabled) {
         // Явный откат: реле мешалки, если I2C-модуль не сконфигурирован.
+        // Включение — только когда safety/estop разрешают (выключение всегда).
+        if (on && !guard_ok()) return ESP_ERR_INVALID_STATE;
         hal_relay_set(RELAY_STIRRER, on);
         return ESP_OK;
     }

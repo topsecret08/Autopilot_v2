@@ -51,11 +51,26 @@ static int64_t s_pipe_source_us[MAX_SENSORS];
 static float   s_pipe_out[MAX_SENSORS];
 static sensor_trust_t s_trust[MAX_SENSORS];
 static bool    s_trust_ready[MAX_SENSORS];
+static bool    s_trust_ok[MAX_SENSORS];
+static int64_t s_trust_us[MAX_SENSORS];
 
 static onewire_bus_handle_t s_bus = NULL;
 static SemaphoreHandle_t s_bus_mtx = NULL;
 static SemaphoreHandle_t s_cache_mtx = NULL;
 static bool s_nvs_ok = false;
+
+// Ключ калибровки в NVS: 7 байт ROM (family + serial) вместо индекса.
+// Индекс меняется при добавлении/перестановке датчиков, ROM — нет.
+static void calib_key(int idx, char *out, size_t out_len) {
+    if (idx >= 0 && idx < MAX_SENSORS && rom_codes[idx][0] != 0) {
+        snprintf(out, out_len, "r%02X%02X%02X%02X%02X%02X%02X",
+                 rom_codes[idx][0], rom_codes[idx][1], rom_codes[idx][2],
+                 rom_codes[idx][3], rom_codes[idx][4], rom_codes[idx][5],
+                 rom_codes[idx][6]);
+    } else {
+        snprintf(out, out_len, "c%d", idx);
+    }
+}
 
 // ============================================================
 static bool cache_fresh(int idx, int64_t now) {
@@ -88,8 +103,10 @@ static void sensors_task(void *arg) {
 
         /* Читать сразу после запуска нельзя: в 12-битном режиме
          * преобразование ещё идёт, мы получили бы результат прошлого цикла,
-         * а частый повторный запуск не даёт ему завершиться. */
-        vTaskDelay(pdMS_TO_TICKS(DS18B20_CONVERSION_WAIT_MS));
+         * а частый повторный запуск не даёт ему завершиться.
+         * Драйвер (ds18b20_trigger_temperature_conversion_for_all) уже
+         * выдерживает 800 мс внутри, поэтому второй такой же паузы здесь нет:
+         * иначе цикл растягивается до ~1.7 с и тренд °C/мин завышается. */
         WD_FEED("sensors");
 
         xSemaphoreTake(s_bus_mtx, portMAX_DELAY);
@@ -116,7 +133,11 @@ static void sensors_task(void *arg) {
                 noise_idx[i] = (noise_idx[i] + 1) % NOISE_WIN;
                 if (noise_fill[i] < NOISE_WIN) noise_fill[i]++;
                 s_filtered[i]   = filtered;
-                s_latest_cal[i] = t * c->scale + c->offset;
+                // Значение, отброшенное фильтром (диапазон/выброс), не
+                // должно оставаться доступным через read_fast() как свежее.
+                s_latest_cal[i] = isfinite(filtered)
+                                      ? t * c->scale + c->offset
+                                      : -127.0f;
                 s_calibrated[i] = isfinite(filtered)
                                       ? filtered * c->scale + c->offset
                                       : -127.0f;
@@ -168,15 +189,28 @@ esp_err_t hal_1wire_init(void) {
             }
             snprintf(addr_strs[count], sizeof(addr_strs[0]),
                      "%02X%02X%02X%02X%02X%02X",
-                     rom_codes[count][2], rom_codes[count][3], rom_codes[count][4],
-                     rom_codes[count][5], rom_codes[count][6], rom_codes[count][7]);
+                     rom_codes[count][1], rom_codes[count][2], rom_codes[count][3],
+                     rom_codes[count][4], rom_codes[count][5], rom_codes[count][6]);
 
-            char key[32];
-            snprintf(key, sizeof(key), "c%d", count);
+            char key[16];
+            char legacy[16];
+            calib_key(count, key, sizeof(key));
+            snprintf(legacy, sizeof(legacy), "c%d", count);
             size_t sz = sizeof(ds18b20_calib_t);
-            if (!s_nvs_ok ||
-                nvs_get_blob(nvs, key, &calibs[count], &sz) != ESP_OK) {
-                calibs[count] = (ds18b20_calib_t){ .offset = 0, .scale = 1.0f, .calibrated = false };
+            if (!s_nvs_ok || nvs_get_blob(nvs, key, &calibs[count], &sz) != ESP_OK ||
+                sz != sizeof(ds18b20_calib_t)) {
+                sz = sizeof(ds18b20_calib_t);
+                if (s_nvs_ok &&
+                    nvs_get_blob(nvs, legacy, &calibs[count], &sz) == ESP_OK &&
+                    sz == sizeof(ds18b20_calib_t)) {
+                    // Миграция со старого ключа по индексу.
+                    if (nvs_set_blob(nvs, key, &calibs[count],
+                                     sizeof(ds18b20_calib_t)) == ESP_OK) {
+                        nvs_erase_key(nvs, legacy);
+                    }
+                } else {
+                    calibs[count] = (ds18b20_calib_t){ .offset = 0, .scale = 1.0f, .calibrated = false };
+                }
             }
 
             esp_err_t res_err = ds18b20_set_resolution(devs[count], DS18B20_RESOLUTION_12B);
@@ -188,11 +222,14 @@ esp_err_t hal_1wire_init(void) {
         }
     }
     onewire_del_device_iter(it);
+    if (s_nvs_ok) nvs_commit(nvs);   /* фиксируем миграцию ключей калибровки */
     for (int i = 0; i < count; i++) {
         s_pipe_source_us[i] = -1;
         s_pipe_out[i] = -127.0f;
         s_pipe_ready[i] = false;
         s_trust_ready[i] = false;
+        s_trust_ok[i] = true;
+        s_trust_us[i] = 0;
         sensor_trust_init(&s_trust[i]);
     }
     ESP_LOGI(TAG, "Found %d DS18B20 (12-bit)", count);
@@ -262,42 +299,53 @@ float hal_1wire_read(int idx) {
     xSemaphoreTake(s_cache_mtx, portMAX_DELAY);
     float v = cache_fresh(idx, now) ? s_calibrated[idx] : -127.0f;
     if (cache_fresh(idx, now)) {
-        float zvals[MAX_SENSORS] = {0};
-        int zids[MAX_SENSORS] = {0};
-        int zn = 0;
-        for (int j = 0; j < count && zn < MAX_SENSORS; j++) {
-            if (cache_fresh(j, now) && s_calibrated[j] > -50.0f) {
-                zids[zn] = j;
-                zvals[zn] = s_calibrated[j];
-                zn++;
+        if (s_update_us[idx] != s_trust_us[idx]) {
+            float zvals[MAX_SENSORS] = {0};
+            int zids[MAX_SENSORS] = {0};
+            int zn = 0;
+            for (int j = 0; j < count && zn < MAX_SENSORS; j++) {
+                if (cache_fresh(j, now) && s_calibrated[j] > -50.0f) {
+                    zids[zn] = j;
+                    zvals[zn] = s_calibrated[j];
+                    zn++;
+                }
             }
-        }
-        zone_result_t zr = {0};
-        zone_consensus(zvals, zids, zn, &zr);
-        bool self_outlier = (zn >= 3) && ((zr.outlier_mask & (1u << idx)) != 0);
+            zone_result_t zr = {0};
+            zone_consensus(zvals, zids, zn, &zr);
+            bool self_outlier = (zn >= 3) && ((zr.outlier_mask & (1u << idx)) != 0);
 
-        float peers[MAX_SENSORS] = {0};
-        int pn = 0;
-        for (int j = 0; j < count && pn < MAX_SENSORS; j++) {
-            if (j == idx || !cache_fresh(j, now) || s_calibrated[j] <= -50.0f)
-                continue;
-            if (zn >= 3 && (zr.outlier_mask & (1u << j)))
-                continue;
-            peers[pn++] = s_calibrated[j];
+            float peers[MAX_SENSORS] = {0};
+            int pn = 0;
+            for (int j = 0; j < count && pn < MAX_SENSORS; j++) {
+                if (j == idx || !cache_fresh(j, now) || s_calibrated[j] <= -50.0f)
+                    continue;
+                if (zn >= 3 && (zr.outlier_mask & (1u << j)))
+                    continue;
+                peers[pn++] = s_calibrated[j];
+            }
+            float score = sensor_trust_score(&s_trust[idx], v, now, peers, pn);
+            /* Штраф за «выброс» по zone_consensus здесь НЕ применяем:
+             * датчики стоят в разных зонах (куб/колонна/рубашка), и штатная
+             * разница 15–25 °C между ними иначе превращается в отказ
+             * исправного датчика и остановку процесса. Несогласованность
+             * видна в /api/trust (outlier_mask), но не блокирует чтение. */
+            (void)self_outlier;
+            bool accepted = sensor_trust_accept(&s_trust[idx], score);
+            trust_dashboard_push((uint8_t)idx, score, now);
+            if (!accepted && s_trust_ok[idx]) {
+                bus_event_t ev = { EV_MAJOR, "TRUST_DROP", (uint8_t)idx,
+                                   self_outlier ? "sensor rejected by trust/consensus"
+                                                : "sensor rejected by trust", now };
+                event_bus_publish(&ev);
+            }
+            if (accepted) sensor_trust_mark_accepted(&s_trust[idx], v, now);
+            s_trust_ok[idx] = accepted;
+            s_trust_us[idx] = s_update_us[idx];
         }
-        float score = sensor_trust_score(&s_trust[idx], v, now, peers, pn);
-        if (self_outlier) score *= 0.7f;
-        bool accepted = sensor_trust_accept(&s_trust[idx], score);
-        trust_dashboard_push((uint8_t)idx, score, now);
-        if (!accepted) {
-            bus_event_t ev = { EV_MAJOR, "TRUST_DROP", (uint8_t)idx,
-                               self_outlier ? "sensor rejected by trust/consensus"
-                                            : "sensor rejected by trust", now };
-            event_bus_publish(&ev);
+        if (!s_trust_ok[idx]) {
             xSemaphoreGive(s_cache_mtx);
             return -127.0f;
         }
-        sensor_trust_mark_accepted(&s_trust[idx], v, now);
 
         if (!s_pipe_ready[idx]) {
             temp_pipeline_init(&s_pipe[idx], 0.01f, 0.1f);
@@ -384,8 +432,8 @@ void hal_1wire_set_calib(int idx, float offset, float scale) {
 void hal_1wire_save_calib(void) {
     if (!s_nvs_ok) return;
     for (int i = 0; i < count; i++) {
-        char key[32];
-        snprintf(key, sizeof(key), "c%d", i);
+        char key[16];
+        calib_key(i, key, sizeof(key));
         nvs_set_blob(nvs, key, &calibs[i], sizeof(ds18b20_calib_t));
     }
     nvs_commit(nvs);
@@ -395,6 +443,12 @@ void hal_1wire_reset_calib(int idx) {
     if (idx < 0 || idx >= count) return;
     calibs[idx] = (ds18b20_calib_t){ .offset = 0, .scale = 1.0f, .calibrated = false };
     hal_1wire_save_calib();
+    if (s_nvs_ok) {
+        char legacy[16];
+        snprintf(legacy, sizeof(legacy), "c%d", idx);
+        nvs_erase_key(nvs, legacy);
+        nvs_commit(nvs);
+    }
 }
 
 float hal_1wire_noise_rms(int idx) {
