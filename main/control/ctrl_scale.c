@@ -236,10 +236,10 @@ void scale_task(void *arg) {
             last_ms = now_ms;
         }
 
+        static uint32_t zero_since = 0;
+        static bool zero_latched = false;
         if (s.auto_tare && s.stable &&
             fabsf(s.grams_filtered) < s.auto_tare_threshold_g) {
-            static uint32_t zero_since = 0;
-            static bool zero_latched = false;
             if (zero_since == 0) zero_since = now_ms;
             if (!zero_latched && now_ms - zero_since > 10000) {
                 /* Один раз на «пустые весы», а не каждые 10 с: иначе NVS
