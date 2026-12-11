@@ -1,4 +1,5 @@
 ﻿#include "menu_engine.h"
+#include "sdkconfig.h"
 #include "menu_tree.h"
 #include "events.h"
 #include "flags.h"

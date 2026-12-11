@@ -1,4 +1,5 @@
 #include "learning.h"
+#include "sdkconfig.h"
 #ifdef CONFIG_HMI_EXTERNAL_UI
 #include "ui/ui_headless.h"
 #else

@@ -1,4 +1,5 @@
 #include "recipes_db.h"
+#include "sdkconfig.h"
 #include "sd_content.h"
 #ifdef CONFIG_HMI_EXTERNAL_UI
 #include "ui/ui_headless.h"

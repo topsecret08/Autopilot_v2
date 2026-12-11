@@ -1,4 +1,5 @@
 #include "menu_callbacks.h"
+#include "sdkconfig.h"
 #include "core/state.h"
 #include "core/events.h"
 #include "core/watchdog.h"
