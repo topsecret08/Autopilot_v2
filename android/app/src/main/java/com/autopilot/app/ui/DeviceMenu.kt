@@ -150,7 +150,7 @@ object MenuActions {
 
     /** Экраны ИИ, которые показывает общая карточка статуса ИИ. */
     private val aiScreens = setOf(
-        "cb_ai_predict", "cb_ai_action", "cb_ai_anomaly", "cb_ai_warnings_open", "cb_ai_cache_cfg",
+        "cb_ai_status", "cb_ai_anomaly", "cb_ai_warnings_open",
     )
 
     private val diagKinds = mapOf(

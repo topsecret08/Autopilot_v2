@@ -98,9 +98,7 @@ void cb_ai_train(void*);
 void cb_ai_export(void*);
 void cb_ai_import(void*);
 void cb_ai_reset(void*);
-void cb_ai_cache_cfg(void*);
-void cb_ai_predict(void*);
-void cb_ai_action(void*);
+
 void cb_ai_anomaly(void*);
 void cb_ai_warnings_open(void*);
 

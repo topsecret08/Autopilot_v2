@@ -99,10 +99,27 @@ const char *health_level_name(void) {
 
 const char *health_last_reason(void) { return s_last_reason; }
 
+// Минимальный публичный ответ /api/health (без X-API-Key). Достаточно,
+// чтобы отличить «контроллер в сети» и увидеть версию/аптайм, но без
+// внутренней диагностики: heap, RSSI, reset reason, этап процесса, контуры.
+// Полный health_json() отдаётся только с ключом.
+const char *health_public_json(void) {
+    static char out[160];
+    snprintf(out, sizeof(out),
+             "{\"level\":\"%s\",\"version\":\"%s\",\"uptime_s\":%lld}",
+             health_level_name(), FW_VERSION,
+             (long long)(esp_timer_get_time() / 1000000));
+    return out;
+}
+
 const char *health_json(void) {
     static char out[1280];
 
-    process_state_t *st = state_get();
+    // Снимок под mutex: JSON не должен собираться из полей, которые
+    // control-задачи меняют между чтениями.
+    process_state_t snap;
+    state_snapshot(&snap);
+    process_state_t *st = &snap;
     wifi_ap_record_t ap;
     int rssi = 0;
     if (esp_wifi_sta_get_ap_info(&ap) == ESP_OK) rssi = ap.rssi;

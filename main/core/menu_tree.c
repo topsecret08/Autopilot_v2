@@ -138,9 +138,6 @@ static const menu_item_t SCALE_MENU[] = {
 // ============================================================
 static const menu_item_t AI_MENU[] = {
     { "ai.status",   "📊","Статус AI",              MENU_ITEM_SCREEN, .on_action=cb_ai_status,   .help_id="59_ai" },
-    { "ai.cache_cfg","⚙","Настройки кэша",         MENU_ITEM_SCREEN, .on_action=cb_ai_cache_cfg,.required_role=2 },
-    { "ai.predict",  "🔮","Предсказание экранов",  MENU_ITEM_SCREEN, .on_action=cb_ai_predict,  .help_id="61_ai_predict" },
-    { "ai.action",   "🎯","Предсказание действий",  MENU_ITEM_SCREEN, .on_action=cb_ai_action,   .help_id="62_ai_action" },
     { "ai.anomaly",  "⚠","Аномалии",                MENU_ITEM_SCREEN, .on_action=cb_ai_anomaly,  .help_id="63_ai_anomaly" },
     { "ai.thr",      "📉","Порог аномалий",         MENU_ITEM_SLIDER, .nvs_key="ai.anomaly_thr", .min=5, .max=50, .step=1, .unit="%", .required_role=2, .help_id="64_ai_thr" },
     { "ai.train",    "🧠","Обучить сейчас",         MENU_ITEM_ACTION, .on_action=cb_ai_train,    .required_role=2, .help_id="69_ai_train" },

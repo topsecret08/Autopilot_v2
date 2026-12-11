@@ -23,11 +23,10 @@ static int64_t s_last_change_us = 0;
 static float read_float_voltage(void) {
 #if PHLEGM_FLOAT_ANALOG_ENABLED
     int16_t raw = 0;
-    if (PHLEGM_FLOAT_ADC_DEV == 2) {
-        raw = hal_adc2_raw(PHLEGM_FLOAT_ADC_CH);
-    } else {
-        raw = hal_adc_raw(PHLEGM_FLOAT_ADC_CH);
-    }
+    bool ok = (PHLEGM_FLOAT_ADC_DEV == 2)
+                  ? hal_adc2_read(PHLEGM_FLOAT_ADC_CH, &raw)
+                  : hal_adc_read(PHLEGM_FLOAT_ADC_CH, &raw);
+    if (!ok) return NAN;   // нет ADS1115/обрыв I2C — не путать с 0 В
     // ADS1115: raw / 32768 * 6.144V (PGA 6.144)
     return ((float)raw / 32768.0f) * 6.144f;
 #else

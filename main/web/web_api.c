@@ -219,6 +219,10 @@ static esp_err_t h_state(httpd_req_t *r) {
     if (!isfinite(scale_ml)) scale_ml = -1.0f;
     if (!isfinite(jacket)) jacket = -1.0f;
     if (!isfinite(tank)) tank = -1.0f;
+    // NAN из pressure_sensor означает «датчик потерян». В JSON нельзя
+    // печатать nan — это ломает разбор у PWA/Android; шлём -1.
+    float pressure = isfinite(s->pressure_bar) ? s->pressure_bar : -1.0f;
+    float vacuum = isfinite(s->vacuum_mbar) ? s->vacuum_mbar : -1.0f;
     int cube_idx = hw_temp_index(HW_TEMP_CUBE);
     float slope = cube_idx >= 0 ? hal_1wire_slope(cube_idx) : 0.0f;
     int rising = cube_idx >= 0 ? (hal_1wire_rising(cube_idx) ? 1 : 0) : 0;
@@ -262,7 +266,7 @@ static esp_err_t h_state(httpd_req_t *r) {
         ctrl_heater_get_percent(), ctrl_heater_get_auto_percent(),
         ctrl_heater_manual_active() ? 1 : 0,
         s->heads_collected_ml, s->body_collected_ml,
-        s->tails_collected_ml, s->pressure_bar, s->vacuum_mbar,
+        s->tails_collected_ml, (double)pressure, (double)vacuum,
         s->is_running ? 1 : 0,
         (double)level, (double)scale_ml,
         s->scale_ready ? 1 : 0, s->scale_indicator_active ? 1 : 0,
@@ -1543,7 +1547,14 @@ static esp_err_t h_trust(httpd_req_t *r) {
 // GET /api/health — БЕЗ ключа: мониторингу нужно проверять устройство
 // до провижининга ключа. Секретов в ответе нет.
 static esp_err_t h_health(httpd_req_t *r) {
-    return send_json(r, health_json());
+    // Без ключа — минимум для мониторинга; полная диагностика только
+    // авторизованному клиенту (heap/RSSI/reset/этап процесса).
+    // Наличие заголовка проверяем заранее, чтобы анонимный мониторинг не
+    // засорял журнал событиями "API 401: header missing".
+    if (httpd_req_get_hdr_value_len(r, API_KEY_HEADER) > 0 &&
+        api_check_auth(r) == ESP_OK)
+        return send_json(r, health_json());
+    return send_json(r, health_public_json());
 }
 
 // GET /api/events[?limit=N] — журнал событий в JSON.
@@ -1896,13 +1907,14 @@ static esp_err_t h_ws(httpd_req_t *r) {
         return ESP_OK;   /* кадр не нужен: отвечаем состоянием */
 
     char buf[320];
-    process_state_t *s = state_get();
+    process_state_t snap;
+    state_snapshot(&snap);
     snprintf(buf, sizeof(buf),
         "{\"cube\":%.2f,\"col\":%.2f,\"pwr\":%.1f,\"stg\":%d,"
         "\"run\":%d,\"safe\":%d,\"estop\":%d,\"estop_active\":%d,\"actions_blocked\":%d,\"bench_mode\":%d,\"slope\":%.2f}",
-        s->cube_temp, s->column_temp, s->power_percent, (int)s->stage,
-        s->is_running ? 1 : 0, ctrl_safety_ok() ? 1 : 0,
-        estop_is_pressed() ? 1 : 0, s->estop_active ? 1 : 0, s->actions_blocked ? 1 : 0, s->bench_mode ? 1 : 0, hal_1wire_slope(0));
+        snap.cube_temp, snap.column_temp, snap.power_percent, (int)snap.stage,
+        snap.is_running ? 1 : 0, ctrl_safety_ok() ? 1 : 0,
+        estop_is_pressed() ? 1 : 0, snap.estop_active ? 1 : 0, snap.actions_blocked ? 1 : 0, snap.bench_mode ? 1 : 0, hal_1wire_slope(0));
 
     httpd_ws_frame_t f = { .type = HTTPD_WS_TYPE_TEXT };
     f.payload = (uint8_t*)buf;
@@ -1989,13 +2001,14 @@ static esp_err_t h_autotune(httpd_req_t *r) {
     if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
     if (r->method == HTTP_GET) {
-        process_state_t *st = state_get();
+        process_state_t snap;
+        state_snapshot(&snap);
         char json[192];
         snprintf(json, sizeof(json),
                  "{\"running\":%d,\"done\":%d,\"kp\":%.3f,\"ki\":%.4f,\"kd\":%.3f}",
                  pid_autotune_is_running() ? 1 : 0,
                  pid_autotune_done() ? 1 : 0,
-                 st->pid_kp, st->pid_ki, st->pid_kd);
+                 snap.pid_kp, snap.pid_ki, snap.pid_kd);
         return send_json(r, json);
     }
 
@@ -3139,7 +3152,8 @@ static esp_err_t h_storage_status(httpd_req_t *r) {
 
 static esp_err_t h_preflight(httpd_req_t *r) {
     if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
-    process_state_t *st = state_get();
+    process_state_t snap;
+    state_snapshot(&snap);
     bool cube_ok = hw_temp_available(HW_TEMP_CUBE);
     bool col_ok = hw_temp_available(HW_TEMP_COLUMN);
     bool scale_ok = scale_is_ready();
@@ -3159,7 +3173,7 @@ static esp_err_t h_preflight(httpd_req_t *r) {
         ok?"true":"false", (ok && warn==0)?"true":"false",
         cube_ok?"true":"false", col_ok?"true":"false", scale_ok?"true":"false",
         zmpt_ok?"true":"false", estop_ok?"true":"false", sd_ok?"true":"false",
-        st->is_running?"true":"false", sd_ok?"true":"false", warn);
+        snap.is_running?"true":"false", sd_ok?"true":"false", warn);
     return send_json(r, json);
 }
 
@@ -3731,6 +3745,8 @@ static esp_err_t h_verify_fuzz(httpd_req_t *r) {
 
 static esp_err_t h_env(httpd_req_t *r) {
     if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
+    float kpa = column_pressure_kpa();
+    if (!isfinite(kpa)) kpa = -1.0f;   // NAN недопустим в JSON
     char json[384];
     snprintf(json, sizeof(json),
              "{\"baro\":{\"present\":%d,\"hpa\":%.2f,\"boiling_c\":%.2f},"
@@ -3739,7 +3755,7 @@ static esp_err_t h_env(httpd_req_t *r) {
              "\"fraction\":\"%s\",\"reflux_ratio\":%.2f,\"reflux\":%d}",
              baro_available() ? 1 : 0, baro_get_pressure_hpa(),
              baro_boiling_point_c(baro_get_pressure_hpa()),
-             column_pressure_kpa(), pressure_sensor_source(),
+             (double)kpa, pressure_sensor_source(),
              fraction_name(fraction_get()), reflux_get_ratio(),
              reflux_enabled() ? 1 : 0);
     return send_json(r, json);

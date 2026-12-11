@@ -1,4 +1,5 @@
 #include "beer_recipe.h"
+#include "sdkconfig.h"
 #ifdef CONFIG_HMI_EXTERNAL_UI
 #include "ui/ui_headless.h"
 #else
@@ -6,6 +7,7 @@
 #endif
 #include "esp_log.h"
 #include <stdio.h>
+#include <string.h>
 
 static int s_edit_idx = -1;
 static int s_edit_step = -1;
