@@ -7,6 +7,7 @@
 #endif
 #include "esp_log.h"
 #include <stdio.h>
+#include <string.h>
 
 static int s_edit_idx = -1;
 static int s_edit_step = -1;
