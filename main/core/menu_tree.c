@@ -96,7 +96,7 @@ static const menu_item_t FLAGS[] = {
 static const menu_item_t SETTINGS[] = {
     { "s.hw","🔌","Конфигурация оборудования", MENU_ITEM_SCREEN, .on_action=cb_settings_hw,   .required_role=2 },
     { "s.kit","📦","Мой комплект",             MENU_ITEM_SCREEN, .on_action=cb_settings_kit,  .required_role=2 },
-    { "s.fl","🎚","Флаги функций (24)",        MENU_ITEM_SUBMENU, .children=FLAGS,
+    { "s.fl","🎚","Флаги функций",        MENU_ITEM_SUBMENU, .children=FLAGS,
       .children_count=sizeof(FLAGS)/sizeof(*FLAGS), .required_role=2, .help_id="90_whatsnew" },
     { "s.cal","🌡","Точная калибровка DS18B20",MENU_ITEM_SCREEN, .on_action=cb_senscal_open,  .required_role=2, .help_id="101_sensor_calib" },
     { "s.pid","🎛","Автотюнинг PID",           MENU_ITEM_SCREEN, .on_action=cb_settings_pid,  .required_role=2, .help_id="13_autotune" },

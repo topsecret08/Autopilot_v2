@@ -298,6 +298,7 @@ static int encrypt_payload(const sub_t *s, const uint8_t *plain, size_t plen,
 
     uint8_t shared[32], srv_pub[65], salt[16];
     size_t srv_len = 0;
+    memset(shared, 0, sizeof(shared));
     mbedtls_mpi_write_binary(&shared_p.MBEDTLS_PRIVATE(X), shared, sizeof(shared));
     mbedtls_ecp_point_write_binary(&grp, &srv, MBEDTLS_ECP_PF_UNCOMPRESSED,
                                    &srv_len, srv_pub, sizeof(srv_pub));

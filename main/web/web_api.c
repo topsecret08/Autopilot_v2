@@ -305,7 +305,7 @@ static esp_err_t h_state(httpd_req_t *r) {
         (double)s->mass_balance_loss_pct,
         s->abv_estimate_valid ? 1 : 0,
         (double)s->quality_score, (unsigned)s->quality_warnings,
-        tp ? tp->remaining_sec : 0u, tp ? tp->eta_str : "—",
+        tp ? (unsigned)tp->remaining_sec : 0u, tp ? tp->eta_str : "—",
         tp ? tp->progress_pct : 0.0f,
         storage_sd_ready() ? "true" : "false");
     return send_json(r, json);
