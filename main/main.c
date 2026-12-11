@@ -171,7 +171,7 @@ static void expansion_sensors_task(void *arg) {
         pt506_poll();
         if (ZMPT_ENABLED) zmpt_rms_poll();
         uint32_t now = (uint32_t)(esp_timer_get_time() / 1000);
-        if (XGZP6897D_ENABLED && (now - last_xgzp >= 2000)) {
+        if (XGZP6897D_ENABLED && (now - last_xgzp >= XGZP6897D_POLL_MS)) {
             pressure_xgzp6897d_poll();
             last_xgzp = now;
         }
