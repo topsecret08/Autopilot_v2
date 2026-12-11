@@ -6,6 +6,7 @@
 #include "hal/hal_1wire.h"
 #include "hal/hal_relay.h"
 #include "hal/hal_adc.h"
+#include "hal/pressure_sensor.h"
 #include "level/level_sensor.h"
 #include "control/ctrl_heater.h"
 #include "control/ctrl_pid.h"
@@ -29,7 +30,7 @@ static proc_stage_t p_update(float dt) {
     (void)dt;
     process_state_t *st = state_get();
     float jacket = hw_temp_read(HW_TEMP_JACKET);
-    float pres = hw_has_device(HW_DEV_PRESSURE) ? hal_adc_pressure_bar() : 0.0f;
+    float pres = hw_has_device(HW_DEV_PRESSURE) ? column_pressure_bar() : 0.0f;
     st->jacket_temp = jacket;
     st->pressure_bar = pres;
     st->volume_guard_active = false;

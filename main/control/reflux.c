@@ -3,7 +3,9 @@
 #include "ctrl_valves.h"
 
 #include "core/events.h"
+#include "core/estop.h"
 #include "core/watchdog.h"
+#include "ctrl_safety.h"
 
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -56,7 +58,7 @@ void reflux_enable(bool on) {
 bool reflux_enabled(void) { return s_enabled; }
 
 void reflux_update(void) {
-    if (!s_enabled) {
+    if (!s_enabled || !ctrl_safety_ok() || estop_actions_blocked()) {
         if (s_valve_open) {
             ctrl_valve_set_pct(REFLUX_VALVE_CHANNEL, 0.0f);
             s_valve_open = false;

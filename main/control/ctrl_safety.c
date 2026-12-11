@@ -25,6 +25,9 @@
 #include "hal/hal_lsa_pwm.h"
 #include "hal/baro.h"
 #include "hal/pressure_sensor.h"
+#include "hal/pressure_pt506.h"
+#include "ctrl_valves.h"
+#include "reflux.h"
 #include "level/level_sensor.h"
 #include "web/telegram_notify.h"
 #include "config.h"
@@ -107,6 +110,9 @@ void ctrl_safety_trigger(const char *reason) {
             hal_lsa_pwm_force_off();
     ctrl_dose_stop();
     ctrl_stepper_stop_all();
+    // Флегма/отбор управляются сервой напрямую — закрыть и остановить.
+    reflux_enable(false);
+    ctrl_valves_close_all();
 
     process_state_t *st = state_get();
     st->emergency = true;
@@ -234,6 +240,11 @@ void ctrl_safety_task(void *arg) {
             col > SAFE_MAX_COLUMN_T)  ctrl_safety_trigger("OVERHEAT_COLUMN");
         if (hw_has_device(HW_DEV_PRESSURE) && pres > SAFE_MAX_PRESSURE)
             ctrl_safety_trigger("OVERPRESSURE");
+#if PT506_ENABLED
+        // Давление рубашки ПВК: отдельный датчик 4-20 мА на ADS1115 #2.
+        if (pt506_is_ready() && pt506_pressure_bar() > PT506_JACKET_MAX_BAR)
+            ctrl_safety_trigger("OVERPRESSURE_JACKET");
+#endif
 
         // -127 °C/NAN — нет ответа от DS18B20. Роль, настроенная в профиле,
         // обязана давать валидное показание даже если датчик исчез с шины

@@ -30,6 +30,7 @@ typedef struct {
 
     bool     stable;
     uint32_t stable_since_ms;
+    int      fail_count;      /* подряд неудачных чтений HX711 */
 
     float total_grams;
     float total_ml;

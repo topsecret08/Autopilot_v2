@@ -47,15 +47,17 @@ X-API-Key: ваш-ключ
 
 ```json
 {
-  "cube_temp": 78.4,
-  "column_temp": 76.1,
-  "power_percent": 62,
-  "running": true,
-  "paused": false,
-  "safety_ok": true,
-  "estop": false,
+  "type": 0,
+  "stage": 5,
+  "cube": 78.4,
+  "col": 76.1,
+  "power": 62.0,
+  "running": 1,
+  "paused": 0,
+  "safety": 1,
+  "estop": 0,
   "mode": "distill",
-  "elapsed_sec": 1840
+  "elapsed": 1840
 }
 ```
 

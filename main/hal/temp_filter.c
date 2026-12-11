@@ -65,7 +65,7 @@ static float linear_slope(const TempFilter *f, int *out_n) {
         num += dx * (y[i] - mean_y);
         den += dx * dx;
     }
-    return (den > 0.0f) ? num / den : 0.0f;        /* минус: свежий = x=0 */
+    return (den > 0.0f) ? num / den : 0.0f;        /* °C/шаг: свежий = x=n-1 */
 }
 
 float temp_filter_update(TempFilter *f, float new_sample) {
@@ -97,7 +97,8 @@ float temp_filter_update(TempFilter *f, float new_sample) {
     }
     f->value = (n > 0) ? sum / (float)n : NAN;
 
-    /* шаг опроса 1-Wire ~1 с */
+    /* шаг опроса 1-Wire ≈0.9 с (800 мс преобразование + 100 мс пауза);
+     * умножаем на 60, чтобы получить °C/мин. */
     f->slope = linear_slope(f, NULL) * 60.0f;
 
     temp_filter_is_rising(f, 0.0f);

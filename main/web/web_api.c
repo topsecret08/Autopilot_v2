@@ -2803,6 +2803,8 @@ static esp_err_t h_calib_scale_points_clear(httpd_req_t *r) {
 static esp_err_t h_calib_scale_points_apply(httpd_req_t *r) {
     if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     if (!roles_check(ROLE_ENGINEER)) return send_err(r, "403 Forbidden", "{\"error\":\"role\"}");
+    /* Смена масштаба на ходу ломает total_ml/volume_feedback. */
+    if (state_get()->is_running) return send_err(r, "409 Conflict", "{\"error\":\"process running\"}");
     if (!scale_calib_points_apply()) return send_err(r, "400 Bad Request", "{\"error\":\"need >=2 points\"}");
     char buf[512]; scale_calib_points_json(buf,sizeof(buf));
     return send_json(r, buf);

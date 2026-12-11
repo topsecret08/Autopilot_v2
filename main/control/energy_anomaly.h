@@ -17,7 +17,7 @@ typedef struct {
     bool  voltage_unstable;
     bool  heater_ineffective;
     bool  power_oscillation;
-    uint32_t ineffective_s;
+    float    ineffective_s;
     uint32_t osc_count;
     float last_power;
 } energy_anomaly_t;

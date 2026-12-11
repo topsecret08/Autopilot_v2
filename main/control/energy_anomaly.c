@@ -41,11 +41,14 @@ void energy_anomaly_tick(energy_anomaly_t *ea, const energy_sample_t *s) {
 
     // Heater commanded high, but temp barely rising for long time -> ineffective/suspect
     if (isfinite(s->power_pct) && s->power_pct > 60.0f && isfinite(ea->temp_rate_ema) && ea->temp_rate_ema < 0.05f) {
-        ea->ineffective_s += (uint32_t)(s->dt_s);
-    } else if (ea->ineffective_s > 0) {
-        ea->ineffective_s = (ea->ineffective_s > 2) ? ea->ineffective_s - 2 : 0;
+        // dt хранится в секундах и может быть < 1 с (реальный шаг 0.5 с):
+        // целочисленное накопление обнуляло бы счётчик на каждом тике.
+        ea->ineffective_s += s->dt_s;
+    } else if (ea->ineffective_s > 0.0f) {
+        ea->ineffective_s = (ea->ineffective_s > 2.0f)
+                                ? ea->ineffective_s - 2.0f : 0.0f;
     }
-    ea->heater_ineffective = ea->ineffective_s > 300; // 5 min
+    ea->heater_ineffective = ea->ineffective_s > 300.0f; // 5 min
 }
 
 bool energy_anomaly_any(const energy_anomaly_t *ea) {

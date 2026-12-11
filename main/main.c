@@ -301,8 +301,10 @@ void app_main(void) {
     valve_calib_init();
     ctrl_dose_init();
     ctrl_stepper_init();
-    hw_profile_init();
+    /* scale_init должен идти до hw_profile_init: профиль определяет
+     * наличие весов через scale_is_ready(). */
     scale_init(PIN_HX711_DOUT, PIN_HX711_SCK);
+    hw_profile_init();
     sensor_calib_init();
 #if !defined(CONFIG_ACTUATOR_READBACK_ENABLE) || CONFIG_ACTUATOR_READBACK_ENABLE
     hal_actuator_readback_init_defaults();

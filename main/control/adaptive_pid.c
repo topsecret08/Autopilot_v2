@@ -81,7 +81,9 @@ static void set_phase_defaults(adaptive_pid_t *p) {
 }
 
 static void rls_update(adaptive_pid_t *p, float y, float u_delayed) {
-    int i1 = (p->hist_idx - 1 + HIST_SIZE) % HIST_SIZE;
+    /* Регрессор y[k-1]: последнее сохранённое значение — это y[k], поэтому
+     * берём индекс на шаг раньше (раньше в phi[0] попадал сам y[k]). */
+    int i1 = (p->hist_idx - 2 + HIST_SIZE) % HIST_SIZE;
     float phi[2] = { p->y_hist[i1], u_delayed };
     float y_pred = p->theta[0] * phi[0] + p->theta[1] * phi[1];
     float err = y - y_pred;
@@ -99,10 +101,23 @@ static void rls_update(adaptive_pid_t *p, float y, float u_delayed) {
 
     for (int i = 0; i < 2; i++) {
         for (int j = 0; j < 2; j++) {
-            p->P[i][j] = (p->P[i][j] -
+            float v = (p->P[i][j] -
                 K[i] * (phi[0] * p->P[0][j] + phi[1] * p->P[1][j]))
                 / p->forgetting;
+            /* Без ограничения ковариация при «плохом» возбуждении растёт
+             * неограниченно (деление на forgetting < 1) и затем даёт
+             * скачок коэффициентов. */
+            if (!isfinite(v)) v = 0.0f;
+            if (v > 1.0e6f) v = 1.0e6f;
+            if (v < -1.0e6f) v = -1.0e6f;
+            p->P[i][j] = v;
         }
+    }
+
+    if (!isfinite(p->theta[0]) || !isfinite(p->theta[1])) {
+        p->theta[0] = 0.98f;
+        p->theta[1] = 0.01f;
+        return;
     }
 
     if (p->theta[0] > 0.999f) p->theta[0] = 0.999f;
@@ -229,6 +244,13 @@ static void apply_pending_gains(adaptive_pid_t *p) {
     p->kp = p->pending_kp;
     p->ki = p->pending_ki;
     p->kd = p->pending_kd;
+    /* Запоминаем выученные коэффициенты в дефолтах текущей фазы, иначе
+     * первый же переход фазы вернёт стартовые значения. */
+    if (p->phase < PHASE_MAX) {
+        p->phase_kp[p->phase] = p->kp;
+        p->phase_ki[p->phase] = p->ki;
+        p->phase_kd[p->phase] = p->kd;
+    }
     p->pending_gains = false;
     p->bumpless_pending = true;
 }
@@ -270,7 +292,14 @@ static bool quality_degraded(adaptive_pid_t *p, float err) {
 float adaptive_pid_step(adaptive_pid_t *p, float sp, float meas,
                         float dt, bool allow_apply) {
     if (!p || !adaptive_pid_is_enabled()) return 0.0f;
-    if (!isfinite(sp) || !isfinite(meas) || dt <= 0.0f) return p->last_out;
+    if (!isfinite(sp) || !isfinite(meas) || !isfinite(dt) || dt <= 0.0f) {
+        /* Нет достоверного измерения — не удерживаем прошлую мощность и не
+         * тащим старый last_meas в производную (иначе удар по D). */
+        p->last_meas = NAN;
+        p->integral = 0.0f;
+        p->last_out = 0.0f;
+        return 0.0f;
+    }
     p->last_dt = dt;
 
     lock();
@@ -310,8 +339,20 @@ float adaptive_pid_step(adaptive_pid_t *p, float sp, float meas,
 
     float deriv = -p->kd * d_err;
     float out = p->kp * err + p->integral + deriv;
+    float out_raw = out;
     if (out > p->out_max) out = p->out_max;
     if (out < p->out_min) out = p->out_min;
+
+    if (out != out_raw) {
+        /* Anti-windup: при насыщении возвращаем интегратор внутрь
+         * допустимого диапазона (back-calculation). */
+        p->integral = out - p->kp * err - deriv;
+        if (p->integral > p->out_max) p->integral = p->out_max;
+        if (p->integral < p->out_min) p->integral = p->out_min;
+        out = p->kp * err + p->integral + deriv;
+        if (out > p->out_max) out = p->out_max;
+        if (out < p->out_min) out = p->out_min;
+    }
 
     if (p->bumpless_pending) {
         p->integral += p->last_out - out;
@@ -330,6 +371,13 @@ float adaptive_pid_step(adaptive_pid_t *p, float sp, float meas,
         p->kp = p->verified_kp;
         p->ki = p->verified_ki;
         p->kd = p->verified_kd;
+        /* Верифицированные коэффициенты становятся дефолтами всех фаз,
+         * чтобы следующий переход не вернул «стартовые» значения. */
+        for (int i = 0; i < PHASE_MAX; i++) {
+            p->phase_kp[i] = p->verified_kp;
+            p->phase_ki[i] = p->verified_ki;
+            p->phase_kd[i] = p->verified_kd;
+        }
         p->integral = p->last_out - p->kp * err - deriv;
         if (p->integral > p->out_max) p->integral = p->out_max;
         if (p->integral < p->out_min) p->integral = p->out_min;

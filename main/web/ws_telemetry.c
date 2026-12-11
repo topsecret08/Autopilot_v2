@@ -6,6 +6,7 @@
 #include "core/estop.h"
 #include "core/health.h"
 #include "core/state.h"
+#include "core/hw_profile.h"
 #include "core/watchdog.h"
 #include "control/ctrl_dose.h"
 #include "control/ctrl_heater.h"
@@ -22,6 +23,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <math.h>
 
 static const char *TAG = "WS_TEL";
 
@@ -138,9 +140,14 @@ void ws_telemetry_push_state(void) {
     state_snapshot(&snap);
     process_state_t *s = &snap;
 
-    float tc = hal_1wire_read(0);
-    float ts = hal_1wire_read(1);
-    if (ts <= -50.0f) ts = tc;
+    // Температуры берём по ролям профиля, а не по жёстким индексам: куб и
+    // колонна могут быть назначены на любые датчики 1-Wire. Невалидное
+    // значение (нет датчика/обрыв) отдаём как -127, а не подменяем соседним
+    // каналом — HMI должен видеть отказ, а не «правдоподобное» число.
+    float tc = hw_temp_read_fast(HW_TEMP_CUBE);
+    float ts = hw_temp_read_fast(HW_TEMP_COLUMN);
+    if (!isfinite(tc)) tc = -127.0f;
+    if (!isfinite(ts)) ts = -127.0f;
 
     float lv = level_get_percent();
 

@@ -23,8 +23,8 @@
 
   <rect class="bg" x="0" y="0" width="1400" height="1150"/>
 
-  <text x="700" y="34" style="font-family:'Inter',Arial,sans-serif;font-size:24px;font-weight:700;text-anchor:middle;fill:#10243a;">Autopilot — схема подключения (референс)</text>
-  <text x="700" y="56" class="small">Пины и адреса соответствуют main/config.h V0.5 alfa. Силовая часть 220 В — только через E-STOP и предохранитель.</text>
+  <text x="700" y="34" style="font-family:'Inter',Arial,sans-serif;font-size:24px;font-weight:700;text-anchor:middle;fill:#10243a;">Autopilot — схема подключения (V0.5, история)</text>
+  <text x="700" y="56" class="small">Пины этого чертежа — V0.5 alfa. Актуальная распиновка: docs/hardware/pinout.md. Силовая часть 220 В — только через E-STOP и предохранитель.</text>
 
   <!-- ================= MAINS / POWER ================= -->
   <rect class="power" x="40" y="90" width="220" height="80" rx="8"/>
