@@ -95,6 +95,10 @@ void ctrl_valve_set_pct(int idx, float pct) {
     if (idx == VALVE_TAILS) state_get()->valve_tails_pct = pct;
 }
 
+bool ctrl_valves_using_ssr(void) {
+    return s_ssr_ready && !s_servo_ready;
+}
+
 void ctrl_valve_pulse(int idx, float pct) {
     ctrl_valve_set_pct(idx, pct);
 }

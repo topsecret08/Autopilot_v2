@@ -55,7 +55,11 @@ void valve_set_pct_raw(int idx, float pct) {
     if (v->invert) effective = 100.0f - effective;
 
     // Преобразование в угол или импульс
-    if (v->mode == VALVE_MODE_SERVO) {
+    if (ctrl_valves_using_ssr()) {
+        // SSR-канал бинарный: скважность задаётся напрямую (time-proportional
+        // ШИМ выполняет ctrl_valves_task).
+        ctrl_valve_set_pct(idx, effective);
+    } else if (v->mode == VALVE_MODE_SERVO) {
         float angle = v->angle_min + (effective / 100.0f) *
                       (v->angle_max - v->angle_min);
         ctrl_valve_set_pct(idx, angle / 180.0f * 100.0f);
