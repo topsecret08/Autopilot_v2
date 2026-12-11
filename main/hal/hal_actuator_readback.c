@@ -117,7 +117,7 @@ float hal_actuator_readback(uint8_t id) {
                 if (!isfinite(duty)) return NAN;
                 if (duty < 0.0f) duty = 0.0f;
                 if (duty > 1.0f) duty = 1.0f;
-                return duty;
+                return duty * 100.0f;
             }
         case RB_BACKEND_NONE:
         default:
