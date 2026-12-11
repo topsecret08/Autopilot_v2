@@ -190,9 +190,17 @@ void autolearn_show_all(void) {
 void autolearn_task(void *arg) {
     (void)arg;
     wd_register("autolearn", 15000, false);
+    uint32_t saved_samples = 0;
     while (1) {
         WD_FEED("autolearn");
-        autolearn_save();
+        // Периодически фиксируем изменения, но не перезаписываем NVS, если
+        // новых наблюдений не было (иначе — 144 записи в сутки впустую).
+        uint32_t total = 0;
+        for (int i = 0; i < TH_COUNT; i++) total += s_th[i].samples;
+        if (total != saved_samples) {
+            autolearn_save();
+            saved_samples = total;
+        }
         vTaskDelay(pdMS_TO_TICKS(600000));
     }
 }

@@ -79,6 +79,7 @@
 #include "control/valve_calibration.h"
 #include "control/ctrl_scale.h"
 #include "control/ctrl_autolearn.h"
+#include "control/predictive_heat.h"
 #include "control/ctrl_sensor_calib.h"
 #include "control/pid_autotune.h"
 #include "control/reflux.h"
@@ -325,6 +326,8 @@ void app_main(void) {
     abv_config_load(&abv_cfg);
     abv_init(&abv_cfg);
     pid_autotune_init();
+    autolearn_init();
+    predictive_heat_init();
     session_recovery_init();
     reflux_init(REFLUX_RATIO_DEFAULT);
 
