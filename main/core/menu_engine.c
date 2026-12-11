@@ -165,12 +165,10 @@ static void item_cb(lv_event_t *e) {
             return;
         }
         uint8_t v = 0;
-        nvs_get_u8(g_nvs, it->nvs_key, &v);
-        v = !v;
-        nvs_set_u8(g_nvs, it->nvs_key, v);
-        nvs_commit(g_nvs);
-        flags_set_by_key(it->nvs_key, v);
-        events_log(EVENT_USER_ACTION, "TOGGLE %s=%d", it->nvs_key, v);
+        menu_engine_toggle_get(it->nvs_key, &v);
+        uint8_t nv = v ? 0 : 1;
+        if (menu_engine_toggle_set(it->nvs_key, nv))
+            events_log(EVENT_USER_ACTION, "TOGGLE %s=%d", it->nvs_key, nv);
         menu_engine_render(c, c->list_container);
         break;
     }
@@ -220,7 +218,7 @@ void menu_engine_render(menu_ctx_t *ctx, lv_obj_t *parent) {
             char lbl[128];
             if (it->type == MENU_ITEM_TOGGLE) {
                 uint8_t v = 0;
-                nvs_get_u8(g_nvs, it->nvs_key, &v);
+                menu_engine_toggle_get(it->nvs_key, &v);
                 snprintf(lbl, sizeof(lbl), "%s %s",
                          v ? LV_SYMBOL_OK : LV_SYMBOL_MINUS, it->title_ru);
             } else {
