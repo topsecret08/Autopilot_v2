@@ -73,22 +73,14 @@ bool sensor_trust_accept(sensor_trust_t *st, float score) {
     if (st->rejected) {
         if (score > st->cfg.restore_th) {
             st->rejected = false;
-            st->low_count = 0;
             return true;
         }
         return false;
     }
     if (score < st->cfg.reject_th) {
-        // Один «плохой» вызов (например, редкий выброс или опрос из другой
-        // задачи) не должен выкидывать исправный датчик: нужно 3 подряд.
-        if (st->low_count < UINT8_MAX) st->low_count++;
-        if (st->low_count >= 3) {
-            st->rejected = true;
-            return false;
-        }
-        return true;
+        st->rejected = true;
+        return false;
     }
-    st->low_count = 0;
     return true;
 }
 

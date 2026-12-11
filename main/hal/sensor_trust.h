@@ -18,7 +18,6 @@ typedef struct {
     uint32_t accepted_count;
     float    trust_ema;
     bool     rejected;
-    uint8_t  low_count;
     trust_cfg_t cfg;
 } sensor_trust_t;
 
