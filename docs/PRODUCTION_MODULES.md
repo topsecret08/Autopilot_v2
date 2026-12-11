@@ -212,6 +212,6 @@ idf.py -C test -p COM5 flash monitor
 # в мониторе: Unity test run <n> tests
 ```
 
-Проверено: `autopilot_v2.bin` = `0x2AFE80`, свободно 10 % раздела;
+Проверено: `autopilot_v2.bin` = `0x2AFE20`, свободно 10 % раздела;
 `autopilot_test.bin` = `0x4ADA0`, тесты собраны и слинкованы, сборка без
 предупреждений.
