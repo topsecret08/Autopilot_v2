@@ -26,6 +26,7 @@
 #include "hal/hal_actuator_readback.h"
 #include "esp_timer.h"
 #include "control/reflux.h"
+#include "control/ctrl_autolearn.h"
 #include "web/telegram_notify.h"
 #include "config.h"
 #include <math.h>
@@ -36,6 +37,9 @@ static int s_predec_logged = -1;
 static fraction_t s_frac = FRAC_HEADS;
 static bool s_reflux_on = false;
 static bool s_stab_before_body = false;
+static float s_heads_time = 0;
+static bool s_predec_started = false;
+static float s_predec_cube = 0;
 static volume_feedback_t s_heads_fb;
 static volume_feedback_t s_body_fb;
 static volume_feedback_t s_tails_fb;
@@ -53,6 +57,9 @@ static proc_stage_t d_init(void) {
     s_predec_logged = -1;
     s_frac = FRAC_HEADS;
     s_reflux_on = false;
+    s_heads_time = 0;
+    s_predec_started = false;
+    s_predec_cube = 0;
     s_stab_before_body = false;
     eq_lock_init(&s_eq);
     stab_init(&s_stab, 0.15f, 0.02f, 45.0f, 1800.0f, esp_timer_get_time());
@@ -84,6 +91,10 @@ static float predec_factor(float cube) {
     float rate = ctrl_forecast_rate();
     if ((cube - TAIL_START_T) > -dist && rate > 0.05f) {
         factor *= (1.0f - st->predec_step);
+        if (!s_predec_started) {
+            s_predec_started = true;
+            s_predec_cube = cube;
+        }
         if (s_predec_logged != (int)st->predec_count) {
             st->predec_count++;
             s_predec_logged = (int)st->predec_count;
@@ -98,6 +109,21 @@ static float predec_factor(float cube) {
 
 static void fraction_apply(fraction_t f) {
     if (f == s_frac) return;
+
+    float cube = state_get()->cube_temp;
+    if (s_frac == FRAC_HEADS && f == FRAC_BODY) {
+        autolearn_observe_heads(s_heads_time, 0.1f);
+    }
+    if (f == FRAC_TAILS) {
+        autolearn_observe_tail(cube, fabsf(cube - TAIL_START_T) < 3.0f);
+        if (s_predec_started) {
+            autolearn_observe_predec(s_predec_cube, TAIL_START_T,
+                                     cube > TAIL_START_T + 1.0f);
+            s_predec_started = false;
+        }
+    }
+    s_heads_time = 0;
+
     s_frac = f;
 
     events_log(EVENT_STAGE_CHANGE, "Fraction -> %s", fraction_name(f));
@@ -171,6 +197,7 @@ static proc_stage_t d_update(float dt) {
     // Логика фракций работает от скорректированной температуры и объёма.
     fraction_t f = fraction_update(cube_corr, total_ml);
     fraction_apply(f);
+    if (s_frac == FRAC_HEADS) s_heads_time += dt;
 
     switch (s_stage) {
     case ST_PRECHECK:

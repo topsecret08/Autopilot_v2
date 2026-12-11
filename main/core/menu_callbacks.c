@@ -22,10 +22,8 @@
 #include "web/brewfather.h"
 #include "web/calendar.h"
 #include "db/db_manager.h"
-#include "ai/action_predictor.h"
 #include "ai/anomaly.h"
 #include "ai/tinyml_predict.h"
-#include "ai/cache_manager.h"
 #include "control/ctrl_autolearn.h"
 #include "control/ctrl_heater.h"
 #include "control/ctrl_dose.h"
@@ -253,11 +251,10 @@ void cb_ai_import(void *c) { (void)c;
     ui_toast("AI импортирован");
 }
 void cb_ai_reset(void *c)         { (void)c;
-    action_predictor_reset();
     anomaly_reset_model();
     ui_toast("AI сброшен");
 }
-void cb_ai_cache_cfg(void *c)     { (void)c; ui_toast("Кэш 2 МБ"); }
+void cb_ai_cache_cfg(void *c)     { (void)c; ui_toast("AI-кэш не используется в headless"); }
 void cb_ai_predict(void *c)       { (void)c; ui_ai_stats(); }
 void cb_ai_action(void *c)        { (void)c; ui_ai_stats(); }
 void cb_ai_anomaly(void *c)       { (void)c; ui_ai_stats(); }

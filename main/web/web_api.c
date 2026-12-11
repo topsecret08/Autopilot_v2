@@ -25,10 +25,9 @@
 #include "core/sd_content.h"
 #include "db/db_manager.h"
 #include "ai/anomaly.h"
-#include "ai/action_predictor.h"
-#include "ai/cache_manager.h"
 #include "ai/tinyml_predict.h"
 #include "control/ctrl_autolearn.h"
+#include "control/ctrl_time_predict.h"
 #include "hal/hal_usb.h"
 #include "control/ctrl_sensor_calib.h"
 #include "control/valve_calibration.h"
@@ -223,8 +222,9 @@ static esp_err_t h_state(httpd_req_t *r) {
     int cube_idx = hw_temp_index(HW_TEMP_CUBE);
     float slope = cube_idx >= 0 ? hal_1wire_slope(cube_idx) : 0.0f;
     int rising = cube_idx >= 0 ? (hal_1wire_rising(cube_idx) ? 1 : 0) : 0;
+    time_prediction_t *tp = time_predict_get();
 
-    char json[3072];
+    char json[3328];
     snprintf(json, sizeof(json),
         "{\"type\":%d,\"stage\":%d,\"cube\":%.2f,\"col\":%.2f,"
         "\"power\":%.1f,\"power_auto\":%.1f,\"power_manual\":%d,"
@@ -256,6 +256,7 @@ static esp_err_t h_state(httpd_req_t *r) {
         "\"mb_abv\":%.2f,\"mb_alcohol_ml\":%.1f,\"mb_loss_pct\":%.2f,"
         "\"abv_est_valid\":%d,"
         "\"quality\":%.1f,\"quality_warn\":%u,"
+        "\"eta_sec\":%u,\"eta\":\"%s\",\"progress\":%.1f,"
         "\"sd_ready\":%s,\"storage_owner\":\"hmi_tf\",\"storage_migrated_to_hmi\":true}",
         (int)s->type, (int)s->stage, s->cube_temp, s->column_temp,
         ctrl_heater_get_percent(), ctrl_heater_get_auto_percent(),
@@ -304,6 +305,8 @@ static esp_err_t h_state(httpd_req_t *r) {
         (double)s->mass_balance_loss_pct,
         s->abv_estimate_valid ? 1 : 0,
         (double)s->quality_score, (unsigned)s->quality_warnings,
+        tp ? tp->remaining_sec : 0u, tp ? tp->eta_str : "—",
+        tp ? tp->progress_pct : 0.0f,
         storage_sd_ready() ? "true" : "false");
     return send_json(r, json);
 }
@@ -2571,9 +2574,6 @@ static esp_err_t h_ai_status(httpd_req_t *r) {
     }
     cJSON_AddNumberToObject(an, "samples", (double)anomaly_samples());
 
-    cJSON_AddNumberToObject(root, "action_accuracy", action_predictor_accuracy());
-    cJSON_AddNumberToObject(root, "cache_hit_rate", cache_hit_rate());
-
     char *json = cJSON_PrintUnformatted(root);
     cJSON_Delete(root);
     if (!json) return send_err(r, "500 Internal Server Error", "{\"error\":\"memory\"}");
@@ -2600,7 +2600,6 @@ static esp_err_t h_maint_reset(httpd_req_t *r) {
     }
 
     if (strcmp(target, "ai") == 0) {
-        action_predictor_reset();
         anomaly_reset_model();
     } else if (strcmp(target, "autolearn") == 0) {
         autolearn_reset();

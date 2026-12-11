@@ -2,6 +2,7 @@
 #include "config.h"
 
 #include "core/events.h"
+#include "core/flags.h"
 #include "core/watchdog.h"
 #include "hal/hal_i2c.h"
 
@@ -163,7 +164,8 @@ void time_sync_task(void *arg) {
         WD_FEED("time");
 
         /* SNTP после получения IP */
-        if (!s_sntp_started && time_is_valid() == false) {
+        if (!s_sntp_started && time_is_valid() == false &&
+            flags_get_by_key("ntp")) {
             esp_netif_t *netif = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
             esp_netif_ip_info_t ip;
             if (netif && esp_netif_get_ip_info(netif, &ip) == ESP_OK && ip.ip.addr) {

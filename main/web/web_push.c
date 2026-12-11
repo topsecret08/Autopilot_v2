@@ -16,6 +16,7 @@
 #include "mbedtls/base64.h"
 #include "mbedtls/ecdsa.h"
 #include "mbedtls/ecp.h"
+#include "mbedtls/gcm.h"
 #include "mbedtls/md.h"
 #include "mbedtls/sha256.h"
 
@@ -192,8 +193,174 @@ esp_err_t web_push_unsubscribe(const char *endpoint) {
     return ESP_ERR_NOT_FOUND;
 }
 
-/* Build JWT and send dataless push to one subscription. */
-static void send_one(sub_t *s) {
+/* ---- RFC 8188/8291 payload encryption ---------------------------------- */
+
+static int b64url_decode(const char *in, uint8_t *out, size_t outsz) {
+    if (!in || !out || outsz == 0) return -1;
+    size_t n = strlen(in);
+    if (n == 0 || n > 700) return -1;
+    char tmp[704];
+    size_t j = 0;
+    for (size_t i = 0; i < n; i++) {
+        char c = in[i];
+        if (c == '-') c = '+';
+        else if (c == '_') c = '/';
+        tmp[j++] = c;
+    }
+    while ((j & 3) != 0) tmp[j++] = '=';
+    size_t olen = 0;
+    if (mbedtls_base64_decode(out, outsz, &olen,
+                              (const unsigned char *)tmp, j) != 0)
+        return -1;
+    return (int)olen;
+}
+
+// HKDF-Expand (RFC 5869) с HMAC-SHA256.
+static int hkdf_expand(const uint8_t *prk, size_t prk_len,
+                       const uint8_t *info, size_t info_len,
+                       uint8_t *out, size_t out_len) {
+    const mbedtls_md_info_t *md = mbedtls_md_info_from_type(MBEDTLS_MD_SHA256);
+    if (!md || !prk || !out) return -1;
+    uint8_t t[32];
+    size_t tlen = 0, done = 0;
+    uint8_t ctr = 1;
+    while (done < out_len && ctr != 0) {
+        mbedtls_md_context_t ctx;
+        mbedtls_md_init(&ctx);
+        int rc = mbedtls_md_setup(&ctx, md, 1);
+        if (rc == 0) rc = mbedtls_md_hmac_starts(&ctx, prk, prk_len);
+        if (rc == 0 && tlen) rc = mbedtls_md_hmac_update(&ctx, t, tlen);
+        if (rc == 0 && info_len)
+            rc = mbedtls_md_hmac_update(&ctx, info, info_len);
+        if (rc == 0) rc = mbedtls_md_hmac_update(&ctx, &ctr, 1);
+        if (rc == 0) rc = mbedtls_md_hmac_finish(&ctx, t);
+        mbedtls_md_free(&ctx);
+        if (rc != 0) return -1;
+        tlen = 32;
+        size_t n = out_len - done;
+        if (n > tlen) n = tlen;
+        memcpy(out + done, t, n);
+        done += n;
+        ctr++;
+    }
+    return done == out_len ? 0 : -1;
+}
+
+static int hmac_sha256(const uint8_t *key, size_t key_len,
+                       const uint8_t *data, size_t data_len, uint8_t out[32]) {
+    const mbedtls_md_info_t *md = mbedtls_md_info_from_type(MBEDTLS_MD_SHA256);
+    if (!md) return -1;
+    mbedtls_md_context_t ctx;
+    mbedtls_md_init(&ctx);
+    int rc = mbedtls_md_setup(&ctx, md, 1);
+    if (rc == 0) rc = mbedtls_md_hmac_starts(&ctx, key, key_len);
+    if (rc == 0 && data_len) rc = mbedtls_md_hmac_update(&ctx, data, data_len);
+    if (rc == 0) rc = mbedtls_md_hmac_finish(&ctx, out);
+    mbedtls_md_free(&ctx);
+    return rc;
+}
+
+// Шифрование payload по RFC 8291 (aes128gcm).
+static int encrypt_payload(const sub_t *s, const uint8_t *plain, size_t plen,
+                           uint8_t *out, size_t out_max, size_t *out_len) {
+    if (!s || !plain || !out || !out_len) return -1;
+
+    uint8_t ua_pub[65], auth[32];
+    int ua_len = b64url_decode(s->p256dh, ua_pub, sizeof(ua_pub));
+    int auth_len = b64url_decode(s->auth, auth, sizeof(auth));
+    if (ua_len != 65 || auth_len < 16) return -1;
+
+    mbedtls_ecp_group grp;
+    mbedtls_ecp_point ua, srv, shared_p;
+    mbedtls_mpi d;
+    mbedtls_ecp_group_init(&grp);
+    mbedtls_ecp_point_init(&ua);
+    mbedtls_ecp_point_init(&srv);
+    mbedtls_ecp_point_init(&shared_p);
+    mbedtls_mpi_init(&d);
+
+    int rc = mbedtls_ecp_group_load(&grp, MBEDTLS_ECP_DP_SECP256R1);
+    if (rc == 0) rc = mbedtls_ecp_point_read_binary(&grp, &ua, ua_pub, 65);
+    if (rc == 0) rc = mbedtls_ecp_check_pubkey(&grp, &ua);
+    if (rc == 0) rc = mbedtls_ecp_gen_privkey(&grp, &d, rng_cb, NULL);
+    if (rc == 0)
+        rc = mbedtls_ecp_mul(&grp, &srv, &d, &grp.G, rng_cb, NULL);
+    if (rc == 0)
+        rc = mbedtls_ecp_mul(&grp, &shared_p, &d, &ua, rng_cb, NULL);
+    if (rc != 0) {
+        mbedtls_ecp_point_free(&shared_p);
+        mbedtls_mpi_free(&d);
+        mbedtls_ecp_point_free(&srv);
+        mbedtls_ecp_point_free(&ua);
+        mbedtls_ecp_group_free(&grp);
+        return -1;
+    }
+
+    uint8_t shared[32], srv_pub[65], salt[16];
+    size_t srv_len = 0;
+    mbedtls_mpi_write_binary(&shared_p.MBEDTLS_PRIVATE(X), shared, sizeof(shared));
+    mbedtls_ecp_point_write_binary(&grp, &srv, MBEDTLS_ECP_PF_UNCOMPRESSED,
+                                   &srv_len, srv_pub, sizeof(srv_pub));
+    for (int i = 0; i < 16; i++) salt[i] = (uint8_t)esp_random();
+
+    mbedtls_ecp_point_free(&shared_p);
+    mbedtls_mpi_free(&d);
+    mbedtls_ecp_point_free(&srv);
+    mbedtls_ecp_point_free(&ua);
+    mbedtls_ecp_group_free(&grp);
+
+    if (srv_len != 65) return -1;
+
+    // RFC 8291: PRK = HMAC(auth_secret, ecdh_secret), затем HKDF-Expand
+    // с auth_info; CEK/NONCE выводятся из PRK = HMAC(salt, IKM).
+    uint8_t prk_auth[32];
+    if (hmac_sha256(auth, 16, shared, sizeof(shared), prk_auth) != 0)
+        return -1;
+
+    uint8_t info[14 + 65 + 65];
+    memcpy(info, "WebPush: info", 13);
+    info[13] = 0x00;
+    memcpy(info + 14, ua_pub, 65);
+    memcpy(info + 14 + 65, srv_pub, 65);
+
+    uint8_t ikm[32], prk[32], cek[16], nonce[12];
+    if (hkdf_expand(prk_auth, sizeof(prk_auth), info, sizeof(info),
+                    ikm, sizeof(ikm)) != 0)
+        return -1;
+    if (hmac_sha256(salt, sizeof(salt), ikm, sizeof(ikm), prk) != 0)
+        return -1;
+    static const uint8_t info_cek[] = "Content-Encoding: aes128gcm";
+    static const uint8_t info_nonce[] = "Content-Encoding: nonce";
+    if (hkdf_expand(prk, sizeof(prk), info_cek, sizeof(info_cek), cek, sizeof(cek)) != 0)
+        return -1;
+    if (hkdf_expand(prk, sizeof(prk), info_nonce, sizeof(info_nonce),
+                    nonce, sizeof(nonce)) != 0)
+        return -1;
+
+    size_t header = 16 + 4 + 1 + 65;
+    if (header + plen + 16 > out_max) return -1;
+
+    memcpy(out, salt, 16);
+    out[16] = 0x00; out[17] = 0x00; out[18] = 0x10; out[19] = 0x00; // rs=4096
+    out[20] = 65;
+    memcpy(out + 21, srv_pub, 65);
+
+    mbedtls_gcm_context gcm;
+    mbedtls_gcm_init(&gcm);
+    rc = mbedtls_gcm_setkey(&gcm, MBEDTLS_CIPHER_ID_AES, cek, 128);
+    if (rc == 0)
+        rc = mbedtls_gcm_crypt_and_tag(&gcm, MBEDTLS_GCM_ENCRYPT, plen,
+                                       nonce, sizeof(nonce), NULL, 0,
+                                       plain, out + header, 16, out + header + plen);
+    mbedtls_gcm_free(&gcm);
+    if (rc != 0) return -1;
+
+    *out_len = header + plen + 16;
+    return 0;
+}
+
+/* Build JWT and send one push. */
+static void send_one(sub_t *s, const char *title, const char *body, bool critical) {
     /* audience = origin */
     char aud[128];
     const char *p = strstr(s->endpoint, "://");
@@ -252,6 +419,44 @@ static void send_one(sub_t *s) {
     char auth_header[1024];
     snprintf(auth_header, sizeof(auth_header), "vapid t=%s, k=%s", jwt, s_pub_b64);
 
+    /* RFC 8291 payload: {"title","body","critical"} + delimiter 0x02. */
+    uint8_t *plain = malloc(512);
+    uint8_t *body_enc = malloc(768);
+    if (!plain || !body_enc) {
+        free(plain);
+        free(body_enc);
+        return;
+    }
+    size_t plen = 0;
+    cJSON *root = cJSON_CreateObject();
+    if (root) {
+        cJSON_AddStringToObject(root, "title", title ? title : "Autopilot");
+        cJSON_AddStringToObject(root, "body", body ? body : "");
+        cJSON_AddBoolToObject(root, "critical", critical);
+        char *json = cJSON_PrintUnformatted(root);
+        cJSON_Delete(root);
+        if (json) {
+            size_t n = strlen(json);
+            if (n > 511) n = 511;
+            memcpy(plain, json, n);
+            plen = n;
+            free(json);
+        }
+    }
+    if (plen == 0) {
+        const char *fallback = "{\"title\":\"Autopilot\"}";
+        plen = strlen(fallback);
+        memcpy(plain, fallback, plen);
+    }
+    plain[plen++] = 0x02;   /* padding delimiter RFC 8188 */
+
+    size_t body_len = 0;
+    bool encrypted = (encrypt_payload(s, plain, plen, body_enc,
+                                      768, &body_len) == 0);
+    free(plain);
+    if (!encrypted)
+        ESP_LOGW(TAG, "push: payload encryption failed (bad subscription keys)");
+
     esp_http_client_config_t cfg = {
         .url = s->endpoint,
         .method = HTTP_METHOD_POST,
@@ -259,25 +464,33 @@ static void send_one(sub_t *s) {
         .crt_bundle_attach = esp_crt_bundle_attach,
     };
     esp_http_client_handle_t c = esp_http_client_init(&cfg);
-    if (!c) return;
+    if (!c) { free(body_enc); return; }
     esp_http_client_set_header(c, "Authorization", auth_header);
     esp_http_client_set_header(c, "TTL", "86400");
-    esp_http_client_set_header(c, "Content-Length", "0");
+    if (encrypted) {
+        esp_http_client_set_header(c, "Content-Encoding", "aes128gcm");
+        esp_http_client_set_header(c, "Content-Type", "application/octet-stream");
+        esp_http_client_set_post_field(c, (const char *)body_enc, (int)body_len);
+    } else {
+        /* Fallback: dataless push, но хотя бы без мусора в теле. */
+        esp_http_client_set_header(c, "Content-Length", "0");
+    }
 
     esp_err_t err = esp_http_client_perform(c);
     int status = esp_http_client_get_status_code(c);
     esp_http_client_cleanup(c);
-    ESP_LOGI(TAG, "push %s -> %d", s->endpoint, status);
+    free(body_enc);
+    ESP_LOGI(TAG, "push %s -> %d (%s)", s->endpoint, status,
+             esp_err_to_name(err));
     if (status == 410 || status == 404) {
         web_push_unsubscribe(s->endpoint);
     }
 }
 
 void web_push_send(const char *title, const char *body, bool critical) {
-    (void)title; (void)body; (void)critical;
     if (!s_ready) return;
     for (int i = 0; i < s_sub_count; i++) {
-        send_one(&s_subs[i]);
+        send_one(&s_subs[i], title, body, critical);
     }
 }
 

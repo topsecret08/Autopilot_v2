@@ -12,14 +12,20 @@ static float s_ctrl_v = NAN;
 static float s_hist[3][ZMPT_MEDIAN_WINDOW];
 static int s_hist_idx[3] = {0,0,0};
 static int s_hist_cnt[3] = {0,0,0};
+static bool s_seen[3] = {false,false,false};
+static int  s_next_phase = 0;
 static bool s_fault = false;
+
+#define ZMPT_BURST_MAX 256
+static int16_t s_burst[ZMPT_BURST_MAX];
 
 esp_err_t zmpt_rms_init(void) {
 #if !ZMPT_ENABLED
     return ESP_OK;
 #endif
     for (int p=0;p<3;p++) for (int i=0;i<ZMPT_MEDIAN_WINDOW;i++) s_hist[p][i]=NAN;
-    ESP_LOGI(TAG, "ZMPT RMS init (median window=%d)", ZMPT_MEDIAN_WINDOW);
+    ESP_LOGI(TAG, "ZMPT RMS init (window=%d ms, median=%d)",
+             ZMPT_SAMPLE_WINDOW_MS, ZMPT_MEDIAN_WINDOW);
     return ESP_OK;
 }
 
@@ -32,49 +38,64 @@ static float medianf(float *v, int n) {
     return tmp[m/2];
 }
 
-// Rough RMS estimate from ADS1115 samples: sample window, remove DC, compute RMS.
-// Limited by ADS1115 sampling rate; suitable for monitoring, calibrate before control.
+// True RMS по пачке быстрых выборок ADS1115 (860 SPS). Окно
+// ZMPT_SAMPLE_WINDOW_MS даёт ~5-10 периодов 50 Гц — достаточно для
+// мониторинга и компенсации, в отличие от 8 медленных single-shot чтений.
 static float sample_rms_phase(int ads2_ch) {
-    const int N = 8; // limited by ADS1115 rate; calibrate on bench
-    float samples[8];
-    float mean = 0.0f;
-    for (int i=0;i<N;i++) {
-        float v = hal_adc2_voltage(ads2_ch);
-        samples[i] = v;
-        mean += v;
-    }
-    mean /= (float)N;
+    int n = hal_adc2_burst(ads2_ch, s_burst, ZMPT_BURST_MAX,
+                           ZMPT_SAMPLE_WINDOW_MS);
+    if (n < 8) return NAN;
+
+    float sum = 0.0f;
+    for (int i = 0; i < n; i++) sum += (float)s_burst[i];
+    float mean = sum / (float)n;
+
     float acc = 0.0f;
-    for (int i=0;i<N;i++) {
-        float d = samples[i] - mean;
-        acc += d*d;
+    for (int i = 0; i < n; i++) {
+        float d = (float)s_burst[i] - mean;
+        acc += d * d;
     }
-    float vrms_adc = sqrtf(acc / (float)N);
-    return vrms_adc * 250.0f * ZMPT_CALIB_DEFAULT;
+    float vrms_raw = sqrtf(acc / (float)n);
+    float vrms_v = vrms_raw * (6.144f / 32768.0f);
+    return vrms_v * 250.0f * ZMPT_CALIB_DEFAULT;
 }
 
+// Один вызов — одна фаза (round-robin). Пачка ~200 мс, чтобы не задерживать
+// остальные датчики expansion-задачи больше чем на один цикл.
 void zmpt_rms_poll(void) {
 #if !ZMPT_ENABLED
     return;
 #endif
-    // Use ADS1115#2 channels A1-A3 for 3 phases; A0 reserved for PT-506.
-    int ch[3] = {1, 2, 3};
-    bool any_fault = false;
-    for (int p=0;p<ZMPT_PHASE_COUNT && p<3;p++) {
-        float v = sample_rms_phase(ch[p]);
-        s_phase_v[p] = v;
-        s_hist[p][s_hist_idx[p]] = v;
-        s_hist_idx[p] = (s_hist_idx[p] + 1) % ZMPT_MEDIAN_WINDOW;
-        if (s_hist_cnt[p] < ZMPT_MEDIAN_WINDOW) s_hist_cnt[p]++;
-        if (!isfinite(v) || v < ZMPT_RMS_MIN_V || v > ZMPT_RMS_MAX_V) any_fault = true;
-    }
-    // ZMPT RMS: медианный фильтр по окну каждой фазы + среднее арифметическое по 3 фазам.
+    int ch[3] = {1, 2, 3};   // ADS1115 #2: A0 = PT-506, A1..A3 = фазы
+    int p = s_next_phase;
+    s_next_phase = (s_next_phase + 1) % 3;
+
+    float v = sample_rms_phase(ch[p]);
+    s_phase_v[p] = v;
+    s_seen[p] = true;
+    s_hist[p][s_hist_idx[p]] = v;
+    s_hist_idx[p] = (s_hist_idx[p] + 1) % ZMPT_MEDIAN_WINDOW;
+    if (s_hist_cnt[p] < ZMPT_MEDIAN_WINDOW) s_hist_cnt[p]++;
+
+    // Медианный фильтр по каждой фазе + среднее по трём фазам.
     float m[3];
-    for (int p=0;p<3;p++) m[p] = medianf(s_hist[p], s_hist_cnt[p]);
-    float sum = 0; int n=0;
-    for (int p=0;p<3;p++) if (isfinite(m[p])) { sum += m[p]; n++; }
-    s_ctrl_v = n ? (sum / (float)n) : NAN; // среднее арифметическое медианных значений фаз
-    s_fault = any_fault || !isfinite(s_ctrl_v);
+    for (int i=0;i<3;i++) m[i] = medianf(s_hist[i], s_hist_cnt[i]);
+    float sum = 0; int cnt=0;
+    for (int i=0;i<3;i++) if (isfinite(m[i])) { sum += m[i]; cnt++; }
+    s_ctrl_v = cnt ? (sum / (float)cnt) : NAN;
+
+    // Авария только когда все три фазы хотя бы раз измерены: иначе при
+    // старте первые две фазы ещё NAN и давали ложный fault.
+    bool any_fault = false;
+    bool all_seen = true;
+    for (int i=0;i<3;i++) {
+        if (!s_seen[i]) all_seen = false;
+        if (s_seen[i] && (!isfinite(s_phase_v[i]) ||
+                          s_phase_v[i] < ZMPT_RMS_MIN_V ||
+                          s_phase_v[i] > ZMPT_RMS_MAX_V))
+            any_fault = true;
+    }
+    s_fault = all_seen && any_fault;
 }
 
 float zmpt_rms_phase_v(int phase) { return (phase>=0 && phase<3) ? s_phase_v[phase] : NAN; }

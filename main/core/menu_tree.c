@@ -86,13 +86,8 @@ static const menu_item_t FLAGS[] = {
     { "fl.alice",  "☐","Яндекс.Алиса",         MENU_ITEM_TOGGLE, .nvs_key="alice",            .required_role=3, .help_id="46_alice" },
     { "fl.tg",     "☐","Telegram",             MENU_ITEM_TOGGLE, .nvs_key="telegram",         .required_role=3, .help_id="47_telegram" },
     { "fl.ntp",    "☑","NTP",                  MENU_ITEM_TOGGLE, .nvs_key="ntp",              .required_role=2, .help_id="48_ntp" },
-    { "fl.api",    "☑","Web API",              MENU_ITEM_TOGGLE, .nvs_key="web_api",          .required_role=2, .help_id="49_web_api" },
-    { "fl.varp",   "☑","Датчик паров спирта",  MENU_ITEM_TOGGLE, .nvs_key="vapor_sensor",     .required_role=2, .help_id="31_mq3" },
-    { "fl.i2c",    "☑","Мониторинг I2C",       MENU_ITEM_TOGGLE, .nvs_key="i2c_mon",          .required_role=2 },
     { "fl.res",    "☑","Восстановление",       MENU_ITEM_TOGGLE, .nvs_key="auto_restore",     .required_role=2, .help_id="52_recovery" },
     { "fl.snd",    "☑","Звуковые оповещения",  MENU_ITEM_TOGGLE, .nvs_key="sound",            .required_role=1 },
-    { "fl.lgs",    "☑","Экран логов",          MENU_ITEM_TOGGLE, .nvs_key="logs_screen",      .required_role=1 },
-    { "fl.mns",    "☑","Ручное управление",    MENU_ITEM_TOGGLE, .nvs_key="manual_screen",    .required_role=1 },
 };
 
 // ============================================================
@@ -143,7 +138,6 @@ static const menu_item_t SCALE_MENU[] = {
 // ============================================================
 static const menu_item_t AI_MENU[] = {
     { "ai.status",   "📊","Статус AI",              MENU_ITEM_SCREEN, .on_action=cb_ai_status,   .help_id="59_ai" },
-    { "ai.cache",    "💾","AI-кэш страниц",         MENU_ITEM_TOGGLE, .nvs_key="ai.cache",       .required_role=2, .help_id="60_ai_cache" },
     { "ai.cache_cfg","⚙","Настройки кэша",         MENU_ITEM_SCREEN, .on_action=cb_ai_cache_cfg,.required_role=2 },
     { "ai.predict",  "🔮","Предсказание экранов",  MENU_ITEM_SCREEN, .on_action=cb_ai_predict,  .help_id="61_ai_predict" },
     { "ai.action",   "🎯","Предсказание действий",  MENU_ITEM_SCREEN, .on_action=cb_ai_action,   .help_id="62_ai_action" },
@@ -183,7 +177,6 @@ static const menu_item_t TM_MENU[] = {
     { "tm.stats","📊","Статистика",           MENU_ITEM_SCREEN, .on_action=cb_tm_stats, .help_id="73_tinyml" },
     { "tm.train","🧠","Обучить",               MENU_ITEM_ACTION, .on_action=cb_tm_train, .required_role=2 },
     { "tm.reset","⟲","Сброс модели",          MENU_ITEM_ACTION, .on_action=cb_tm_reset, .required_role=3 },
-    { "tm.on",   "✓","Использовать ML-прогноз",MENU_ITEM_TOGGLE, .nvs_key="tm.use",      .required_role=2 },
 };
 
 // ============================================================

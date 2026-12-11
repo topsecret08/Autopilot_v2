@@ -12,7 +12,6 @@
 #include "db/db_psram_alloc.h"
 #include "ai/anomaly.h"
 #include "ai/tinyml_predict.h"
-#include "ai/cache_manager.h"
 #include "ota/fota.h"
 #include <inttypes.h>
 #include <string.h>
@@ -64,7 +63,6 @@ void selftest_run_all(void) {
              anomaly_samples(), anomaly_get()->error);
     ESP_LOGI(TAG, "AI tinyml:    %" PRIu32 " samples, MAE %.0f min",
              tiny_ml_samples(), tiny_ml_mae() / 60.0f);
-    cache_dump();
 
     ESP_LOGI(TAG, "FOTA: %s", fota_partition_status());
     ESP_LOGI(TAG, "========== END ==========");

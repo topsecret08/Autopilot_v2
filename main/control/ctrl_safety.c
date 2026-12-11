@@ -26,8 +26,10 @@
 #include "hal/baro.h"
 #include "hal/pressure_sensor.h"
 #include "hal/pressure_pt506.h"
+#include "hal/pressure_xgzp6897d.h"
 #include "ctrl_valves.h"
 #include "reflux.h"
+#include "ctrl_time_predict.h"
 #include "level/level_sensor.h"
 #include "web/telegram_notify.h"
 #include "config.h"
@@ -235,6 +237,14 @@ void ctrl_safety_task(void *arg) {
                          ? column_pressure_bar() : 0.0f;
         bool  running = state_get()->is_running;
 
+        if (running && isfinite(cube)) {
+            float target = state_get()->target_cube_t > 0.0f
+                               ? state_get()->target_cube_t
+                               : state_get()->target_column_t;
+            time_predict_update(cube, target, hw_temp_slope(HW_TEMP_CUBE),
+                                (float)SAFETY_PERIOD_MS / 1000.0f);
+        }
+
         if (cube > SAFE_MAX_CUBE_T)   ctrl_safety_trigger("OVERHEAT_CUBE");
         if (hw_temp_available(HW_TEMP_COLUMN) &&
             col > SAFE_MAX_COLUMN_T)  ctrl_safety_trigger("OVERHEAT_COLUMN");
@@ -244,6 +254,14 @@ void ctrl_safety_task(void *arg) {
         // Давление рубашки ПВК: отдельный датчик 4-20 мА на ADS1115 #2.
         if (pt506_is_ready() && pt506_pressure_bar() > PT506_JACKET_MAX_BAR)
             ctrl_safety_trigger("OVERPRESSURE_JACKET");
+#endif
+#if XGZP6897D_ENABLED
+        // Захлёб/переполнение по давлению куба (XGZP6897D): отдельный порог.
+        if (pressure_xgzp6897d_is_ready() &&
+            pressure_xgzp6897d_kpa() >= XGZP6897D_CHOKE_KPA) {
+            state_get()->flood_active = true;
+            ctrl_overflow_engage("XGZP_CHOKE");
+        }
 #endif
 
         // -127 °C/NAN — нет ответа от DS18B20. Роль, настроенная в профиле,
@@ -308,7 +326,13 @@ void ctrl_safety_task(void *arg) {
 
         // ---- Датчик уровня ----
         bool level_enabled = hw_has_device(HW_DEV_LEVEL);
-        if (level_enabled) level_sensor_poll();
+        // XKC/поплавок нужны и для overflow, даже если роль LEVEL не включена
+        // в профиле; опрос дешёвый и не блокирует.
+        level_sensor_poll();
+        if (level_enabled && level_is_flood()) {
+            state_get()->flood_active = true;
+            ctrl_overflow_engage("DIOPTER_FLOOD");
+        }
         ctrl_phlegm_pump_poll();
         ctrl_boost_poll();
         ctrl_cool_guard_poll((float)SAFETY_PERIOD_MS / 1000.0f);
@@ -343,7 +367,7 @@ void ctrl_safety_task(void *arg) {
             s_level_low_last = false;
             s_level_fault_latched = false;
         }
-        if (level_enabled && level_is_overflow()) {
+        if (level_is_available() && level_is_overflow()) {
             // Переполнение приёмной ёмкости не останавливает процесс:
             // закрываем клапаны, уведомляем и ограничиваем нагрев
             // (−10 % в колонных режимах, стоп в прямом перегоне).

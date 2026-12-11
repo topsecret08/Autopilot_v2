@@ -3,6 +3,8 @@
 #include "core/state.h"
 #include "core/events.h"
 #include "core/hw_profile.h"
+#include "core/flags.h"
+#include "control/ctrl_autolearn.h"
 #include "hal/hal_1wire.h"
 #include "hal/hal_relay.h"
 #include "hal/hal_adc.h"
@@ -18,9 +20,11 @@
 #include <math.h>
 
 static bool s_low_level_latched;
+static bool s_running_reported;
 
 static proc_stage_t p_init(void) {
     s_low_level_latched = false;
+    s_running_reported = false;
     ctrl_pid_init_ext(20, 0.8f, 3, state_get()->target_cube_t,
                       (float)PID_TIMESTEP_MS, 0);
     return ST_PRECHECK;
@@ -91,7 +95,7 @@ static proc_stage_t p_update(float dt) {
     float target = st->target_column_t > 0.0f ? st->target_column_t
                                               : st->target_cube_t;
     if (target < 30.0f) target = 60.0f;
-    bool water_mode = target < 100.0f;
+    bool water_mode = target < 100.0f && flags_get_by_key("water_steam");
     if (hw_has_device(HW_DEV_WATER_VALVE)) {
         // Гистерезис вокруг целевой температуры рубашки.
         if (water_mode && jacket < target - 2.0f)
@@ -104,6 +108,11 @@ static proc_stage_t p_update(float dt) {
 
     ctrl_pid_set_setpoint(target);
     ctrl_pid_compute_and_apply_scaled(jacket, pwr_scale);
+
+    if (!s_running_reported) {
+        s_running_reported = true;
+        autolearn_observe_pvk(jacket, fabsf(jacket - target) < 3.0f);
+    }
 
     st->stage = ST_RUNNING;
     scale_update_state(st, true, 0.0f);

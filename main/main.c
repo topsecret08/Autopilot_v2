@@ -48,8 +48,10 @@
 #include "hal/hal_i2c.h"
 #include "hal/hal_touch.h"
 #include "hal/hal_1wire.h"
+#include "hal/hal_adc.h"
 #include "hal/hal_dac.h"
 #include "hal/hal_relay.h"
+#include "hal/hal_status_io.h"
 #include "hal/hal_mcp23017.h"
 #include "hal/hal_lsa_pwm.h"
 #include "hal/hal_actuator_readback.h"
@@ -79,6 +81,7 @@
 #include "control/valve_calibration.h"
 #include "control/ctrl_scale.h"
 #include "control/ctrl_autolearn.h"
+#include "control/ctrl_time_predict.h"
 #include "control/predictive_heat.h"
 #include "control/ctrl_sensor_calib.h"
 #include "control/pid_autotune.h"
@@ -87,13 +90,8 @@
 #include "modes/mode_base.h"
 #include "modes/beer_recipe.h"
 
-#include "ai/action_predictor.h"
 #include "ai/anomaly.h"
 #include "ai/tinyml_predict.h"
-#include "ai/cache_manager.h"
-#ifndef CONFIG_HMI_EXTERNAL_UI
-#include "ai/ui_preloader.h"
-#endif
 
 #ifdef CONFIG_HMI_EXTERNAL_UI
 #include "ui/ui_headless.h"
@@ -165,12 +163,19 @@ void vApplicationIdleHook(void) {
 static void expansion_sensors_task(void *arg) {
     (void)arg;
     wd_register("exp_sens", 5000, true);
+    uint32_t last_xgzp = 0;
     while (1) {
         WD_FEED("exp_sens");
-        if (XGZP6897D_ENABLED) (void)pressure_xgzp6897d_kpa();
-        if (PT506_ENABLED) (void)pt506_pressure_bar();
+        // PT-506 и ZMPT делят ADS1115 #2 и опрашиваются по очереди:
+        // одна фаза ZMPT (≈200 мс) + PT-506 кэшируется для safety/CAN.
+        pt506_poll();
         if (ZMPT_ENABLED) zmpt_rms_poll();
-        vTaskDelay(pdMS_TO_TICKS(2000));
+        uint32_t now = (uint32_t)(esp_timer_get_time() / 1000);
+        if (XGZP6897D_ENABLED && (now - last_xgzp >= 2000)) {
+            pressure_xgzp6897d_poll();
+            last_xgzp = now;
+        }
+        vTaskDelay(pdMS_TO_TICKS(50));
     }
 }
 
@@ -222,6 +227,7 @@ void app_main(void) {
 
     roles_init();
     flags_init();
+    hal_status_io_init();
     state_init();
     session_init();
     param_registry_init();
@@ -257,6 +263,7 @@ void app_main(void) {
         ESP_LOGE(TAG, "I2C init failed: %s", esp_err_to_name(hw));
         events_log(EVENT_ERROR, "I2C init failed: %s", esp_err_to_name(hw));
     }
+    hal_adc_init();
 
     hw = hal_1wire_init();
     if (hw != ESP_OK) {
@@ -328,6 +335,7 @@ void app_main(void) {
     pid_autotune_init();
     autolearn_init();
     predictive_heat_init();
+    time_predict_init();
     session_recovery_init();
     reflux_init(REFLUX_RATIO_DEFAULT);
 
@@ -336,17 +344,8 @@ void app_main(void) {
     shadow_init();
     event_bus_register(verify_trace_sink, EV_MINOR);
 
-#ifdef CONFIG_HMI_EXTERNAL_UI
-    cache_init(256 * 1024);
-#else
-    cache_init(2 * 1024 * 1024);
-#endif
-    action_predictor_init();
     anomaly_init();
     tiny_ml_init();
-#ifndef CONFIG_HMI_EXTERNAL_UI
-    ui_preloader_init();
-#endif
 
     fota_init();
     beer_recipe_init();
@@ -403,9 +402,6 @@ void app_main(void) {
     SPAWN(baro_task,          "baro",      3072,              2,                 CORE_NETWORK_AI);
     SPAWN(expansion_sensors_task, "exp_sens", 4096,          2,                 CORE_NETWORK_AI);
     SPAWN(pid_autotune_task,  "autotune",  3072,              2,                 CORE_NETWORK_AI);
-#ifndef CONFIG_HMI_EXTERNAL_UI
-    SPAWN(ui_preloader_task,  "preloader", STACK_PRELOADER,   PRIO_PRELOADER,    CORE_NETWORK_AI);
-#endif
     SPAWN(anomaly_task,       "anomaly",   STACK_ANOMALY,     PRIO_ANOMALY,      CORE_NETWORK_AI);
     SPAWN(autolearn_task,     "autolearn", STACK_AUTOLEARN,   PRIO_AUTOLEARN,    CORE_NETWORK_AI);
     SPAWN(db_logger_task,     "dblog",     4096,              PRIO_EVENTS,       CORE_NETWORK_AI);
@@ -438,9 +434,11 @@ void app_main(void) {
     SPAWN(ui_fps_task,        "fps",       STACK_FPS,         PRIO_FPS,          CORE_REALTIME_UI);
 #endif
     SPAWN(valve_calib_task,   "vcalib",    STACK_VALVE_CALIB, PRIO_VALVE_CALIB,  CORE_REALTIME_UI);
+    SPAWN(ctrl_valves_task,   "valves",    3072,              3,                 CORE_REALTIME_UI);
     SPAWN(events_task,        "events",    STACK_EVENTS,      PRIO_EVENTS,       CORE_REALTIME_UI);
     SPAWN(tiny_ml_task,       "tinyml",    STACK_TINYML,      PRIO_TINYML,       CORE_REALTIME_UI);
     SPAWN(reflux_task,        "reflux",    3072,              3,                 CORE_REALTIME_UI);
+    SPAWN(hal_status_io_task, "status_io", 3072,              2,                 CORE_REALTIME_UI);
 #ifndef CONFIG_HMI_EXTERNAL_UI
     SPAWN(ui_physical_task,   "ui_phys",   3072,              3,                 CORE_REALTIME_UI);
 #endif

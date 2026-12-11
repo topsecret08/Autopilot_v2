@@ -2,6 +2,7 @@
 #include "config.h"
 #include "core/state.h"
 #include "core/hw_profile.h"
+#include "core/flags.h"
 #include "hal/hal_1wire.h"
 #include "hal/hal_relay.h"
 #include "control/ctrl_heater.h"
@@ -49,7 +50,8 @@ static proc_stage_t f_update(float dt) {
     st->eq_lock_phase = 0;
     st->flood_active = false;
 
-    bool cool = hw_has_device(HW_DEV_COOLING_PUMP);
+    bool cool = hw_has_device(HW_DEV_COOLING_PUMP) &&
+                flags_get_by_key("fridge");
     if (t < s_target - s_hyst) {
         if (cool) hal_relay_set(RELAY_COOLING_PUMP, false);
         mode_heater_set(100.0f);
