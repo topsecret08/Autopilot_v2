@@ -1,7 +1,7 @@
 # C API
 
 Сгенерировано `tools/gen_api_docs.py` из комментариев в заголовках.
-Всего функций: 217.
+Всего функций: 189.
 
 Не редактируйте вручную: измените комментарий в `.h` и перегенерируйте.
 
@@ -763,6 +763,15 @@ bool skill_token_check_header(httpd_req_t *req);
 ## `main/core/state.h`
 
 ```c
+process_state_t* state_get(void);
+```
+
+Указатель на рабочее состояние. Для control-задач (запись полей под
+своей дисциплиной); читателям для JSON/телеметрии/NVS нужен
+state_snapshot(), иначе структура может быть скопирована «в середине»
+обновления другим ядром.
+
+```c
 void state_snapshot(process_state_t *out);
 ```
 
@@ -1159,172 +1168,6 @@ const char *lua_engine_status(void);
 
 Состояние (для REST/логгеров).
 
-## `main/ui/haptic.h`
-
-```c
-void haptic_init(void);
-```
-
-Вибромотор на LCD. По умолчанию выключен: HAPTIC_GPIO = -1.
-
-Не используйте GPIO 33–37 на ESP32-S3 N16R8: они заняты Octal PSRAM.
-Если модуль вибрации подключён через MOSFET, задайте пин в config.h
-и вызывайте haptic_init() из ui_physical_init().
-
-## `main/ui/ui.h`
-
-```c
-void ui_show_process(void);
-```
-
-Экраны
-
-```c
-void ui_mode_distill(void);
-```
-
-Режимы
-
-```c
-void ui_calc_dilution(void);
-```
-
-Калькуляторы
-
-```c
-void ui_settings_hw(void);
-```
-
-Настройки
-
-```c
-void ui_diag_overview(void);
-```
-
-Диагностика
-
-```c
-void ui_sensor_calib_main(void);
-```
-
-Калибровки
-
-```c
-void ui_alcohol_balance_show(void);
-```
-
-Баланс спирта
-
-```c
-void ui_scale_main(void);
-```
-
-Весы
-
-```c
-void ui_ai_stats(void);
-```
-
-AI
-
-```c
-void ui_usb_config(void);
-```
-
-USB / FOTA
-
-```c
-void ui_wd_status(void);
-```
-
-Watchdog / роли / обучение / рецепты / справка
-
-## `main/ui/ui_gestures.h`
-
-```c
-void ui_gestures_feed(int16_t x, int16_t y, bool pressed);
-```
-
-Свайпы на LCD/HMI. Драйвер тача передаёт сюда каждое касание;
-модуль сам считает расстояние/скорость, поэтому не зависит от того,
-по какому LVGL-объекту пришлось касание.
-
-Порог: 50 px и 0.3 px/мс (как в UI guidelines).
-
-```c
-void ui_gestures_process(void);
-```
-
-Выполняет отложенное действие свайпа. Вызывать из задачи UI под
-hal_display_lock(); менять экран прямо в read_cb тача нельзя.
-
-## `main/ui/ui_glass_theme.h`
-
-```c
-LV_FONT_DECLARE(lv_font_cyr_16);
-```
-
-Кириллические шрифты, сгенерированные из Inter (SIL OFL 1.1; 16 и 24 px, bpp 2).
-Montserrat в LVGL не содержит кириллицу, поэтому для русского текста
-используем эти. Объявлены в ui/ui_glass_theme.h, лежат в ui/fonts/.
-
-```c
-void ui_glass_theme_apply(lv_disp_t *disp);
-```
-
-Применяет тему к дисплею: акцент, destructive-цвет, тёмный режим,
-шрифт по умолчанию. Вызывать после инициализации LVGL.
-
-```c
-lv_obj_t *ui_glass_card_create(lv_obj_t *parent);
-```
-
-Карточка: ширина 100 %, высота по содержимому, без скролла.
-
-```c
-lv_obj_t *ui_glass_btn_create(lv_obj_t *parent, const char *text, lv_color_t color);
-```
-
-Кнопка высотой 44 px (glass tap target).
-
-```c
-lv_obj_t *ui_glass_stat_create(lv_obj_t *parent, const char *caption, const char *value);
-```
-
-Колонка «подпись + крупное значение».
-
-## `main/ui/ui_menu.h`
-
-```c
-void ui_menu_show_root(int selected_tab);
-```
-
-Реализованы в ui.c: очищают g_screen и вызывают build_*.
-
-```c
-void ui_menu_build_root(lv_obj_t *parent, int selected_tab);
-```
-
-Реализованы в ui_menu.c.
-
-```c
-void ui_menu_set_state(int tab, int level, int item);
-```
-
-Синхронизирует внутреннее состояние (нужно при входе из тача/меню).
-
-```c
-void ui_menu_encoder_rotate(int dir);
-```
-
-События энкодера. dir: -1 назад, +1 вперёд.
-
-```c
-void ui_menu_next_tab(void);
-```
-
-Жесты/свайпы LCD.
-
 ## `main/ui/ui_physical.h`
 
 ```c
@@ -1345,52 +1188,6 @@ void ui_physical_set_led_power(bool on);
 ```
 
 Ручное управление статусными LED (например, из UI/API).
-
-## `main/ui/ui_power_control.h`
-
-```c
-void ui_power_control_attach(lv_obj_t *parent);
-```
-
-Компактный блок ручной/автоматической мощности:
-slider 0..100, статус, кнопка «Авто», ошибка неготового регулятора.
-
-## `main/ui/ui_screen_advanced.h`
-
-```c
-void ui_screen_advanced_create(void);
-```
-
-Экран выбора алгоритма отбора и внешнего регулятора мощности.
-
-## `main/ui/ui_screen_home.h`
-
-```c
-void ui_screen_home_build(lv_obj_t *parent);
-```
-
-Экран дашборда в стиле glass.
-
-build() рисует содержимое в готовый parent (g_screen из ui.c).
-create() объявлен здесь, но реализован в ui.c: ему нужен доступ к
-статическому clear_screen(), чтобы не оставить висячий g_screen.
-
-## `main/ui/ui_screen_selection.h`
-
-```c
-bool ui_screen_selection_modal_active(void);
-```
-
-Модальный редактор: энкодер перехватывает управление, пока окно открыто.
-
-## `main/ui/ui_session_indicator.h`
-
-```c
-void ui_session_indicator_init(void);
-```
-
-Плавающий индикатор активной сессии на верхнем слое LCD.
-Виден на всех экранах, кроме главного; тап возвращает на главный экран.
 
 ## `main/verify/pid_metrics.h`
 

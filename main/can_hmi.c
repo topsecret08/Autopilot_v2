@@ -235,8 +235,8 @@ static void send_telemetry_snapshot(uint8_t seq, bool via_wifi)
     };
     can_hmi_tlm_d_t td = {
         .seq = seq,
-        .pressure_x1000 = (int16_t)(s.pressure_bar * 1000.0f),
-        .vacuum_x10 = (int16_t)(s.vacuum_mbar * 10.0f),
+        .pressure_x1000 = can_i16_from_float(s.pressure_bar, 1000.0f),
+        .vacuum_x10 = can_i16_from_float(s.vacuum_mbar, 10.0f),
         .flow_x100 = (uint16_t)(s.flow_lpm < 0 ? 0 : s.flow_lpm * 100.0f),
         .power_x2 = can_hmi_pct_to_x2(s.power_percent),
     };

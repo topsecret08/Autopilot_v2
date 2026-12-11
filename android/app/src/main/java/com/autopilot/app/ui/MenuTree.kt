@@ -126,9 +126,6 @@ private val MENU_SCALE_MENU: List<MenuItem> = listOf(
 
 private val MENU_AI_MENU: List<MenuItem> = listOf(
     MenuItem(id = "ai.status", icon = "📊", title = "Статус AI", type = MenuType.SCREEN, action = "cb_ai_status", helpId = "59_ai"),
-    MenuItem(id = "ai.cache_cfg", icon = "⚙", title = "Настройки кэша", type = MenuType.SCREEN, action = "cb_ai_cache_cfg", requiredRole = 2),
-    MenuItem(id = "ai.predict", icon = "🔮", title = "Предсказание экранов", type = MenuType.SCREEN, action = "cb_ai_predict", helpId = "61_ai_predict"),
-    MenuItem(id = "ai.action", icon = "🎯", title = "Предсказание действий", type = MenuType.SCREEN, action = "cb_ai_action", helpId = "62_ai_action"),
     MenuItem(id = "ai.anomaly", icon = "⚠", title = "Аномалии", type = MenuType.SCREEN, action = "cb_ai_anomaly", helpId = "63_ai_anomaly"),
     MenuItem(id = "ai.thr", icon = "📉", title = "Порог аномалий", type = MenuType.SLIDER, nvsKey = "ai.anomaly_thr", min = 5.0, max = 50.0, step = 1.0, unit = "%", requiredRole = 2, helpId = "64_ai_thr"),
     MenuItem(id = "ai.train", icon = "🧠", title = "Обучить сейчас", type = MenuType.ACTION, action = "cb_ai_train", requiredRole = 2, helpId = "69_ai_train"),

@@ -139,6 +139,10 @@ int16_t hal_adc_raw(int ch) {
     return adc_read_addr(&s_adc1, ch, &v) ? v : 0;
 }
 
+bool hal_adc_read(int ch, int16_t *out) {
+    return adc_read_addr(&s_adc1, ch, out);
+}
+
 int16_t hal_adc2_raw(int ch) {
     int16_t v = 0;
     return adc_read_addr(&s_adc2, ch, &v) ? v : 0;
@@ -190,40 +194,58 @@ static void filt_unlock(void) {
     if (s_filt_mtx) xSemaphoreGive(s_filt_mtx);
 }
 
-static float adc_read_filtered(int ch) {
-    if (ch < 0 || ch > 3) return 0.0f;
+// Возвращает false при ошибке I2C/отсутствии ADS1115. Раньше ошибка
+// превращалась в raw=0 и была неотличима от честного нуля: аварийный
+// датчик давления «показывал» 0 бар, а пролив — 0 В.
+static bool adc_read_filtered_checked(int ch, float *out) {
+    if (!out || ch < 0 || ch > 3) return false;
+
+    int16_t raw_i = 0;
+    if (!adc_read_addr(&s_adc1, ch, &raw_i)) return false;
+
     filt_lock();
     if (!s_filt_ready) {
         for (int i = 0; i < 4; i++) hampel_init(&s_filt[i], 0.2f);
         s_filt_ready = true;
     }
-    float raw = (float)hal_adc_raw(ch);
+    float raw = (float)raw_i;
     bool outlier = false;
     float v = hampel_process(&s_filt[ch], raw, &outlier);
     if (outlier)
         ESP_LOGW(TAG, "ADC ch%d outlier raw=%.1f (count=%u)", ch, raw, (unsigned)s_filt[ch].outlier_cnt);
     filt_unlock();
-    return v;
+
+    *out = v;
+    return true;
 }
 
 float hal_adc_pressure_bar(void) {
-    float v = raw_to_v(adc_read_filtered(0));
+    float raw;
+    if (!adc_read_filtered_checked(0, &raw)) return NAN;
+    float v = raw_to_v(raw);
     float mA = v / 150.0f * 1000.0f;
     float bar = (mA - 4.0f) / 16.0f * 4.0f;
     return (bar < 0) ? 0 : bar;
 }
 
 float hal_adc_vacuum_mbar(void) {
-    float v = raw_to_v(adc_read_filtered(1));
+    float raw;
+    if (!adc_read_filtered_checked(1, &raw)) return NAN;
+    float v = raw_to_v(raw);
     if (v < 0.5f) return 0;
     return (v - 0.5f) / 4.0f * 1000.0f;
 }
 
-float hal_adc_spill_voltage(void) { return raw_to_v(adc_read_filtered(2)); }
+float hal_adc_spill_voltage(void) {
+    float raw;
+    if (!adc_read_filtered_checked(2, &raw)) return NAN;
+    return raw_to_v(raw);
+}
 
 float hal_adc_vapor_ppm(void) {
-    float v = raw_to_v(adc_read_filtered(3));
-    return v * 1000.0f;
+    float raw;
+    if (!adc_read_filtered_checked(3, &raw)) return NAN;
+    return raw_to_v(raw) * 1000.0f;
 }
 
 float hal_adc2_voltage(int channel) {

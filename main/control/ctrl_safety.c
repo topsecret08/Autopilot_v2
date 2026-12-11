@@ -261,6 +261,11 @@ void ctrl_safety_task(void *arg) {
             col > SAFE_MAX_COLUMN_T)  ctrl_safety_trigger("OVERHEAT_COLUMN");
         if (hw_has_device(HW_DEV_PRESSURE) && pres > SAFE_MAX_PRESSURE)
             ctrl_safety_trigger("OVERPRESSURE");
+        // Датчик давления был, но перестал отвечать. NAN нельзя молча
+        // считать нулём: при работающем процессе это потеря защитного
+        // контура, поэтому останавливаемся (fail-safe).
+        if (running && hw_has_device(HW_DEV_PRESSURE) && !isfinite(pres))
+            ctrl_safety_trigger("SENSOR_LOST_PRESSURE");
 #if PT506_ENABLED
         // Давление рубашки ПВК: отдельный датчик 4-20 мА на ADS1115 #2.
         if (pt506_is_ready() && pt506_pressure_bar() > PT506_JACKET_MAX_BAR)
@@ -321,7 +326,10 @@ void ctrl_safety_task(void *arg) {
         // ---- Пролив ----
         if (flags_get_by_key("spill_sensor")) {
             float spill = hal_adc_spill_voltage();
-            if (spill > 2.5f) ctrl_safety_trigger("SPILL_DETECTED");
+            // NAN = датчик пролива не читается; это не «сухо», но и не
+            // ложная авария — валидность видна в /api/health (contours).
+            if (isfinite(spill) && spill > 2.5f)
+                ctrl_safety_trigger("SPILL_DETECTED");
         }
 
         // ---- Насос охлаждения: нагрев без насоса недопустим ----

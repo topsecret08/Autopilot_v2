@@ -3592,7 +3592,7 @@ async function renderHealth() {
   loadStorageStatus();
 
   try {
-    const response = await fetch('/api/health');
+    const response = await api('/api/health');
     if (!response.ok) throw new Error(String(response.status));
     const data = await response.json();
     const rows = [
@@ -3786,7 +3786,7 @@ async function renderNetwork() {
   }
 
   try {
-    const response = await fetch('/api/health');
+    const response = await api('/api/health');
     const data = await response.json();
     const node = $('#wifi-rssi');
     if (node) node.textContent = `RSSI: ${data.wifi_rssi || 0} dBm`;
@@ -4031,7 +4031,7 @@ async function renderAbout() {
   `;
 
   try {
-    const response = await fetch('/api/health');
+    const response = await api('/api/health');
     const data = await response.json();
     $('#about-version').textContent = data.version || '—';
     $('#about-uptime').textContent = `${Math.floor(Number(data.uptime_s || 0) / 60)} мин`;
@@ -4125,7 +4125,7 @@ async function loadControlSettings() {
 
 async function loadFirmwareVersion() {
   try {
-    const response = await fetch('/api/health');
+    const response = await api('/api/health');
     if (!response.ok) return;
     const data = await response.json();
     const el = $('#fw-version');

@@ -96,6 +96,10 @@ typedef struct {
 } process_state_t;
 
 void             state_init(void);
+// Указатель на рабочее состояние. Для control-задач (запись полей под
+// своей дисциплиной); читателям для JSON/телеметрии/NVS нужен
+// state_snapshot(), иначе структура может быть скопирована «в середине»
+// обновления другим ядром.
 process_state_t* state_get(void);
 // Атомарный снимок состояния: копия под mutex, пригодна для JSON/NVS.
 void             state_snapshot(process_state_t *out);

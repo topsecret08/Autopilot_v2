@@ -86,21 +86,179 @@ static esp_err_t onewire_bus_open(void) {
     return onewire_new_bus_rmt(&bc, &rc, &s_bus);
 }
 
+// ------------------------------------------------------------------
+// Обнаружение/переобнаружение датчиков.
+//
+// Раньше шина перечислялась только в hal_1wire_init(). Если датчик
+// отваливался и возвращался (плохой контакт, просадка питания), прошивка
+// продолжала опрашивать мёртвые handle'ы до перезагрузки; если на старте
+// датчиков не было — задача не запускалась вовсе. Теперь фоновая задача
+// периодически перечисляет шину.
+// ------------------------------------------------------------------
+static void sensor_slot_reset(int i) {
+    if (i < 0 || i >= MAX_SENSORS) return;
+    // Кэш читают другие задачи (web/safety) — сбрасываем под его мьютексом.
+    if (s_cache_mtx) xSemaphoreTake(s_cache_mtx, portMAX_DELAY);
+    s_have[i] = false;
+    s_update_us[i] = 0;
+    s_filtered[i] = -127.0f;
+    s_calibrated[i] = -127.0f;
+    s_latest_cal[i] = -127.0f;
+    s_pipe_ready[i] = false;
+    s_pipe_source_us[i] = -1;
+    s_pipe_out[i] = -127.0f;
+    s_trust_ready[i] = false;
+    s_trust_ok[i] = true;
+    s_trust_us[i] = 0;
+    sensor_trust_init(&s_trust[i]);
+    memset(noise_buf[i], 0, sizeof(noise_buf[i]));
+    noise_idx[i] = 0;
+    noise_fill[i] = 0;
+    memset(rom_codes[i], 0, sizeof(rom_codes[i]));
+    addr_strs[i][0] = '\0';
+    if (s_cache_mtx) xSemaphoreGive(s_cache_mtx);
+}
+
+// Вызывать под s_bus_mtx.
+static void wire_detach_locked(void) {
+    for (int i = 0; i < count; i++) {
+        if (devs[i]) {
+            ds18b20_del_device(devs[i]);
+            devs[i] = NULL;
+        }
+        sensor_slot_reset(i);
+    }
+    count = 0;
+    if (s_bus) {
+        onewire_bus_del(s_bus);
+        s_bus = NULL;
+    }
+}
+
+// Вызывать под s_bus_mtx. Возвращает ESP_OK и count>=0 либо ошибку шины.
+static esp_err_t wire_discover_locked(void) {
+    if (!s_bus) {
+        esp_err_t err = onewire_bus_open();
+        if (err != ESP_OK) return err;
+    }
+
+    onewire_device_iter_handle_t it;
+    esp_err_t err = onewire_new_device_iter(s_bus, &it);
+    if (err != ESP_OK) return err;
+
+    int found = 0;
+    onewire_device_t d;
+    while (onewire_device_iter_get_next(it, &d) == ESP_OK && found < MAX_SENSORS) {
+        ds18b20_config_t cfg = { };
+        ds18b20_device_handle_t dev = NULL;
+        if (ds18b20_new_device_from_enumeration(&d, &cfg, &dev) != ESP_OK)
+            continue;
+
+        sensor_slot_reset(found);
+        devs[found] = dev;
+
+        /* onewire_device_t.address хранит ROM ID в порядке байтов шины:
+         * байт 0 — family code, 1..6 — серийный номер, 7 — CRC. */
+        onewire_device_address_t addr = d.address;
+        for (int b = 0; b < 8; b++) {
+            rom_codes[found][b] = (uint8_t)(addr >> (8 * b));
+        }
+        snprintf(addr_strs[found], sizeof(addr_strs[0]),
+                 "%02X%02X%02X%02X%02X%02X",
+                 rom_codes[found][1], rom_codes[found][2], rom_codes[found][3],
+                 rom_codes[found][4], rom_codes[found][5], rom_codes[found][6]);
+
+        char key[16];
+        char legacy[16];
+        calib_key(found, key, sizeof(key));
+        snprintf(legacy, sizeof(legacy), "c%d", found);
+        size_t sz = sizeof(ds18b20_calib_t);
+        if (!s_nvs_ok || nvs_get_blob(nvs, key, &calibs[found], &sz) != ESP_OK ||
+            sz != sizeof(ds18b20_calib_t)) {
+            sz = sizeof(ds18b20_calib_t);
+            if (s_nvs_ok &&
+                nvs_get_blob(nvs, legacy, &calibs[found], &sz) == ESP_OK &&
+                sz == sizeof(ds18b20_calib_t)) {
+                // Миграция со старого ключа по индексу.
+                if (nvs_set_blob(nvs, key, &calibs[found],
+                                 sizeof(ds18b20_calib_t)) == ESP_OK) {
+                    nvs_erase_key(nvs, legacy);
+                }
+            } else {
+                calibs[found] = (ds18b20_calib_t){ .offset = 0, .scale = 1.0f, .calibrated = false };
+            }
+        }
+
+        esp_err_t res_err = ds18b20_set_resolution(devs[found], DS18B20_RESOLUTION_12B);
+        if (res_err != ESP_OK) {
+            ESP_LOGW(TAG, "DS18B20 #%d: 12-bit resolution not set: %s",
+                     found, esp_err_to_name(res_err));
+        }
+        found++;
+    }
+    onewire_del_device_iter(it);
+    count = found;
+    if (s_nvs_ok) nvs_commit(nvs);   /* фиксируем миграцию ключей калибровки */
+    return ESP_OK;
+}
+
+// Полный цикл: закрыть шину, открыть заново и перечислить датчики.
+static esp_err_t wire_recover(void) {
+    if (!s_bus_mtx) return ESP_ERR_INVALID_STATE;
+
+    xSemaphoreTake(s_bus_mtx, portMAX_DELAY);
+    wire_detach_locked();
+    temp_filter_module_init(MAX_SENSORS, FILTER_WINDOW);
+    esp_err_t err = wire_discover_locked();
+    int n = count;
+    xSemaphoreGive(s_bus_mtx);
+
+    if (err != ESP_OK)
+        ESP_LOGW(TAG, "1-Wire re-enumeration failed: %s", esp_err_to_name(err));
+    else
+        ESP_LOGI(TAG, "1-Wire: %d DS18B20 after re-enumeration", n);
+    return err;
+}
+
 static void sensors_task(void *arg) {
     (void)arg;
     wd_register("sensors", 5000, false);
+    int consecutive_fail = 0;
+    int64_t next_scan_us = 0;
 
     while (1) {
         WD_FEED("sensors");
 
+        // Нет датчиков — периодически пробуем найти (шина могла ожить).
+        if (count <= 0) {
+            int64_t now = esp_timer_get_time();
+            if (now >= next_scan_us) {
+                next_scan_us = now + 5000000LL;
+                if (wire_recover() == ESP_OK && count > 0) {
+                    ESP_LOGI(TAG, "1-Wire: %d sensor(s) appeared", count);
+                    events_log(EVENT_INFO, "1-Wire: %d sensor(s) appeared", count);
+                }
+            }
+            vTaskDelay(pdMS_TO_TICKS(1000));
+            continue;
+        }
+
         xSemaphoreTake(s_bus_mtx, portMAX_DELAY);
-        esp_err_t err = ds18b20_trigger_temperature_conversion_for_all(s_bus);
+        esp_err_t err = s_bus ? ds18b20_trigger_temperature_conversion_for_all(s_bus)
+                              : ESP_ERR_INVALID_STATE;
         xSemaphoreGive(s_bus_mtx);
         if (err != ESP_OK) {
             ESP_LOGW(TAG, "conversion trigger failed: %s", esp_err_to_name(err));
+            if (++consecutive_fail >= 3) {
+                consecutive_fail = 0;
+                ESP_LOGW(TAG, "1-Wire bus lost, re-enumerating");
+                events_log(EVENT_WARNING, "1-Wire: bus lost, re-enumerating");
+                wire_recover();
+            }
             vTaskDelay(pdMS_TO_TICKS(DS18B20_CONVERSION_WAIT_MS));
             continue;
         }
+        consecutive_fail = 0;
 
         /* Читать сразу после запуска нельзя: в 12-битном режиме
          * преобразование ещё идёт, мы получили бы результат прошлого цикла,
@@ -161,91 +319,35 @@ static void sensors_task(void *arg) {
 esp_err_t hal_1wire_init(void) {
     s_bus_mtx = xSemaphoreCreateMutex();
     s_cache_mtx = xSemaphoreCreateMutex();
+    if (!s_bus_mtx || !s_cache_mtx) {
+        ESP_LOGE(TAG, "mutex allocation failed");
+        return ESP_ERR_NO_MEM;
+    }
     s_nvs_ok = (nvs_open("ds18b20", NVS_READWRITE, &nvs) == ESP_OK);
 
     temp_filter_module_init(MAX_SENSORS, FILTER_WINDOW);
 
-    esp_err_t err = onewire_bus_open();
+    xSemaphoreTake(s_bus_mtx, portMAX_DELAY);
+    esp_err_t err = wire_discover_locked();
+    xSemaphoreGive(s_bus_mtx);
+
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "1-Wire bus init failed: %s", esp_err_to_name(err));
-        return err;
-    }
-
-    onewire_device_iter_handle_t it;
-    onewire_device_t d;
-    err = onewire_new_device_iter(s_bus, &it);
-    if (err != ESP_OK) {
-        ESP_LOGE(TAG, "device iterator failed: %s", esp_err_to_name(err));
-        return err;
-    }
-
-    while (onewire_device_iter_get_next(it, &d) == ESP_OK && count < MAX_SENSORS) {
-        ds18b20_config_t cfg = { };
-        if (ds18b20_new_device_from_enumeration(&d, &cfg, &devs[count]) == ESP_OK) {
-            /* onewire_device_t.address хранит ROM ID в порядке байтов шины:
-             * байт 0 — family code, 1..6 — серийный номер, 7 — CRC. */
-            onewire_device_address_t addr = d.address;
-            for (int b = 0; b < 8; b++) {
-                rom_codes[count][b] = (uint8_t)(addr >> (8 * b));
-            }
-            snprintf(addr_strs[count], sizeof(addr_strs[0]),
-                     "%02X%02X%02X%02X%02X%02X",
-                     rom_codes[count][1], rom_codes[count][2], rom_codes[count][3],
-                     rom_codes[count][4], rom_codes[count][5], rom_codes[count][6]);
-
-            char key[16];
-            char legacy[16];
-            calib_key(count, key, sizeof(key));
-            snprintf(legacy, sizeof(legacy), "c%d", count);
-            size_t sz = sizeof(ds18b20_calib_t);
-            if (!s_nvs_ok || nvs_get_blob(nvs, key, &calibs[count], &sz) != ESP_OK ||
-                sz != sizeof(ds18b20_calib_t)) {
-                sz = sizeof(ds18b20_calib_t);
-                if (s_nvs_ok &&
-                    nvs_get_blob(nvs, legacy, &calibs[count], &sz) == ESP_OK &&
-                    sz == sizeof(ds18b20_calib_t)) {
-                    // Миграция со старого ключа по индексу.
-                    if (nvs_set_blob(nvs, key, &calibs[count],
-                                     sizeof(ds18b20_calib_t)) == ESP_OK) {
-                        nvs_erase_key(nvs, legacy);
-                    }
-                } else {
-                    calibs[count] = (ds18b20_calib_t){ .offset = 0, .scale = 1.0f, .calibrated = false };
-                }
-            }
-
-            esp_err_t res_err = ds18b20_set_resolution(devs[count], DS18B20_RESOLUTION_12B);
-            if (res_err != ESP_OK) {
-                ESP_LOGW(TAG, "DS18B20 #%d: 12-bit resolution not set: %s",
-                         count, esp_err_to_name(res_err));
-            }
-            count++;
-        }
-    }
-    onewire_del_device_iter(it);
-    if (s_nvs_ok) nvs_commit(nvs);   /* фиксируем миграцию ключей калибровки */
-    for (int i = 0; i < count; i++) {
-        s_pipe_source_us[i] = -1;
-        s_pipe_out[i] = -127.0f;
-        s_pipe_ready[i] = false;
-        s_trust_ready[i] = false;
-        s_trust_ok[i] = true;
-        s_trust_us[i] = 0;
-        sensor_trust_init(&s_trust[i]);
-    }
-    ESP_LOGI(TAG, "Found %d DS18B20 (12-bit)", count);
-
-    if (count > 0) {
-        BaseType_t ok = xTaskCreatePinnedToCore(
-            sensors_task, "sensors", 4096, NULL, 5, NULL, 1);
-        if (ok != pdPASS) {
-            ESP_LOGE(TAG, "failed to start sensor task");
-            return ESP_ERR_NO_MEM;
-        }
+    } else if (count > 0) {
+        ESP_LOGI(TAG, "Found %d DS18B20 (12-bit)", count);
     } else {
         ESP_LOGW(TAG, "no DS18B20 sensors found");
     }
-    return ESP_OK;
+
+    // Задача запускается всегда: если шина/датчики появятся позже, она
+    // найдёт их без перезагрузки (re-enumeration каждые 5 с).
+    BaseType_t ok = xTaskCreatePinnedToCore(
+        sensors_task, "sensors", 4096, NULL, 5, NULL, 1);
+    if (ok != pdPASS) {
+        ESP_LOGE(TAG, "failed to start sensor task");
+        return ESP_ERR_NO_MEM;
+    }
+    return err;
 }
 
 int hal_1wire_count(void) { return count; }
@@ -260,10 +362,14 @@ const uint8_t* hal_1wire_rom(int idx) {
 
 // ============================================================
 float hal_1wire_read_raw(int idx) {
-    if (idx < 0 || idx >= count || !s_bus_mtx) return -127.0f;
+    if (idx < 0 || !s_bus_mtx) return -127.0f;
     xSemaphoreTake(s_bus_mtx, portMAX_DELAY);
     float t = -127.0f;
-    if (ds18b20_get_temperature(devs[idx], &t) != ESP_OK) t = -127.0f;
+    // count/devs могли измениться во время re-enumeration: проверяем
+    // индекс уже под мьютексом шины.
+    if (idx < count && devs[idx] &&
+        ds18b20_get_temperature(devs[idx], &t) != ESP_OK)
+        t = -127.0f;
     xSemaphoreGive(s_bus_mtx);
     return t;
 }

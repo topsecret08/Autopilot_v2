@@ -217,7 +217,13 @@ void cb_tm_reset(void *c) { (void)c;
 // ============================================================
 // AI
 // ============================================================
-void cb_ai_status(void *c)        { (void)c; ui_ai_stats(); }
+void cb_ai_status(void *c)        { (void)c;
+    const anomaly_state_t *st = anomaly_get();
+    char buf[72];
+    snprintf(buf, sizeof(buf), "AI: %u замеров, уровень %u",
+             (unsigned)anomaly_samples(), (unsigned)(st ? st->level : 0));
+    ui_toast(buf);
+}
 void cb_ai_train(void *c)         { (void)c;
     ui_toast("Обучение AI недоступно в headless");
 }
@@ -254,10 +260,15 @@ void cb_ai_reset(void *c)         { (void)c;
     anomaly_reset_model();
     ui_toast("AI сброшен");
 }
-void cb_ai_cache_cfg(void *c)     { (void)c; ui_toast("AI-кэш не используется в headless"); }
-void cb_ai_predict(void *c)       { (void)c; ui_ai_stats(); }
-void cb_ai_action(void *c)        { (void)c; ui_ai_stats(); }
-void cb_ai_anomaly(void *c)       { (void)c; ui_ai_stats(); }
+void cb_ai_anomaly(void *c)       { (void)c;
+    const anomaly_state_t *st = anomaly_get();
+    char buf[96];
+    snprintf(buf, sizeof(buf), "Аномалия: %.2f / %.2f (%s)",
+             st ? (double)st->error : 0.0,
+             st ? (double)st->threshold : 0.0,
+             (st && st->reason[0]) ? st->reason : "нет");
+    ui_toast(buf);
+}
 void cb_ai_warnings_open(void *c) { (void)c; ui_ai_warnings(); }
 
 // ============================================================

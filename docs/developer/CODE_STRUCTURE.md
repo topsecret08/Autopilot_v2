@@ -33,9 +33,9 @@
 
 | Что | Где | Проблема | Предложение |
 |---|---|---|---|
-| Два расчёта алкогольного баланса | `control/alcohol_balance.c` (модель `abv_*`) и `control/ctrl_alcohol_balance.c` (таблица `alcohol_balance_*`) | одинаковая задача, разные модели; вторую использует только UI | перевести UI на `abv_*`, удалить второй модуль; сначала сравнить цифры на стенде |
+| Расчёт алкогольного баланса | `control/alcohol_balance.c` (модель `abv_*`) | второй модуль `ctrl_alcohol_balance.c` использовался только удалённым LVGL-UI и уже удалён | — |
 | Два модуля клапанов | `control/ctrl_valves.c` (низкий уровень) и `control/ctrl_valve_control.c` (высокий) | слоистая архитектура, но имена похожи | переименовать: `valve_hw.c` и `valve_logic.c` |
-| Два экрана | `ui/ui_screens.c` и `ui/ui_screens_full.c` | по имени не понятно, что в каком | разнести по темам: `ui_process.c`, `ui_calc.c`, `ui_settings.c`, `ui_diag.c` |
+| LVGL-экраны контроллера | `main/ui/*` (кроме `ui_headless.c`) | не собирались при `CONFIG_HMI_EXTERNAL_UI=y` и дублировали HMI-проект | удалены; UI живёт в `firmware_hmi_project/` |
 | Три PID-модуля | `control/ctrl_pid.c`, `control/pid_autotune.c`, `control/adaptive_pid.c`, обвязка `autopid_glue.cpp` | разные роли, но имена не говорят о роли | переименовать по роли, вынести общие типы |
 | `web_api.c` | 2246 строк | все эндпоинты в одном файле | разбить по группам: `api_process.c`, `api_config.c`, `api_ota.c`, `api_verify.c` |
 | `app.js` | 2973 строки | весь интерфейс в одном файле | разбить на модули по страницам; проверить E2E-тестами |

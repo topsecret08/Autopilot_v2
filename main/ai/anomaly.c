@@ -399,7 +399,9 @@ void anomaly_task(void *arg) {
             .cube_temp = st->cube_temp,
             .column_temp = st->column_temp,
             .jacket_temp = st->jacket_temp,
-            .pressure = st->pressure_bar,
+            // NAN = датчик давления потерян; safety поднимает отдельную
+            // аварию, а вход детектора не должен отравлять статистику.
+            .pressure = isfinite(st->pressure_bar) ? st->pressure_bar : 0.0f,
             .power = st->power_percent,
             .valve_body = st->valve_body_pct,
             .flow = st->flow_lpm,

@@ -12,7 +12,6 @@
 | `autopid_c.h` | ПИД-регулирование. |
 | `autopid_glue.cpp` | ПИД-регулирование. |
 | `control_logic.h` | Чистые правила валидации входов регулятора. Не меняют поведение прошивки: |
-| `ctrl_alcohol_balance.c`, `ctrl_alcohol_balance.h` | Расчёт крепости/спирта. |
 | `ctrl_autolearn.c`, `ctrl_autolearn.h` | Автообучение. |
 | `ctrl_dose.c`, `ctrl_dose.h` | Дозирование и насос. |
 | `ctrl_forecast.c`, `ctrl_forecast.h` | Прогноз. |

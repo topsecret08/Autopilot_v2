@@ -49,7 +49,7 @@
 | `GET` | `/api/events` | `h_events` | ключ |
 | `GET` | `/api/hardware` | `h_hardware` | ключ |
 | `POST` | `/api/hardware` | `h_hardware` | ключ |
-| `GET` | `/api/health` | `h_health` | — |
+| `GET` | `/api/health` | `h_health` | — / ключ |
 | `GET` | `/api/help` | `h_help_get` | ключ |
 | `GET` | `/api/history/processes` | `h_history_processes` | ключ |
 | `GET` | `/api/hmi/access` | `h_hmi_access` | ключ |

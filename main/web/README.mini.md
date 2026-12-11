@@ -12,7 +12,6 @@
 | `auth_logic.h` | Constant-time сравнение двух строк. NULL считается несовпадением: во |
 | `brewfather.c`, `brewfather.h` | BrewFather требует HTTP Basic: user_id:api_key |
 | `calendar.c`, `calendar.h` | Исходный код C. |
-| `http_handlers.c`, `http_handlers.h` | Исходный код C. |
 | `https_server.c`, `https_server.h` | Исходный код C. |
 | `mqtt_app.h` | Заголовочный файл C/C++. |
 | `mqtt_client.c` | Исходный код C. |

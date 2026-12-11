@@ -178,6 +178,10 @@ def _function_body(text: str, name: str) -> str:
 
 
 def _auth_for(text: str, handler: str) -> str:
+    # /api/health публичен (route policy), но handler отдаёт полную
+    # диагностику только с ключом.
+    if handler == "h_health":
+        return "— / ключ"
     body = _function_body(text, handler)
     if "api_check_setup_auth" in body:
         return "setup AP / ключ"

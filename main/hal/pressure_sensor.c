@@ -12,6 +12,9 @@ static const char *TAG = "PRESS";
 
 static float s_baseline_hpa = STANDARD_ATM_HPA;
 static bool  s_baseline_set = false;
+// BMP280 уже давал достоверные данные. Если он пропал, аналоговый вход
+// НЕ является заменой: молчаливый переход на ADC/0 bar — fail-open.
+static bool  s_baro_seen = false;
 static bool  s_rezero_requested = true;
 static int64_t s_last_zero_us = 0;
 
@@ -24,6 +27,7 @@ esp_err_t pressure_sensor_init(void) {
     if (baro_available()) {
         s_baseline_hpa = baro_get_pressure_hpa();
         s_baseline_set = true;
+        s_baro_seen = true;
         s_last_zero_us = esp_timer_get_time();
         s_rezero_requested = false;
         ESP_LOGI(TAG, "baseline %.2f hPa (BMP280)", s_baseline_hpa);
@@ -42,6 +46,7 @@ float column_pressure_kpa(void) {
 
     if (baro_available()) {
         float p = baro_get_pressure_hpa();
+        s_baro_seen = true;
 
         // Барометр мог определиться уже после pressure_sensor_init():
         // первый достоверный отсчёт всегда становится нулём шкалы.
@@ -63,11 +68,17 @@ float column_pressure_kpa(void) {
         }
 
         kpa = (p - s_baseline_hpa) * 0.1f;   // 1 гПа = 0.1 кПа
+    } else if (s_baro_seen) {
+        // BMP280 был и пропал: показываем «нет данных», а не 0 бар.
+        // ctrl_safety превращает это в аварию SENSOR_LOST_PRESSURE.
+        kpa = NAN;
     } else {
         kpa = hal_adc_pressure_bar() * 100.0f;
     }
 
-    if (!isfinite(kpa) || kpa < 0.0f) kpa = 0.0f;
+    // Отрицательное избыточное давление — это ноль, но NAN (отказ датчика)
+    // обязан остаться NAN, иначе fail-open.
+    if (isfinite(kpa) && kpa < 0.0f) kpa = 0.0f;
     return kpa;
 }
 
@@ -76,5 +87,7 @@ float column_pressure_bar(void) {
 }
 
 const char *pressure_sensor_source(void) {
-    return baro_available() ? "bmp280" : "adc";
+    if (baro_available()) return "bmp280";
+    if (s_baro_seen) return "lost";
+    return "adc";
 }
