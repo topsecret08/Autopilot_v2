@@ -1,5 +1,6 @@
 #include "ctrl_scale.h"
 #include "core/events.h"
+#include "core/flags.h"
 #include "core/watchdog.h"
 #include "nvs.h"
 #include "esp_timer.h"
@@ -238,7 +239,7 @@ void scale_task(void *arg) {
 
         static uint32_t zero_since = 0;
         static bool zero_latched = false;
-        if (s.auto_tare && s.stable &&
+        if (s.auto_tare && flags_get_by_key("scale.auto_tare") && s.stable &&
             fabsf(s.grams_filtered) < s.auto_tare_threshold_g) {
             if (zero_since == 0) zero_since = now_ms;
             if (!zero_latched && now_ms - zero_since > 10000) {

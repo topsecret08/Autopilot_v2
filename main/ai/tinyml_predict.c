@@ -198,13 +198,17 @@ void tiny_ml_task(void *arg) {
     (void)arg;
     wd_register("tinyml", 60000, false);
 
+    static uint32_t last_save = 0;
     while (1) {
         WD_FEED("tinyml");
-        for (int i = 0; i < 200; i++) tiny_ml_train_step();
+        /* Без данных (observe() никто не вызывает) обучение и запись модели
+         * бессмысленны и только изнашивают NVS. */
+        if (s_samples >= 20) {
+            for (int i = 0; i < 200; i++) tiny_ml_train_step();
 
-        static uint32_t last_save = 0;
-        uint32_t now = esp_timer_get_time() / 1000000;
-        if (now - last_save > 300) { tiny_ml_save(); last_save = now; }
+            uint32_t now = esp_timer_get_time() / 1000000;
+            if (now - last_save > 300) { tiny_ml_save(); last_save = now; }
+        }
 
         vTaskDelay(pdMS_TO_TICKS(30000));
     }

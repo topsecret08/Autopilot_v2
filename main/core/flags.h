@@ -7,6 +7,7 @@ typedef struct {
     bool cool_wort, spill_sensor, wifi, mqtt, alice, telegram;
     bool ntp, web_api, sd_log, ota_sd, vapor_sensor, i2c_mon;
     bool auto_restore, sound, logs_screen, manual_screen;
+    bool scale_auto_tare;
 } flags_t;
 
 void     flags_init(void);

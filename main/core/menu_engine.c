@@ -6,6 +6,15 @@
 #include <string.h>
 
 static nvs_handle_t g_nvs;
+static bool s_nvs_ok = false;
+
+// NVS-пространство "menu" нужно только для ключей, которых нет в flags.
+// В headless-сборке menu_engine_init() не вызывается (нет LVGL-меню), поэтому
+// дескриптор открывается лениво — иначе nvs_* работали бы с handle=0.
+static void ensure_nvs(void) {
+    if (s_nvs_ok) return;
+    s_nvs_ok = (nvs_open("menu", NVS_READWRITE, &g_nvs) == ESP_OK);
+}
 
 static int collect_toggles(const menu_item_t *node, const menu_item_t **out, int max, int n) {
     for (uint16_t i = 0; i < node->children_count && n < max; i++) {
@@ -37,13 +46,29 @@ const menu_item_t *menu_engine_find_toggle(const char *key) {
 }
 
 bool menu_engine_toggle_get(const char *key, uint8_t *value) {
+    if (!key || !value) return false;
+    // Для «настоящих» флагов источник истины — flags (там же дефолты).
+    // menu NVS использовался только как хранилище, из-за чего GET показывал 0
+    // для всех флагов, включённых по умолчанию.
+    if (flags_key_exists(key)) {
+        *value = flags_get_by_key(key) ? 1 : 0;
+        return true;
+    }
+    ensure_nvs();
     uint8_t v = 0;
-    if (nvs_get_u8(g_nvs, key, &v) != ESP_OK) v = 0;
+    if (!s_nvs_ok || nvs_get_u8(g_nvs, key, &v) != ESP_OK) v = 0;
     *value = v ? 1 : 0;
     return true;
 }
 
 bool menu_engine_toggle_set(const char *key, uint8_t value) {
+    if (!key) return false;
+    if (flags_key_exists(key)) {
+        flags_set_by_key(key, value != 0);
+        return true;
+    }
+    ensure_nvs();
+    if (!s_nvs_ok) return false;
     uint8_t v = value ? 1 : 0;
     if (nvs_set_u8(g_nvs, key, v) != ESP_OK) return false;
     nvs_commit(g_nvs);
@@ -59,7 +84,7 @@ void menu_engine_init(menu_ctx_t *ctx, const menu_item_t *root, void *user_ctx) 
     ctx->root = root;
     ctx->user_ctx = user_ctx;
     ctx->current_parent = root;
-    nvs_open("menu", NVS_READWRITE, &g_nvs);
+    ensure_nvs();
 }
 
 void menu_engine_open(menu_ctx_t *ctx, const menu_item_t *p) {
@@ -94,7 +119,7 @@ void menu_engine_init(menu_ctx_t *ctx, const menu_item_t *root, void *user_ctx) 
     ctx->root = root;
     ctx->user_ctx = user_ctx;
     ctx->current_parent = root;
-    nvs_open("menu", NVS_READWRITE, &g_nvs);
+    ensure_nvs();
 }
 
 void menu_engine_open(menu_ctx_t *ctx, const menu_item_t *p) {
@@ -140,12 +165,10 @@ static void item_cb(lv_event_t *e) {
             return;
         }
         uint8_t v = 0;
-        nvs_get_u8(g_nvs, it->nvs_key, &v);
-        v = !v;
-        nvs_set_u8(g_nvs, it->nvs_key, v);
-        nvs_commit(g_nvs);
-        flags_set_by_key(it->nvs_key, v);
-        events_log(EVENT_USER_ACTION, "TOGGLE %s=%d", it->nvs_key, v);
+        menu_engine_toggle_get(it->nvs_key, &v);
+        uint8_t nv = v ? 0 : 1;
+        if (menu_engine_toggle_set(it->nvs_key, nv))
+            events_log(EVENT_USER_ACTION, "TOGGLE %s=%d", it->nvs_key, nv);
         menu_engine_render(c, c->list_container);
         break;
     }
@@ -195,7 +218,7 @@ void menu_engine_render(menu_ctx_t *ctx, lv_obj_t *parent) {
             char lbl[128];
             if (it->type == MENU_ITEM_TOGGLE) {
                 uint8_t v = 0;
-                nvs_get_u8(g_nvs, it->nvs_key, &v);
+                menu_engine_toggle_get(it->nvs_key, &v);
                 snprintf(lbl, sizeof(lbl), "%s %s",
                          v ? LV_SYMBOL_OK : LV_SYMBOL_MINUS, it->title_ru);
             } else {

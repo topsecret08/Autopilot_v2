@@ -31,6 +31,7 @@ static const struct { const char *k; size_t off; bool def; } MAP[] = {
     {"sound",            offsetof(flags_t, sound),            true},
     {"logs_screen",      offsetof(flags_t, logs_screen),      true},
     {"manual_screen",    offsetof(flags_t, manual_screen),    true},
+    {"scale.auto_tare",  offsetof(flags_t, scale_auto_tare),  true},
 };
 #define MAP_N (sizeof(MAP)/sizeof(MAP[0]))
 
