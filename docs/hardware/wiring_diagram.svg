@@ -74,7 +74,7 @@
   <text class="pin" x="405" y="376">GPIO 25/26 Pump STEP/EN</text>
   <text class="pin" x="405" y="398">GPIO 27  E-STOP (input)</text>
   <text class="pin" x="405" y="420">GPIO 28  Level float (input)</text>
-  <text class="pin" x="405" y="442">GPIO 45  Buzzer</text>
+  <text class="pin" x="405" y="442">GPIO 42  Buzzer</text>
   <text class="pin" x="405" y="464">GPIO 14/15/16/17/18/21 LCD</text>
   <text class="pin" x="405" y="486">GPIO 38/39 Touch CS/IRQ</text>
   <text class="pin" x="405" y="508">GPIO 10–13 свободны (SD контроллера отключена)</text>
@@ -171,6 +171,6 @@
   <text class="note" x="40" y="1014">1. E-STOP механически разрывает фазный провод 220 В. GPIO 27 — только сигнал для UI и журнала, не защита.</text>
   <text class="note" x="40" y="1036">2. Все линии между ESP32 и силовой частью — через оптронную развязку (Grove SSR, MCP4725 → SSR). Общая земля только в сигнальной части.</text>
   <text class="note" x="40" y="1058">3. I2C: SDA 8, SCL 9, подтяжка 4.7 кОм к 3.3 В. Адреса фиксированы прошивкой: 0x11, 0x38, 0x40, 0x48, 0x60, 0x68, 0x77.</text>
-  <text class="note" x="40" y="1080">4. GPIO 45 — strapping-пин (buzzer). При старте не тянуть вверх. GPIO 19/20 — USB, 43/44 — UART0, 33–37 — PSRAM.</text>
+  <text class="note" x="40" y="1080">4. GPIO 42 — зуммер (JTAG MTMS), GPIO 45 — strapping (не тянуть при старте). GPIO 19/20 — USB, 43/44 — UART0, 33–37 — PSRAM.</text>
   <text class="note" x="40" y="1102">5. Нагреватель: SSR-40DA на радиаторе, термопаста обязательна. Корпус заземлён, клеммы закрыты.</text>
 </svg>

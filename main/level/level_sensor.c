@@ -24,6 +24,7 @@ static int64_t s_last_poll_us = 0;
 /* XKC-Y25-V на MCP23017 GPB: диоптр (захлёб) и приёмная ёмкость (overflow). */
 static bool s_diopter = false;
 static bool s_receiver = false;
+static bool s_xkc_fault = false;
 static uint8_t s_diopter_cnt = 0;
 static uint8_t s_receiver_cnt = 0;
 
@@ -64,12 +65,23 @@ static void debounce(bool raw, bool *state, uint8_t *cnt) {
 
 static void poll_xkc(void) {
     if (!hal_mcp23017_is_ready()) return;
-    s_xkc_ready = true;
 
-    bool diopter_raw = hal_mcp23017_read_pin(LEVEL_XKC_DIOPTER_MCP_PIN) ==
-                       (LEVEL_INPUT_ACTIVE_HIGH ? 1 : 0);
-    bool receiver_raw = hal_mcp23017_read_pin(LEVEL_XKC_RECEIVER_MCP_PIN) ==
-                        (LEVEL_INPUT_ACTIVE_HIGH ? 1 : 0);
+    uint16_t inputs = 0;
+    if (!hal_mcp23017_read_inputs_ex(&inputs)) {
+        /* Ошибка шины: не выдаём «нет жидкости» как достоверное состояние. */
+        s_xkc_ready = false;
+        s_xkc_fault = true;
+        s_diopter = false;
+        s_receiver = false;
+        return;
+    }
+    s_xkc_ready = true;
+    s_xkc_fault = false;
+
+    bool diopter_raw = ((inputs >> LEVEL_XKC_DIOPTER_MCP_PIN) & 1u) ==
+                       (LEVEL_INPUT_ACTIVE_HIGH ? 1u : 0u);
+    bool receiver_raw = ((inputs >> LEVEL_XKC_RECEIVER_MCP_PIN) & 1u) ==
+                        (LEVEL_INPUT_ACTIVE_HIGH ? 1u : 0u);
     debounce(diopter_raw, &s_diopter, &s_diopter_cnt);
     debounce(receiver_raw, &s_receiver, &s_receiver_cnt);
 }
@@ -158,7 +170,7 @@ bool level_is_required_fault(void) {
 #endif
 }
 
-bool level_is_fault(void) { return s_fault; }
+bool level_is_fault(void) { return s_fault || s_xkc_fault; }
 
 bool level_is_too_low(void) {
     if (!s_float_ready) return false;

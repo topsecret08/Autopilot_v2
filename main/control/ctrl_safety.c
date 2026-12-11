@@ -237,12 +237,23 @@ void ctrl_safety_task(void *arg) {
                          ? column_pressure_bar() : 0.0f;
         bool  running = state_get()->is_running;
 
-        if (running && isfinite(cube)) {
-            float target = state_get()->target_cube_t > 0.0f
-                               ? state_get()->target_cube_t
-                               : state_get()->target_column_t;
-            time_predict_update(cube, target, hw_temp_slope(HW_TEMP_CUBE),
-                                (float)SAFETY_PERIOD_MS / 1000.0f);
+        static uint32_t s_tp_div = 0;
+        if (running && ++s_tp_div >= 10) {
+            s_tp_div = 0;
+            process_type_t type = state_get()->type;
+            bool use_column = (type == PROCESS_RECTIFY);
+            bool use_jacket = (type == PROCESS_PVK);
+            float t_eta = use_jacket ? hw_temp_read_fast(HW_TEMP_JACKET)
+                                     : (use_column ? col : cube);
+            float target = (use_column || use_jacket)
+                               ? state_get()->target_column_t
+                               : state_get()->target_cube_t;
+            hw_temp_role_t role = use_jacket ? HW_TEMP_JACKET
+                                             : (use_column ? HW_TEMP_COLUMN
+                                                           : HW_TEMP_CUBE);
+            if (isfinite(t_eta) && isfinite(target) && target > 0.0f) {
+                time_predict_update(t_eta, target, hw_temp_slope(role), 1.0f);
+            }
         }
 
         if (cube > SAFE_MAX_CUBE_T)   ctrl_safety_trigger("OVERHEAT_CUBE");
@@ -255,7 +266,7 @@ void ctrl_safety_task(void *arg) {
         if (pt506_is_ready() && pt506_pressure_bar() > PT506_JACKET_MAX_BAR)
             ctrl_safety_trigger("OVERPRESSURE_JACKET");
 #endif
-#if XGZP6897D_ENABLED
+#if XGZP6897D_ENABLED && XGZP6897D_CHOKE_VALID
         // Захлёб/переполнение по давлению куба (XGZP6897D): отдельный порог.
         if (pressure_xgzp6897d_is_ready() &&
             pressure_xgzp6897d_kpa() >= XGZP6897D_CHOKE_KPA) {

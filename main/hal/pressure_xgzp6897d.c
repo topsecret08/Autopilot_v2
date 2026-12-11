@@ -13,6 +13,9 @@ static float s_kpa = NAN;
 static float s_temp = NAN;
 static bool s_ready = false;
 static int64_t s_next_probe_us = 0;
+static int64_t s_last_us = 0;
+
+#define XGZP_STALE_US (3000LL * 1000LL)
 
 // Датчик опрашивается каждые 2 с. Без probe отсутствующий XGZP6897D давал
 // NACK в логе каждые 2 с; после отсутствия/сбоя делаем backoff.
@@ -65,7 +68,10 @@ esp_err_t pressure_xgzp6897d_init(void) {
 #endif
 }
 
-bool pressure_xgzp6897d_is_ready(void) { return s_ready; }
+bool pressure_xgzp6897d_is_ready(void) {
+    if (!s_ready || s_last_us <= 0) return false;
+    return (esp_timer_get_time() - s_last_us) < XGZP_STALE_US;
+}
 
 static esp_err_t read_raw(int32_t *pressure_raw, int32_t *temp_raw) {
     if (!xgzp_ensure() || !pressure_raw || !temp_raw) return ESP_ERR_INVALID_STATE;
@@ -96,7 +102,7 @@ float pressure_xgzp6897d_kpa(void) {
 #if !XGZP6897D_ENABLED
     return NAN;
 #else
-    return s_ready ? s_kpa : NAN;
+    return pressure_xgzp6897d_is_ready() ? s_kpa : NAN;
 #endif
 }
 
@@ -123,6 +129,7 @@ void pressure_xgzp6897d_poll(void) {
     s_kpa = kpa;
     s_temp = (float)t_raw / 65536.0f;
     s_ready = true;
+    s_last_us = esp_timer_get_time();
 }
 
 float pressure_xgzp6897d_temp_c(void) { return s_temp; }

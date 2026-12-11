@@ -15,6 +15,9 @@ static int s_hist_cnt[3] = {0,0,0};
 static bool s_seen[3] = {false,false,false};
 static int  s_next_phase = 0;
 static bool s_fault = false;
+static int64_t s_last_us = 0;
+
+#define ZMPT_STALE_US (3000LL * 1000LL)
 
 #define ZMPT_BURST_MAX 256
 static int16_t s_burst[ZMPT_BURST_MAX];
@@ -96,8 +99,13 @@ void zmpt_rms_poll(void) {
             any_fault = true;
     }
     s_fault = all_seen && any_fault;
+    s_last_us = esp_timer_get_time();
 }
 
 float zmpt_rms_phase_v(int phase) { return (phase>=0 && phase<3) ? s_phase_v[phase] : NAN; }
 float zmpt_rms_ctrl_v(void) { return s_ctrl_v; }
-bool zmpt_rms_fault(void) { return s_fault; }
+bool zmpt_rms_fault(void) {
+    if (s_last_us <= 0) return true;
+    if ((esp_timer_get_time() - s_last_us) >= ZMPT_STALE_US) return true;
+    return s_fault;
+}

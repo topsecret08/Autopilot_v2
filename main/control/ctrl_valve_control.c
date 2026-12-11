@@ -36,6 +36,7 @@ void valve_set_pct_raw(int idx, float pct) {
     // Переполнение ёмкости: клапан обязан остаться закрытым, даже если
     // режим продолжает вычислять и запрашивать отбор.
     if (s_overflow_lock) pct = 0.0f;
+    if (!isfinite(pct)) pct = 0.0f;
     if (pct < 0) pct = 0;
     if (pct > 100) pct = 100;
 

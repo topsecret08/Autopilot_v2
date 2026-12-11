@@ -100,13 +100,20 @@ esp_err_t hal_mcp23017_write_mask(uint16_t mask, uint16_t value) {
 }
 
 uint16_t hal_mcp23017_read_inputs(void) {
+    uint16_t v = 0;
+    return hal_mcp23017_read_inputs_ex(&v) ? v : 0;
+}
+
+bool hal_mcp23017_read_inputs_ex(uint16_t *out) {
+    if (!out) return false;
     uint8_t a = 0, b = 0;
     mcp_lock();
     esp_err_t e1 = rd8(MCP23017_REG_GPIOA, &a);
     esp_err_t e2 = rd8(MCP23017_REG_GPIOB, &b);
     mcp_unlock();
-    if (e1 != ESP_OK || e2 != ESP_OK) return 0;
-    return (uint16_t)a | ((uint16_t)b << 8);
+    if (e1 != ESP_OK || e2 != ESP_OK) return false;
+    *out = (uint16_t)a | ((uint16_t)b << 8);
+    return true;
 }
 
 bool hal_mcp23017_read_pin(uint8_t pin) {

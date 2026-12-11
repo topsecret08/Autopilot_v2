@@ -72,6 +72,7 @@ void ctrl_valves_init(void) {
 }
 
 void ctrl_valve_set_pct(int idx, float pct) {
+    if (!isfinite(pct)) pct = 0.0f;
     if (pct < 0) pct = 0;
     if (pct > 100) pct = 100;
 
@@ -125,7 +126,9 @@ void ctrl_valves_task(void *arg) {
         if (!s_servo_ready && s_ssr_ready) {
             bool safe = ctrl_safety_ok() && !estop_actions_blocked();
             for (int i = 0; i < 3; i++) {
-                bool on = safe && ((int)lroundf(s_ssr_pct[i] / 100.0f * steps) > step);
+                float pct = s_ssr_pct[i];
+                if (!isfinite(pct)) pct = 0.0f;
+                bool on = safe && ((int)lroundf(pct / 100.0f * steps) > step);
                 hal_mcp23017_write_pin(SSR_CH[i], on);
             }
             step = (step + 1) % steps;

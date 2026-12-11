@@ -1,10 +1,14 @@
 ﻿#include "pressure_pt506.h"
 #include "hal_adc.h"
 #include "config.h"
+#include "esp_timer.h"
 #include <math.h>
+
+#define PT506_STALE_US (3000LL * 1000LL)
 
 static bool  s_ready = false;
 static float s_bar = NAN;
+static int64_t s_last_us = 0;
 
 // Опрос выполняется expansion-задачей; safety/API читают кэш, чтобы не
 // блокировать аварийную задачу I2C-транзакцией.
@@ -30,14 +34,18 @@ void pt506_poll(void) {
     if (bar < 0.0f) bar = 0.0f;
     s_bar = bar;
     s_ready = (mA > 2.0f); // обрыв провода: ток ниже ~2 мА
+    s_last_us = esp_timer_get_time();
+}
+
+bool pt506_is_ready(void) {
+    if (!s_ready || s_last_us <= 0) return false;
+    return (esp_timer_get_time() - s_last_us) < PT506_STALE_US;
 }
 
 float pt506_pressure_bar(void) {
 #if !PT506_ENABLED
     return NAN;
 #else
-    return s_ready ? s_bar : NAN;
+    return pt506_is_ready() ? s_bar : NAN;
 #endif
 }
-
-bool pt506_is_ready(void) { return s_ready; }

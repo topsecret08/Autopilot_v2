@@ -12,6 +12,10 @@
 #include "esp_http_server.h"
 #include "esp_timer.h"
 #include "esp_crt_bundle.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
+#include "freertos/semphr.h"
+#include "freertos/task.h"
 
 #include "mbedtls/base64.h"
 #include "mbedtls/ecdsa.h"
@@ -37,11 +41,22 @@ typedef struct {
     char auth[MAX_AUTH];
 } sub_t;
 
+typedef struct {
+    char title[48];
+    char body[160];
+    bool critical;
+} push_msg_t;
+
 static mbedtls_ecp_keypair s_key;
 static char s_pub_b64[128];
 static sub_t s_subs[MAX_SUBS];
 static int s_sub_count = 0;
 static bool s_ready = false;
+static SemaphoreHandle_t s_mtx = NULL;
+static QueueHandle_t s_q = NULL;
+static TaskHandle_t s_task = NULL;
+
+static void web_push_task(void *arg);
 
 static void b64url_encode(const unsigned char *in, size_t inlen, char *out, size_t outsz) {
     size_t olen = 0;
@@ -149,6 +164,27 @@ static void save_subs(void) {
 esp_err_t web_push_init(void) {
     esp_err_t e = load_or_gen_keys();
     if (e == ESP_OK) load_subs();
+
+    if (!s_mtx) s_mtx = xSemaphoreCreateMutex();
+    if (!s_q) s_q = xQueueCreate(4, sizeof(push_msg_t));
+    if (!s_mtx || !s_q) {
+        s_ready = false;
+        ESP_LOGE(TAG, "queue/mutex allocation failed");
+        return ESP_ERR_NO_MEM;
+    }
+
+    if (!s_task) {
+        BaseType_t ok = xTaskCreatePinnedToCore(web_push_task, "web_push",
+                                                8192, NULL, 3, &s_task, 0);
+        if (ok != pdPASS) {
+            s_task = NULL;
+            s_ready = false;
+            ESP_LOGE(TAG, "task create failed");
+            return ESP_ERR_NO_MEM;
+        }
+    }
+
+    s_ready = (e == ESP_OK);
     ESP_LOGI(TAG, "ready, subs=%d", s_sub_count);
     return e;
 }
@@ -159,38 +195,61 @@ const char *web_push_vapid_public_key(void) {
 
 esp_err_t web_push_subscribe(const char *endpoint, const char *p256dh, const char *auth) {
     if (!endpoint || !endpoint[0]) return ESP_ERR_INVALID_ARG;
+    if (s_mtx) xSemaphoreTake(s_mtx, portMAX_DELAY);
+
+    esp_err_t err = ESP_OK;
     /* update existing */
     for (int i = 0; i < s_sub_count; i++) {
         if (strcmp(s_subs[i].endpoint, endpoint) == 0) {
-            if (p256dh) strncpy(s_subs[i].p256dh, p256dh, MAX_KEY-1);
-            if (auth) strncpy(s_subs[i].auth, auth, MAX_AUTH-1);
+            if (p256dh) {
+                strncpy(s_subs[i].p256dh, p256dh, MAX_KEY - 1);
+                s_subs[i].p256dh[MAX_KEY - 1] = '\0';
+            }
+            if (auth) {
+                strncpy(s_subs[i].auth, auth, MAX_AUTH - 1);
+                s_subs[i].auth[MAX_AUTH - 1] = '\0';
+            }
             save_subs();
-            return ESP_OK;
+            goto done;
         }
     }
     if (s_sub_count >= MAX_SUBS) {
         /* drop oldest */
-        memmove(&s_subs[0], &s_subs[1], sizeof(sub_t)*(MAX_SUBS-1));
+        memmove(&s_subs[0], &s_subs[1], sizeof(sub_t) * (MAX_SUBS - 1));
         s_sub_count = MAX_SUBS - 1;
     }
     sub_t *s = &s_subs[s_sub_count++];
-    strncpy(s->endpoint, endpoint, MAX_EP-1);
-    if (p256dh) strncpy(s->p256dh, p256dh, MAX_KEY-1);
-    if (auth) strncpy(s->auth, auth, MAX_AUTH-1);
+    strncpy(s->endpoint, endpoint, MAX_EP - 1);
+    s->endpoint[MAX_EP - 1] = '\0';
+    if (p256dh) {
+        strncpy(s->p256dh, p256dh, MAX_KEY - 1);
+        s->p256dh[MAX_KEY - 1] = '\0';
+    }
+    if (auth) {
+        strncpy(s->auth, auth, MAX_AUTH - 1);
+        s->auth[MAX_AUTH - 1] = '\0';
+    }
     save_subs();
-    return ESP_OK;
+done:
+    if (s_mtx) xSemaphoreGive(s_mtx);
+    return err;
 }
 
 esp_err_t web_push_unsubscribe(const char *endpoint) {
+    if (!endpoint) return ESP_ERR_INVALID_ARG;
+    if (s_mtx) xSemaphoreTake(s_mtx, portMAX_DELAY);
+    esp_err_t err = ESP_ERR_NOT_FOUND;
     for (int i = 0; i < s_sub_count; i++) {
         if (strcmp(s_subs[i].endpoint, endpoint) == 0) {
-            memmove(&s_subs[i], &s_subs[i+1], sizeof(sub_t)*(s_sub_count-i-1));
+            memmove(&s_subs[i], &s_subs[i+1], sizeof(sub_t) * (s_sub_count - i - 1));
             s_sub_count--;
             save_subs();
-            return ESP_OK;
+            err = ESP_OK;
+            break;
         }
     }
-    return ESP_ERR_NOT_FOUND;
+    if (s_mtx) xSemaphoreGive(s_mtx);
+    return err;
 }
 
 /* ---- RFC 8188/8291 payload encryption ---------------------------------- */
@@ -488,11 +547,32 @@ static void send_one(sub_t *s, const char *title, const char *body, bool critica
     }
 }
 
-void web_push_send(const char *title, const char *body, bool critical) {
-    if (!s_ready) return;
-    for (int i = 0; i < s_sub_count; i++) {
-        send_one(&s_subs[i], title, body, critical);
+static void web_push_task(void *arg) {
+    (void)arg;
+    push_msg_t msg;
+    while (1) {
+        if (xQueueReceive(s_q, &msg, portMAX_DELAY) != pdTRUE) continue;
+
+        sub_t local[MAX_SUBS];
+        int n = 0;
+        if (s_mtx) xSemaphoreTake(s_mtx, portMAX_DELAY);
+        n = s_sub_count;
+        if (n > MAX_SUBS) n = MAX_SUBS;
+        if (n > 0) memcpy(local, s_subs, sizeof(sub_t) * (size_t)n);
+        if (s_mtx) xSemaphoreGive(s_mtx);
+
+        for (int i = 0; i < n; i++)
+            send_one(&local[i], msg.title, msg.body, msg.critical);
     }
+}
+
+void web_push_send(const char *title, const char *body, bool critical) {
+    if (!s_ready || !s_q) return;
+    push_msg_t msg = { .critical = critical };
+    snprintf(msg.title, sizeof(msg.title), "%s", title ? title : "Autopilot");
+    snprintf(msg.body, sizeof(msg.body), "%s", body ? body : "");
+    if (xQueueSend(s_q, &msg, 0) != pdTRUE)
+        ESP_LOGW(TAG, "push queue full, notification dropped");
 }
 
 /* HTTP handlers */
