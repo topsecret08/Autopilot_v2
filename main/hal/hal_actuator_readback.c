@@ -112,6 +112,9 @@ float hal_actuator_readback(uint8_t id) {
                 g_cfg[i].full_scale);
         case RB_BACKEND_PWM_CAPTURE:
             if (s_pwm_pin < 0 || s_pwm_period_us == 0) return NAN;
+            if (s_pwm_last_edge_us == 0 ||
+                (esp_timer_get_time() - s_pwm_last_edge_us) > 3000000LL)
+                return 0.0f;   /* импульсы пропали: считаем выход выключенным */
             {
                 float duty = (float)s_pwm_high_us / (float)s_pwm_period_us;
                 if (!isfinite(duty)) return NAN;

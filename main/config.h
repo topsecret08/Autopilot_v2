@@ -296,6 +296,7 @@
 #define XGZP6897D_POLL_MS           200
 #define XGZP6897D_RANGE_KPA         100.0f   // уточнить по датчику
 #define XGZP6897D_CHOKE_KPA         30.0f    // порог захлеба, калибруется
+#define XGZP6897D_CHOKE_VALID       0        // 1: разрешить аварию после стендовой калибровки
 
 // PT-506 4-20mA — давление рубашки ПВК (ADS1115 #2).
 #define PT506_ENABLED               1

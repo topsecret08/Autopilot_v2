@@ -114,7 +114,7 @@ static bool adc_read_locked(adc_dev_t *adc, int ch, bool fast, int16_t *out) {
         return false;
     }
 
-    if (fast) esp_rom_delay_us(1500);      /* 860 SPS ≈ 1.2 мс + запас */
+    if (fast) vTaskDelay(pdMS_TO_TICKS(2));  /* 860 SPS ≈ 1.2 мс + запас */
     else      vTaskDelay(pdMS_TO_TICKS(10));
 
     uint8_t reg = REG_CONV;
