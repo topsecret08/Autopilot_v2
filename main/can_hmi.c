@@ -46,6 +46,7 @@
 #include "hal/pressure_pt506.h"
 #include "hal/zmpt_rms.h"
 #include "hal/hal_lsa_pwm.h"
+#include "level/level_sensor.h"
 #include "modes/mode_base.h"
 #include "modes/beer_recipe.h"
 #include "core/events.h"
@@ -66,6 +67,14 @@ static uint8_t can_u8_from_float(float v) {
     if (!isfinite(v) || v < 0.0f) return 0;
     if (v > 255.0f) return 255;
     return (uint8_t)v;
+}
+
+/* uint16 without wrap-around: volumes above 65535 ml and flows above
+ * 655.35 LPM must saturate, not silently roll over. */
+static uint16_t can_u16_from_float(float v) {
+    if (!isfinite(v) || v < 0.0f) return 0;
+    if (v > 65535.0f) return 65535u;
+    return (uint16_t)v;
 }
 
 #ifndef CONFIG_HMI_CAN_ENABLE
@@ -211,8 +220,8 @@ static void send_telemetry_snapshot(uint8_t seq, bool via_wifi)
     uint8_t flags3 = 0;
     if (s.predictive_heat_active) flags3 |= CAN_HMI_F3_PRED_HEAT;
     if (s.energy_anomaly_active) flags3 |= CAN_HMI_F3_ENERGY_ANOM;
+    if (db_is_ready()) flags3 |= CAN_HMI_F3_DB_READY;
     if (s.overflow_latched) flags3 |= CAN_HMI_F3_OVERFLOW_LATCHED;
-    /* DB ready not directly in state; leave 0 or set from caller context */
 
     can_hmi_tlm_a_t a = {
         .seq = seq, .stage = (uint8_t)s.stage, .mode_type = (uint8_t)s.type,
@@ -231,20 +240,21 @@ static void send_telemetry_snapshot(uint8_t seq, bool via_wifi)
         .jacket_x100 = can_hmi_temp_to_x100(s.jacket_temp),
         .tank_x100 = can_hmi_temp_to_x100(s.tank_temp),
         .ambient_x100 = can_hmi_temp_to_x100(s.ambient_temp),
-        .level_pct = 0, /* level not exported in process_state_t; reserved */
+        .level_pct = level_is_available()
+                         ? can_u8_from_float(level_get_percent()) : 0,
     };
     can_hmi_tlm_d_t td = {
         .seq = seq,
         .pressure_x1000 = can_i16_from_float(s.pressure_bar, 1000.0f),
         .vacuum_x10 = can_i16_from_float(s.vacuum_mbar, 10.0f),
-        .flow_x100 = (uint16_t)(s.flow_lpm < 0 ? 0 : s.flow_lpm * 100.0f),
+        .flow_x100 = can_u16_from_float(s.flow_lpm * 100.0f),
         .power_x2 = can_hmi_pct_to_x2(s.power_percent),
     };
     can_hmi_tlm_e_t e = {
         .seq = seq,
-        .heads_ml = (uint16_t)(s.heads_collected_ml < 0 ? 0 : s.heads_collected_ml),
-        .body_ml = (uint16_t)(s.body_collected_ml < 0 ? 0 : s.body_collected_ml),
-        .tails_ml = (uint16_t)(s.tails_collected_ml < 0 ? 0 : s.tails_collected_ml),
+        .heads_ml = can_u16_from_float(s.heads_collected_ml),
+        .body_ml = can_u16_from_float(s.body_collected_ml),
+        .tails_ml = can_u16_from_float(s.tails_collected_ml),
         .lsa_duty_x2 = can_hmi_pct_to_x2(hal_lsa_pwm_get_duty_pct()),
     };
     can_hmi_tlm_f_t f = {
@@ -303,6 +313,7 @@ static bool s_pid_loaded;
 static wifi_cfg_t s_wifi_cfg;
 static bool s_wifi_loaded;
 static uint8_t s_wifi_buf_idx[4] = {0, 0, 0, 0};
+static char    s_wifi_port_buf[8];
 static char s_ota_url[256];
 static uint8_t s_ota_url_idx;
 
@@ -692,8 +703,11 @@ static void handle_cmd(const can_hmi_cmd_t *cmd)
         break;
     }
     case CAN_HMI_CMD_VERSION: {
-        uint8_t data4[4] = { 2, 2, 0, 0 };
-        send_ack(cmd->seq, CAN_HMI_ACK_PARAM, true, CAN_HMI_ERR_OK, data4);
+        uint8_t data4[4] = { (uint8_t)HMI_PROTO_VERSION_MAJOR,
+                             (uint8_t)HMI_PROTO_VERSION_MINOR,
+                             (uint8_t)HMI_PROTO_VERSION_PATCH,
+                             (uint8_t)CAN_HMI_TLM_FRAMES };
+        send_ack(cmd->seq, CAN_HMI_ACK_VERSION, true, CAN_HMI_ERR_OK, data4);
         return;
     }
     case CAN_HMI_CMD_PROFILE_INFO: {
@@ -733,7 +747,7 @@ static void handle_cmd(const can_hmi_cmd_t *cmd)
         case 4: c.out_min = v; break;
         case 5: c.out_max = v; break;
         case 6: c.period_ms = (uint32_t)v; break;
-        case 7: c.antiwindup = cmd->p1 ? 1 : 0; break;
+        case 7: c.antiwindup = (v != 0.0f) ? 1 : 0; break;
         default: err = CAN_HMI_ERR_PID_INVALID; break;
         }
         if (err == CAN_HMI_ERR_UNKNOWN) {
@@ -809,10 +823,17 @@ static void handle_cmd(const can_hmi_cmd_t *cmd)
     }
     case CAN_HMI_CMD_OTA_CHUNK: {
         uint8_t data5[5] = { cmd->p1, cmd->p2, cmd->p3, cmd->p4, cmd->p5 };
-        esp_err_t e = ota_hmi_write(data5, sizeof(data5));
+        /* HMI always sends a full 8-byte frame; the last chunk may be shorter.
+         * Write only the bytes still missing from OTA_BEGIN(total), otherwise
+         * the image gets zero padding and CRC/size check fails. */
+        uint32_t remain = ota_hmi_remaining();
+        size_t len = remain < sizeof(data5) ? (size_t)remain : sizeof(data5);
+        esp_err_t e = len ? ota_hmi_write(data5, len) : ESP_ERR_INVALID_SIZE;
         ok = (e == ESP_OK);
         err = ok ? CAN_HMI_ERR_OK : CAN_HMI_ERR_HW;
-        break;
+        /* Do not ACK every 5-byte chunk: it doubles bus load and the panel
+         * does not wait for chunk ACKs. OTA_BEGIN/OTA_END are acknowledged. */
+        return;
     }
     case CAN_HMI_CMD_OTA_END: {
         uint32_t crc = (uint32_t)cmd->p0 | ((uint32_t)cmd->p1 << 8) |
@@ -843,6 +864,12 @@ static void handle_cmd(const can_hmi_cmd_t *cmd)
     case CAN_HMI_CMD_OTA_URL: {
         bool last = (cmd->p0 & 0x80) != 0;
         uint8_t idx = cmd->p1;
+        if (idx == 0) {
+            /* New URL: drop a stale tail from a previous (possibly aborted)
+             * transfer and restart the chunk counter. */
+            memset(s_ota_url, 0, sizeof(s_ota_url));
+            s_ota_url_idx = 0;
+        }
         if ((size_t)idx * 4u >= sizeof(s_ota_url) || idx != s_ota_url_idx) {
             err = CAN_HMI_ERR_VALUE; break;
         }
@@ -853,7 +880,11 @@ static void handle_cmd(const can_hmi_cmd_t *cmd)
         }
         s_ota_url_idx = idx + 1;
         if (last) {
-            s_ota_url[sizeof(s_ota_url) - 1] = '\0';
+            /* Terminate at the end of the received chunk, not at the end of
+             * the buffer: the new URL may be shorter than the previous one. */
+            size_t end = off + sizeof(raw);
+            if (end >= sizeof(s_ota_url)) end = sizeof(s_ota_url) - 1;
+            s_ota_url[end] = '\0';
             esp_err_t e = ota_manager_start_update(s_ota_url);
             s_ota_url_idx = 0;
             ok = (e == ESP_OK);
@@ -901,20 +932,32 @@ static void handle_cmd(const can_hmi_cmd_t *cmd)
         size_t cap = (field == 0) ? sizeof(cfg->ssid)
                     : (field == 1) ? sizeof(cfg->pass)
                     : (field == 2) ? sizeof(cfg->host) : 5;
+        if (idx == 0) s_wifi_buf_idx[field] = 0;
         if (s_wifi_buf_idx[field] != idx) { err = CAN_HMI_ERR_VALUE; break; }
         const uint8_t raw[4] = { cmd->p2, cmd->p3, cmd->p4, cmd->p5 };
         size_t off = (size_t)idx * 4u;
+        if (idx == 0) {
+            /* Clear the old value so a shorter new one cannot inherit a tail. */
+            if (dst) memset(dst, 0, cap);
+            memset(s_wifi_port_buf, 0, sizeof(s_wifi_port_buf));
+        }
         if (field == 3) {
-            char portbuf[8] = {0};
-            for (int i = 0; i < 4; i++) portbuf[i] = (char)raw[i];
-            int port = atoi(portbuf);
-            if (port > 0 && port < 65536) cfg->port = (uint16_t)port;
+            for (size_t i = 0; i < sizeof(raw) && off + i < sizeof(s_wifi_port_buf) - 1; i++)
+                s_wifi_port_buf[off + i] = (char)raw[i];
+            if (last) {
+                int port = atoi(s_wifi_port_buf);
+                if (port > 0 && port < 65536) cfg->port = (uint16_t)port;
+            }
         } else if (dst) {
             if (off >= cap - 1) { err = CAN_HMI_ERR_VALUE; break; }
             for (size_t i = 0; i < sizeof(raw) && off + i < cap - 1; i++) {
                 dst[off + i] = (char)raw[i];
             }
-            dst[cap - 1] = '\0';
+            if (last) {
+                size_t end = off + sizeof(raw);
+                if (end >= cap) end = cap - 1;
+                dst[end] = '\0';
+            }
         }
         s_wifi_buf_idx[field] = idx + 1;
         if (last) {
@@ -1060,7 +1103,7 @@ static void send_log_response(uint8_t seq, uint8_t acked, bool via_wifi)
     }
 }
 
-static void handle_recipe_chunk(const uint8_t d[8], uint8_t dlc)
+static void handle_recipe_chunk(const uint8_t d[8], uint8_t dlc, bool ack)
 {
     if (dlc < 4) return;
     uint8_t seq = d[0];
@@ -1222,7 +1265,10 @@ static void handle_recipe_chunk(const uint8_t d[8], uint8_t dlc)
     }
 
     uint8_t ackd[4] = { idx, ack_err, (uint8_t)(s_recipe_next_idx & 0xFFu), apply_status };
-    send_ack(seq, CAN_HMI_ACK_RECIPE, ack_ok, ack_err, ackd);
+    /* A Wi-Fi recipe arrives as one TCP frame and is split here; the panel does
+     * not wait for per-chunk ACKs, and answering 400+ chunks over a dead CAN
+     * bus would block this task for tens of seconds. */
+    if (ack) send_ack(seq, CAN_HMI_ACK_RECIPE, ack_ok, ack_err, ackd);
 }
 
 static void can_hmi_recover_if_bus_off(void)
@@ -1242,14 +1288,24 @@ static void can_hmi_task(void *arg)
 {
     (void)arg;
     twai_message_t msg;
+    int64_t next_recover_us = 0;
     while (1) {
         esp_err_t r = twai_receive(&msg, pdMS_TO_TICKS(CAN_HMI_RX_TIMEOUT_MS));
         if (r != ESP_OK) {
             if (r != ESP_ERR_TIMEOUT) can_hmi_recover_if_bus_off();
+            /* A silent bus (nothing acknowledged) keeps the driver in RUNNING
+             * or BUS_OFF without producing receive errors, so poll the state
+             * once every 2 s as well. */
+            int64_t now = esp_timer_get_time();
+            if (now >= next_recover_us) {
+                next_recover_us = now + 2000000LL;
+                can_hmi_recover_if_bus_off();
+            }
             pid_autotune_poll();
             continue;
         }
         if (msg.extd || msg.rtr || msg.data_length_code < 2) continue;
+        s_last_cmd_ms = (uint32_t)(esp_timer_get_time() / 1000ULL);
 
         if (msg.identifier == CAN_HMI_ID_POLL) {
             uint8_t seq = msg.data[0];
@@ -1262,7 +1318,7 @@ static void can_hmi_task(void *arg)
             uint8_t d[8] = {0};
             uint8_t dlc = msg.data_length_code < 8 ? msg.data_length_code : 8;
             memcpy(d, msg.data, dlc);
-            handle_recipe_chunk(d, dlc);
+            handle_recipe_chunk(d, dlc, true);
         } else if (msg.identifier == CAN_HMI_ID_CMD) {
             can_hmi_cmd_t cmd;
             uint8_t d[8] = {0};
@@ -1373,7 +1429,7 @@ void can_hmi_handle_wifi_recipe(const uint8_t *payload, size_t len)
         if (chunk > 5) chunk = 5;
         if (off + chunk >= len) d[2] |= CAN_HMI_RECIPE_F_END;
         memcpy(&d[3], payload + off, chunk);
-        handle_recipe_chunk(d, (uint8_t)(3 + chunk));
+        handle_recipe_chunk(d, (uint8_t)(3 + chunk), false);
         off += chunk;
         idx++;
     }

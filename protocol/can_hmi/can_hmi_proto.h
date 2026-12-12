@@ -123,6 +123,7 @@
 #define CAN_HMI_ACK_AUTOTUNE        0x0Bu
 #define CAN_HMI_ACK_OTA             0x0Cu
 #define CAN_HMI_ACK_MODE_SETTINGS   0x0Du
+#define CAN_HMI_ACK_VERSION         0x0Eu  /* data[0..2]=major/minor/patch */
 
 /* ACK error codes (ACK frame byte 3) */
 #define CAN_HMI_ERR_OK              0x00u
