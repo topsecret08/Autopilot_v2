@@ -53,11 +53,11 @@ python -m tools.configurator --lang en
 
 ## USB-подключение платы
 
-При старте прошивка V2.3.0 включает USB CDC: плата появляется как
+При старте прошивка V2.3.1 включает USB CDC: плата появляется как
 виртуальный COM-порт и отвечает на команду `AUTOPILOT?` одной строкой JSON:
 
 ```json
-{"name":"Autopilot","version":"V2.3.0","running":0,"api_key":"..."}
+{"name":"Autopilot","version":"V2.3.1","running":0,"api_key":"..."}
 ```
 
 Поле `running` равно `1`, если процесс запущен. Поле `api_key` пустое, если

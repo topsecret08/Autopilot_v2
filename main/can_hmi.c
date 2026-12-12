@@ -862,6 +862,18 @@ static void handle_cmd(const can_hmi_cmd_t *cmd)
          * does not wait for chunk ACKs. OTA_BEGIN/OTA_END are acknowledged. */
         return;
     }
+    case CAN_HMI_CMD_OTA_CHUNK6: {
+        /* 6 bytes per frame (v2.3.1+), no chunk index: CAN preserves order.
+         * Trim by OTA_BEGIN(total) so the last frame does not pad the image. */
+        uint8_t data6[6] = { cmd->p0, cmd->p1, cmd->p2,
+                            cmd->p3, cmd->p4, cmd->p5 };
+        uint32_t remain = ota_hmi_remaining();
+        size_t len = remain < sizeof(data6) ? (size_t)remain : sizeof(data6);
+        esp_err_t e = len ? ota_hmi_write(data6, len) : ESP_ERR_INVALID_SIZE;
+        ok = (e == ESP_OK);
+        err = ok ? CAN_HMI_ERR_OK : CAN_HMI_ERR_HW;
+        return;   /* no per-chunk ACK */
+    }
     case CAN_HMI_CMD_OTA_END: {
         uint32_t crc = (uint32_t)cmd->p0 | ((uint32_t)cmd->p1 << 8) |
                        ((uint32_t)cmd->p2 << 16) | ((uint32_t)cmd->p3 << 24);
