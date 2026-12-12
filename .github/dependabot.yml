@@ -25,3 +25,13 @@ updates:
       # AGP/Kotlin/Compose majors need a coordinated Gradle/Java migration.
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+      # AGP 8.13 needs Gradle 8.13+; keep the Android toolchain pinned until
+      # a coordinated Gradle/AGP/Kotlin upgrade is done and tested.
+      - dependency-name: "com.android.application"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+      - dependency-name: "org.jetbrains.kotlin.android"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+      - dependency-name: "org.jetbrains.kotlin.plugin.compose"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+      - dependency-name: "androidx.compose:compose-bom"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
