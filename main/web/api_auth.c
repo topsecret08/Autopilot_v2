@@ -3,7 +3,7 @@
 #include "core/control_config.h"
 #include "core/events.h"
 #include "net/wifi_prov.h"
-#include "web/qr_wifi.h"
+#include "ui/ui_headless.h"
 #include "web/telegram_bot.h"
 
 #include "esp_log.h"

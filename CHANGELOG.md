@@ -24,7 +24,8 @@
 - **Удалён мёртвый код.** Из `main/` убраны LVGL-экраны контроллера
   (`ui/*`, кроме `ui_headless.c`), `action_predictor`, `cache_manager`,
   `screen_registry`, `screen_serialize`, `page_predictor`, `ui_preloader`,
-  `ctrl_alcohol_balance`, `http_handlers` и их unit-тесты. Пункты меню
+  `ctrl_alcohol_balance`, `http_handlers`, `web/qr_wifi.c` и их unit-тесты.
+  QR-функции остаются заглушками в `ui/ui_headless.h`. Пункты меню
   `ai.cache_cfg`, `ai.predict`, `ai.action` удалены; `ai.status` и
   `ai.anomaly` показывают реальные счётчики/порог детектора аномалий.
 

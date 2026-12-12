@@ -6,4 +6,3 @@
 syntaxError:main/web/web_server.c
 
 # IPSTR приходит из lwIP; без полного набора -D макрос неизвестен.
-unknownMacro:main/web/qr_wifi.c

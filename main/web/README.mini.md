@@ -15,7 +15,6 @@
 | `https_server.c`, `https_server.h` | Исходный код C. |
 | `mqtt_app.h` | Заголовочный файл C/C++. |
 | `mqtt_client.c` | Исходный код C. |
-| `qr_wifi.c`, `qr_wifi.h` | Исходный код C. |
 | `rate_limit.c`, `rate_limit.h` | Ограничение частоты запросов. |
 | `rate_logic.h` | Чистое пополнение token bucket. Сохраняет семантику прошивки: |
 | `remote.c`, `remote.h` | Исходный код C. |
