@@ -14,11 +14,7 @@
 #include "cJSON.h"
 #include "modes/mode_base.h"
 #include "modes/beer_recipe.h"
-#ifdef CONFIG_HMI_EXTERNAL_UI
 #include "ui/ui_headless.h"
-#else
-#include "ui/ui.h"
-#endif
 #include "web/brewfather.h"
 #include "web/calendar.h"
 #include "db/db_manager.h"
@@ -53,13 +49,18 @@ extern int64_t g_current_process_id;
         events_log(EVENT_WARNING, "Start blocked: %s", why_blocked); \
         break; \
     } \
-    state_get()->type = proc_type; \
-    state_get()->start_cube_temp = state_get()->cube_temp; \
+    state_lock(); \
+    process_state_t *st__ = state_get(); \
+    st__->type = proc_type; \
+    st__->start_cube_temp = st__->cube_temp; \
+    st__->is_running = true; \
+    st__->is_paused = false; \
+    state_unlock(); \
     mode_set(&mode_struct); \
-    state_get()->is_running = true; \
-    state_get()->is_paused = false; \
     g_current_process_id = db_process_start(proc_type, ""); \
+    state_lock(); \
     state_get()->process_id = g_current_process_id; \
+    state_unlock(); \
     ui_show_process(); \
 } while(0)
 
@@ -77,24 +78,30 @@ void cb_start_ferment(void *c) { (void)c; START_MODE(PROCESS_FERMENT, MODE_FERME
 // УПРАВЛЕНИЕ
 // ============================================================
 void cb_resume(void *c) { (void)c;
+    state_lock();
     state_get()->is_running = true;
     state_get()->is_paused = false;
+    state_unlock();
     events_log(EVENT_USER_ACTION, "RESUME");
     ui_toast("Процесс продолжен");
 }
 
 void cb_pause(void *c) { (void)c;
+    state_lock();
     state_get()->is_paused = true;
+    state_unlock();
     events_log(EVENT_USER_ACTION, "PAUSE");
     ui_toast("Пауза");
 }
 
 void cb_stop(void *c) { (void)c;
     if (mode_get() && mode_get()->stop) mode_get()->stop();
+    state_lock();
     process_state_t *st = state_get();
     st->is_running = false;
     st->is_paused = false;
     scale_update_state(st, false, 0.0f);
+    state_unlock();
     events_log(EVENT_USER_ACTION, "STOP");
     ui_toast("Процесс остановлен");
 }

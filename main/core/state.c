@@ -19,16 +19,18 @@ static int64_t last_save_us = 0;
 static float s_elapsed_frac = 0.0f;
 static SemaphoreHandle_t s_mtx = NULL;
 
-static void state_lock(void) {
-    if (s_mtx) xSemaphoreTake(s_mtx, portMAX_DELAY);
+// Рекурсивный: одна и та же задача может взять lock и вызвать
+// state_snapshot()/state_save() внутри критической секции.
+void state_lock(void) {
+    if (s_mtx) xSemaphoreTakeRecursive(s_mtx, portMAX_DELAY);
 }
 
-static void state_unlock(void) {
-    if (s_mtx) xSemaphoreGive(s_mtx);
+void state_unlock(void) {
+    if (s_mtx) xSemaphoreGiveRecursive(s_mtx);
 }
 
 void state_init(void) {
-    if (!s_mtx) s_mtx = xSemaphoreCreateMutex();
+    if (!s_mtx) s_mtx = xSemaphoreCreateRecursiveMutex();
     nvs_open("app_state", NVS_READWRITE, &nvs);
     memset(&s, 0, sizeof(s));
     s_elapsed_frac = 0.0f;

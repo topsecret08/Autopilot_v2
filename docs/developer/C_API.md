@@ -1,7 +1,7 @@
 # C API
 
 Сгенерировано `tools/gen_api_docs.py` из комментариев в заголовках.
-Всего функций: 189.
+Всего функций: 187.
 
 Не редактируйте вручную: измените комментарий в `.h` и перегенерируйте.
 
@@ -772,6 +772,14 @@ state_snapshot(), иначе структура может быть скопир
 обновления другим ядром.
 
 ```c
+void state_lock(void);
+```
+
+Критическая секция для нескольких связанных присваиваний
+(start/stop/pause/restore). Рекурсивная, короткая, без блокирующего I/O.
+Читателям по-прежнему нужен state_snapshot().
+
+```c
 void state_snapshot(process_state_t *out);
 ```
 
@@ -1167,27 +1175,6 @@ const char *lua_engine_status(void);
 ```
 
 Состояние (для REST/логгеров).
-
-## `main/ui/ui_physical.h`
-
-```c
-void ui_physical_poll_encoder(void);
-```
-
-Опрос энкодера (A/B/кнопка). Вызывать из задачи UI под hal_display_lock(),
-частота 20–50 мс. Если ENCODER_*_GPIO == -1, функция ничего не делает.
-
-```c
-void ui_physical_beep(int ms);
-```
-
-Неблокирующий запрос звукового сигнала (0 — игнорировать).
-
-```c
-void ui_physical_set_led_power(bool on);
-```
-
-Ручное управление статусными LED (например, из UI/API).
 
 ## `main/verify/pid_metrics.h`
 

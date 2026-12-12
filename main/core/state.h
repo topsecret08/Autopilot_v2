@@ -101,6 +101,11 @@ void             state_init(void);
 // state_snapshot(), иначе структура может быть скопирована «в середине»
 // обновления другим ядром.
 process_state_t* state_get(void);
+// Критическая секция для нескольких связанных присваиваний
+// (start/stop/pause/restore). Рекурсивная, короткая, без блокирующего I/O.
+// Читателям по-прежнему нужен state_snapshot().
+void             state_lock(void);
+void             state_unlock(void);
 // Атомарный снимок состояния: копия под mutex, пригодна для JSON/NVS.
 void             state_snapshot(process_state_t *out);
 bool             state_load(void);
