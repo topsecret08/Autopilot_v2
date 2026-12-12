@@ -29,6 +29,7 @@
 #include "control/safety_gate.h"
 #include "control/fraction_periodic.h"
 #include "control/param_registry.h"
+#include "control/fraction_logic.h"
 #include "control/profile_store.h"
 #include "control/pid_store.h"
 #include "control/mode_settings_store.h"
@@ -75,6 +76,14 @@ static uint16_t can_u16_from_float(float v) {
     if (!isfinite(v) || v < 0.0f) return 0;
     if (v > 65535.0f) return 65535u;
     return (uint16_t)v;
+}
+
+static int32_t can_i32_from_float(float v, float scale) {
+    if (!isfinite(v)) return INT32_MIN;
+    float x = v * scale;
+    if (x > 2147483000.0f) x = 2147483000.0f;
+    if (x < -2147483000.0f) x = -2147483000.0f;
+    return (int32_t)x;
 }
 
 #ifndef CONFIG_HMI_CAN_ENABLE
@@ -275,6 +284,22 @@ static void send_telemetry_snapshot(uint8_t seq, bool via_wifi)
         .elapsed_hi = (uint8_t)((elapsed32 >> 16) & 0xFFu),
     };
 
+    can_hmi_tlm_h_t h = {
+        .seq = seq,
+        .scale_g_x10 = can_i32_from_float(s.scale_weight_g, 10.0f),
+        .scale_flow_x10 = can_i16_from_float(s.scale_flow_ml_min, 10.0f),
+        .flags = (uint8_t)((s.scale_ready ? CAN_HMI_SCALE_READY : 0) |
+                           (s.scale_indicator_active ? CAN_HMI_SCALE_ACTIVE : 0) |
+                           ((isfinite(s.scale_weight_g) &&
+                             isfinite(s.scale_flow_ml_min)) ? CAN_HMI_SCALE_VALID : 0)),
+    };
+    can_hmi_tlm_i_t ti = {
+        .seq = seq,
+        .scale_ml = can_u16_from_float(s.scale_collected_ml),
+        .fraction = s.is_running ? (uint8_t)fraction_get() : 0xFFu,
+        .zmpt_ctrl = can_u8_from_float(zmpt_rms_ctrl_v()),
+    };
+
     uint8_t d[8];
     if (can_hmi_pack_tlm_a(d, &a)) { if (via_wifi) wifi_send_frame(CAN_HMI_ID_TLM_A, d); else can_send(CAN_HMI_ID_TLM_A, d); }
     if (can_hmi_pack_tlm_b(d, &b)) { if (via_wifi) wifi_send_frame(CAN_HMI_ID_TLM_B, d); else can_send(CAN_HMI_ID_TLM_B, d); }
@@ -283,6 +308,8 @@ static void send_telemetry_snapshot(uint8_t seq, bool via_wifi)
     if (can_hmi_pack_tlm_e(d, &e)) { if (via_wifi) wifi_send_frame(CAN_HMI_ID_TLM_E, d); else can_send(CAN_HMI_ID_TLM_E, d); }
     if (can_hmi_pack_tlm_f(d, &f)) { if (via_wifi) wifi_send_frame(CAN_HMI_ID_TLM_F, d); else can_send(CAN_HMI_ID_TLM_F, d); }
     if (can_hmi_pack_tlm_g(d, &g)) { if (via_wifi) wifi_send_frame(CAN_HMI_ID_TLM_G, d); else can_send(CAN_HMI_ID_TLM_G, d); }
+    if (can_hmi_pack_tlm_h(d, &h)) { if (via_wifi) wifi_send_frame(CAN_HMI_ID_TLM_H, d); else can_send(CAN_HMI_ID_TLM_H, d); }
+    if (can_hmi_pack_tlm_i(d, &ti)) { if (via_wifi) wifi_send_frame(CAN_HMI_ID_TLM_I, d); else can_send(CAN_HMI_ID_TLM_I, d); }
 
     uint8_t meta[4] = {0};
     uint16_t heap_kb = (uint16_t)(esp_get_free_heap_size() / 1024u);

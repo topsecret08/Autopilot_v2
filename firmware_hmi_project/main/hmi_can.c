@@ -531,9 +531,10 @@ static void on_wifi_frame(const uint8_t *payload, size_t len)
 
 /* Accumulates one telemetry snapshot from either link. */
 typedef struct {
-    bool a, b, c, d, e, f, g, snap;
+    bool a, b, c, d, e, f, g, h, i, snap;
     can_hmi_tlm_a_t ta; can_hmi_tlm_b_t tb; can_hmi_tlm_c_t tc; can_hmi_tlm_d_t td;
     can_hmi_tlm_e_t te; can_hmi_tlm_f_t tf; can_hmi_tlm_g_t tg;
+    can_hmi_tlm_h_t th; can_hmi_tlm_i_t ti;
     uint16_t heap_kb; uint32_t elapsed_s;
 } hmi_tlm_acc_t;
 
@@ -552,6 +553,8 @@ static void tlm_acc_frame(hmi_tlm_acc_t *x, uint32_t id, const uint8_t d[8])
     case CAN_HMI_ID_TLM_E: x->e = can_hmi_unpack_tlm_e(d, &x->te); break;
     case CAN_HMI_ID_TLM_F: x->f = can_hmi_unpack_tlm_f(d, &x->tf); break;
     case CAN_HMI_ID_TLM_G: x->g = can_hmi_unpack_tlm_g(d, &x->tg); break;
+    case CAN_HMI_ID_TLM_H: x->h = can_hmi_unpack_tlm_h(d, &x->th); break;
+    case CAN_HMI_ID_TLM_I: x->i = can_hmi_unpack_tlm_i(d, &x->ti); break;
     case CAN_HMI_ID_ACK: {
         can_hmi_ack_t ack;
         if (!can_hmi_unpack_ack(d, &ack)) break;
@@ -1012,6 +1015,7 @@ static void hmi_can_task(void *arg)
             s_latency_ms = (uint16_t)((esp_timer_get_time() - tx_us) / 1000);
             hmi_telemetry_apply_can(&acc.ta, &acc.tb, &acc.tc, &acc.td,
                                     &acc.te, &acc.tf, &acc.tg,
+                                    acc.h ? &acc.th : NULL, acc.i ? &acc.ti : NULL,
                                     acc.heap_kb, acc.elapsed_s);
         } else {
             misses++;

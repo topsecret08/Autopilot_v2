@@ -26,6 +26,7 @@ set(EXTRA_COMPONENT_DIRS "${CMAKE_CURRENT_LIST_DIR}/../protocol/can_hmi")
 | 0x100 | HMI->CTRL | CMD |
 | 0x101 | HMI->CTRL | POLL |
 | 0x180..0x186 | CTRL->HMI | TLM_A..TLM_G |
+| 0x188..0x189 | CTRL->HMI | TLM_H/TLM_I: весы, фракция, ZMPT (опционально) |
 | 0x18F | CTRL->HMI | ACK/PONG/SNAPSHOT_END/CONFIG |
 
 ## Формат кадра

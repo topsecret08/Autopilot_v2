@@ -143,6 +143,40 @@ bool can_hmi_unpack_tlm_g(const uint8_t d[8], can_hmi_tlm_g_t *s) {
     s->reserved = 0;
     return true;
 }
+bool can_hmi_pack_tlm_h(uint8_t d[8], const can_hmi_tlm_h_t *s) {
+    if (!d || !s) return false;
+    d[0] = s->seq;
+    can_hmi_put_u32(&d[1], (uint32_t)s->scale_g_x10);
+    can_hmi_put_i16(&d[5], s->scale_flow_x10);
+    d[7] = s->flags;
+    return true;
+}
+bool can_hmi_unpack_tlm_h(const uint8_t d[8], can_hmi_tlm_h_t *s) {
+    if (!d || !s) return false;
+    s->seq = d[0];
+    s->scale_g_x10 = (int32_t)can_hmi_u32(&d[1]);
+    s->scale_flow_x10 = can_hmi_i16(&d[5]);
+    s->flags = d[7];
+    return true;
+}
+bool can_hmi_pack_tlm_i(uint8_t d[8], const can_hmi_tlm_i_t *s) {
+    if (!d || !s) return false;
+    d[0] = s->seq;
+    can_hmi_put_u16(&d[1], s->scale_ml);
+    d[3] = s->fraction;
+    d[4] = s->zmpt_ctrl;
+    d[5] = 0; d[6] = 0; d[7] = 0;
+    return true;
+}
+bool can_hmi_unpack_tlm_i(const uint8_t d[8], can_hmi_tlm_i_t *s) {
+    if (!d || !s) return false;
+    s->seq = d[0];
+    s->scale_ml = can_hmi_u16(&d[1]);
+    s->fraction = d[3];
+    s->zmpt_ctrl = d[4];
+    s->reserved[0] = d[5]; s->reserved[1] = d[6]; s->reserved[2] = d[7];
+    return true;
+}
 bool can_hmi_pack_cmd(uint8_t d[8], const can_hmi_cmd_t *s) {
     if (!d || !s) return false;
     d[0] = s->seq; d[1] = s->cmd;
