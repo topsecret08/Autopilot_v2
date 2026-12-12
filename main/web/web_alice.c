@@ -75,8 +75,10 @@ static esp_err_t h_alice(httpd_req_t *r) {
                 const process_mode_t *m = mode_get();
                 if (!m) m = mode_from_type(PROCESS_DISTILL);
                 if (m) mode_set(m);
+                state_lock();
                 state_get()->is_running = true;
                 state_get()->is_paused = false;
+                state_unlock();
                 events_log(EVENT_USER_ACTION, "Alice: start");
                 snprintf(text, sizeof(text), "Запускаю процесс");
             }
@@ -84,7 +86,9 @@ static esp_err_t h_alice(httpd_req_t *r) {
             ctrl_heater_force_off();
             ctrl_dose_stop();
             if (mode_get() && mode_get()->stop) mode_get()->stop();
+            state_lock();
             state_get()->is_running = false;
+            state_unlock();
             events_log(EVENT_USER_ACTION, "Alice: stop");
             snprintf(text, sizeof(text), "Останавливаю");
         } else if (strstr(c, "температура")) {

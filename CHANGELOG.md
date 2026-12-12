@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **Контроллер окончательно переведён в headless-режим.** Удалены остатки
+  локального LVGL-UI: ветки `#ifndef CONFIG_HMI_EXTERNAL_UI` в `main.c`,
+  LVGL-меню в `menu_engine.c`, заголовки `ui_anim/ui_fps/ui_physical/
+  ui_theme/ui_builder`, поле `render` в `process_mode_t`. UI остаётся на
+  HMI-панели и в PWA; сборка контроллера больше не зависит от `lvgl.h`.
+
+- **Атомарные переходы состояния.** Добавлены `state_lock()/state_unlock()`
+  (рекурсивный mutex) и взяты короткие критические секции вокруг
+  start/stop/pause/resume/restore в web, CAN HMI, меню и Алисе. Читатели
+  по-прежнему используют `state_snapshot()`; одиночные 32-битные поля
+  пишутся как раньше.
+
 - **Отказы датчиков больше не выглядят как норма.** Если ADS1115 не
   отвечает, аналоговые величины (`hal_adc_pressure_bar/vacuum/spill/vapor`)
   возвращают `NAN`, а не 0: потеря давления при работающем процессе даёт

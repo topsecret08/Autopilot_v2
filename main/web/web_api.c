@@ -384,10 +384,12 @@ static esp_err_t h_start(httpd_req_t *r) {
     // продолжать старый этап (например, ST_BODY при остывшем кубе).
     mode_set(m);
 
+    state_lock();
     process_state_t *s = state_get();
     s->type = type;
     s->is_running = true;
     s->is_paused = false;
+    state_unlock();
 
     events_log(EVENT_INFO, "Web: start %s", m->id);
     return send_json(r, "{\"status\":\"ok\"}");
@@ -398,8 +400,10 @@ static esp_err_t h_stop(httpd_req_t *r) {
     ctrl_heater_force_off();
     ctrl_dose_stop();
     if (mode_get() && mode_get()->stop) mode_get()->stop();
+    state_lock();
     state_get()->is_running = false;
     state_get()->is_paused = false;
+    state_unlock();
     events_log(EVENT_INFO, "Web: stop");
     return send_json(r, "{\"status\":\"ok\"}");
 }
@@ -472,11 +476,14 @@ static esp_err_t h_log_finish(httpd_req_t *r) {
 
 static esp_err_t h_pause(httpd_req_t *r) {
     if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
+    state_lock();
     if (!state_get()->is_running) {
+        state_unlock();
         httpd_resp_send_err(r, HTTPD_400_BAD_REQUEST, "{\"error\":\"not running\"}");
         return ESP_FAIL;
     }
     state_get()->is_paused = true;
+    state_unlock();
     events_log(EVENT_INFO, "Web: pause");
     return send_json(r, "{\"status\":\"ok\"}");
 }
@@ -2073,6 +2080,7 @@ static esp_err_t h_session(httpd_req_t *r) {
             if (root) cJSON_Delete(root);
             return send_err(r, "404 Not Found", "{\"error\":\"no snapshot\"}");
         }
+        state_lock();
         process_state_t *st = state_get();
         st->target_cube_t = s.setpoint_cube;
         st->target_column_t = s.setpoint_column;
@@ -2084,6 +2092,7 @@ static esp_err_t h_session(httpd_req_t *r) {
         /* Нагрев НЕ включается: сначала проверки безопасности и /api/start. */
         st->is_running = false;
         st->is_paused = true;
+        state_unlock();
         err = ESP_OK;
     }
 

@@ -462,10 +462,12 @@ static void handle_cmd(const can_hmi_cmd_t *cmd)
         else if (estop_actions_blocked()) { err = estop_bench_mode() ? CAN_HMI_ERR_BENCH : CAN_HMI_ERR_ESTOP; }
         else {
             mode_set(m);
+            state_lock();
             process_state_t *st = state_get();
             st->type = type;
             st->is_running = true;
             st->is_paused = false;
+            state_unlock();
             ok = true; err = CAN_HMI_ERR_OK;
         }
         break;
@@ -474,13 +476,17 @@ static void handle_cmd(const can_hmi_cmd_t *cmd)
         ctrl_heater_force_off();
         ctrl_dose_stop();
         if (mode_get() && mode_get()->stop) mode_get()->stop();
+        state_lock();
         state_get()->is_running = false;
         state_get()->is_paused = false;
+        state_unlock();
         ok = true; err = CAN_HMI_ERR_OK;
         break;
     case CAN_HMI_CMD_PAUSE:
+        state_lock();
         if (!state_get()->is_running) { err = CAN_HMI_ERR_NOT_RUNNING; }
         else { state_get()->is_paused = true; ok = true; err = CAN_HMI_ERR_OK; }
+        state_unlock();
         break;
     case CAN_HMI_CMD_POWER:
         if (estop_actions_blocked()) { err = estop_bench_mode() ? CAN_HMI_ERR_BENCH : CAN_HMI_ERR_ESTOP; }
@@ -549,8 +555,10 @@ static void handle_cmd(const can_hmi_cmd_t *cmd)
         break;
     }
     case CAN_HMI_CMD_RESUME: {
+        state_lock();
         if (!state_get()->is_running) { err = CAN_HMI_ERR_NOT_RUNNING; }
         else { state_get()->is_paused = false; ok = true; err = CAN_HMI_ERR_OK; }
+        state_unlock();
         break;
     }
     case CAN_HMI_CMD_OVERFLOW_RESET: {

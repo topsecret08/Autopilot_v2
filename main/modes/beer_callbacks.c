@@ -1,10 +1,6 @@
 #include "beer_recipe.h"
 #include "sdkconfig.h"
-#ifdef CONFIG_HMI_EXTERNAL_UI
 #include "ui/ui_headless.h"
-#else
-#include "ui/ui.h"
-#endif
 #include "esp_log.h"
 #include <stdio.h>
 #include <string.h>
