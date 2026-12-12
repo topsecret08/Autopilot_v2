@@ -1,4 +1,4 @@
-﻿name: windows-app
+name: windows-app
 
 on:
   push:
@@ -37,7 +37,7 @@ jobs:
           "ref=$ref" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
       - name: Checkout
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ steps.build_ref.outputs.ref }}
 
