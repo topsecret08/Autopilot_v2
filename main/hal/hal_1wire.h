@@ -11,7 +11,9 @@ typedef struct {
 
 // Инициализация шины + поиск датчиков
 esp_err_t hal_1wire_init(void);
-int       hal_1wire_count(void);
+int       hal_1wire_count(void);        // highest slot + 1
+int       hal_1wire_online_count(void); // devices present right now
+bool      hal_1wire_present(int idx);
 const char* hal_1wire_addr_str(int idx);
 const uint8_t* hal_1wire_rom(int idx);
 

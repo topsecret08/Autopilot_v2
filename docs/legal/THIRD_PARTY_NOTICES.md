@@ -20,7 +20,6 @@
 | espressif/lua 5.5 | скрипты Lua | MIT (Lua) | нет | проверить лицензию компонента |
 | espressif/ds18b20, esp_lcd_touch, onewire_bus | драйверы | Apache-2.0 (типично) | нет | проверить по каждому компоненту |
 | littlefs (joltwallet) | раздел assets | BSD-3-Clause (типично) | нет | проверить по компоненту |
-| esp-nn (espressif) 1.6 | `main/ai/nn_pie.c`, int8-ядра | Apache-2.0 | да | заголовок SPDX в `include/` и `src/` репозитория esp-nn |
 | **autopid_for_esp_idf (hayschan)** | PID, `control/autopid_glue.cpp` | **неизвестно** | **нет** | репозиторий недоступен по проверенным ссылкам; лицензия не установлена |
 | Шрифты `main/ui/fonts/lv_font_cyr_16.c`, `lv_font_cyr_24.c` | экраны LCD | Inter Regular 4.0, SIL OFL 1.1 | да | заменены с Segoe UI (проприетарный шрифт Microsoft); текст лицензии в `docs/legal/fonts/Inter-LICENSE.txt` |
 

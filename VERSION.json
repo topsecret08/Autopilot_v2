@@ -4,27 +4,27 @@
   "repository": "topsecret08/Autopilot_v2",
   "controller": {
     "name": "autopilot_v2",
-    "version": "V2.3.1",
-    "tag": "v2.3.1",
+    "version": "V2.3.2",
+    "tag": "v2.3.2",
     "target": "esp32s3",
     "path": "."
   },
   "hmi": {
     "name": "autopilot_hmi",
-    "version": "2.3.1",
-    "tag": "v2.3.1",
+    "version": "2.3.2",
+    "tag": "v2.3.2",
     "target": "esp32s3",
     "path": "firmware_hmi_project",
     "display": "Waveshare ESP32-S3-Touch-LCD-7, RGB 800x480, GT911"
   },
   "protocol": {
-    "version": "2.3.1",
+    "version": "2.3.2",
     "path": "protocol",
     "component": "can_hmi"
   },
   "compatibility": {
-    "controller_min": "V2.3.1",
-    "hmi_min": "2.3.1",
-    "protocol": "2.3.1"
+    "controller_min": "V2.3.2",
+    "hmi_min": "2.3.2",
+    "protocol": "2.3.2"
   }
 }

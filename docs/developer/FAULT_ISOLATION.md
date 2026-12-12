@@ -22,7 +22,7 @@
 
 - Web/PWA, MQTT, Telegram, Blynk, Brewfather, календарь.
 - Lua-скрипты (sandbox, лимит памяти/инструкций).
-- AI-модули (`anomaly`, `tinyml`, `autolearn`, `predictive`).
+- AI-модули (`anomaly`, `autolearn`, `predictive`).
 - Графики, экспорт, уведомления.
 
 Их падение не должно останавливать safety/mode/heater. Команды управления

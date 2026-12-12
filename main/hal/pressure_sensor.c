@@ -15,6 +15,7 @@ static bool  s_baseline_set = false;
 // BMP280 уже давал достоверные данные. Если он пропал, аналоговый вход
 // НЕ является заменой: молчаливый переход на ADC/0 bar — fail-open.
 static bool  s_baro_seen = false;
+static bool  s_baro_lost = false;
 static bool  s_rezero_requested = true;
 static int64_t s_last_zero_us = 0;
 
@@ -46,6 +47,24 @@ float column_pressure_kpa(void) {
 
     if (baro_available()) {
         float p = baro_get_pressure_hpa();
+
+        // Датчик вернулся после потери: безопасно переобнуляем шкалу только
+        // если давление близко к атмосферному. Иначе оставляем старый нуль,
+        // чтобы не «съесть» реальное избыточное давление.
+        if (s_baro_lost) {
+            float delta_kpa = (p - s_baseline_hpa) * 0.1f;
+            if (fabsf(delta_kpa) <= REZERO_MAX_ABS_KPA) {
+                s_baseline_hpa = p;
+                s_last_zero_us = esp_timer_get_time();
+                s_rezero_requested = false;
+                ESP_LOGW(TAG, "BMP280 recovered: baseline re-zeroed at %.2f hPa", p);
+            } else {
+                ESP_LOGW(TAG, "BMP280 recovered: keeping old baseline, delta=%.2f kPa",
+                         (double)delta_kpa);
+            }
+            s_baro_lost = false;
+        }
+
         s_baro_seen = true;
 
         // Барометр мог определиться уже после pressure_sensor_init():
@@ -69,6 +88,7 @@ float column_pressure_kpa(void) {
 
         kpa = (p - s_baseline_hpa) * 0.1f;   // 1 гПа = 0.1 кПа
     } else if (s_baro_seen) {
+        s_baro_lost = true;
         // BMP280 был и пропал: показываем «нет данных», а не 0 бар.
         // ctrl_safety превращает это в аварию SENSOR_LOST_PRESSURE.
         kpa = NAN;

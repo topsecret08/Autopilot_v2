@@ -348,6 +348,11 @@ void ctrl_safety_task(void *arg) {
         // XKC/поплавок нужны и для overflow, даже если роль LEVEL не включена
         // в профиле; опрос дешёвый и не блокирует.
         level_sensor_poll();
+    {
+        float lvl = level_get_percent();
+        state_get()->level_pct = isfinite(lvl) ? lvl : 0.0f;
+        state_get()->level_valid = level_is_available() && isfinite(lvl);
+    }
         if (level_is_flood()) {
             state_get()->flood_active = true;
             ctrl_overflow_engage("DIOPTER_FLOOD");

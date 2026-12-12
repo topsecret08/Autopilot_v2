@@ -51,6 +51,9 @@ typedef struct {
 } hw_mode_status_t;
 
 void hw_profile_init(void);
+// If no temperature role is configured yet, assign the default cube/column/
+// jacket/tank order from the probes that are currently present.
+void hw_profile_apply_defaults_if_unset(void);
 const hw_profile_t *hw_profile_get(void);
 
 esp_err_t hw_profile_set(const hw_profile_t *in);

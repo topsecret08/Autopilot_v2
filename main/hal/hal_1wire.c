@@ -6,6 +6,7 @@
 #include "sensor_pipeline.h"
 #include "zone_consensus.h"
 #include "config.h"
+#include "core/hw_profile.h"
 #include "nvs.h"
 #include "onewire_bus.h"
 #include "ds18b20.h"
@@ -32,6 +33,13 @@ static ds18b20_device_handle_t devs[MAX_SENSORS];
 static uint8_t rom_codes[MAX_SENSORS][8];
 static char    addr_strs[MAX_SENSORS][24];
 static int     count = 0;
+static int     s_online = 0;
+
+/* ROM -> slot map survives bus loss. hw_profile stores temperature roles by
+ * slot index, so a returning sensor MUST get its old index back; otherwise a
+ * column probe could become the cube probe after re-enumeration. */
+static uint8_t s_known_rom[MAX_SENSORS][8];
+static bool    s_known_valid[MAX_SENSORS];
 
 static ds18b20_calib_t calibs[MAX_SENSORS];
 static nvs_handle_t nvs;
@@ -147,6 +155,7 @@ static esp_err_t wire_discover_locked(void) {
     if (err != ESP_OK) return err;
 
     int found = 0;
+    int max_slot = -1;
     onewire_device_t d;
     while (onewire_device_iter_get_next(it, &d) == ESP_OK && found < MAX_SENSORS) {
         ds18b20_config_t cfg = { };
@@ -154,50 +163,75 @@ static esp_err_t wire_discover_locked(void) {
         if (ds18b20_new_device_from_enumeration(&d, &cfg, &dev) != ESP_OK)
             continue;
 
-        sensor_slot_reset(found);
-        devs[found] = dev;
-
         /* onewire_device_t.address хранит ROM ID в порядке байтов шины:
          * байт 0 — family code, 1..6 — серийный номер, 7 — CRC. */
         onewire_device_address_t addr = d.address;
-        for (int b = 0; b < 8; b++) {
-            rom_codes[found][b] = (uint8_t)(addr >> (8 * b));
+        uint8_t rom[8];
+        for (int b = 0; b < 8; b++) rom[b] = (uint8_t)(addr >> (8 * b));
+
+        int slot = -1;
+        for (int i = 0; i < MAX_SENSORS; i++) {
+            if (s_known_valid[i] && memcmp(s_known_rom[i], rom, 8) == 0) {
+                slot = i;
+                break;
+            }
         }
-        snprintf(addr_strs[found], sizeof(addr_strs[0]),
+        if (slot < 0) {
+            for (int i = 0; i < MAX_SENSORS; i++) {
+                if (!s_known_valid[i]) {
+                    slot = i;
+                    s_known_valid[i] = true;
+                    memcpy(s_known_rom[i], rom, 8);
+                    break;
+                }
+            }
+        }
+        if (slot < 0) {
+            /* All slots are reserved by known sensors that are currently
+             * absent. Do not steal their roles. */
+            ds18b20_del_device(dev);
+            continue;
+        }
+
+        sensor_slot_reset(slot);
+        devs[slot] = dev;
+        memcpy(rom_codes[slot], rom, sizeof(rom));
+        snprintf(addr_strs[slot], sizeof(addr_strs[0]),
                  "%02X%02X%02X%02X%02X%02X",
-                 rom_codes[found][1], rom_codes[found][2], rom_codes[found][3],
-                 rom_codes[found][4], rom_codes[found][5], rom_codes[found][6]);
+                 rom[1], rom[2], rom[3], rom[4], rom[5], rom[6]);
 
         char key[16];
         char legacy[16];
-        calib_key(found, key, sizeof(key));
-        snprintf(legacy, sizeof(legacy), "c%d", found);
+        calib_key(slot, key, sizeof(key));
+        snprintf(legacy, sizeof(legacy), "c%d", slot);
         size_t sz = sizeof(ds18b20_calib_t);
-        if (!s_nvs_ok || nvs_get_blob(nvs, key, &calibs[found], &sz) != ESP_OK ||
+        if (!s_nvs_ok || nvs_get_blob(nvs, key, &calibs[slot], &sz) != ESP_OK ||
             sz != sizeof(ds18b20_calib_t)) {
             sz = sizeof(ds18b20_calib_t);
             if (s_nvs_ok &&
-                nvs_get_blob(nvs, legacy, &calibs[found], &sz) == ESP_OK &&
+                nvs_get_blob(nvs, legacy, &calibs[slot], &sz) == ESP_OK &&
                 sz == sizeof(ds18b20_calib_t)) {
                 // Миграция со старого ключа по индексу.
-                if (nvs_set_blob(nvs, key, &calibs[found],
+                if (nvs_set_blob(nvs, key, &calibs[slot],
                                  sizeof(ds18b20_calib_t)) == ESP_OK) {
                     nvs_erase_key(nvs, legacy);
                 }
             } else {
-                calibs[found] = (ds18b20_calib_t){ .offset = 0, .scale = 1.0f, .calibrated = false };
+                calibs[slot] = (ds18b20_calib_t){ .offset = 0, .scale = 1.0f, .calibrated = false };
             }
         }
 
-        esp_err_t res_err = ds18b20_set_resolution(devs[found], DS18B20_RESOLUTION_12B);
+        esp_err_t res_err = ds18b20_set_resolution(devs[slot], DS18B20_RESOLUTION_12B);
         if (res_err != ESP_OK) {
             ESP_LOGW(TAG, "DS18B20 #%d: 12-bit resolution not set: %s",
-                     found, esp_err_to_name(res_err));
+                     slot, esp_err_to_name(res_err));
         }
+        if (slot > max_slot) max_slot = slot;
         found++;
     }
     onewire_del_device_iter(it);
-    count = found;
+    count = max_slot + 1;
+    s_online = found;
     if (s_nvs_ok) nvs_commit(nvs);   /* фиксируем миграцию ключей калибровки */
     return ESP_OK;
 }
@@ -215,8 +249,12 @@ static esp_err_t wire_recover(void) {
 
     if (err != ESP_OK)
         ESP_LOGW(TAG, "1-Wire re-enumeration failed: %s", esp_err_to_name(err));
-    else
+    else {
         ESP_LOGI(TAG, "1-Wire: %d DS18B20 after re-enumeration", n);
+        /* If the controller booted with no probes, roles are still unset.
+         * Assign the default cube/column/jacket/tank map once they appear. */
+        hw_profile_apply_defaults_if_unset();
+    }
     return err;
 }
 
@@ -351,6 +389,11 @@ esp_err_t hal_1wire_init(void) {
 }
 
 int hal_1wire_count(void) { return count; }
+int hal_1wire_online_count(void) { return s_online; }
+
+bool hal_1wire_present(int idx) {
+    return idx >= 0 && idx < count && rom_codes[idx][0] != 0;
+}
 
 const char* hal_1wire_addr_str(int idx) {
     return (idx >= 0 && idx < count) ? addr_strs[idx] : "?";

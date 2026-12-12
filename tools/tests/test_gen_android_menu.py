@@ -58,7 +58,7 @@ class GenerateTest(unittest.TestCase):
         source = gen.SOURCE.read_text(encoding="utf-8")
         out = gen.generate(source)
         self.assertIn("val ROOT_MENU: List<MenuItem> = listOf(", out)
-        self.assertEqual(out.count('MenuItem(id = "menu.'), 25)
+        self.assertEqual(out.count('MenuItem(id = "menu.'), 24)
 
 
 if __name__ == "__main__":

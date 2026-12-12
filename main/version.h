@@ -3,7 +3,7 @@
 #pragma once
 #define FW_VERSION_MAJOR    2
 #define FW_VERSION_MINOR    3
-#define FW_VERSION_PATCH    1
-#define FW_VERSION          "V2.3.1"
-#define FW_NAME             "Autopilot V2.3.1"
+#define FW_VERSION_PATCH    2
+#define FW_VERSION          "V2.3.2"
+#define FW_NAME             "Autopilot V2.3.2"
 #define FW_BUILD_DATE       __DATE__ " " __TIME__

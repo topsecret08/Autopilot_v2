@@ -83,7 +83,6 @@ void ui_scale_calib(void);
 void ui_ai_stats(void);
 void ui_ai_warnings(void);
 void ui_autolearn_show(void);
-void ui_tinyml_stats(void);
 
 void ui_usb_config(void);
 void ui_fota_menu(void);

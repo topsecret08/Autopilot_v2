@@ -19,7 +19,6 @@
 #include "web/calendar.h"
 #include "db/db_manager.h"
 #include "ai/anomaly.h"
-#include "ai/tinyml_predict.h"
 #include "control/ctrl_autolearn.h"
 #include "control/ctrl_heater.h"
 #include "control/ctrl_dose.h"
@@ -209,17 +208,6 @@ void cb_al_stats(void *c)     { (void)c; ui_autolearn_show(); }
 // ============================================================
 // TINYML
 // ============================================================
-void cb_tm_stats(void *c) { (void)c; ui_tinyml_stats(); }
-void cb_tm_train(void *c) { (void)c;
-    extern void tiny_ml_train_step(void);
-    for (int i = 0; i < 1000; i++) tiny_ml_train_step();
-    ui_toast("Обучено 1000 шагов");
-}
-void cb_tm_reset(void *c) { (void)c;
-    extern void tiny_ml_reset(void);
-    tiny_ml_reset();
-    ui_toast("TinyML сброшен");
-}
 
 // ============================================================
 // AI

@@ -11,7 +11,6 @@
 #include "db/db_manager.h"
 #include "db/db_psram_alloc.h"
 #include "ai/anomaly.h"
-#include "ai/tinyml_predict.h"
 #include "ota/fota.h"
 #include <inttypes.h>
 #include <string.h>
@@ -61,8 +60,6 @@ void selftest_run_all(void) {
 
     ESP_LOGI(TAG, "AI anomaly:   %" PRIu32 " samples, err %.3f",
              anomaly_samples(), anomaly_get()->error);
-    ESP_LOGI(TAG, "AI tinyml:    %" PRIu32 " samples, MAE %.0f min",
-             tiny_ml_samples(), tiny_ml_mae() / 60.0f);
 
     ESP_LOGI(TAG, "FOTA: %s", fota_partition_status());
     ESP_LOGI(TAG, "========== END ==========");

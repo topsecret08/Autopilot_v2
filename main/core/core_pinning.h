@@ -20,7 +20,6 @@
 #define PRIO_VALVE_CALIB     3
 #define PRIO_PRELOADER       2
 #define PRIO_AUTOLEARN       2
-#define PRIO_TINYML          2
 // Публикатор телеметрии (1 Гц) — на ядре 1, чтобы выборка датчиков шла
 // рядом с safety/mode. Сама отправка WS-кадра асинхронная: httpd-задача
 // остаётся на ядре 0 (CORE_NETWORK_AI) и выполняет сетевой ввод-вывод.
@@ -37,7 +36,6 @@
 #define STACK_ANOMALY       4096
 #define STACK_PRELOADER     4096
 #define STACK_AUTOLEARN     4096
-#define STACK_TINYML        4096
 #define STACK_WEB           8192
 #define STACK_VALVE_CALIB   3072
 #define STACK_FPS           3072

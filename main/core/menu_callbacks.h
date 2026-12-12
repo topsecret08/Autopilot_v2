@@ -87,11 +87,6 @@ void cb_al_apply_all(void*);
 void cb_al_reset(void*);
 void cb_al_stats(void*);
 
-// ==== TINYML ====
-void cb_tm_stats(void*);
-void cb_tm_train(void*);
-void cb_tm_reset(void*);
-
 // ==== AI ====
 void cb_ai_status(void*);
 void cb_ai_train(void*);
