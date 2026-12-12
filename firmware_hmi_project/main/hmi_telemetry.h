@@ -78,6 +78,7 @@ void hmi_telemetry_apply_can(const can_hmi_tlm_a_t *a, const can_hmi_tlm_b_t *b,
                              const can_hmi_tlm_c_t *c, const can_hmi_tlm_d_t *d,
                              const can_hmi_tlm_e_t *e, const can_hmi_tlm_f_t *f,
                              const can_hmi_tlm_g_t *g,
+                             const can_hmi_tlm_h_t *h, const can_hmi_tlm_i_t *i,
                              uint16_t heap_kb, uint32_t elapsed_s);
 void hmi_telemetry_set_link(bool link);
 void hmi_telemetry_set_stats(uint32_t rx_err, uint32_t frames,

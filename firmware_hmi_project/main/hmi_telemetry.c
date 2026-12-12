@@ -161,6 +161,7 @@ void hmi_telemetry_apply_can(const can_hmi_tlm_a_t *a, const can_hmi_tlm_b_t *b,
                              const can_hmi_tlm_c_t *c, const can_hmi_tlm_d_t *d,
                              const can_hmi_tlm_e_t *e, const can_hmi_tlm_f_t *f,
                              const can_hmi_tlm_g_t *g,
+                             const can_hmi_tlm_h_t *h, const can_hmi_tlm_i_t *i,
                              uint16_t heap_kb, uint32_t elapsed_s)
 {
     if (!a || !b || !c || !d || !e || !f || !g) return;
@@ -205,6 +206,22 @@ void hmi_telemetry_apply_can(const can_hmi_tlm_a_t *a, const can_hmi_tlm_b_t *b,
 
     s_t.pt506_bar = i16_or_zero(f->pt506_x1000) / 1000.0f;
     s_t.xgzp_kpa = i16_or_zero(f->xgzp_x10) / 10.0f;
+
+    if (h && (h->flags & CAN_HMI_SCALE_VALID)) {
+        s_t.scale_g = (float)h->scale_g_x10 / 10.0f;
+        s_t.scale_flow = (float)h->scale_flow_x10 / 10.0f;
+    }
+    if (i) {
+        s_t.scale_ml = (float)i->scale_ml;
+        s_t.zmpt_ctrl = (float)i->zmpt_ctrl;
+        switch (i->fraction) {
+        case 0: snprintf(s_t.frac, sizeof(s_t.frac), "heads"); break;
+        case 1: snprintf(s_t.frac, sizeof(s_t.frac), "body"); break;
+        case 2: snprintf(s_t.frac, sizeof(s_t.frac), "tails"); break;
+        case 3: snprintf(s_t.frac, sizeof(s_t.frac), "done"); break;
+        default: snprintf(s_t.frac, sizeof(s_t.frac), "—"); break;
+        }
+    }
     s_t.zmpt_v1 = (float)f->zmpt_v1;
     s_t.zmpt_v2 = (float)f->zmpt_v2;
     s_t.zmpt_v3 = (float)f->zmpt_v3;

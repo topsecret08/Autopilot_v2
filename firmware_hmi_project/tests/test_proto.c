@@ -31,6 +31,19 @@ int main(void)
     assert(can_hmi_unpack_ack(d, &ack2));
     assert(ack2.ok == 1 && ack2.kind == CAN_HMI_ACK_ACK);
 
+    can_hmi_tlm_h_t h = { .seq = 3, .scale_g_x10 = 12345, .scale_flow_x10 = -25,
+                          .flags = CAN_HMI_SCALE_READY | CAN_HMI_SCALE_VALID };
+    can_hmi_tlm_h_t h2;
+    assert(can_hmi_pack_tlm_h(d, &h));
+    assert(can_hmi_unpack_tlm_h(d, &h2));
+    assert(h2.seq == 3 && h2.scale_g_x10 == 12345 && h2.scale_flow_x10 == -25);
+
+    can_hmi_tlm_i_t ti = { .seq = 4, .scale_ml = 4321, .fraction = 1, .zmpt_ctrl = 220 };
+    can_hmi_tlm_i_t ti2;
+    assert(can_hmi_pack_tlm_i(d, &ti));
+    assert(can_hmi_unpack_tlm_i(d, &ti2));
+    assert(ti2.seq == 4 && ti2.scale_ml == 4321 && ti2.fraction == 1 && ti2.zmpt_ctrl == 220);
+
     puts("PROTO TEST OK");
     return 0;
 }

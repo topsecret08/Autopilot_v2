@@ -34,11 +34,13 @@
 #define CAN_HMI_ID_TLM_E            0x184u  /* CTRL -> HMI: guards/diag */
 #define CAN_HMI_ID_TLM_F            0x185u  /* CTRL -> HMI: extra/reserved sensors */
 #define CAN_HMI_ID_TLM_G            0x186u  /* CTRL -> HMI: targets/extra temps */
+#define CAN_HMI_ID_TLM_H            0x188u  /* CTRL -> HMI: scale (opt-in) */
+#define CAN_HMI_ID_TLM_I            0x189u  /* CTRL -> HMI: scale ml/fraction/zmpt */
 #define CAN_HMI_ID_LOG              0x187u  /* CTRL -> HMI: event/log chunk */
 #define CAN_HMI_ID_ACK              0x18Fu  /* CTRL -> HMI: ack/pong/config/meta */
 
-#define CAN_HMI_TLM_FRAMES          7u      /* A..G */
-#define CAN_HMI_TLM_LAST_ID         CAN_HMI_ID_TLM_G
+#define CAN_HMI_TLM_FRAMES          9u      /* A..I; H/I optional for old panels */
+#define CAN_HMI_TLM_LAST_ID         CAN_HMI_ID_TLM_I
 
 /* CMD codes (CMD frame byte 1) */
 #define CAN_HMI_CMD_START           0x01u
@@ -250,6 +252,27 @@ typedef struct {
     uint8_t  reserved;
 } can_hmi_tlm_g_t;
 
+/* TLM_H: scale indicator. Optional: old panels ignore it, new panels work
+ * with an old controller that does not send it. */
+#define CAN_HMI_SCALE_READY        0x01u
+#define CAN_HMI_SCALE_ACTIVE       0x02u
+#define CAN_HMI_SCALE_VALID        0x04u
+
+typedef struct {
+    uint8_t seq;
+    int32_t scale_g_x10;      /* 0.1 g */
+    int16_t scale_flow_x10;   /* 0.1 ml/min */
+    uint8_t flags;            /* CAN_HMI_SCALE_* */
+} can_hmi_tlm_h_t;
+
+typedef struct {
+    uint8_t seq;
+    uint16_t scale_ml;        /* saturated at 65535 ml */
+    uint8_t fraction;         /* fraction_t: 0 heads, 1 body, 2 tails, 3 done */
+    uint8_t zmpt_ctrl;        /* control voltage, V */
+    uint8_t reserved[3];
+} can_hmi_tlm_i_t;
+
 typedef struct {
     uint8_t seq;
     uint8_t kind;
@@ -359,6 +382,10 @@ bool can_hmi_pack_ack(uint8_t d[8], const can_hmi_ack_t *s);
 bool can_hmi_unpack_ack(const uint8_t d[8], can_hmi_ack_t *s);
 bool can_hmi_pack_tlm_g(uint8_t d[8], const can_hmi_tlm_g_t *s);
 bool can_hmi_unpack_tlm_g(const uint8_t d[8], can_hmi_tlm_g_t *s);
+bool can_hmi_pack_tlm_h(uint8_t d[8], const can_hmi_tlm_h_t *s);
+bool can_hmi_unpack_tlm_h(const uint8_t d[8], can_hmi_tlm_h_t *s);
+bool can_hmi_pack_tlm_i(uint8_t d[8], const can_hmi_tlm_i_t *s);
+bool can_hmi_unpack_tlm_i(const uint8_t d[8], can_hmi_tlm_i_t *s);
 bool can_hmi_pack_cmd(uint8_t d[8], const can_hmi_cmd_t *s);
 bool can_hmi_unpack_cmd(const uint8_t d[8], can_hmi_cmd_t *s);
 bool can_hmi_pack_log(uint8_t d[8], const can_hmi_log_t *s);
