@@ -10,6 +10,6 @@ set(EXTRA_COMPONENT_DIRS
 )
 
 # Версия HMI-панели для esp_app_desc/OTA; синхронизирована с VERSION.json (hmi.version).
-set(PROJECT_VER "2.3.0")
+set(PROJECT_VER "2.3.1")
 
 project(hmi_panel)

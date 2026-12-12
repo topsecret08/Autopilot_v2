@@ -69,6 +69,7 @@
 #define CAN_HMI_CMD_PID_AUTOTUNE_STOP  0x16u
 #define CAN_HMI_CMD_OTA_BEGIN      0x17u
 #define CAN_HMI_CMD_OTA_CHUNK      0x18u
+#define CAN_HMI_CMD_OTA_CHUNK6     0x2Au  /* 6 payload bytes, no index; v2.3.1+ */
 #define CAN_HMI_CMD_OTA_END        0x19u
 #define CAN_HMI_CMD_OTA_STATUS     0x1Au
 #define CAN_HMI_CMD_OTA_ROLLBACK   0x1Bu

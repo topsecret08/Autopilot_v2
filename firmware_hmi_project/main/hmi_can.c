@@ -1266,13 +1266,26 @@ esp_err_t hmi_can_ota_file(const char *path)
     if (!blk) { fclose(f); return ESP_ERR_NO_MEM; }
 
     bool wifi = hmi_wifi_reserve_connected();
+    /* New controllers accept 6 payload bytes per CAN frame (20% faster).
+     * Fall back to the 5-byte frame when the panel talks to a 2.3.0 unit. */
+    bool chunk6 = false;
+    if (!wifi) {
+        uint8_t vmaj = 0, vmin = 0, vpat = 0;
+        if (hmi_can_read_controller_version(&vmaj, &vmin, &vpat) == ESP_OK) {
+            chunk6 = (vmaj > 2) ||
+                     (vmaj == 2 && (vmin > 3 || (vmin == 3 && vpat >= 1)));
+        }
+    }
     size_t off = 0;
     uint8_t idx = 0;
     uint32_t crc = 0xFFFFFFFFu;
     while (off < total) {
         size_t want = total - off;
         if (wifi && want > 1024) want = 1024;
-        if (!wifi && want > 5) want = 5;
+        if (!wifi) {
+            size_t chunk_max = chunk6 ? 6 : 5;
+            if (want > chunk_max) want = chunk_max;
+        }
         if (fread(blk, 1, want, f) != want) { e = ESP_FAIL; break; }
         crc = hmi_crc32_feed(crc, blk, want);
 
@@ -1287,13 +1300,23 @@ esp_err_t hmi_can_ota_file(const char *path)
             if (hmi_wifi_reserve_send(frame, 8 + want) != ESP_OK) { e = ESP_FAIL; break; }
         } else {
             memset(&c, 0, sizeof(c));
-            c.cmd = CAN_HMI_CMD_OTA_CHUNK;
-            c.p0 = idx++;
-            c.p1 = blk[0];
-            c.p2 = (want > 1) ? blk[1] : 0;
-            c.p3 = (want > 2) ? blk[2] : 0;
-            c.p4 = (want > 3) ? blk[3] : 0;
-            c.p5 = (want > 4) ? blk[4] : 0;
+            if (chunk6) {
+                c.cmd = CAN_HMI_CMD_OTA_CHUNK6;
+                c.p0 = blk[0];
+                c.p1 = (want > 1) ? blk[1] : 0;
+                c.p2 = (want > 2) ? blk[2] : 0;
+                c.p3 = (want > 3) ? blk[3] : 0;
+                c.p4 = (want > 4) ? blk[4] : 0;
+                c.p5 = (want > 5) ? blk[5] : 0;
+            } else {
+                c.cmd = CAN_HMI_CMD_OTA_CHUNK;
+                c.p0 = idx++;
+                c.p1 = blk[0];
+                c.p2 = (want > 1) ? blk[1] : 0;
+                c.p3 = (want > 2) ? blk[2] : 0;
+                c.p4 = (want > 3) ? blk[3] : 0;
+                c.p5 = (want > 4) ? blk[4] : 0;
+            }
             c.seq = next_seq();
             uint8_t d[8];
             if (!can_hmi_pack_cmd(d, &c) || can_send(CAN_HMI_ID_CMD, d) != ESP_OK) { e = ESP_FAIL; break; }
