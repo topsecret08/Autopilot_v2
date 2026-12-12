@@ -73,6 +73,58 @@ static void can_unlock(void)
     if (s_can_mtx) xSemaphoreGiveRecursive(s_can_mtx);
 }
 
+/* Parameter/PID/mode-field cache. Synchronous CAN reads block the LVGL task
+ * for up to ~150 ms each; the UI redraws the same 11 fields repeatedly. Cache
+ * a successful read for a few seconds and invalidate it on a write command. */
+#define HMI_CACHE_TTL_US (5LL * 1000000LL)
+typedef struct {
+    bool valid;
+    int64_t ts;
+    float v;
+} hmi_fcache_t;
+
+static hmi_fcache_t s_param_cache[11];
+static hmi_fcache_t s_pid_cache[9];
+static hmi_fcache_t s_mode_cache[9][11];
+
+static bool cache_get(hmi_fcache_t *c, float *out)
+{
+    if (!c || !out) return false;
+    bool ok = false;
+    taskENTER_CRITICAL(&s_seq_mux);
+    if (c->valid && esp_timer_get_time() - c->ts < HMI_CACHE_TTL_US) {
+        *out = c->v;
+        ok = true;
+    }
+    taskEXIT_CRITICAL(&s_seq_mux);
+    return ok;
+}
+
+static void cache_put(hmi_fcache_t *c, float v)
+{
+    if (!c) return;
+    taskENTER_CRITICAL(&s_seq_mux);
+    c->v = v;
+    c->ts = esp_timer_get_time();
+    c->valid = true;
+    taskEXIT_CRITICAL(&s_seq_mux);
+}
+
+static void cache_clear(hmi_fcache_t *c, size_t n)
+{
+    if (!c) return;
+    taskENTER_CRITICAL(&s_seq_mux);
+    memset(c, 0, n * sizeof(*c));
+    taskEXIT_CRITICAL(&s_seq_mux);
+}
+
+static void cache_clear_all(void)
+{
+    cache_clear(s_param_cache, 11);
+    cache_clear(s_pid_cache, 9);
+    cache_clear(&s_mode_cache[0][0], 9 * 11);
+}
+
 typedef struct {
     char path[128];
     uint8_t type;
@@ -936,6 +988,27 @@ static void hmi_can_task(void *arg)
                     } else if (ce != ESP_OK) {
                         ESP_LOGW(TAG, "cmd %u -> %s", (unsigned)cmd.cmd, esp_err_to_name(ce));
                     }
+                    if (ce == ESP_OK) {
+                        switch (cmd.cmd) {
+                        case CAN_HMI_CMD_SET_PARAM:
+                            cache_clear(s_param_cache, 11);
+                            break;
+                        case CAN_HMI_CMD_PID_SET:
+                        case CAN_HMI_CMD_PID_AUTOTUNE_STOP:
+                            cache_clear(s_pid_cache, 9);
+                            break;
+                        case CAN_HMI_CMD_MODE_SETTINGS_SET:
+                        case CAN_HMI_CMD_MODE_SETTINGS_RESET:
+                        case CAN_HMI_CMD_MODE_SETTINGS_COPY:
+                            cache_clear(&s_mode_cache[0][0], 9 * 11);
+                            break;
+                        case CAN_HMI_CMD_PROFILE_LOAD:
+                            cache_clear_all();
+                            break;
+                        default:
+                            break;
+                        }
+                    }
                 }
             }
         }
@@ -1132,6 +1205,7 @@ esp_err_t hmi_can_send_recipe(const char *path, uint8_t type, uint32_t timeout_m
         /* task may still be processing; don't clear pending from here */
         return ESP_ERR_TIMEOUT;
     }
+    if (s_recipe_req.result == ESP_OK) cache_clear_all();
     return s_recipe_req.result;
 }
 
@@ -1263,6 +1337,8 @@ esp_err_t hmi_can_wifi_ping(uint32_t timeout_ms)
 esp_err_t hmi_can_read_pid_field(int field, float *out)
 {
     if (field < 0 || field > 8 || !out) return ESP_ERR_INVALID_ARG;
+    /* Field 8 is autotune status and changes quickly; do not cache it. */
+    if (field != 8 && cache_get(&s_pid_cache[field], out)) return ESP_OK;
     can_hmi_cmd_t c = {0};
     c.cmd = CAN_HMI_CMD_PID_GET;
     c.p0 = (uint8_t)field;
@@ -1272,12 +1348,14 @@ esp_err_t hmi_can_read_pid_field(int field, float *out)
     uint32_t u = (uint32_t)data[0] | ((uint32_t)data[1] << 8) |
                  ((uint32_t)data[2] << 16) | ((uint32_t)data[3] << 24);
     memcpy(out, &u, sizeof(float));
+    if (field != 8) cache_put(&s_pid_cache[field], *out);
     return ESP_OK;
 }
 
 esp_err_t hmi_can_read_param(int index, float *out)
 {
     if (!out || index < 0 || index > 10) return ESP_ERR_INVALID_ARG;
+    if (cache_get(&s_param_cache[index], out)) return ESP_OK;
     can_hmi_cmd_t c = {0};
     c.cmd = CAN_HMI_CMD_GET_PARAM;
     c.p0 = (uint8_t)(index + 1); /* CAN_HMI_PARAM_* values are 1..11 */
@@ -1287,12 +1365,15 @@ esp_err_t hmi_can_read_param(int index, float *out)
     uint16_t raw = (uint16_t)data[0] | ((uint16_t)data[1] << 8);
     bool valve = (index == 1 || index == 2);
     *out = valve ? (float)raw / 10.0f : (float)raw / 100.0f;
+    cache_put(&s_param_cache[index], *out);
     return ESP_OK;
 }
 
 esp_err_t hmi_can_read_mode_field(int mode, int field, float *out)
 {
-    if (!out || mode < 0 || mode > 8 || field < 0) return ESP_ERR_INVALID_ARG;
+    if (!out || mode < 0 || mode > 8 || field < 0 || field > 10)
+        return ESP_ERR_INVALID_ARG;
+    if (cache_get(&s_mode_cache[mode][field], out)) return ESP_OK;
     can_hmi_cmd_t c = {0};
     c.cmd = CAN_HMI_CMD_MODE_SETTINGS_GET;
     c.p0 = (uint8_t)mode;
@@ -1303,6 +1384,7 @@ esp_err_t hmi_can_read_mode_field(int mode, int field, float *out)
     uint32_t u = (uint32_t)data[0] | ((uint32_t)data[1] << 8) |
                  ((uint32_t)data[2] << 16) | ((uint32_t)data[3] << 24);
     memcpy(out, &u, sizeof(float));
+    cache_put(&s_mode_cache[mode][field], *out);
     return ESP_OK;
 }
 
@@ -1329,7 +1411,9 @@ esp_err_t hmi_can_profile_load(int slot)
     can_hmi_cmd_t c = {0};
     c.cmd = CAN_HMI_CMD_PROFILE_LOAD;
     c.p0 = (uint8_t)slot;
-    return hmi_cmd_tx(&c, NULL, HMI_REPLY_TIMEOUT_MS);
+    esp_err_t e = hmi_cmd_tx(&c, NULL, HMI_REPLY_TIMEOUT_MS);
+    if (e == ESP_OK) cache_clear_all();
+    return e;
 }
 
 esp_err_t hmi_can_profile_active(int *active)
