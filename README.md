@@ -336,6 +336,38 @@ idf.py -C firmware_hmi_project -p COMx flash monitor
 
 Затем нажмите **«Сброс аварии»** или `POST /api/safety`. Причина аварии в журнале: `GET /api/events`.
 
+### 📈 Статистика репозитория
+
+Небольшой локальный дашборд по GitHub API:
+
+`powershell
+python tools/github_stats.py --repo topsecret08/Autopilot_v2 --open
+python tools/github_stats.py --serve --port 8765
+python tools/github_stats.py --json
+`
+
+Показывает звёзды/форки/watchers, просмотры и клоны за 14 дней, скачивания
+ассетов релизов, источники переходов и популярные страницы. Токен берётся из
+GITHUB_TOKEN/GH_TOKEN или gh auth token; без токена публичные данные
+доступны, но просмотры/клоны GitHub отдаёт только владельцу с push-доступом.
+Подробнее: [docs/developer/GITHUB_STATS.md](docs/developer/GITHUB_STATS.md).
+
+### 📈 Статистика репозитория
+
+Небольшой локальный дашборд по GitHub API:
+
+```powershell
+python tools/github_stats.py --repo topsecret08/Autopilot_v2 --open
+python tools/github_stats.py --serve --port 8765
+python tools/github_stats.py --json
+```
+
+Показывает звёзды/форки/watchers, просмотры и клоны за 14 дней, скачивания
+ассетов релизов, источники переходов и популярные страницы. Токен берётся из
+`GITHUB_TOKEN`/`GH_TOKEN` или `gh auth token`; без токена публичные данные
+доступны, но просмотры/клоны GitHub отдаёт только владельцу с push-доступом.
+Подробнее: [`docs/developer/GITHUB_STATS.md`](docs/developer/GITHUB_STATS.md).
+
 ### 📚 Куда дальше
 
 | Документ | Для кого |
