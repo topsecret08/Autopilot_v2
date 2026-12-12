@@ -1,0 +1,14 @@
+# Default owner
+* @topsecret08
+
+# Security- and safety-sensitive paths
+/.github/ @topsecret08
+/tools/keys/ @topsecret08
+/main/ota/ @topsecret08
+/main/web/api_auth.c @topsecret08
+/main/web/route_policy.c @topsecret08
+/main/core/estop.c @topsecret08
+/main/core/estop_logic.h @topsecret08
+/main/control/ctrl_safety.c @topsecret08
+/main/control/safety_gate.c @topsecret08
+/protocol/ @topsecret08

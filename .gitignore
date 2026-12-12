@@ -20,7 +20,6 @@ dist/
 
 # ESP-IDF managed dependencies
 managed_components/
-dependencies.lock
 
 # Editors
 .vscode/
