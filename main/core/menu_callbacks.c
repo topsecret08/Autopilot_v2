@@ -19,7 +19,6 @@
 #else
 #include "ui/ui.h"
 #endif
-#include "web/qr_wifi.h"
 #include "web/brewfather.h"
 #include "web/calendar.h"
 #include "db/db_manager.h"

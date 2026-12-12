@@ -115,7 +115,7 @@ void cb_beer_start_recipe(void *arg);
 void cb_beer_save_step(void *arg);
 void cb_beer_del_step(void *arg);
 
-/* QR stubs (web/qr_wifi.h) */
+/* QR stubs (прежний web/qr_wifi.c) */
 void qr_wifi_show(void);
 void qr_show_custom(const char *title, const char *payload);
 void qr_wifi_current(void);
