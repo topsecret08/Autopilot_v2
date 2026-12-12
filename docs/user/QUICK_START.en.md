@@ -15,7 +15,7 @@ From unpacking to the first run. Details are in
 
 ## 1. What you need
 
-- An assembled Autopilot device with firmware V2.3.1.
+- An assembled Autopilot device with firmware V2.3.2.
 - A phone or laptop with 2.4 GHz Wi-Fi.
 - A grounded 220 V socket with an RCD (residual current device).
 - Cooling water and liquid for distillation (at least 15 % of the still volume).

@@ -91,7 +91,6 @@
 #include "modes/beer_recipe.h"
 
 #include "ai/anomaly.h"
-#include "ai/tinyml_predict.h"
 
 #include "ui/ui_headless.h"
 
@@ -333,7 +332,6 @@ void app_main(void) {
     event_bus_register(verify_trace_sink, EV_MINOR);
 
     anomaly_init();
-    tiny_ml_init();
 
     fota_init();
     beer_recipe_init();
@@ -399,14 +397,13 @@ void app_main(void) {
     SPAWN(valve_calib_task,   "vcalib",    STACK_VALVE_CALIB, PRIO_VALVE_CALIB,  CORE_REALTIME_UI);
     SPAWN(ctrl_valves_task,   "valves",    3072,              3,                 CORE_REALTIME_UI);
     SPAWN(events_task,        "events",    STACK_EVENTS,      PRIO_EVENTS,       CORE_REALTIME_UI);
-    SPAWN(tiny_ml_task,       "tinyml",    STACK_TINYML,      PRIO_TINYML,       CORE_REALTIME_UI);
     SPAWN(reflux_task,        "reflux",    3072,              3,                 CORE_REALTIME_UI);
     SPAWN(hal_status_io_task, "status_io", 3072,              2,                 CORE_REALTIME_UI);
     SPAWN(session_recovery_task, "session", 3072,             2,                 CORE_REALTIME_UI);
 
     ESP_LOGI(TAG, "=========== System started (dual-core) ===========");
     ESP_LOGI(TAG, "  CORE 0: web, anomaly, autolearn, dblog, usb, ota, wd, doser, remote, mqtt, telegram, lua");
-    ESP_LOGI(TAG, "  CORE 1: estop, safety, fsel, mode, ws_tel, scale, heater, vcalib, valves, events, tinyml, reflux, status_io, session, sensors");
+    ESP_LOGI(TAG, "  CORE 1: estop, safety, fsel, mode, ws_tel, scale, heater, vcalib, valves, events, reflux, status_io, session, sensors");
 
     vTaskDelay(pdMS_TO_TICKS(5000));
     extern void selftest_run_all(void);

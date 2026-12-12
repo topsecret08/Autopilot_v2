@@ -168,15 +168,6 @@ static const menu_item_t WD_MENU[] = {
 };
 
 // ============================================================
-// TINYML (4)
-// ============================================================
-static const menu_item_t TM_MENU[] = {
-    { "tm.stats","📊","Статистика",           MENU_ITEM_SCREEN, .on_action=cb_tm_stats, .help_id="73_tinyml" },
-    { "tm.train","🧠","Обучить",               MENU_ITEM_ACTION, .on_action=cb_tm_train, .required_role=2 },
-    { "tm.reset","⟲","Сброс модели",          MENU_ITEM_ACTION, .on_action=cb_tm_reset, .required_role=3 },
-};
-
-// ============================================================
 // БАЗА ДАННЫХ (6)
 // ============================================================
 static const menu_item_t DB_MENU[] = {
@@ -348,7 +339,6 @@ static const menu_item_t ROOT_ITEMS[] = {
     { "menu.ai", "🧠","AI и обучение",   MENU_ITEM_SUBMENU, .children=AI_MENU,     .children_count=sizeof(AI_MENU)/sizeof(*AI_MENU),   .color_category=7 },
     { "menu.qr", "📷","QR-коды",         MENU_ITEM_SUBMENU, .children=QR_MENU,     .children_count=sizeof(QR_MENU)/sizeof(*QR_MENU),   .required_role=1, .color_category=9 },
     { "menu.wd", "🐕","Watchdog",        MENU_ITEM_SUBMENU, .children=WD_MENU,     .children_count=sizeof(WD_MENU)/sizeof(*WD_MENU),   .color_category=6 },
-    { "menu.tm", "🎯","TinyML",          MENU_ITEM_SUBMENU, .children=TM_MENU,     .children_count=sizeof(TM_MENU)/sizeof(*TM_MENU),   .color_category=7 },
     { "menu.db", "🗄","База данных",     MENU_ITEM_SUBMENU, .children=DB_MENU,     .children_count=sizeof(DB_MENU)/sizeof(*DB_MENU),   .color_category=3 },
     { "menu.usb","🔌","USB-OTG",         MENU_ITEM_SUBMENU, .children=USB_MENU,    .children_count=sizeof(USB_MENU)/sizeof(*USB_MENU), .color_category=6 },
     { "menu.fo", "⬆","Прошивка (FOTA)", MENU_ITEM_SUBMENU, .children=FOTA_MENU,   .children_count=sizeof(FOTA_MENU)/sizeof(*FOTA_MENU), .required_role=2, .color_category=6 },

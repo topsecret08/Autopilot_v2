@@ -85,7 +85,7 @@ bool health_check_healthy(void) {
 health_level_t health_level(void) {
     if (!health_check_healthy()) return HEALTH_FAIL;
     /* SD on controller is intentionally disabled (data stored on HMI TF card). */
-    if (hal_1wire_count() == 0) return HEALTH_DEGRADED;
+    if (hal_1wire_online_count() == 0) return HEALTH_DEGRADED;
     return HEALTH_OK;
 }
 
@@ -148,7 +148,7 @@ const char *health_json(void) {
         rssi,
         storage_sd_ready() ? 1 : 0,
         db_is_ready() ? 1 : 0,
-        hal_1wire_count(),
+        hal_1wire_online_count(),
         ctrl_safety_ok() ? 1 : 0,
         estop_is_pressed() ? 1 : 0,
         st->is_running ? 1 : 0,

@@ -73,8 +73,7 @@ idf_component_register(
         "modes/rectify_presets.c" "modes/pvk_presets.c" "modes/nbk_presets.c"
         "script/lua_engine.c"
         "script/capability.c"
-        "ai/anomaly.c" "ai/tinyml_predict.c"
-        "ai/nn_pie.c"
+        "ai/anomaly.c"
         "ui/ui_headless.c"
         "db/db_manager.c" "db/db_logger.c" "db/db_psram_alloc.c"
         "db/db_migrations.c" "db/db_export.c" "db/db_import.c" "db/db_queries.c"
@@ -121,7 +120,6 @@ idf_component_register(
         esp_sqlite3 espressif__esp_tinyusb
         espressif__onewire_bus espressif__ds18b20
         espressif__lua hayschan__autopid_for_esp_idf joltwallet__littlefs
-        espressif__esp-nn
 )
 
 # Образ littlefs для раздела `assets` (1 МБ, см. partitions.csv).

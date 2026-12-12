@@ -24,7 +24,6 @@ import org.json.JSONObject
 enum class MaintKind(val title: String) {
     RESET_AI("Сброс ИИ"),
     RESET_AUTOLEARN("Сброс автообучения"),
-    RESET_TINYML("Сброс TinyML"),
     DB_BACKUP("Копия базы"),
     DB_VACUUM("Оптимизация базы"),
     DB_STATS("Статистика базы"),
@@ -99,13 +98,6 @@ fun MaintenanceCard(kind: MaintKind, vm: AutopilotViewModel) {
                     Button(onClick = {
                         confirmText = "Сбросить автообучение?"
                         confirmTarget = { reset("autolearn") }
-                    }) { Text("Сбросить") }
-                }
-                MaintKind.RESET_TINYML -> {
-                    Text("Сбрасывает модель TinyML.", style = MaterialTheme.typography.bodySmall)
-                    Button(onClick = {
-                        confirmText = "Сбросить TinyML?"
-                        confirmTarget = { reset("tinyml") }
                     }) { Text("Сбросить") }
                 }
                 MaintKind.DB_BACKUP -> OutlinedButton(onClick = { dbOp("backup") }) { Text("Создать копию") }

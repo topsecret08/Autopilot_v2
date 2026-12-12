@@ -99,7 +99,6 @@ object MenuActions {
     private val maintByCallback = mapOf(
         "cb_ai_reset" to MaintKind.RESET_AI,
         "cb_al_reset" to MaintKind.RESET_AUTOLEARN,
-        "cb_tm_reset" to MaintKind.RESET_TINYML,
         "cb_db_backup" to MaintKind.DB_BACKUP,
         "cb_db_vacuum" to MaintKind.DB_VACUUM,
         "cb_db_stats" to MaintKind.DB_STATS,

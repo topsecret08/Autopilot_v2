@@ -25,7 +25,6 @@
 #include "core/sd_content.h"
 #include "db/db_manager.h"
 #include "ai/anomaly.h"
-#include "ai/tinyml_predict.h"
 #include "control/ctrl_autolearn.h"
 #include "control/ctrl_time_predict.h"
 #include "hal/hal_usb.h"
@@ -2625,8 +2624,6 @@ static esp_err_t h_maint_reset(httpd_req_t *r) {
         anomaly_reset_model();
     } else if (strcmp(target, "autolearn") == 0) {
         autolearn_reset();
-    } else if (strcmp(target, "tinyml") == 0) {
-        tiny_ml_reset();
     } else {
         cJSON_Delete(root);
         return send_err(r, "400 Bad Request", "{\"error\":\"unknown target\"}");

@@ -147,6 +147,28 @@ static void defaults(hw_profile_t *p) {
     // определить их наличие без калибровки нельзя.
 }
 
+void hw_profile_apply_defaults_if_unset(void) {
+    if (s_cfg.temp[HW_TEMP_CUBE] >= 0 || s_cfg.temp[HW_TEMP_COLUMN] >= 0 ||
+        s_cfg.temp[HW_TEMP_JACKET] >= 0 || s_cfg.temp[HW_TEMP_TANK] >= 0)
+        return;
+
+    int idx[8] = {0};
+    int n = 0;
+    int cnt = hal_1wire_count();
+    for (int i = 0; i < cnt && n < 8; i++) {
+        if (hal_1wire_present(i)) idx[n++] = i;
+    }
+    if (n == 0) return;
+
+    s_cfg.temp[HW_TEMP_CUBE] = (int8_t)idx[0];
+    if (n > 1) s_cfg.temp[HW_TEMP_COLUMN] = (int8_t)idx[1];
+    if (n > 3) s_cfg.temp[HW_TEMP_JACKET] = (int8_t)idx[3];
+    if (n > 4) s_cfg.temp[HW_TEMP_TANK] = (int8_t)idx[4];
+    ESP_LOGI(TAG, "late probes: default roles cube=%d column=%d jacket=%d tank=%d",
+             s_cfg.temp[HW_TEMP_CUBE], s_cfg.temp[HW_TEMP_COLUMN],
+             s_cfg.temp[HW_TEMP_JACKET], s_cfg.temp[HW_TEMP_TANK]);
+}
+
 void hw_profile_init(void) {
     defaults(&s_cfg);
 

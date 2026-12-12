@@ -249,8 +249,7 @@ static void send_telemetry_snapshot(uint8_t seq, bool via_wifi)
         .jacket_x100 = can_hmi_temp_to_x100(s.jacket_temp),
         .tank_x100 = can_hmi_temp_to_x100(s.tank_temp),
         .ambient_x100 = can_hmi_temp_to_x100(s.ambient_temp),
-        .level_pct = level_is_available()
-                         ? can_u8_from_float(level_get_percent()) : 0,
+        .level_pct = s.level_valid ? can_u8_from_float(s.level_pct) : 0,
     };
     can_hmi_tlm_d_t td = {
         .seq = seq,

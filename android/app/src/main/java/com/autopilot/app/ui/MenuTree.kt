@@ -149,12 +149,6 @@ private val MENU_WD_MENU: List<MenuItem> = listOf(
     MenuItem(id = "wd.test", icon = "🧪", title = "Тест зависания", type = MenuType.ACTION, action = "cb_wd_test", requiredRole = 3),
 )
 
-private val MENU_TM_MENU: List<MenuItem> = listOf(
-    MenuItem(id = "tm.stats", icon = "📊", title = "Статистика", type = MenuType.SCREEN, action = "cb_tm_stats", helpId = "73_tinyml"),
-    MenuItem(id = "tm.train", icon = "🧠", title = "Обучить", type = MenuType.ACTION, action = "cb_tm_train", requiredRole = 2),
-    MenuItem(id = "tm.reset", icon = "⟲", title = "Сброс модели", type = MenuType.ACTION, action = "cb_tm_reset", requiredRole = 3),
-)
-
 private val MENU_DB_MENU: List<MenuItem> = listOf(
     MenuItem(id = "db.stats", icon = "📊", title = "Статистика БД", type = MenuType.SCREEN, action = "cb_db_stats", helpId = "96_db"),
     MenuItem(id = "db.history", icon = "📜", title = "История процессов", type = MenuType.SCREEN, action = "cb_db_history", helpId = "97_db_hist"),
@@ -285,7 +279,6 @@ val ROOT_MENU: List<MenuItem> = listOf(
     MenuItem(id = "menu.ai", icon = "🧠", title = "AI и обучение", type = MenuType.SUBMENU, children = MENU_AI_MENU, colorCategory = 7),
     MenuItem(id = "menu.qr", icon = "📷", title = "QR-коды", type = MenuType.SUBMENU, children = MENU_QR_MENU, requiredRole = 1, colorCategory = 9),
     MenuItem(id = "menu.wd", icon = "🐕", title = "Watchdog", type = MenuType.SUBMENU, children = MENU_WD_MENU, colorCategory = 6),
-    MenuItem(id = "menu.tm", icon = "🎯", title = "TinyML", type = MenuType.SUBMENU, children = MENU_TM_MENU, colorCategory = 7),
     MenuItem(id = "menu.db", icon = "🗄", title = "База данных", type = MenuType.SUBMENU, children = MENU_DB_MENU, colorCategory = 3),
     MenuItem(id = "menu.usb", icon = "🔌", title = "USB-OTG", type = MenuType.SUBMENU, children = MENU_USB_MENU, colorCategory = 6),
     MenuItem(id = "menu.fo", icon = "⬆", title = "Прошивка (FOTA)", type = MenuType.SUBMENU, children = MENU_FOTA_MENU, requiredRole = 2, colorCategory = 6),

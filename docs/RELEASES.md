@@ -6,6 +6,7 @@ GitHub. `VERSION.json` — единственный источник верси�
 
 | Тег | Артефакты релиза | Версия в прошивке |
 |---|---|---|
+| 2.3.2 | utopilot-v2.3.2.zip, Autopilot-v2.3.2.apk, Autopilot-v2.3.2.exe, hmi_panel.bin, uild-info.json, sbom.spdx.json, SHA256SUMS*.txt | V2.3.2 (HMI 2.3.2, протокол 2.3.2) |
 | `v2.3.1` | `autopilot-v2.3.1.zip` (прошивка, bootloader, таблица разделов, `assets.bin`, `hmi_panel.bin`), `Autopilot-v2.3.1.apk`, `hmi_panel.bin`, `build-info.json`, `sbom.spdx.json`, `SHA256SUMS.txt`, `SHA256SUMS-apk.txt` | V2.3.1 (HMI 2.3.1, протокол 2.3.1) |
 | `v2.3.0` | `autopilot-v2.3.0.zip` (прошивка, bootloader, таблица разделов, `assets.bin`, `hmi_panel.bin`), `Autopilot-v2.3.0.exe`, `Autopilot-v2.3.0.apk`, `hmi_panel.bin`, `licenses-app.zip`, `build-info.json`, `sbom.spdx.json`, `SHA256SUMS.txt`, `SHA256SUMS-app.txt`, `SHA256SUMS-apk.txt` | V2.3.0 (HMI 2.3.0, протокол 2.3.0) |
 
@@ -13,6 +14,15 @@ GitHub. `VERSION.json` — единственный источник верси�
 `Autopilot-<тег>.exe` (`app.yml`), `Autopilot-<тег>.apk` (`android.yml`).
 В релиз также входит образ панели `hmi_panel.bin`: `release.yml` собирает
 `firmware_hmi_project` и кладёт его в zip и отдельным файлом.
+
+## Что нового в V2.3.2
+
+- 1-Wire: ROM→slot карта, стабильные роли после восстановления шины и
+  автоматическое назначение ролей для поздно появившихся датчиков.
+- Удалён неработавший TinyML/nn_pie/esp-nn; ETA остаётся на ctrl_time_predict.
+- BMP280: безопасное переобнуление baseline после восстановления датчика.
+- Уровень жидкости добавлен в process_state_t; CAN берёт его оттуда.
+- Контроллер больше не зависит от LVGL/esp_lcd_touch/esp-nn.
 
 ## Что нового в V2.3.1
 

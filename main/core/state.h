@@ -93,6 +93,10 @@ typedef struct {
     bool  abv_estimate_valid;   // false = датчик куба пропал, оценка спирта заморожена
     float quality_score;        // 0..100 heuristic
     uint32_t quality_warnings;
+
+    // Level sensor (cached by the safety task; -1/0 when unavailable).
+    float level_pct;
+    bool  level_valid;
 } process_state_t;
 
 void             state_init(void);
