@@ -30,7 +30,10 @@ static uint32_t crc32_update(uint32_t crc, const uint8_t *data, size_t len)
 
 esp_err_t ota_hmi_begin(uint32_t total_size)
 {
-    if (s_state == OTA_HMI_RUNNING) return ESP_ERR_INVALID_STATE;
+    /* A previous transfer may have been aborted by the panel (link loss,
+     * cancelled OTA). Allow a new BEGIN to restart instead of leaving the
+     * controller stuck in RUNNING until reboot. */
+    if (s_state == OTA_HMI_RUNNING) ota_hmi_abort();
     if (total_size == 0) return ESP_ERR_INVALID_ARG;
 
     s_part = esp_ota_get_next_update_partition(NULL);
@@ -131,6 +134,11 @@ void ota_hmi_abort(void)
 
 ota_hmi_state_t ota_hmi_state(void) { return s_state; }
 uint32_t ota_hmi_written(void) { return s_written; }
+uint32_t ota_hmi_remaining(void)
+{
+    if (s_state != OTA_HMI_RUNNING || s_written >= s_total) return 0;
+    return s_total - s_written;
+}
 const char *ota_hmi_last_error(void) { return s_err; }
 
 uint8_t ota_hmi_progress(void)

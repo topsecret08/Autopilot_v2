@@ -20,6 +20,7 @@ void      ota_hmi_abort(void);
 ota_hmi_state_t ota_hmi_state(void);
 uint8_t   ota_hmi_progress(void);
 uint32_t  ota_hmi_written(void);
+uint32_t  ota_hmi_remaining(void);
 const char *ota_hmi_last_error(void);
 
 /* Откат на предыдущую рабочую партицию (перезагружает устройство). */

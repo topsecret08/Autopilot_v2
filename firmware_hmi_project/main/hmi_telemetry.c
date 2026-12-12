@@ -135,6 +135,11 @@ void hmi_telemetry_from_json(const uint8_t *payload, uint16_t len)
     cJSON_Delete(root);
 }
 
+static float i16_or_zero(int16_t v)
+{
+    return (v == INT16_MIN) ? 0.0f : (float)v;
+}
+
 static const char *reason_str(uint8_t code)
 {
     switch (code) {
@@ -191,15 +196,15 @@ void hmi_telemetry_apply_can(const can_hmi_tlm_a_t *a, const can_hmi_tlm_b_t *b,
     s_t.lv = c->level_pct;
     s_t.p = can_hmi_x2_to_pct(d->power_x2);
     s_t.flow = (float)d->flow_x100 / 100.0f;
-    s_t.baro = (float)d->pressure_x1000 / 1000.0f;
+    s_t.baro = i16_or_zero(d->pressure_x1000) / 1000.0f;
 
     s_t.heads = e->heads_ml;
     s_t.body = e->body_ml;
     s_t.tails = e->tails_ml;
     s_t.lsa_pwm = can_hmi_x2_to_pct(e->lsa_duty_x2);
 
-    s_t.pt506_bar = (float)f->pt506_x1000 / 1000.0f;
-    s_t.xgzp_kpa = (float)f->xgzp_x10 / 10.0f;
+    s_t.pt506_bar = i16_or_zero(f->pt506_x1000) / 1000.0f;
+    s_t.xgzp_kpa = i16_or_zero(f->xgzp_x10) / 10.0f;
     s_t.zmpt_v1 = (float)f->zmpt_v1;
     s_t.zmpt_v2 = (float)f->zmpt_v2;
     s_t.zmpt_v3 = (float)f->zmpt_v3;
