@@ -47,6 +47,7 @@
 #include "hal/hal_safety_relay.h"
 #include "esp_timer.h"
 #include "hal/hal_1wire.h"
+#include "hal/hal_adc.h"
 #include "hal/ntc.h"
 #include "hal/sensor_trim.h"
 #include "hal/pressure_pt506.h"
