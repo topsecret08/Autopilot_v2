@@ -47,6 +47,7 @@
 #include "hal/hal_safety_relay.h"
 #include "esp_timer.h"
 #include "hal/hal_1wire.h"
+#include "hal/ntc.h"
 #include "hal/hal_i2c.h"
 #include "hal/baro.h"
 #include "hal/pressure_sensor.h"
@@ -94,6 +95,7 @@
 #include "esp_log.h"
 #include "cJSON.h"
 #include "nvs.h"
+#include "config.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include <string.h>
@@ -1008,7 +1010,7 @@ static esp_err_t h_hardware(httpd_req_t *r) {
     if (r->method == HTTP_GET) {
         if (api_check_read_auth(r) != ESP_OK)
             return api_reject_unauthorized(r);
-        char json[3072];
+        char json[4096];
         hw_profile_json(json, sizeof(json));
         return send_json(r, json);
     }
@@ -1042,8 +1044,35 @@ static esp_err_t h_hardware(httpd_req_t *r) {
         }
     }
 
-    const cJSON *devices = cJSON_GetObjectItemCaseSensitive(root, "devices");
-    if (cJSON_IsObject(devices)) {
+    const cJSON *temp_ntc = cJSON_GetObjectItemCaseSensitive(root, "temp_ntc");
+    if (cJSON_IsObject(temp_ntc)) {
+        for (int i = 0; i < HW_TEMP_ROLE_COUNT; i++) {
+            const cJSON *v = cJSON_GetObjectItemCaseSensitive(
+                temp_ntc, temp_keys[i]);
+            if (cJSON_IsNumber(v)) cfg.temp_ntc[i] = (int8_t)v->valueint;
+        }
+    }
+    const cJSON *temp_ntc_backup =
+        cJSON_GetObjectItemCaseSensitive(root, "temp_ntc_backup");
+    if (cJSON_IsObject(temp_ntc_backup)) {
+        for (int i = 0; i < HW_TEMP_ROLE_COUNT; i++) {
+            const cJSON *v = cJSON_GetObjectItemCaseSensitive(
+                temp_ntc_backup, temp_keys[i]);
+            if (cJSON_IsNumber(v)) cfg.temp_ntc_backup[i] = (int8_t)v->valueint;
+        }
+    }
+    const cJSON *temp_src = cJSON_GetObjectItemCaseSensitive(root, "temp_src");
+    if (cJSON_IsObject(temp_src)) {
+        for (int i = 0; i < HW_TEMP_ROLE_COUNT; i++) {
+            const cJSON *v = cJSON_GetObjectItemCaseSensitive(
+                temp_src, temp_keys[i]);
+            if (cJSON_IsNumber(v) && v->valueint >= 0 &&
+                v->valueint <= HW_TEMP_SRC_NTC)
+                cfg.temp_src[i] = (uint8_t)v->valueint;
+        }
+    }
+
+    const cJSON *devices = cJSON_GetObjectItemCaseSensitive(root, "devices");    if (cJSON_IsObject(devices)) {
         for (int i = 0; i < HW_DEV_COUNT; i++) {
             const cJSON *v = cJSON_GetObjectItemCaseSensitive(
                 devices, hw_device_key((hw_device_t)i));
@@ -1060,13 +1089,40 @@ static esp_err_t h_hardware(httpd_req_t *r) {
         return send_err(r, "400 Bad Request",
                         "{\"error\":\"invalid sensor index or mask\"}");
 
-    char json[3072];
+    char json[4096];
     hw_profile_json(json, sizeof(json));
     return send_json(r, json);
 }
 
-static esp_err_t h_beer(httpd_req_t *r) {
-    if (r->method == HTTP_GET) {
+// GET /api/ntc: все 8 каналов NTC с напрямую прочитанными значениями.
+static esp_err_t h_ntc(httpd_req_t *r) {
+    if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
+
+    char json[1024];
+    int off = snprintf(json, sizeof(json),
+                       "{\"channels\":%d,\"devices\":%d,\"r25\":%.0f,\"beta\":%.0f,"
+                       "\"present\":[",
+                       NTC_CHANNELS, ntc_devices_present(),
+                       (double)NTC_R25, (double)NTC_BETA);
+    for (int i = 0; i < NTC_CHANNELS && off < (int)sizeof(json); i++) {
+        off += snprintf(json + off, sizeof(json) - (size_t)off, "%s%d",
+                        i ? "," : "", ntc_channel_ok(i) ? 1 : 0);
+    }
+    off += snprintf(json + off, sizeof(json) - (size_t)off, "],\"c\":[");
+    for (int i = 0; i < NTC_CHANNELS && off < (int)sizeof(json); i++) {
+        float t = ntc_read_c(i);
+        if (isnan(t))
+            off += snprintf(json + off, sizeof(json) - (size_t)off, "%snull",
+                            i ? "," : "");
+        else
+            off += snprintf(json + off, sizeof(json) - (size_t)off, "%s%.2f",
+                            i ? "," : "", (double)t);
+    }
+    snprintf(json + off, sizeof(json) - (size_t)off, "]}");
+    return send_json(r, json);
+}
+
+static esp_err_t h_beer(httpd_req_t *r) {    if (r->method == HTTP_GET) {
         if (api_check_read_auth(r) != ESP_OK)
             return api_reject_unauthorized(r);
     } else if (api_check_auth(r) != ESP_OK) {
@@ -3811,6 +3867,7 @@ void web_api_register(httpd_handle_t srv) {
 { .uri="/api/stepper",  .method=HTTP_POST, .handler=h_stepper },
 { .uri="/api/hardware", .method=HTTP_GET,  .handler=h_hardware },
 { .uri="/api/hardware", .method=HTTP_POST, .handler=h_hardware },
+{ .uri="/api/ntc",      .method=HTTP_GET,  .handler=h_ntc },
 { .uri="/api/beer",     .method=HTTP_GET,  .handler=h_beer },
 { .uri="/api/beer",     .method=HTTP_POST, .handler=h_beer },
         { .uri="/api/boost",   .method=HTTP_GET,  .handler=h_boost },

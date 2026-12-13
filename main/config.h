@@ -54,6 +54,8 @@
 // ============================================================
 #define I2C_ADDR_ADS1115    0x48
 #define I2C_ADDR_ADS1115_2  0x49
+#define I2C_ADDR_ADS1115_3  0x4A
+#define I2C_ADDR_ADS1115_4  0x4B
 #define I2C_ADDR_MCP4725    0x60
 #define I2C_ADDR_GROVE_SSR  0x11
 #define I2C_ADDR_PCA9685    0x40
@@ -314,6 +316,27 @@
 #define ZMPT_RMS_MIN_V              170.0f
 #define ZMPT_RMS_MAX_V              260.0f
 #define ZMPT_CALIB_DEFAULT          1.0f
+
+// ============================================================
+// NTC-термисторы: ADS1115 #3 (0x4A) и #4 (0x4B), 8 каналов
+// ============================================================
+// Делитель на канал: 3.3 В -- R_series -- узел (AINx) -- NTC -- GND.
+// ADS1115 питается от 3.3 В, PGA ±4.096 В: код 32768 = 4.096 В.
+// Каналы 0..3 — ADS1115 #3, 4..7 — ADS1115 #4.
+#define NTC_ENABLE                  1
+#define NTC_CHANNELS                8
+#define NTC_ADS_FIRST               I2C_ADDR_ADS1115_3
+#define NTC_R_SERIES                10000.0f   // верхний резистор делителя
+#define NTC_R25                     10000.0f   // сопротивление при 25 °C
+#define NTC_BETA                    3950.0f    // B25/85
+#define NTC_VREF                    3.3f       // питание делителя
+#define NTC_ADC_RANGE               4.096f     // PGA ±4.096 В
+#define NTC_TEMP_MIN_C              (-40.0f)
+#define NTC_TEMP_MAX_C              150.0f
+#define NTC_VALID_MIN_V             0.05f      // ниже — КЗ или перегрев
+#define NTC_VALID_MAX_V             (NTC_VREF - 0.05f)  // выше — обрыв NTC
+#define NTC_CACHE_MS                500        // кэш чтения канала
+#define NTC_SAMPLES                 3          // медиана выборок
 
 
 // Давление в колонне (кПа): из барометра, если он есть, иначе из ADS1115.

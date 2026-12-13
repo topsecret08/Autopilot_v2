@@ -11,6 +11,7 @@
 | `hal_1wire.c`, `hal_1wire.h` | Последние значения, обновляемые фоновой задачей. |
 | `hal_actuator_readback.c`, `hal_actuator_readback.h` | Исходный код C. |
 | `hal_adc.c`, `hal_adc.h` | Исходный код C. |
+| `ntc.c`, `ntc.h` | NTC-термисторы на ADS1115 #3/#4: делитель, Beta-уравнение, кэш и проверка обрыва. |
 | `hal_dac.c`, `hal_dac.h` | Исходный код C. |
 | `hal_display.h` | ESP_OK — экран готов. При ошибке дисплей не регистрируется в LVGL: |
 | `hal_ext_watchdog.c`, `hal_ext_watchdog.h` | Сторожевой таймер. |

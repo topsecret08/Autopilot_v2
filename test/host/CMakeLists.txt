@@ -17,6 +17,7 @@ target_include_directories(autopilot_host_tests PRIVATE
     "${MAIN_DIR}"
     "${MAIN_DIR}/control"
     "${MAIN_DIR}/core"
+    "${MAIN_DIR}/hal"
     "${MAIN_DIR}/web"
     "${MAIN_DIR}/ota"
     "${HMI_MAIN_DIR}"

@@ -2,6 +2,7 @@
 #include "hw_profile_rules.h"
 
 #include "hal/hal_1wire.h"
+#include "hal/ntc.h"
 #include "level/level_sensor.h"
 #include "control/ctrl_scale.h"
 #include "core/events.h"
@@ -9,6 +10,10 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "nvs.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+
+#include "config.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -56,19 +61,28 @@ static float redundancy_apply(hw_temp_role_t role, float backup_raw) {
 
 typedef float (*temp_read_fn_t)(int idx);
 
+static void ntc_trend_note(hw_temp_role_t role, float celsius);
+
 static float hw_temp_read_with_fallback(hw_temp_role_t role, temp_read_fn_t read_fn) {
     if (role >= HW_TEMP_ROLE_COUNT) return NAN;
-    int primary = s_cfg.temp[role];
-    int backup  = s_cfg.temp_backup[role];
+    hw_temp_src_t src = hw_temp_source(role);
+
+    int oidx = s_cfg.temp[role];
+    int obidx = s_cfg.temp_backup[role];
+    int nidx = s_cfg.temp_ntc[role];
+    int nbidx = s_cfg.temp_ntc_backup[role];
 
     float pval = NAN;
-    if (primary >= 0 && primary < hal_1wire_count()) {
-        pval = read_fn(primary);
-    }
-
     float bval_raw = NAN;
-    if (backup >= 0 && backup < hal_1wire_count()) {
-        bval_raw = read_fn(backup);
+    if (src == HW_TEMP_SRC_ONEWIRE) {
+        if (oidx >= 0 && oidx < hal_1wire_count()) pval = read_fn(oidx);
+        if (obidx >= 0 && obidx < hal_1wire_count()) bval_raw = read_fn(obidx);
+    } else if (src == HW_TEMP_SRC_NTC) {
+        if (nidx >= 0) pval = ntc_read_c(nidx);
+        if (nbidx >= 0) bval_raw = ntc_read_c(nbidx);
+        if (temp_reading_valid(pval)) ntc_trend_note(role, pval);
+    } else {
+        return NAN;
     }
 
     bool p_ok = temp_reading_valid(pval);
@@ -79,7 +93,7 @@ static float hw_temp_read_with_fallback(hw_temp_role_t role, temp_read_fn_t read
         if (s_red[role].using_backup) {
             s_red[role].using_backup = false;
             events_log(EVENT_WARNING, "Temp role %d: switched back to primary sensor %d",
-                       (int)role, primary);
+                       (int)role, src == HW_TEMP_SRC_NTC ? nidx : oidx);
         }
         return pval;
     }
@@ -93,11 +107,29 @@ static float hw_temp_read_with_fallback(hw_temp_role_t role, temp_read_fn_t read
             s_red[role].last_switch_us = esp_timer_get_time();
             events_log(EVENT_WARNING,
                        "Temp role %d: primary sensor %d failed, using backup %d (bias %.2f%s)",
-                       (int)role, primary, backup,
+                       (int)role, src == HW_TEMP_SRC_NTC ? nidx : oidx,
+                       src == HW_TEMP_SRC_NTC ? nbidx : obidx,
                        s_red[role].bias_valid ? s_red[role].bias : 0.0f,
                        s_red[role].bias_valid ? "" : ", no bias");
         }
         return corrected;
+    }
+
+    // Основной источник отказал: пробуем другой, если он тоже настроен.
+    if (src == HW_TEMP_SRC_ONEWIRE) {
+        float v = ntc_read_c(nidx);
+        if (temp_reading_valid(v)) return v;
+        v = ntc_read_c(nbidx);
+        if (temp_reading_valid(v)) return v;
+    } else {
+        if (oidx >= 0 && oidx < hal_1wire_count()) {
+            float v = read_fn(oidx);
+            if (temp_reading_valid(v)) return v;
+        }
+        if (obidx >= 0 && obidx < hal_1wire_count()) {
+            float v = read_fn(obidx);
+            if (temp_reading_valid(v)) return v;
+        }
     }
 
     return NAN;
@@ -128,11 +160,37 @@ static void defaults(hw_profile_t *p) {
     for (int i = 0; i < HW_TEMP_ROLE_COUNT; i++) {
         p->temp[i] = -1;
         p->temp_backup[i] = -1;
+        p->temp_ntc[i] = -1;
+        p->temp_ntc_backup[i] = -1;
+        p->temp_src[i] = HW_TEMP_SRC_NONE;
     }
     if (count > 0) p->temp[HW_TEMP_CUBE] = 0;
     if (count > 1) p->temp[HW_TEMP_COLUMN] = 1;
     if (count > 3) p->temp[HW_TEMP_JACKET] = 3;
     if (count > 4) p->temp[HW_TEMP_TANK] = 4;
+    for (int i = 0; i < HW_TEMP_ROLE_COUNT; i++) {
+        if (p->temp[i] >= 0) p->temp_src[i] = HW_TEMP_SRC_ONEWIRE;
+    }
+
+    // Нет DS18B20, но на шине есть ADS1115 #3/#4: роли берём из NTC.
+    if (count == 0 && ntc_devices_present() > 0) {
+        if (p->temp_src[HW_TEMP_CUBE] == HW_TEMP_SRC_NONE) {
+            p->temp_ntc[HW_TEMP_CUBE] = 0;
+            p->temp_src[HW_TEMP_CUBE] = HW_TEMP_SRC_NTC;
+        }
+        if (p->temp_src[HW_TEMP_COLUMN] == HW_TEMP_SRC_NONE) {
+            p->temp_ntc[HW_TEMP_COLUMN] = 1;
+            p->temp_src[HW_TEMP_COLUMN] = HW_TEMP_SRC_NTC;
+        }
+        if (p->temp_src[HW_TEMP_JACKET] == HW_TEMP_SRC_NONE) {
+            p->temp_ntc[HW_TEMP_JACKET] = 2;
+            p->temp_src[HW_TEMP_JACKET] = HW_TEMP_SRC_NTC;
+        }
+        if (p->temp_src[HW_TEMP_TANK] == HW_TEMP_SRC_NONE) {
+            p->temp_ntc[HW_TEMP_TANK] = 3;
+            p->temp_src[HW_TEMP_TANK] = HW_TEMP_SRC_NTC;
+        }
+    }
 
     p->devices = (1u << HW_DEV_REFLUX) |
                  (1u << HW_DEV_COOLING_PUMP) |
@@ -183,6 +241,19 @@ void hw_profile_init(void) {
             char bkey[4] = {'b', (char)('0' + i), 0, 0};
             if (nvs_get_u8(s_nvs, bkey, &u8) == ESP_OK)
                 s_cfg.temp_backup[i] = (u8 == 0xFF) ? -1 : (int8_t)u8;
+            char nkey[4] = {'n', (char)('0' + i), 0, 0};
+            if (nvs_get_u8(s_nvs, nkey, &u8) == ESP_OK)
+                s_cfg.temp_ntc[i] = (u8 == 0xFF) ? -1 : (int8_t)u8;
+            char qkey[4] = {'q', (char)('0' + i), 0, 0};
+            if (nvs_get_u8(s_nvs, qkey, &u8) == ESP_OK)
+                s_cfg.temp_ntc_backup[i] = (u8 == 0xFF) ? -1 : (int8_t)u8;
+            char skey[4] = {'s', (char)('0' + i), 0, 0};
+            if (nvs_get_u8(s_nvs, skey, &u8) == ESP_OK && u8 <= HW_TEMP_SRC_NTC)
+                s_cfg.temp_src[i] = u8;
+            else if (s_cfg.temp[i] >= 0)
+                s_cfg.temp_src[i] = HW_TEMP_SRC_ONEWIRE;
+            else if (s_cfg.temp_ntc[i] >= 0)
+                s_cfg.temp_src[i] = HW_TEMP_SRC_NTC;
         }
         if (nvs_get_u32(s_nvs, "dev", &mask) == ESP_OK) {
             uint8_t dev_ver = 0;
@@ -217,11 +288,22 @@ esp_err_t hw_profile_set(const hw_profile_t *in) {
 
     uint8_t count = (uint8_t)hal_1wire_count();
     for (int i = 0; i < HW_TEMP_ROLE_COUNT; i++) {
+        uint8_t src = in->temp_src[i];
+        if (src > HW_TEMP_SRC_NTC) return ESP_ERR_INVALID_ARG;
         int idx = in->temp[i];
         if (idx < -1 || idx >= count) return ESP_ERR_INVALID_ARG;
         int bidx = in->temp_backup[i];
         if (bidx < -1 || bidx >= count) return ESP_ERR_INVALID_ARG;
         if (idx >= 0 && bidx == idx) return ESP_ERR_INVALID_ARG;
+        int nidx = in->temp_ntc[i];
+        if (nidx < -1 || nidx >= NTC_CHANNELS) return ESP_ERR_INVALID_ARG;
+        int nbidx = in->temp_ntc_backup[i];
+        if (nbidx < -1 || nbidx >= NTC_CHANNELS) return ESP_ERR_INVALID_ARG;
+        if (nidx >= 0 && nbidx == nidx) return ESP_ERR_INVALID_ARG;
+        if (src == HW_TEMP_SRC_ONEWIRE && idx < 0 && bidx < 0)
+            return ESP_ERR_INVALID_ARG;
+        if (src == HW_TEMP_SRC_NTC && nidx < 0 && nbidx < 0)
+            return ESP_ERR_INVALID_ARG;
     }
     if (in->devices & ~((1u << HW_DEV_COUNT) - 1u))
         return ESP_ERR_INVALID_ARG;
@@ -243,6 +325,17 @@ esp_err_t hw_profile_set(const hw_profile_t *in) {
             uint8_t bvalue = (s_cfg.temp_backup[i] < 0) ? 0xFF
                                                         : (uint8_t)s_cfg.temp_backup[i];
             nvs_set_u8(s_nvs, bkey, bvalue);
+            char nkey[4] = {'n', (char)('0' + i), 0, 0};
+            uint8_t nvalue = (s_cfg.temp_ntc[i] < 0) ? 0xFF
+                                                     : (uint8_t)s_cfg.temp_ntc[i];
+            nvs_set_u8(s_nvs, nkey, nvalue);
+            char qkey[4] = {'q', (char)('0' + i), 0, 0};
+            uint8_t qvalue = (s_cfg.temp_ntc_backup[i] < 0)
+                                 ? 0xFF
+                                 : (uint8_t)s_cfg.temp_ntc_backup[i];
+            nvs_set_u8(s_nvs, qkey, qvalue);
+            char skey[4] = {'s', (char)('0' + i), 0, 0};
+            nvs_set_u8(s_nvs, skey, s_cfg.temp_src[i]);
         }
         nvs_set_u32(s_nvs, "dev", s_cfg.devices);
         nvs_commit(s_nvs);
@@ -266,8 +359,33 @@ int hw_temp_backup_index(hw_temp_role_t role) {
     return s_cfg.temp_backup[role];
 }
 
+int hw_temp_ntc_index(hw_temp_role_t role) {
+    if (role >= HW_TEMP_ROLE_COUNT) return -1;
+    return s_cfg.temp_ntc[role];
+}
+
+int hw_temp_ntc_backup_index(hw_temp_role_t role) {
+    if (role >= HW_TEMP_ROLE_COUNT) return -1;
+    return s_cfg.temp_ntc_backup[role];
+}
+
+hw_temp_src_t hw_temp_source(hw_temp_role_t role) {
+    if (role >= HW_TEMP_ROLE_COUNT) return HW_TEMP_SRC_NONE;
+    uint8_t src = s_cfg.temp_src[role];
+    if (src == HW_TEMP_SRC_ONEWIRE || src == HW_TEMP_SRC_NTC)
+        return (hw_temp_src_t)src;
+    if (s_cfg.temp[role] >= 0) return HW_TEMP_SRC_ONEWIRE;
+    if (s_cfg.temp_ntc[role] >= 0) return HW_TEMP_SRC_NTC;
+    return HW_TEMP_SRC_NONE;
+}
+
 bool hw_temp_is_redundant(hw_temp_role_t role) {
     if (role >= HW_TEMP_ROLE_COUNT) return false;
+    if (hw_temp_source(role) == HW_TEMP_SRC_NTC) {
+        int nidx = s_cfg.temp_ntc[role];
+        int nbidx = s_cfg.temp_ntc_backup[role];
+        return nidx >= 0 && nbidx >= 0;
+    }
     int pidx = s_cfg.temp[role];
     int bidx = s_cfg.temp_backup[role];
     return pidx >= 0 && pidx < hal_1wire_count() &&
@@ -276,6 +394,10 @@ bool hw_temp_is_redundant(hw_temp_role_t role) {
 
 bool hw_temp_available(hw_temp_role_t role) {
     if (role >= HW_TEMP_ROLE_COUNT) return false;
+    if (hw_temp_source(role) == HW_TEMP_SRC_NTC) {
+        return ntc_channel_ok(s_cfg.temp_ntc[role]) ||
+               ntc_channel_ok(s_cfg.temp_ntc_backup[role]);
+    }
     int pidx = s_cfg.temp[role];
     int bidx = s_cfg.temp_backup[role];
     int cnt = hal_1wire_count();
@@ -313,6 +435,8 @@ float hw_temp_read_compensated(hw_temp_role_t role, float pressure_hpa) {
 
 int hw_temp_active_index(hw_temp_role_t role) {
     if (role >= HW_TEMP_ROLE_COUNT) return -1;
+    // Для NTC индекс 1-Wire не существует: тренд считает сам драйвер роли.
+    if (hw_temp_source(role) == HW_TEMP_SRC_NTC) return -1;
     if (s_red[role].using_backup) {
         int bidx = s_cfg.temp_backup[role];
         if (bidx >= 0 && bidx < hal_1wire_count()) return bidx;
@@ -324,17 +448,69 @@ int hw_temp_active_index(hw_temp_role_t role) {
     return -1;
 }
 
+// Тренд для ролей на NTC: у ADS1115 нет готового slope, как у TempFilter.
+typedef struct {
+    float prev_c;
+    int64_t prev_us;
+    float slope_c_min;
+    bool valid;
+} ntc_trend_t;
+
+static ntc_trend_t s_ntc_trend[HW_TEMP_ROLE_COUNT];
+static portMUX_TYPE s_trend_mux = portMUX_INITIALIZER_UNLOCKED;
+
+static void ntc_trend_note(hw_temp_role_t role, float celsius) {
+    if (role >= HW_TEMP_ROLE_COUNT) return;
+    int64_t now = esp_timer_get_time();
+    taskENTER_CRITICAL(&s_trend_mux);
+    ntc_trend_t *t = &s_ntc_trend[role];
+    if (t->valid) {
+        int64_t dt = now - t->prev_us;
+        if (dt > 200000) {
+            float inst = (celsius - t->prev_c) / ((float)dt / 60000000.0f);
+            if (t->slope_c_min == 0.0f) t->slope_c_min = inst;
+            else t->slope_c_min = t->slope_c_min * 0.7f + inst * 0.3f;
+            t->prev_c = celsius;
+            t->prev_us = now;
+        }
+    } else {
+        t->prev_c = celsius;
+        t->prev_us = now;
+        t->valid = true;
+    }
+    taskEXIT_CRITICAL(&s_trend_mux);
+}
+
 bool hw_temp_rising(hw_temp_role_t role) {
+    if (role >= HW_TEMP_ROLE_COUNT) return false;
+    if (hw_temp_source(role) == HW_TEMP_SRC_NTC) {
+        bool rising = false;
+        taskENTER_CRITICAL(&s_trend_mux);
+        rising = s_ntc_trend[role].valid && s_ntc_trend[role].slope_c_min > 0.2f;
+        taskEXIT_CRITICAL(&s_trend_mux);
+        return rising;
+    }
     int idx = hw_temp_active_index(role);
     return idx >= 0 ? hal_1wire_rising(idx) : false;
 }
 
 float hw_temp_slope(hw_temp_role_t role) {
+    if (role >= HW_TEMP_ROLE_COUNT) return 0.0f;
+    if (hw_temp_source(role) == HW_TEMP_SRC_NTC) {
+        float slope = 0.0f;
+        taskENTER_CRITICAL(&s_trend_mux);
+        if (s_ntc_trend[role].valid) slope = s_ntc_trend[role].slope_c_min;
+        taskEXIT_CRITICAL(&s_trend_mux);
+        return slope;
+    }
     int idx = hw_temp_active_index(role);
     return idx >= 0 ? hal_1wire_slope(idx) : 0.0f;
 }
 
 int64_t hw_temp_last_update_us(hw_temp_role_t role) {
+    if (role >= HW_TEMP_ROLE_COUNT) return 0;
+    if (hw_temp_source(role) == HW_TEMP_SRC_NTC)
+        return ntc_last_update_us(s_cfg.temp_ntc[role]);
     int idx = hw_temp_active_index(role);
     return idx >= 0 ? hal_1wire_last_update_us(idx) : 0;
 }
@@ -353,9 +529,12 @@ void hw_profile_json(char *out, size_t cap) {
     };
 
     int off = snprintf(out, cap,
-        "{\"onewire_count\":%u,"
+        "{\"onewire_count\":%u,\"ntc_devices\":%d,\"ntc_online\":%d,"
+        "\"temp_src\":{\"cube\":%u,\"column\":%u,\"jacket\":%u,\"tank\":%u,\"tsa\":%u},"
         "\"temp\":{\"cube\":%d,\"column\":%d,\"jacket\":%d,\"tank\":%d,\"tsa\":%d},"
         "\"temp_backup\":{\"cube\":%d,\"column\":%d,\"jacket\":%d,\"tank\":%d,\"tsa\":%d},"
+        "\"temp_ntc\":{\"cube\":%d,\"column\":%d,\"jacket\":%d,\"tank\":%d,\"tsa\":%d},"
+        "\"temp_ntc_backup\":{\"cube\":%d,\"column\":%d,\"jacket\":%d,\"tank\":%d,\"tsa\":%d},"
         "\"temp_redundancy\":{"
         "\"cube\":{\"active\":\"%s\",\"bias\":%.3f,\"bias_valid\":%s},"
         "\"column\":{\"active\":\"%s\",\"bias\":%.3f,\"bias_valid\":%s},"
@@ -363,13 +542,24 @@ void hw_profile_json(char *out, size_t cap) {
         "\"tank\":{\"active\":\"%s\",\"bias\":%.3f,\"bias_valid\":%s},"
         "\"tsa\":{\"active\":\"%s\",\"bias\":%.3f,\"bias_valid\":%s}},"
         "\"devices\":{",
-        (unsigned)hal_1wire_count(),
+        (unsigned)hal_1wire_count(), ntc_devices_present(), ntc_online_channels(),
+        (unsigned)hw_temp_source(HW_TEMP_CUBE),
+        (unsigned)hw_temp_source(HW_TEMP_COLUMN),
+        (unsigned)hw_temp_source(HW_TEMP_JACKET),
+        (unsigned)hw_temp_source(HW_TEMP_TANK),
+        (unsigned)hw_temp_source(HW_TEMP_TSA),
         s_cfg.temp[HW_TEMP_CUBE], s_cfg.temp[HW_TEMP_COLUMN],
         s_cfg.temp[HW_TEMP_JACKET], s_cfg.temp[HW_TEMP_TANK],
         s_cfg.temp[HW_TEMP_TSA],
         s_cfg.temp_backup[HW_TEMP_CUBE], s_cfg.temp_backup[HW_TEMP_COLUMN],
         s_cfg.temp_backup[HW_TEMP_JACKET], s_cfg.temp_backup[HW_TEMP_TANK],
         s_cfg.temp_backup[HW_TEMP_TSA],
+        s_cfg.temp_ntc[HW_TEMP_CUBE], s_cfg.temp_ntc[HW_TEMP_COLUMN],
+        s_cfg.temp_ntc[HW_TEMP_JACKET], s_cfg.temp_ntc[HW_TEMP_TANK],
+        s_cfg.temp_ntc[HW_TEMP_TSA],
+        s_cfg.temp_ntc_backup[HW_TEMP_CUBE], s_cfg.temp_ntc_backup[HW_TEMP_COLUMN],
+        s_cfg.temp_ntc_backup[HW_TEMP_JACKET], s_cfg.temp_ntc_backup[HW_TEMP_TANK],
+        s_cfg.temp_ntc_backup[HW_TEMP_TSA],
         s_red[HW_TEMP_CUBE].using_backup ? "backup" : "primary",
         s_red[HW_TEMP_CUBE].bias_valid ? s_red[HW_TEMP_CUBE].bias : 0.0f,
         s_red[HW_TEMP_CUBE].bias_valid ? "true" : "false",

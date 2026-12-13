@@ -59,6 +59,7 @@
     { "/api/menu/toggle", HTTP_POST, "h_menu_toggle", ROUTE_POLICY_KEY, RL_BUCKET_API },
     { "/api/menu/toggles", HTTP_GET, "h_menu_toggles", ROUTE_POLICY_READ, RL_BUCKET_API },
     { "/api/mqtt", HTTP_POST, "h_mqtt", ROUTE_POLICY_KEY, RL_BUCKET_API },
+    { "/api/ntc", HTTP_GET, "h_ntc", ROUTE_POLICY_READ, RL_BUCKET_API },
     { "/api/ota", HTTP_GET, "h_ota_get", ROUTE_POLICY_READ, RL_BUCKET_OTA },
     { "/api/ota", HTTP_POST, "h_ota_post", ROUTE_POLICY_KEY, RL_BUCKET_OTA },
     { "/api/ota/confirm", HTTP_POST, "h_ota_confirm", ROUTE_POLICY_KEY, RL_BUCKET_OTA },

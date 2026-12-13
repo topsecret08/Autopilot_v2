@@ -1,6 +1,7 @@
 #include "auth_logic.h"
 #include "rate_logic.h"
 #include "route_match.h"
+#include "ntc.h"
 #include "ota_logic.h"
 #include "control_logic.h"
 #include "session_logic.h"
@@ -277,11 +278,36 @@ static void test_route_match(void) {
     CHECK(!route_uri_match("/api/events", NULL));
 }
 
+static void test_ntc_math(void) {
+    /* Делитель 10k/10k при 25 °C даёт половину питания. */
+    float v = NTC_VREF / 2.0f;
+    float r = ntc_ohms_from_voltage(v, NTC_VREF, NTC_R_SERIES);
+    CHECK(fabsf(r - NTC_R25) < 1.0f);
+
+    float t = ntc_beta_celsius(NTC_R25, NTC_R25, NTC_BETA);
+    CHECK(fabsf(t - 25.0f) < 0.1f);
+
+    /* Обрыв и короткое замыкание — не число. */
+    CHECK(isnan(ntc_ohms_from_voltage(0.0f, NTC_VREF, NTC_R_SERIES)));
+    CHECK(isnan(ntc_ohms_from_voltage(NTC_VREF, NTC_VREF, NTC_R_SERIES)));
+    CHECK(isnan(ntc_beta_celsius(NAN, NTC_R25, NTC_BETA)));
+
+    /* 100k — это примерно -19 °C для B=3950. */
+    float cold = ntc_beta_celsius(100000.0f, NTC_R25, NTC_BETA);
+    CHECK(cold < -15.0f && cold > -25.0f);
+
+    /* Полный путь напряжение -> температура. */
+    float via = ntc_voltage_to_celsius(NTC_VREF / 2.0f, NTC_VREF,
+                                       NTC_R_SERIES, NTC_R25, NTC_BETA);
+    CHECK(fabsf(via - 25.0f) < 0.2f);
+}
+
 int test_logic_extra(void) {
     failures = 0;
     test_auth();
     test_rate();
     test_route_match();
+    test_ntc_math();
     test_ota_logic();
     test_control_logic();
     test_session_logic();

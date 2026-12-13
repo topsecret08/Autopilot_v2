@@ -20,6 +20,13 @@ typedef enum {
     HW_TEMP_ROLE_COUNT
 } hw_temp_role_t;
 
+// Источник температуры роли. NONE — роль не назначена.
+typedef enum {
+    HW_TEMP_SRC_NONE = 0,
+    HW_TEMP_SRC_ONEWIRE,
+    HW_TEMP_SRC_NTC,
+} hw_temp_src_t;
+
 typedef enum {
     HW_DEV_PRESSURE = 0,
     HW_DEV_VACUUM,
@@ -42,6 +49,9 @@ typedef enum {
 typedef struct {
     int8_t   temp[HW_TEMP_ROLE_COUNT];         // index 1-Wire or -1
     int8_t   temp_backup[HW_TEMP_ROLE_COUNT];  // backup 1-Wire index or -1
+    int8_t   temp_ntc[HW_TEMP_ROLE_COUNT];     // канал NTC 0..7 или -1
+    int8_t   temp_ntc_backup[HW_TEMP_ROLE_COUNT];  // резервный канал NTC
+    uint8_t  temp_src[HW_TEMP_ROLE_COUNT];     // hw_temp_src_t
     uint32_t devices;                          // bitmask HW_DEV_*
 } hw_profile_t;
 
@@ -61,6 +71,9 @@ esp_err_t hw_profile_set(const hw_profile_t *in);
 bool hw_has_device(hw_device_t dev);
 int  hw_temp_index(hw_temp_role_t role);
 int  hw_temp_backup_index(hw_temp_role_t role);
+int  hw_temp_ntc_index(hw_temp_role_t role);
+int  hw_temp_ntc_backup_index(hw_temp_role_t role);
+hw_temp_src_t hw_temp_source(hw_temp_role_t role);
 bool hw_temp_available(hw_temp_role_t role);
 bool hw_temp_is_redundant(hw_temp_role_t role);
 float hw_temp_read(hw_temp_role_t role);              // NAN, если роль не подключена; с fallback+коррекцией
