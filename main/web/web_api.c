@@ -1467,6 +1467,12 @@ static esp_err_t h_ota_post(httpd_req_t *r) {
         ota_guard_set_web_running(false);
         return send_err(r, "400 Bad Request", "{\"error\":\"empty image\"}");
     }
+    if ((size_t)r->content_len > p->size) {
+        ota_guard_set_web_running(false);
+        events_log(EVENT_WARNING, "Web OTA: образ больше раздела (%u > %u)",
+                   (unsigned)r->content_len, (unsigned)p->size);
+        return send_err(r, "413 Payload Too Large", "{\"error\":\"image too large\"}");
+    }
 
     esp_ota_handle_t h = 0;
     esp_err_t err = esp_ota_begin(p, OTA_SIZE_UNKNOWN, &h);
@@ -1478,7 +1484,7 @@ static esp_err_t h_ota_post(httpd_req_t *r) {
 
     char buf[1024];
     int n;
-    int remaining = r->content_len;
+    size_t remaining = (size_t)r->content_len;
     int64_t deadline = esp_timer_get_time() +
                        (int64_t)OTA_WEB_TIMEOUT_MS * 1000LL;
     while (remaining > 0) {
@@ -1506,7 +1512,7 @@ static esp_err_t h_ota_post(httpd_req_t *r) {
             events_log(EVENT_ERROR, "Web OTA write failed: %s", esp_err_to_name(err));
             return send_err(r, "500 Internal Server Error", "{\"error\":\"write\"}");
         }
-        remaining -= n;
+        remaining -= (size_t)n;
         WD_FEED("web");
     }
 

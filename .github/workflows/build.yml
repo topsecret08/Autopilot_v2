@@ -94,6 +94,9 @@ jobs:
       - name: No control characters in text files
         run: python tools/check_docs_text.py
 
+      - name: Generated Android assets are up to date
+        run: python tools/gen_android_assets.py --check
+
       - name: Generated design tokens are up to date
         run: python tools/gen_design_tokens.py --check
 

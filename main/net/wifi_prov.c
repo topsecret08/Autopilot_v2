@@ -216,6 +216,28 @@ static bool credentials_stored(void) {
     return provisioned;
 }
 
+// SoftAP обязан быть закрыт паролем PoP ещё до старта Wi-Fi: между
+// esp_wifi_start() и wifi_prov_mgr_start_provisioning() AP иначе вещает
+// открытым с дефолтным SSID драйвера.
+static void apply_prov_ap_config(void) {
+    wifi_config_t ap = {0};
+    strlcpy((char *)ap.ap.ssid, PROV_AP_SSID, sizeof(ap.ap.ssid));
+    ap.ap.ssid_len = strlen(PROV_AP_SSID);
+    ap.ap.max_connection = 2;
+    ap.ap.pmf_cfg.required = false;
+#if PROV_POP_SECRET
+    strlcpy((char *)ap.ap.password, PROV_POP_TEXT, sizeof(ap.ap.password));
+    ap.ap.authmode = (strlen(PROV_POP_TEXT) >= 8) ? WIFI_AUTH_WPA2_PSK
+                                                  : WIFI_AUTH_OPEN;
+#else
+    ap.ap.authmode = WIFI_AUTH_OPEN;
+#endif
+    esp_err_t err = esp_wifi_set_config(WIFI_IF_AP, &ap);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "AP config failed: %s", esp_err_to_name(err));
+    }
+}
+
 static esp_err_t start_provisioning(void) {
     if (!s_prov_ready) return ESP_ERR_INVALID_STATE;
     if (s_prov_running) return ESP_OK;
@@ -230,6 +252,7 @@ static esp_err_t start_provisioning(void) {
         s_ap_netif_ready = true;
     }
     esp_wifi_set_mode(WIFI_MODE_APSTA);
+    apply_prov_ap_config();
     esp_wifi_start();   /* ESP_ERR_INVALID_STATE, если уже запущен — норма */
 
     s_prov_running = true;
@@ -392,6 +415,7 @@ esp_err_t wifi_prov_init(void) {
             }
         }
         esp_wifi_set_mode(WIFI_MODE_APSTA);
+        apply_prov_ap_config();
         esp_wifi_start();
         set_state(WIFI_STATE_PROVISIONING);
         s_need_prov = true;

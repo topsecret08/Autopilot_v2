@@ -41,6 +41,7 @@ class TestVersions(unittest.TestCase):
             "CONFIG_H": "main/config.h",
             "META_PY": "tools/gen_release_metadata.py",
             "BUILD_YML": ".github/workflows/build.yml",
+            "GRADLE_KTS": "android/app/build.gradle.kts",
         }
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
