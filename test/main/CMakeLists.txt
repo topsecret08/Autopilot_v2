@@ -66,6 +66,7 @@ idf_component_register(
         "${PROD_DIR}/core/loop_verify.c"
         "${PROD_DIR}/core/stepper_proto.c"
         "${PROD_DIR}/core/hw_profile_rules.c"
+        "${PROD_DIR}/hal/sensor_trim.c"
         "${PROD_DIR}/hal/hal_actuator_readback.c"
         "${PROD_DIR}/hal/hal_safety_relay.c"
         "${PROD_DIR}/hal/sensor_trust.c"
