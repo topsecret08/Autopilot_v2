@@ -13,6 +13,7 @@
 | `autopilot_cli.py` | Autopilot CLI и минимальный конфигуратор. |
 | `bootstrap.ps1`, `bootstrap.sh` | Сборка Autopilot V0.5 alfa в PowerShell. |
 | `check_build_size.py` | Бюджет сборки: flash и внутренняя RAM. |
+| `check_docs_text.py` | Управляющие символы и битый UTF-8 в текстовых файлах. |
 | `check_no_ios.py` | Блокировка нативного iOS-порта. |
 | `collect_licenses.py` | Собирает тексты лицензий компонентов, которые входят в Autopilot.exe. |
 | `cppcheck-suppressions.txt` | cppcheck: только подтверждённые ложные срабатывания. |
