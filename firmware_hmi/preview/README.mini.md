@@ -7,15 +7,15 @@
 
 | Файл | Назначение |
 |---|---|
-| `hmi_modes.html` | {box-sizing:border-box} |
-| `hmi_more.html` | {box-sizing:border-box} |
-| `hmi_preview.html` | {box-sizing:border-box} |
-| `hybrid_preview.html`, `hybrid_preview.png` | {box-sizing:border-box} |
-| `screen1_rectification.png` | =<{ ^}33Oզ}1 |
-| `screen2_main_menu.png` | =<{ ^}33Oզ}1 |
-| `screen3_preparation.png` | =<{ ^}33Oզ}1 |
-| `screen4_diagnostics.png` | =<{ ^}33Oզ}1 |
-| `screen5_system.png` | =<{ ^}33Oզ}1 |
+| `hmi_modes.html` | HTML-превью экрана режимов.
+| `hmi_more.html` | HTML-превью дополнительного экрана.
+| `hmi_preview.html` | HTML-превью основного экрана.
+| `hybrid_preview.html`, `hybrid_preview.png` | Гибридное превью панели, HTML и PNG.
+| `screen1_rectification.png` | Снимок экрана панели, PNG.
+| `screen2_main_menu.png` | Снимок экрана панели, PNG.
+| `screen3_preparation.png` | Снимок экрана панели, PNG.
+| `screen4_diagnostics.png` | Снимок экрана панели, PNG.
+| `screen5_system.png` | Снимок экрана панели, PNG.
 
 ## Подпапки
 

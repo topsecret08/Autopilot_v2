@@ -18,7 +18,7 @@
 | `finglai_ssvr.md` | Finglai SSVR: PWM → аналог 0–5 В → CONT/COM |
 | `pcb_layout.png` | Изображение PNG. |
 | `pinout.md` | Распиновка Autopilot (ESP32-S3) |
-| `wiring_diagram.png`, `wiring_diagram.svg` | v/ |
+| `wiring_diagram.png`, `wiring_diagram.svg` | Схема подключения в PNG и SVG.
 
 ## Подпапки
 

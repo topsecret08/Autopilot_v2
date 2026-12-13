@@ -17,7 +17,7 @@ Use GitHub private vulnerability reporting:
 **Security → Advisories → Report a vulnerability** in this repository.
 
 Include:
-- affected version/commit and build (uild-info.json if available);
+- affected version/commit and build (`build-info.json` if available);
 - steps to reproduce;
 - impact (remote/local, auth required, physical access required);
 - logs without API keys, tokens, passwords or private keys.
@@ -36,10 +36,10 @@ they bypass an intended security boundary.
 ## Secrets
 
 - Never commit API keys, OTA private keys, Android keystores or passwords.
-- 	ools/keys/ota_sign_public.pem is public by design; the private key lives
+- `tools/keys/ota_sign_public.pem` is public by design; the private key lives
   only in the OTA_SIGNING_KEY GitHub Actions secret.
-- Pull requests touching .github/, 	ools/keys/, ota/, pi_auth,
-  estop_logic or safety_gate need maintainer review.
+- Pull requests touching `.github/`, `tools/keys/`, `ota/`, `api_auth`,
+  `estop_logic` or `safety_gate` need maintainer review.
 
 ## Safety
 
