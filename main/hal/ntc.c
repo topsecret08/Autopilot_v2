@@ -2,6 +2,7 @@
 
 #include "hal_adc.h"
 #include "esp_timer.h"
+#include "nvs.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 
@@ -46,13 +47,24 @@ static float median3(float a, float b, float c) {
 }
 
 void ntc_init(void) {
+    nvs_handle_t nvs;
+    bool have_nvs = (nvs_open("ntc", NVS_READWRITE, &nvs) == ESP_OK);
     for (int i = 0; i < NTC_CHANNELS; i++) {
         s_ch[i].celsius = NAN;
         s_ch[i].ts_us = 0;
         s_ch[i].valid = false;
         s_ch[i].r25 = NTC_R25;
         s_ch[i].beta = NTC_BETA;
+        if (!have_nvs) continue;
+        char rkey[4] = {'r', (char)('0' + i), 0, 0};
+        char bkey[4] = {'b', (char)('0' + i), 0, 0};
+        uint32_t r25 = 0, beta = 0;
+        if (nvs_get_u32(nvs, rkey, &r25) == ESP_OK && r25 > 0)
+            s_ch[i].r25 = (float)r25;
+        if (nvs_get_u32(nvs, bkey, &beta) == ESP_OK && beta > 1)
+            s_ch[i].beta = (float)beta;
     }
+    if (have_nvs) nvs_close(nvs);
 }
 
 bool ntc_read(int channel, float *celsius) {
@@ -149,6 +161,29 @@ void ntc_set_calib(int channel, float r25, float beta) {
     ch->beta = beta;
     ch->valid = false;
     ntc_unlock(ch);
+
+    nvs_handle_t nvs;
+    if (nvs_open("ntc", NVS_READWRITE, &nvs) == ESP_OK) {
+        char rkey[4] = {'r', (char)('0' + channel), 0, 0};
+        char bkey[4] = {'b', (char)('0' + channel), 0, 0};
+        nvs_set_u32(nvs, rkey, (uint32_t)(r25 + 0.5f));
+        nvs_set_u32(nvs, bkey, (uint32_t)(beta + 0.5f));
+        nvs_commit(nvs);
+        nvs_close(nvs);
+    }
+}
+
+void ntc_get_calib(int channel, float *r25, float *beta) {
+    if (channel < 0 || channel >= NTC_CHANNELS) {
+        if (r25) *r25 = NAN;
+        if (beta) *beta = NAN;
+        return;
+    }
+    ntc_ch_t *ch = &s_ch[channel];
+    ntc_lock(ch);
+    if (r25) *r25 = ch->r25;
+    if (beta) *beta = ch->beta;
+    ntc_unlock(ch);
 }
 
 #else  // !NTC_ENABLE
@@ -166,6 +201,11 @@ int ntc_online_channels(void) { return 0; }
 int ntc_devices_present(void) { return 0; }
 void ntc_set_calib(int channel, float r25, float beta) {
     (void)channel; (void)r25; (void)beta;
+}
+void ntc_get_calib(int channel, float *r25, float *beta) {
+    (void)channel;
+    if (r25) *r25 = NAN;
+    if (beta) *beta = NAN;
 }
 
 #endif

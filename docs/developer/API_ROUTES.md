@@ -2,7 +2,7 @@
 
 Сгенерировано `tools/gen_api_docs.py` из таблиц маршрутов `main/web/web_api.c`, `main/web/web_push.c` и `firmware_hmi_project/main/hmi_data_service.c`.
 
-Всего маршрутов: 141.
+Всего маршрутов: 143.
 
 ## HTTP API контроллера
 
@@ -62,6 +62,8 @@
 | `GET` | `/api/menu/toggles` | `h_menu_toggles` | ключ |
 | `POST` | `/api/mqtt` | `h_mqtt` | ключ |
 | `GET` | `/api/ntc` | `h_ntc` | ключ |
+| `GET` | `/api/ntc/calib` | `h_ntc_calib` | ключ |
+| `POST` | `/api/ntc/calib` | `h_ntc_calib` | ключ |
 | `GET` | `/api/ota` | `h_ota_get` | ключ |
 | `POST` | `/api/ota` | `h_ota_post` | ключ |
 | `POST` | `/api/ota/confirm` | `h_ota_confirm` | ключ |

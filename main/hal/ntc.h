@@ -46,3 +46,4 @@ int ntc_devices_present(void);          // 0..2 микросхемы на шин
 
 // Калибровка на канал: R25 и B. Без вызова используются значения из config.h.
 void ntc_set_calib(int channel, float r25, float beta);
+void ntc_get_calib(int channel, float *r25, float *beta);

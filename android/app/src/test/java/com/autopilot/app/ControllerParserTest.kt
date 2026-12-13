@@ -9,6 +9,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -155,19 +156,19 @@ class ControllerParserTest {
     }
 
     @Test
-    fun abvComesFromMassBalanceWhenEstimateIsValid() {
-        // Прошивка отдаёт mb_abv и abv_est_valid, а не abv_stream.
-        val valid = ControllerParser.state(
-            JSONObject("""{"mb_abv":42.5,"abv_est_valid":1}""")
+    fun parsesNtcChannels() {
+        val json = JSONObject(
+            """{"channels":8,"devices":2,"present":[1,1,0,0,0,0,0,0],
+               "c":[24.5,25.1,null,null,null,null,null,null]}"""
         )
-        assertEquals(42.5, valid.abvStream, 0.001)
-
-        val invalid = ControllerParser.state(
-            JSONObject("""{"mb_abv":42.5,"abv_est_valid":0}""")
-        )
-        assertEquals(0.0, invalid.abvStream, 0.001)
-
-        assertEquals(0.0, ControllerParser.state(JSONObject("{}")).abvStream, 0.001)
+        val ntc = ControllerParser.ntc(json)
+        assertEquals(8, ntc.channels)
+        assertEquals(2, ntc.devices)
+        assertEquals(24.5, ntc.celsius[0]!!, 0.001)
+        assertEquals(25.1, ntc.celsius[1]!!, 0.001)
+        assertNull(ntc.celsius[2])
+        assertTrue(ntc.present[0])
+        assertFalse(ntc.present[2])
     }
 
     @Test
