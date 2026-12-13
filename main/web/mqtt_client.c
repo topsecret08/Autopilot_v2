@@ -26,6 +26,7 @@ typedef struct {
     char uri[128];
     char user[64];
     char pass[64];
+    char token[48];
 } mqtt_cfg_t;
 
 static mqtt_cfg_t s_cfg;
@@ -34,9 +35,29 @@ static bool s_connected = false;
 static bool s_started = false;
 static nvs_handle_t s_nvs;
 
+// Топики зависят от токена: с токеном команды идут в приватный
+// /autopilot/<token>/cmd, без него — в общий /autopilot/cmd (легаси).
+static char s_topic_cmd[96] = MQTT_TOPIC_CMD;
+static char s_topic_state[96] = MQTT_TOPIC_STATE;
+
+static void mqtt_build_topics(void) {
+    if (s_cfg.token[0]) {
+        snprintf(s_topic_cmd, sizeof(s_topic_cmd), "/autopilot/%s/cmd",
+                 s_cfg.token);
+        snprintf(s_topic_state, sizeof(s_topic_state), "/autopilot/%s/state",
+                 s_cfg.token);
+    } else {
+        snprintf(s_topic_cmd, sizeof(s_topic_cmd), "%s", MQTT_TOPIC_CMD);
+        snprintf(s_topic_state, sizeof(s_topic_state), "%s", MQTT_TOPIC_STATE);
+    }
+}
+
 static void mqtt_load_cfg(void) {
     memset(&s_cfg, 0, sizeof(s_cfg));
-    if (nvs_open("mqtt", NVS_READWRITE, &s_nvs) != ESP_OK) return;
+    if (nvs_open("mqtt", NVS_READWRITE, &s_nvs) != ESP_OK) {
+        mqtt_build_topics();
+        return;
+    }
 
     size_t sz = sizeof(s_cfg.uri);
     if (nvs_get_str(s_nvs, "uri", s_cfg.uri, &sz) != ESP_OK) s_cfg.uri[0] = '\0';
@@ -44,11 +65,14 @@ static void mqtt_load_cfg(void) {
     if (nvs_get_str(s_nvs, "user", s_cfg.user, &sz) != ESP_OK) s_cfg.user[0] = '\0';
     sz = sizeof(s_cfg.pass);
     if (nvs_get_str(s_nvs, "pass", s_cfg.pass, &sz) != ESP_OK) s_cfg.pass[0] = '\0';
+    sz = sizeof(s_cfg.token);
+    if (nvs_get_str(s_nvs, "mtok", s_cfg.token, &sz) != ESP_OK) s_cfg.token[0] = '\0';
+    mqtt_build_topics();
 }
 
 static void mqtt_publish_json(const char *json) {
     if (!s_connected || !s_client) return;
-    esp_mqtt_client_publish(s_client, MQTT_TOPIC_STATE, json, 0, 0, 1);
+    esp_mqtt_client_publish(s_client, s_topic_state, json, 0, 0, 1);
 }
 
 static void mqtt_handle_cmd(const char *data, int len) {
@@ -109,7 +133,14 @@ static void mqtt_event_handler(void *arg, esp_event_base_t base,
         s_connected = true;
         ESP_LOGI(TAG, "Connected to %s", s_cfg.uri);
         events_log(EVENT_INFO, "MQTT connected");
-        esp_mqtt_client_subscribe(e->client, MQTT_TOPIC_CMD, 0);
+        if (!s_cfg.token[0]) {
+            ESP_LOGW(TAG, "cmd topic %s is shared; set mqtt token",
+                     s_topic_cmd);
+            events_log(EVENT_WARNING,
+                       "MQTT cmd topic is shared; set a token for a private "
+                       "topic");
+        }
+        esp_mqtt_client_subscribe(e->client, s_topic_cmd, 0);
         mqtt_publish_state();
         break;
 
@@ -119,8 +150,8 @@ static void mqtt_event_handler(void *arg, esp_event_base_t base,
         break;
 
     case MQTT_EVENT_DATA:
-        if (e->topic_len > 0 &&
-            strncmp(e->topic, MQTT_TOPIC_CMD, (size_t)e->topic_len) == 0) {
+        if (e->topic_len > 0 && strlen(s_topic_cmd) == (size_t)e->topic_len &&
+            strncmp(e->topic, s_topic_cmd, (size_t)e->topic_len) == 0) {
             mqtt_handle_cmd(e->data, e->data_len);
         }
         break;
@@ -189,7 +220,8 @@ void mqtt_init(void) {
     }
 }
 
-void mqtt_set_config(const char *uri, const char *user, const char *pass) {
+void mqtt_set_config(const char *uri, const char *user, const char *pass,
+                     const char *token) {
     mqtt_stop_client();
 
     if (uri) {
@@ -204,11 +236,17 @@ void mqtt_set_config(const char *uri, const char *user, const char *pass) {
         strncpy(s_cfg.pass, pass, sizeof(s_cfg.pass) - 1);
         s_cfg.pass[sizeof(s_cfg.pass) - 1] = '\0';
     }
+    if (token) {
+        strncpy(s_cfg.token, token, sizeof(s_cfg.token) - 1);
+        s_cfg.token[sizeof(s_cfg.token) - 1] = '\0';
+    }
+    mqtt_build_topics();
 
     if (nvs_open("mqtt", NVS_READWRITE, &s_nvs) == ESP_OK) {
         nvs_set_str(s_nvs, "uri", s_cfg.uri);
         nvs_set_str(s_nvs, "user", s_cfg.user);
         nvs_set_str(s_nvs, "pass", s_cfg.pass);
+        nvs_set_str(s_nvs, "mtok", s_cfg.token);
         nvs_commit(s_nvs);
     }
 

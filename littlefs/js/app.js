@@ -40,7 +40,7 @@ const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
 const STORAGE_KEY = 'autopilot.apiKey';
-const APP_VERSION = 'V1.0.1';
+const APP_VERSION = 'V2.3.3';
 
 const STAGE_NAMES = [
   'Ожидание', 'Нагрев', 'Стабилизация', 'Головы', 'Тело',
