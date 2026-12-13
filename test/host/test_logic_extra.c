@@ -1,5 +1,6 @@
 #include "auth_logic.h"
 #include "rate_logic.h"
+#include "route_match.h"
 #include "ota_logic.h"
 #include "control_logic.h"
 #include "session_logic.h"
@@ -257,10 +258,30 @@ static void test_hmi_data_caps(void) {
     CHECK(strcmp(js, "{\"probed\":false}") == 0);
 }
 
+static void test_route_match(void) {
+    /* esp_http_server кладёт query в req->uri: путь сравниваем до '?'. */
+    CHECK(route_uri_match("/api/events", "/api/events"));
+    CHECK(route_uri_match("/api/events", "/api/events?limit=50"));
+    CHECK(route_uri_match("/api/history/processes",
+                          "/api/history/processes?since=100&limit=20"));
+    CHECK(route_uri_match("/api/health", "/api/health?"));
+
+    /* query не должен расширять совпадение пути */
+    CHECK(!route_uri_match("/api/events", "/api/events2?limit=5"));
+    CHECK(!route_uri_match("/api/events", "/api/events/extra"));
+    CHECK(!route_uri_match("/api/events", "/api/event?limit=5"));
+    CHECK(!route_uri_match("/api/events", "/api/eventsx"));
+
+    /* защита от NULL */
+    CHECK(!route_uri_match(NULL, "/api/events"));
+    CHECK(!route_uri_match("/api/events", NULL));
+}
+
 int test_logic_extra(void) {
     failures = 0;
     test_auth();
     test_rate();
+    test_route_match();
     test_ota_logic();
     test_control_logic();
     test_session_logic();

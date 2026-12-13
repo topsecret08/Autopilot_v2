@@ -487,6 +487,24 @@ static esp_err_t h_pause(httpd_req_t *r) {
     return send_json(r, "{\"status\":\"ok\"}");
 }
 
+// Снять паузу, не перезапуская процесс. Android-клиент зовёт этот маршрут
+// кнопкой «продолжить»; идемпотентен, когда процесс уже идёт.
+static esp_err_t h_resume(httpd_req_t *r) {
+    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
+    state_lock();
+    process_state_t *s = state_get();
+    if (!s->is_running) {
+        state_unlock();
+        httpd_resp_send_err(r, HTTPD_400_BAD_REQUEST, "{\"error\":\"not running\"}");
+        return ESP_FAIL;
+    }
+    bool was_paused = s->is_paused;
+    s->is_paused = false;
+    state_unlock();
+    if (was_paused) events_log(EVENT_INFO, "Web: resume");
+    return send_json(r, "{\"status\":\"ok\"}");
+}
+
 static esp_err_t h_power(httpd_req_t *r) {
     if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
@@ -3776,6 +3794,7 @@ void web_api_register(httpd_handle_t srv) {
         { .uri="/api/start",    .method=HTTP_POST, .handler=h_start },
         { .uri="/api/stop",     .method=HTTP_POST, .handler=h_stop },
         { .uri="/api/pause",    .method=HTTP_POST, .handler=h_pause },
+        { .uri="/api/resume",   .method=HTTP_POST, .handler=h_resume },
         { .uri="/api/power",    .method=HTTP_POST, .handler=h_power },
         { .uri="/api/safety",   .method=HTTP_POST, .handler=h_safety },
 { .uri="/api/safety",   .method=HTTP_GET,  .handler=h_safety },

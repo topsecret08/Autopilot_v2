@@ -2,7 +2,7 @@
 
 Сгенерировано `tools/gen_api_docs.py` из таблиц маршрутов `main/web/web_api.c`, `main/web/web_push.c` и `firmware_hmi_project/main/hmi_data_service.c`.
 
-Всего маршрутов: 139.
+Всего маршрутов: 140.
 
 ## HTTP API контроллера
 
@@ -85,6 +85,7 @@
 | `GET` | `/api/recipes` | `h_recipes_list` | ключ |
 | `GET` | `/api/remote` | `h_remote` | ключ |
 | `POST` | `/api/remote` | `h_remote` | ключ |
+| `POST` | `/api/resume` | `h_resume` | ключ |
 | `GET` | `/api/run/report` | `h_run_report` | ключ |
 | `GET` | `/api/safety` | `h_safety` | ключ |
 | `POST` | `/api/safety` | `h_safety` | ключ |

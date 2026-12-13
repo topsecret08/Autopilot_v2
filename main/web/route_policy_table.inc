@@ -83,6 +83,7 @@
     { "/api/recipes", HTTP_GET, "h_recipes_list", ROUTE_POLICY_READ, RL_BUCKET_API },
     { "/api/remote", HTTP_GET, "h_remote", ROUTE_POLICY_KEY, RL_BUCKET_API },
     { "/api/remote", HTTP_POST, "h_remote", ROUTE_POLICY_KEY, RL_BUCKET_API },
+    { "/api/resume", HTTP_POST, "h_resume", ROUTE_POLICY_KEY, RL_BUCKET_API },
     { "/api/run/report", HTTP_GET, "h_run_report", ROUTE_POLICY_READ, RL_BUCKET_API },
     { "/api/safety", HTTP_GET, "h_safety", ROUTE_POLICY_KEY, RL_BUCKET_API },
     { "/api/safety", HTTP_POST, "h_safety", ROUTE_POLICY_KEY, RL_BUCKET_API },

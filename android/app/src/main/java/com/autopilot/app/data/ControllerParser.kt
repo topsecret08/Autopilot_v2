@@ -19,7 +19,7 @@ object ControllerParser {
         tails = json.optDouble("tails", 0.0),
         mode = json.optString("mode", ""),
         elapsedSec = json.optInt("elapsed", 0),
-        abvStream = json.optDouble("abv_stream", 0.0),
+        abvStream = if (json.optInt("abv_est_valid", 0) != 0) json.optDouble("mb_abv", 0.0) else 0.0,
         boostActive = json.optInt("boost_active", 0) != 0,
         boostPower = json.optDouble("boost_power", 0.0),
         boostStopCube = json.optDouble("boost_stop_cube", 0.0),
