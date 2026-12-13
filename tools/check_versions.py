@@ -31,6 +31,8 @@ CONFIG_H = ROOT / "main" / "config.h"
 META_PY = ROOT / "tools" / "gen_release_metadata.py"
 BUILD_YML = ROOT / ".github" / "workflows" / "build.yml"
 GRADLE_KTS = ROOT / "android" / "app" / "build.gradle.kts"
+PWA_MANIFEST = ROOT / "littlefs" / "manifest.json"
+PWA_APP_JS = ROOT / "littlefs" / "js" / "app.js"
 
 
 def check() -> list[str]:
@@ -98,6 +100,23 @@ def check() -> list[str]:
     version_code = re.search(r"versionCode\s*=\s*(\d+)", gradle)
     if not version_code or int(version_code.group(1)) < 1:
         errors.append("android/app/build.gradle.kts: versionCode must be >= 1")
+
+    # PWA едет вместе с прошивкой: её версия и манифест не должны отставать.
+    try:
+        manifest = json.loads(PWA_MANIFEST.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        errors.append(f"littlefs/manifest.json: {exc}")
+    else:
+        pwa_version = manifest.get("version")
+        if pwa_version != expected_app:
+            errors.append(
+                f"littlefs/manifest.json version {pwa_version} != {expected_app}")
+
+    app_js = PWA_APP_JS.read_text(encoding="utf-8")
+    pwa_app = re.search(r"APP_VERSION\s*=\s*'([^']+)'", app_js)
+    if not pwa_app or pwa_app.group(1) != ctrl["version"]:
+        errors.append(
+            "littlefs/js/app.js APP_VERSION != VERSION.json controller.version")
 
     return errors
 

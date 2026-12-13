@@ -399,8 +399,36 @@ static esp_err_t h_https_redirect(httpd_req_t *r) {
     char *colon = strchr(host, ':');
     if (colon && strchr(colon + 1, ':') == NULL) *colon = '\0';
 
-    char url[192];
-    snprintf(url, sizeof(url), "https://%s%s", host, r->uri);
+    // Host приходит от клиента: без фильтра он превращает 301 в открытый
+    // редирект на чужой домен. Разрешаем только буквы, цифры, точку и дефис.
+    bool host_ok = host[0] != '\0';
+    for (const char *c = host; *c; c++) {
+        if (!((*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z') ||
+              (*c >= '0' && *c <= '9') || *c == '.' || *c == '-')) {
+            host_ok = false;
+            break;
+        }
+    }
+    if (!host_ok) snprintf(host, sizeof(host), "%s", WEB_CERT_CN);
+
+    // Собираем Location без snprintf: gcc видит возможное усечение и валит
+    // сборку с -Werror=format-truncation.
+    size_t hl = strlen(host);
+    size_t ul = strlen(r->uri);
+    char url[224];
+    if (hl + ul + 9 > sizeof(url)) {
+        httpd_resp_send_err(r, HTTPD_414_URI_TOO_LONG, "URI too long");
+        return ESP_FAIL;
+    }
+    size_t off = 0;
+    memcpy(url, "https://", 8);
+    off = 8;
+    memcpy(url + off, host, hl);
+    off += hl;
+    memcpy(url + off, r->uri, ul);
+    off += ul;
+    url[off] = '\0';
+
     httpd_resp_set_status(r, "301 Moved Permanently");
     httpd_resp_set_hdr(r, "Location", url);
     httpd_resp_set_hdr(r, "Cache-Control", "no-store");

@@ -1305,7 +1305,8 @@ static esp_err_t h_mqtt(httpd_req_t *r) {
     const char *uri  = json_string(root, "uri");
     const char *user = json_string(root, "user");
     const char *pass = json_string(root, "pass");
-    mqtt_set_config(uri, user, pass);
+    const char *token = json_string(root, "token");
+    mqtt_set_config(uri, user, pass, token);
     cJSON_Delete(root);
     return send_json(r, "{\"status\":\"ok\"}");
 }

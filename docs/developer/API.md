@@ -165,7 +165,7 @@ Rate limit: общий backstop 10 запросов/с, burst 20, плюс от�
 | GET | `/api/wifi/scan` | 🔓 | результат асинхронного сканирования: `scanning`, `networks[]` |
 | POST | `/api/wifi/scan` | 🔑 | запустить сканирование 2.4 ГГц |
 | POST | `/api/wifi` | 🔑 | `{"ssid":"...","pass":"..."}` — применить сразу, без ребута |
-| POST | `/api/mqtt` | 🔑 | параметры MQTT |
+| POST | `/api/mqtt` | 🔑 | параметры MQTT: `uri`, `user`, `pass`, `token` (приватный топик команд) |
 | POST | `/api/telegram` | 🔑 | токен и chat_id |
 | POST | `/api/telegram/test` | 🔑 | тестовое уведомление |
 | POST | `/api/brewfather` | 🔑 | параметры интеграции |
@@ -174,7 +174,7 @@ Rate limit: общий backstop 10 запросов/с, burst 20, плюс от�
 | GET/POST | `/api/i18n` | 🔑 | `{"lang":"ru"|"en"}` |
 | POST | `/api/script/run` | 🔑 | запуск Lua-скрипта |
 | POST | `/api/script/enable` | 🔑 | `{"enabled":true}` (нужен сервисный режим) |
-| POST | `/api/config/export` | 🔑 | `{"path":"/spiffs/cfg.json","secrets":false}` |
+| POST | `/api/config/export` | 🔑 | `{"path":"/spiffs/cfg.json","secrets":false}`; `/lfs/www` запрещён (публичная статика) |
 | POST | `/api/config/import` | 🔑 | `{"path":"..."}` или `{"reset":true}` |
 | POST | `/api/config/generate-key` | 🔑/bootstrap | создать или rotate ключ |
 | POST | `/api/config/clear-key` | 🔑 | удалить ключ |

@@ -27,6 +27,14 @@ static bool path_ok(const char *path) {
                  "path %s unavailable: controller SD migrated to HMI TF", path);
         return false;
     }
+    /* /lfs/www отдаётся статикой без ключа: экспорт с секретами туда
+       превратил бы API-ключи в публичные файлы. */
+    if (strncmp(path, "/lfs/www", 8) == 0 &&
+        (path[8] == '/' || path[8] == '\0')) {
+        snprintf(s_info, sizeof(s_info),
+                 "path %s refused: web root is public", path);
+        return false;
+    }
     return strncmp(path, "/spiffs/", 8) == 0 ||
            strncmp(path, "/spiffs", 7) == 0 ||
            strncmp(path, "/lfs/", 5) == 0;

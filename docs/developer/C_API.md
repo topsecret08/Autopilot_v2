@@ -1349,7 +1349,7 @@ const char *https_server_cert_pem(void);
 ## `main/web/mqtt_app.h`
 
 ```c
-void mqtt_set_config(const char *uri, const char *user, const char *pass);
+void mqtt_set_config(const char *uri, const char *user, const char *pass, const char *token);
 ```
 
 Сохраняет настройки в NVS и перезапускает клиент (uri == NULL — не менять).

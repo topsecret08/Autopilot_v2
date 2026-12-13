@@ -42,6 +42,8 @@ class TestVersions(unittest.TestCase):
             "META_PY": "tools/gen_release_metadata.py",
             "BUILD_YML": ".github/workflows/build.yml",
             "GRADLE_KTS": "android/app/build.gradle.kts",
+            "PWA_MANIFEST": "littlefs/manifest.json",
+            "PWA_APP_JS": "littlefs/js/app.js",
         }
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

@@ -469,7 +469,7 @@
 // а /api/* по-прежнему обслуживается по HTTP.
 #define WEB_HTTPS_ENABLE        1
 #define WEB_HTTPS_PORT          443
-#define WEB_HTTPS_REDIRECT      0     // 1 — 301 с HTTP на HTTPS (GET-статика)
+#define WEB_HTTPS_REDIRECT      1     // 1 — 301 с HTTP на HTTPS (GET-статика)
 
 // CN и SAN самоподписанного сертификата. Обращаться к устройству нужно
 // по этому же имени (mDNS), иначе браузер сочтёт сертификат чужим.
