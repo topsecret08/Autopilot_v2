@@ -1,5 +1,6 @@
 #include "baro.h"
 #include "hal_i2c.h"
+#include "sensor_trim.h"
 #include "config.h"
 
 #include "core/events.h"
@@ -214,7 +215,8 @@ bool baro_available(void) {
 }
 
 float baro_get_pressure_hpa(void) {
-    return baro_available() ? s_pressure_hpa : STANDARD_ATM_HPA;
+    if (!baro_available()) return STANDARD_ATM_HPA;
+    return sensor_trim_apply_add(s_pressure_hpa, sensor_trim_baro());
 }
 
 float baro_get_temperature_c(void) { return s_temperature_c; }

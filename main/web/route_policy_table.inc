@@ -24,6 +24,8 @@
     { "/api/calib/scale/points/clear", HTTP_POST, "h_calib_scale_points_clear", ROUTE_POLICY_KEY, RL_BUCKET_API },
     { "/api/calib/scale/start", HTTP_POST, "h_calib_scale_start", ROUTE_POLICY_KEY, RL_BUCKET_API },
     { "/api/calib/scale/tare", HTTP_POST, "h_calib_scale_tare", ROUTE_POLICY_KEY, RL_BUCKET_API },
+    { "/api/calib/sensors", HTTP_GET, "h_calib_sensors", ROUTE_POLICY_KEY, RL_BUCKET_API },
+    { "/api/calib/sensors", HTTP_POST, "h_calib_sensors", ROUTE_POLICY_KEY, RL_BUCKET_API },
     { "/api/calib/sensors/abort", HTTP_POST, "h_calib_sensors_abort", ROUTE_POLICY_KEY, RL_BUCKET_API },
     { "/api/calib/state", HTTP_GET, "h_calib_state", ROUTE_POLICY_READ, RL_BUCKET_API },
     { "/api/config", HTTP_GET, "h_config", ROUTE_POLICY_KEY, RL_BUCKET_CONFIG },

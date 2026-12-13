@@ -1,5 +1,6 @@
 ﻿#include "hal_adc.h"
 #include "hal_i2c.h"
+#include "sensor_trim.h"
 #include "core/hampel.h"
 #include "config.h"
 #include "esp_log.h"
@@ -293,6 +294,7 @@ float hal_adc_pressure_bar(void) {
     float v = raw_to_v(raw);
     float mA = v / 150.0f * 1000.0f;
     float bar = (mA - 4.0f) / 16.0f * 4.0f;
+    bar = sensor_trim_apply_lin(bar, sensor_trim_pressure());
     return (bar < 0) ? 0 : bar;
 }
 
@@ -300,20 +302,22 @@ float hal_adc_vacuum_mbar(void) {
     float raw;
     if (!adc_read_filtered_checked(1, &raw)) return NAN;
     float v = raw_to_v(raw);
-    if (v < 0.5f) return 0;
-    return (v - 0.5f) / 4.0f * 1000.0f;
+    float mbar = (v < 0.5f) ? 0.0f : (v - 0.5f) / 4.0f * 1000.0f;
+    mbar = sensor_trim_apply_lin(mbar, sensor_trim_vacuum());
+    return (mbar < 0) ? 0 : mbar;
 }
 
 float hal_adc_spill_voltage(void) {
     float raw;
     if (!adc_read_filtered_checked(2, &raw)) return NAN;
-    return raw_to_v(raw);
+    return sensor_trim_apply_lin(raw_to_v(raw), sensor_trim_spill());
 }
 
 float hal_adc_vapor_ppm(void) {
     float raw;
     if (!adc_read_filtered_checked(3, &raw)) return NAN;
-    return raw_to_v(raw) * 1000.0f;
+    float ppm = raw_to_v(raw) * 1000.0f;
+    return sensor_trim_apply_lin(ppm, sensor_trim_vapor());
 }
 
 float hal_adc2_voltage(int channel) {

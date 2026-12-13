@@ -1,5 +1,6 @@
 ﻿#include "pressure_pt506.h"
 #include "hal_adc.h"
+#include "sensor_trim.h"
 #include "config.h"
 #include "esp_timer.h"
 #include <math.h>
@@ -31,6 +32,7 @@ void pt506_poll(void) {
         s_bar = NAN;
         return;
     }
+    bar = sensor_trim_apply_lin(bar, sensor_trim_pt506());
     if (bar < 0.0f) bar = 0.0f;
     s_bar = bar;
     s_ready = (mA > 2.0f); // обрыв провода: ток ниже ~2 мА

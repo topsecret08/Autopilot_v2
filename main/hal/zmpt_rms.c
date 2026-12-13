@@ -1,5 +1,6 @@
 ﻿#include "zmpt_rms.h"
 #include "hal_adc.h"
+#include "sensor_trim.h"
 #include "config.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -60,7 +61,8 @@ static float sample_rms_phase(int ads2_ch) {
     }
     float vrms_raw = sqrtf(acc / (float)n);
     float vrms_v = vrms_raw * (6.144f / 32768.0f);
-    return vrms_v * 250.0f * ZMPT_CALIB_DEFAULT;
+    float volts = vrms_v * 250.0f * ZMPT_CALIB_DEFAULT;
+    return sensor_trim_apply_mul(volts, sensor_trim_zmpt());
 }
 
 // Один вызов — одна фаза (round-robin). Пачка ~200 мс, чтобы не задерживать

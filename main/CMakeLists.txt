@@ -34,7 +34,7 @@ idf_component_register(
         "hal/hal_i2c.c" "hal/i2c_stepper.c" "hal/hal_1wire.c" "hal/temp_filter.c" "hal/sensor_pipeline.c"
         "hal/sensor_trust.c" "hal/zone_consensus.c"
         "hal/hal_actuator_readback.c" "hal/hal_safety_relay.c" "hal/hal_ext_watchdog.c"
-        "hal/hal_adc.c" "hal/hal_dac.c" "hal/ntc.c"
+        "hal/hal_adc.c" "hal/hal_dac.c" "hal/ntc.c" "hal/sensor_trim.c"
         "hal/hal_relay.c" "hal/hal_headless.c"
         "hal/hal_status_io.c"
         "hal/hal_mcp23017.c" "hal/hal_lsa_pwm.c"

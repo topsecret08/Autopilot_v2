@@ -1,6 +1,7 @@
 #include "ntc.h"
 
 #include "hal_adc.h"
+#include "sensor_trim.h"
 #include "esp_timer.h"
 #include "nvs.h"
 #include "freertos/FreeRTOS.h"
@@ -108,6 +109,7 @@ bool ntc_read(int channel, float *celsius) {
         ntc_unlock(ch);
         return false;
     }
+    t = sensor_trim_apply_ntc(channel, t);
 
     ch->celsius = t;
     ch->ts_us = now;

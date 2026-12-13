@@ -2557,6 +2557,17 @@ function renderCalibration() {
       </div>
     </section>
     <section class="section">
+      <div class="section-title">Поправки датчиков</div>
+      <div class="card">
+        <div id="trim-list" class="hint">Загрузка…</div>
+        <p class="hint mt-8">
+          «Ноль» запоминает текущее показание как 0. Для температуры откроется
+          запрос эталона: введите реальную температуру датчика в этот момент.
+          Поправки хранятся в NVS и применяются сразу.
+        </p>
+      </div>
+    </section>
+    <section class="section">
       <div class="section-title">Планировщик / калькулятор прогона</div>
       <form id="planner-form" class="card">
         <div class="field"><label class="field-label" for="pl-vol">Объём, л</label><input id="pl-vol" class="input" type="number" step="0.1" value="20"></div>
@@ -2660,6 +2671,89 @@ function renderCalibration() {
     try { await postJson('/api/calib/scale/points/clear', {}); toast('Точки очищены'); loadScalePts(); } catch (_) { toast('Ошибка'); }
   });
   loadScalePts();
+
+  // Поправки всех датчиков: zero/span для линейных, эталон для температуры.
+  const TRIM_KEYS = ['pressure', 'vacuum', 'spill', 'mq3', 'pt506', 'xgzp', 'baro', 'zmpt'];
+  const TRIM_NAMES = {
+    pressure: 'Давление в колонне, бар',
+    vacuum: 'Вакуум, мбар',
+    spill: 'Пролив, В',
+    mq3: 'MQ-3, ppm',
+    pt506: 'Рубашка ПВК, бар',
+    xgzp: 'XGZP6897D, кПа',
+    baro: 'Барометр, гПа',
+    zmpt: 'ZMPT101B, В'
+  };
+  function fmtTrim(value, digits) {
+    return Number.isFinite(Number(value)) ? Number(value).toFixed(digits) : '—';
+  }
+  async function loadTrims() {
+    try {
+      const d = await (await fetch('/api/calib/sensors')).json();
+      const rows = TRIM_KEYS.map((key) => {
+        const s = d[key] || {};
+        return `<div class="card-row">
+          <div class="card-row-main">
+            <div class="card-row-title">${TRIM_NAMES[key]}</div>
+            <div class="card-row-sub">сейчас ${fmtTrim(s.value, 2)}; ноль ${fmtTrim(s.zero, 3)}, шкала ${fmtTrim(s.span, 3)}</div>
+          </div>
+          <button class="btn btn-small" type="button" data-trim-zero="${key}">Ноль</button>
+          <button class="btn btn-small" type="button" data-trim-reset="${key}">Сброс</button>
+        </div>`;
+      }).join('');
+      const ntc = (d.ntc || []).map((c) => `<div class="card-row">
+        <div class="card-row-main">
+          <div class="card-row-title">NTC ${Number(c.i) + 1}</div>
+          <div class="card-row-sub">${c.ok ? fmtTrim(c.value, 1) + ' °C' : 'нет данных'}; смещение ${fmtTrim(c.offset, 2)} °C</div>
+        </div>
+        <button class="btn btn-small" type="button" data-ntc-ref="${c.i}">Эталон</button>
+        <button class="btn btn-small" type="button" data-ntc-zero="${c.i}">Ноль</button>
+      </div>`).join('');
+      const ds = (d.ds18b20 || []).map((c) => `<div class="card-row">
+        <div class="card-row-main">
+          <div class="card-row-title">DS18B20 #${Number(c.i) + 1}</div>
+          <div class="card-row-sub">${fmtTrim(c.value, 1)} °C; смещение ${fmtTrim(c.offset, 2)}, шкала ${fmtTrim(c.scale, 3)}</div>
+        </div>
+        <button class="btn btn-small" type="button" data-ds-ref="${c.i}">Эталон</button>
+        <button class="btn btn-small" type="button" data-ds-zero="${c.i}">Ноль</button>
+      </div>`).join('');
+      $('#trim-list').innerHTML = rows + ntc + ds;
+    } catch (_) {
+      $('#trim-list').textContent = 'Ошибка загрузки';
+    }
+  }
+  async function trimPost(body) {
+    try {
+      await postJson('/api/calib/sensors', body);
+      toast('Поправка сохранена');
+      loadTrims();
+    } catch (_) {
+      toast('Ошибка сохранения');
+    }
+  }
+  app.addEventListener('click', (event) => {
+    const zero = event.target.closest('[data-trim-zero]');
+    if (zero) { trimPost({ sensor: zero.dataset.trimZero, capture_zero: true }); return; }
+    const reset = event.target.closest('[data-trim-reset]');
+    if (reset) { trimPost({ sensor: reset.dataset.trimReset, reset: true }); return; }
+    const ntcRef = event.target.closest('[data-ntc-ref]');
+    if (ntcRef) {
+      const ref = Number(prompt('Эталонная температура, °C', '0'));
+      if (Number.isFinite(ref)) trimPost({ sensor: 'ntc', idx: Number(ntcRef.dataset.ntcRef), reference_c: ref });
+      return;
+    }
+    const ntcZero = event.target.closest('[data-ntc-zero]');
+    if (ntcZero) { trimPost({ sensor: 'ntc', idx: Number(ntcZero.dataset.ntcZero), reference_c: 0 }); return; }
+    const dsRef = event.target.closest('[data-ds-ref]');
+    if (dsRef) {
+      const ref = Number(prompt('Эталонная температура, °C', '0'));
+      if (Number.isFinite(ref)) trimPost({ sensor: 'ds18b20', idx: Number(dsRef.dataset.dsRef), reference_c: ref });
+      return;
+    }
+    const dsZero = event.target.closest('[data-ds-zero]');
+    if (dsZero) trimPost({ sensor: 'ds18b20', idx: Number(dsZero.dataset.dsZero), reference_c: 0 });
+  });
+  loadTrims();
 
   $('#planner-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
