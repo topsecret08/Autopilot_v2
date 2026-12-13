@@ -30,6 +30,7 @@ VERSION_H = ROOT / "main" / "version.h"
 CONFIG_H = ROOT / "main" / "config.h"
 META_PY = ROOT / "tools" / "gen_release_metadata.py"
 BUILD_YML = ROOT / ".github" / "workflows" / "build.yml"
+GRADLE_KTS = ROOT / "android" / "app" / "build.gradle.kts"
 
 
 def check() -> list[str]:
@@ -83,6 +84,20 @@ def check() -> list[str]:
     if not re.search(r"name:\s*autopilot-\$\{\{\s*steps\.ver\.outputs\.version\s*\}\}",
                      workflow):
         errors.append("firmware artifact name must come from VERSION.json")
+
+    # APK выходит в той же версии, что контроллер: иначе обновление
+    # приложения и прошивки расходится незаметно.
+    gradle = GRADLE_KTS.read_text(encoding="utf-8")
+    app_version = re.search(r'versionName\s*=\s*"([^"]+)"', gradle)
+    expected_app = ctrl["version"].lstrip("vV")
+    if not app_version:
+        errors.append("android/app/build.gradle.kts: versionName not found")
+    elif app_version.group(1) != expected_app:
+        errors.append(
+            f"android versionName {app_version.group(1)} != {expected_app}")
+    version_code = re.search(r"versionCode\s*=\s*(\d+)", gradle)
+    if not version_code or int(version_code.group(1)) < 1:
+        errors.append("android/app/build.gradle.kts: versionCode must be >= 1")
 
     return errors
 
