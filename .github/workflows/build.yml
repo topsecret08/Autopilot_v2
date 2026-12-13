@@ -91,6 +91,9 @@ jobs:
       - name: No native iOS port
         run: python tools/check_no_ios.py
 
+      - name: No control characters in text files
+        run: python tools/check_docs_text.py
+
       - name: Generated design tokens are up to date
         run: python tools/gen_design_tokens.py --check
 
