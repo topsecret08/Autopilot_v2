@@ -20,15 +20,10 @@ static bool temp_valid(const hw_profile_t *p, hw_temp_role_t role,
         return (idx >= 0 && idx < (int)count) ||
                (bidx >= 0 && bidx < (int)count);
     }
-    // src == NONE: карта без поля источника.
+    // src == NONE: старая карта без поля источника — только 1-Wire.
     int idx = p->temp[role];
     int bidx = p->temp_backup[role];
-    if ((idx >= 0 && idx < (int)count) || (bidx >= 0 && bidx < (int)count))
-        return true;
-    int nidx = p->temp_ntc[role];
-    int nbidx = p->temp_ntc_backup[role];
-    return (nidx >= 0 && nidx < NTC_CHANNELS) ||
-           (nbidx >= 0 && nbidx < NTC_CHANNELS);
+    return (idx >= 0 && idx < (int)count) || (bidx >= 0 && bidx < (int)count);
 }
 
 void hw_profile_check(const hw_profile_t *p, uint8_t onewire_count,

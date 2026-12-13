@@ -374,8 +374,9 @@ hw_temp_src_t hw_temp_source(hw_temp_role_t role) {
     uint8_t src = s_cfg.temp_src[role];
     if (src == HW_TEMP_SRC_ONEWIRE || src == HW_TEMP_SRC_NTC)
         return (hw_temp_src_t)src;
+    // Старые карты без поля источника: NTC не подразумевается, потому что
+    // нулевая структура иначе выглядела бы как канал 0.
     if (s_cfg.temp[role] >= 0) return HW_TEMP_SRC_ONEWIRE;
-    if (s_cfg.temp_ntc[role] >= 0) return HW_TEMP_SRC_NTC;
     return HW_TEMP_SRC_NONE;
 }
 
