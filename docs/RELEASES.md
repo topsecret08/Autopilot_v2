@@ -2,10 +2,11 @@
 
 В репозитории публикуется текущий релиз; старые релизы остаются в архиве
 GitHub. `VERSION.json` — единственный источник версий: контроллер, панель HMI
-и протокол CAN HMI выпускаются одной версией, поэтому текущий тег — `v2.3.3`.
+и протокол CAN HMI выпускаются одной версией, поэтому текущий тег — `v2.3.4`.
 
 | Тег | Артефакты релиза | Версия в прошивке |
 |---|---|---|
+| `v2.3.4` | `autopilot-v2.3.4.zip`, `Autopilot-v2.3.4.apk`, `Autopilot-v2.3.4.exe`, `hmi_panel.bin`, `licenses-app.zip`, `build-info.json`, `sbom.spdx.json`, `SHA256SUMS*.txt` | V2.3.4 (HMI 2.3.4, протокол 2.3.4) |
 | `v2.3.3` | `autopilot-v2.3.3.zip`, `Autopilot-v2.3.3.apk`, `Autopilot-v2.3.3.exe`, `hmi_panel.bin`, `licenses-app.zip`, `build-info.json`, `sbom.spdx.json`, `SHA256SUMS*.txt` | V2.3.3 (HMI 2.3.3, протокол 2.3.3) |
 | `v2.3.2` | `autopilot-v2.3.2.zip`, `Autopilot-v2.3.2.apk`, `Autopilot-v2.3.2.exe`, `hmi_panel.bin`, `licenses-app.zip`, `build-info.json`, `sbom.spdx.json`, `SHA256SUMS*.txt` | V2.3.2 (HMI 2.3.2, протокол 2.3.2) |
 | `v2.3.1` | `autopilot-v2.3.1.zip` (прошивка, bootloader, таблица разделов, `assets.bin`, `hmi_panel.bin`), `Autopilot-v2.3.1.apk`, `hmi_panel.bin`, `build-info.json`, `sbom.spdx.json`, `SHA256SUMS.txt`, `SHA256SUMS-apk.txt` | V2.3.1 (HMI 2.3.1, протокол 2.3.1) |
@@ -15,6 +16,12 @@ GitHub. `VERSION.json` — единственный источник верси�
 `Autopilot-<тег>.exe` (`app.yml`), `Autopilot-<тег>.apk` (`android.yml`).
 В релиз также входит образ панели `hmi_panel.bin`: `release.yml` собирает
 `firmware_hmi_project` и кладёт его в zip и отдельным файлом.
+
+## Что нового в V2.3.4
+
+- NTC-термисторы: до 8 каналов на ADS1115 #3/#4, выбор источника для ролей
+  температуры, `GET /api/ntc` и `GET/POST /api/ntc/calib`.
+- PWA и Android показывают каналы NTC.
 
 ## Что нового в V2.3.3
 
@@ -56,10 +63,10 @@ GitHub. `VERSION.json` — единственный источник верси�
 
 Правила:
 
-1. Версия фиксируется тегом `v2.3.3`; фактические коммиты сборки указаны
+1. Версия фиксируется тегом `v2.3.4`; фактические коммиты сборки указаны
    в `build-info.json`. Артефакты при необходимости пересобираются из `main`
    с той же версией (например, после правок приложения).
-2. Текущий релиз — `v2.3.3`; старые релизы остаются в архиве GitHub и не
+2. Текущий релиз — `v2.3.4`; старые релизы остаются в архиве GitHub и не
    поддерживаются.
 3. Версия контроллера, HMI и протокола берётся из `VERSION.json` и совпадает.
 4. Проверка артефактов: `SHA256SUMS*.txt` из того же релиза.
