@@ -1,0 +1,171 @@
+#include "ntc.h"
+
+#include "hal_adc.h"
+#include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
+
+#if NTC_ENABLE
+
+typedef struct {
+    float celsius;
+    int64_t ts_us;
+    bool valid;
+    float r25;
+    float beta;
+    SemaphoreHandle_t mtx;
+    StaticSemaphore_t mtx_buf;
+} ntc_ch_t;
+
+static ntc_ch_t s_ch[NTC_CHANNELS];
+static portMUX_TYPE s_init_mux = portMUX_INITIALIZER_UNLOCKED;
+
+static SemaphoreHandle_t ntc_mutex(ntc_ch_t *ch) {
+    taskENTER_CRITICAL(&s_init_mux);
+    if (!ch->mtx) ch->mtx = xSemaphoreCreateMutexStatic(&ch->mtx_buf);
+    taskEXIT_CRITICAL(&s_init_mux);
+    return ch->mtx;
+}
+
+static void ntc_lock(ntc_ch_t *ch) {
+    SemaphoreHandle_t m = ntc_mutex(ch);
+    if (m) xSemaphoreTake(m, portMAX_DELAY);
+}
+
+static void ntc_unlock(ntc_ch_t *ch) {
+    if (ch->mtx) xSemaphoreGive(ch->mtx);
+}
+
+static int dev_for_channel(int channel) { return 3 + channel / 4; }
+
+static float median3(float a, float b, float c) {
+    if (a > b) { float t = a; a = b; b = t; }
+    if (b > c) { float t = b; b = c; c = t; }
+    if (a > b) { float t = a; a = b; b = t; }
+    return b;
+}
+
+void ntc_init(void) {
+    for (int i = 0; i < NTC_CHANNELS; i++) {
+        s_ch[i].celsius = NAN;
+        s_ch[i].ts_us = 0;
+        s_ch[i].valid = false;
+        s_ch[i].r25 = NTC_R25;
+        s_ch[i].beta = NTC_BETA;
+    }
+}
+
+bool ntc_read(int channel, float *celsius) {
+    if (!celsius || channel < 0 || channel >= NTC_CHANNELS) return false;
+
+    ntc_ch_t *ch = &s_ch[channel];
+    ntc_lock(ch);
+
+    int64_t now = esp_timer_get_time();
+    if (ch->valid && now - ch->ts_us < (int64_t)NTC_CACHE_MS * 1000LL) {
+        *celsius = ch->celsius;
+        ntc_unlock(ch);
+        return true;
+    }
+
+    float v[NTC_SAMPLES];
+    int n = 0;
+    for (int i = 0; i < NTC_SAMPLES; i++) {
+        float sample = hal_ads_voltage(dev_for_channel(channel),
+                                       channel % 4, NTC_ADC_RANGE);
+        if (isnan(sample)) continue;
+        v[n++] = sample;
+    }
+    if (n == 0) {
+        ch->valid = false;
+        ntc_unlock(ch);
+        return false;
+    }
+
+    float med = (n >= 3) ? median3(v[0], v[1], v[2]) : v[0];
+    if (med < NTC_VALID_MIN_V || med > NTC_VALID_MAX_V) {
+        ch->valid = false;
+        ntc_unlock(ch);
+        return false;
+    }
+
+    float t = ntc_voltage_to_celsius(med, NTC_VREF, NTC_R_SERIES,
+                                     ch->r25, ch->beta);
+    if (isnan(t) || t < NTC_TEMP_MIN_C || t > NTC_TEMP_MAX_C) {
+        ch->valid = false;
+        ntc_unlock(ch);
+        return false;
+    }
+
+    ch->celsius = t;
+    ch->ts_us = now;
+    ch->valid = true;
+    *celsius = t;
+    ntc_unlock(ch);
+    return true;
+}
+
+float ntc_read_c(int channel) {
+    float t = NAN;
+    return ntc_read(channel, &t) ? t : NAN;
+}
+
+bool ntc_channel_ok(int channel) {
+    if (channel < 0 || channel >= NTC_CHANNELS) return false;
+    ntc_ch_t *ch = &s_ch[channel];
+    ntc_lock(ch);
+    bool ok = ch->valid &&
+              esp_timer_get_time() - ch->ts_us < 3000000LL;
+    ntc_unlock(ch);
+    return ok;
+}
+
+int64_t ntc_last_update_us(int channel) {
+    if (channel < 0 || channel >= NTC_CHANNELS) return 0;
+    return s_ch[channel].ts_us;
+}
+
+int ntc_online_channels(void) {
+    int n = 0;
+    for (int i = 0; i < NTC_CHANNELS; i++) {
+        if (ntc_channel_ok(i)) n++;
+    }
+    return n;
+}
+
+int ntc_devices_present(void) {
+    int n = 0;
+    if (hal_ads_present(3)) n++;
+    if (hal_ads_present(4)) n++;
+    return n;
+}
+
+void ntc_set_calib(int channel, float r25, float beta) {
+    if (channel < 0 || channel >= NTC_CHANNELS) return;
+    if (!(r25 > 0.0f) || !(beta > 1.0f)) return;
+    ntc_ch_t *ch = &s_ch[channel];
+    ntc_lock(ch);
+    ch->r25 = r25;
+    ch->beta = beta;
+    ch->valid = false;
+    ntc_unlock(ch);
+}
+
+#else  // !NTC_ENABLE
+
+void ntc_init(void) {}
+bool ntc_read(int channel, float *celsius) {
+    (void)channel;
+    if (celsius) *celsius = NAN;
+    return false;
+}
+float ntc_read_c(int channel) { (void)channel; return NAN; }
+bool ntc_channel_ok(int channel) { (void)channel; return false; }
+int64_t ntc_last_update_us(int channel) { (void)channel; return 0; }
+int ntc_online_channels(void) { return 0; }
+int ntc_devices_present(void) { return 0; }
+void ntc_set_calib(int channel, float r25, float beta) {
+    (void)channel; (void)r25; (void)beta;
+}
+
+#endif

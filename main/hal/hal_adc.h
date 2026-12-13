@@ -17,3 +17,18 @@ bool    hal_adc2_read(int channel, int16_t *out); // false при ошибке I
 // Быстрая пачка выборок для RMS (860 SPS); возвращает число отсчётов.
 int     hal_adc2_burst(int channel, int16_t *out, int max, uint32_t window_ms);
 float   hal_adc2_voltage(int channel);
+
+// NTC-каналы (ADS1115 #3 0x4A и #4 0x4B).
+int16_t hal_adc3_raw(int channel);         // channel 0..3, ADS1115 #3
+bool    hal_adc3_read(int channel, int16_t *out);
+int16_t hal_adc4_raw(int channel);         // channel 0..3, ADS1115 #4
+bool    hal_adc4_read(int channel, int16_t *out);
+
+// Общий доступ по номеру микросхемы 1..4. range_v выбирает PGA:
+// 4.096 В для NTC, 6.144 В по умолчанию. Возвращает код АЦП и
+// напряжение через vref_mv в hal_ads_range_mv().
+bool    hal_ads_read(int dev, int channel, float range_v, int16_t *out);
+// Напряжение на входе по последнему коду, В; NAN при ошибке.
+float   hal_ads_voltage(int dev, int channel, float range_v);
+// Микросхема отвечает на шине (для карты оборудования).
+bool    hal_ads_present(int dev);

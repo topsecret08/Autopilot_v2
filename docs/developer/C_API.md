@@ -1,7 +1,7 @@
 # C API
 
 Сгенерировано `tools/gen_api_docs.py` из комментариев в заголовках.
-Всего функций: 188.
+Всего функций: 193.
 
 Не редактируйте вручную: измените комментарий в `.h` и перегенерируйте.
 
@@ -911,6 +911,34 @@ bool hal_actuator_is_binary(uint8_t id);
 
 true — канал бинарный (GPIO-сухой контакт/оптопара): 0 или 100 %.
 
+## `main/hal/hal_adc.h`
+
+```c
+int16_t hal_adc3_raw(int channel); // channel 0..3, ADS1115 #3 bool hal_adc3_read(int channel, int16_t *out);
+```
+
+NTC-каналы (ADS1115 #3 0x4A и #4 0x4B).
+
+```c
+bool hal_ads_read(int dev, int channel, float range_v, int16_t *out);
+```
+
+Общий доступ по номеру микросхемы 1..4. range_v выбирает PGA:
+4.096 В для NTC, 6.144 В по умолчанию. Возвращает код АЦП и
+напряжение через vref_mv в hal_ads_range_mv().
+
+```c
+float hal_ads_voltage(int dev, int channel, float range_v);
+```
+
+Напряжение на входе по последнему коду, В; NAN при ошибке.
+
+```c
+bool hal_ads_present(int dev);
+```
+
+Микросхема отвечает на шине (для карты оборудования).
+
 ## `main/hal/hal_display.h`
 
 ```c
@@ -937,6 +965,15 @@ esp_err_t i2c_stepper_transact(const stepper_request_t *req, stepper_status_t *s
 
 Один запрос-ответ. Возвращает ESP_ERR_TIMEOUT/ESP_FAIL при обрыве или
 повреждённом кадре.
+
+## `main/hal/ntc.h`
+
+```c
+bool ntc_read(int channel, float *celsius);
+```
+
+Прочитать канал (0..NTC_CHANNELS-1) с кэшем NTC_CACHE_MS.
+false: канал не сконфигурирован, ADS1115 не отвечает, обрыв или КЗ.
 
 ## `main/hal/pressure_sensor.h`
 

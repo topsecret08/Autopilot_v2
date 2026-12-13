@@ -14,6 +14,8 @@
 #define REG_CONV   0x00
 #define REG_CONFIG 0x01
 #define PGA_6144   (0x0 << 9)
+#define PGA_4096   (0x1 << 9)
+#define PGA_2048   (0x2 << 9)
 #define MODE_SINGLE (1 << 8)
 #define DR_128     (0x4 << 5)
 #define DR_860     (0x7 << 5)
@@ -37,6 +39,8 @@ typedef struct {
 
 static adc_dev_t s_adc1 = { .addr = I2C_ADDR_ADS1115, .name = "ADS1115#1" };
 static adc_dev_t s_adc2 = { .addr = I2C_ADDR_ADS1115_2, .name = "ADS1115#2" };
+static adc_dev_t s_adc3 = { .addr = I2C_ADDR_ADS1115_3, .name = "ADS1115#3" };
+static adc_dev_t s_adc4 = { .addr = I2C_ADDR_ADS1115_4, .name = "ADS1115#4" };
 static portMUX_TYPE s_init_mux = portMUX_INITIALIZER_UNLOCKED;
 
 static SemaphoreHandle_t adc_mutex(adc_dev_t *adc) {
@@ -60,6 +64,8 @@ static void adc_unlock(adc_dev_t *adc) {
 void hal_adc_init(void) {
     (void)adc_mutex(&s_adc1);
     (void)adc_mutex(&s_adc2);
+    (void)adc_mutex(&s_adc3);
+    (void)adc_mutex(&s_adc4);
 }
 
 static void adc_pause(adc_dev_t *adc) {
@@ -99,14 +105,16 @@ static bool adc_ensure(adc_dev_t *adc) {
 }
 
 // Одно преобразование. fast=true использует 860 SPS и короткую задержку —
-// нужно для выборки формы сетевого напряжения ZMPT. Вызывать под мьютексом.
-static bool adc_read_locked(adc_dev_t *adc, int ch, bool fast, int16_t *out) {
+// нужно для выборки формы сетевого напряжения ZMPT. pga выбирает диапазон
+// (±6.144 В для 4-20 мА, ±4.096 В для NTC). Вызывать под мьютексом.
+static bool adc_read_locked(adc_dev_t *adc, int ch, bool fast, uint16_t pga,
+                            int16_t *out) {
     if (!adc || !out || ch < 0 || ch > 3) return false;
     if (!adc_ensure(adc)) return false;
 
     uint16_t mux = (uint16_t)((0x4 + ch) << 12);
     // OS=1 запускает single-shot преобразование; без него ADS1115 спит.
-    uint16_t cfg = 0x8000 | mux | PGA_6144 | MODE_SINGLE |
+    uint16_t cfg = 0x8000 | mux | pga | MODE_SINGLE |
                    (fast ? DR_860 : DR_128) | COMP_OFF;
     uint8_t wr[3] = { REG_CONFIG, (uint8_t)(cfg >> 8), (uint8_t)(cfg & 0xFF) };
     if (i2c_master_transmit(adc->dev, wr, sizeof(wr), 100) != ESP_OK) {
@@ -129,7 +137,49 @@ static bool adc_read_locked(adc_dev_t *adc, int ch, bool fast, int16_t *out) {
 
 static bool adc_read_addr(adc_dev_t *adc, int ch, int16_t *out) {
     adc_lock(adc);
-    bool ok = adc_read_locked(adc, ch, false, out);
+    bool ok = adc_read_locked(adc, ch, false, PGA_6144, out);
+    adc_unlock(adc);
+    return ok;
+}
+
+static bool adc_read_addr_pga(adc_dev_t *adc, int ch, uint16_t pga,
+                              int16_t *out) {
+    adc_lock(adc);
+    bool ok = adc_read_locked(adc, ch, false, pga, out);
+    adc_unlock(adc);
+    return ok;
+}
+
+static adc_dev_t *adc_by_dev(int dev) {
+    switch (dev) {
+    case 1: return &s_adc1;
+    case 2: return &s_adc2;
+    case 3: return &s_adc3;
+    case 4: return &s_adc4;
+    default: return NULL;
+    }
+}
+
+bool hal_ads_read(int dev, int channel, float range_v, int16_t *out) {
+    adc_dev_t *adc = adc_by_dev(dev);
+    if (!adc || !out) return false;
+    uint16_t pga = PGA_6144;
+    if (range_v <= 2.048f) pga = PGA_2048;
+    else if (range_v <= 4.096f) pga = PGA_4096;
+    return adc_read_addr_pga(adc, channel, pga, out);
+}
+
+float hal_ads_voltage(int dev, int channel, float range_v) {
+    int16_t raw = 0;
+    if (!hal_ads_read(dev, channel, range_v, &raw)) return NAN;
+    return ((float)raw / 32768.0f) * range_v;
+}
+
+bool hal_ads_present(int dev) {
+    adc_dev_t *adc = adc_by_dev(dev);
+    if (!adc) return false;
+    adc_lock(adc);
+    bool ok = adc_ensure(adc);
     adc_unlock(adc);
     return ok;
 }
@@ -152,6 +202,24 @@ bool hal_adc2_read(int ch, int16_t *out) {
     return adc_read_addr(&s_adc2, ch, out);
 }
 
+int16_t hal_adc3_raw(int ch) {
+    int16_t v = 0;
+    return adc_read_addr(&s_adc3, ch, &v) ? v : 0;
+}
+
+bool hal_adc3_read(int ch, int16_t *out) {
+    return adc_read_addr(&s_adc3, ch, out);
+}
+
+int16_t hal_adc4_raw(int ch) {
+    int16_t v = 0;
+    return adc_read_addr(&s_adc4, ch, &v) ? v : 0;
+}
+
+bool hal_adc4_read(int ch, int16_t *out) {
+    return adc_read_addr(&s_adc4, ch, out);
+}
+
 int hal_adc2_burst(int ch, int16_t *out, int max, uint32_t window_ms) {
     if (!out || max <= 0 || ch < 0 || ch > 3) return 0;
 
@@ -168,7 +236,7 @@ int hal_adc2_burst(int ch, int16_t *out, int max, uint32_t window_ms) {
             (esp_timer_get_time() - start) > (int64_t)window_ms * 1000LL)
             break;
         int16_t v = 0;
-        if (!adc_read_locked(&s_adc2, ch, true, &v)) break;
+        if (!adc_read_locked(&s_adc2, ch, true, PGA_6144, &v)) break;
         out[n++] = v;
     }
     adc_unlock(&s_adc2);

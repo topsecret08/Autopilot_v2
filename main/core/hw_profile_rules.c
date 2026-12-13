@@ -1,9 +1,26 @@
 #include "hw_profile_rules.h"
+#include "config.h"
 
 #include <stdio.h>
 
+// Роль считается назначенной, если задан индекс в её источнике. Для старых
+// карт без temp_src (src == NONE) источник выводится из индексов.
 static bool temp_valid(const hw_profile_t *p, hw_temp_role_t role,
                        uint8_t count) {
+    uint8_t src = p->temp_src[role];
+    if (src == HW_TEMP_SRC_NTC) {
+        int idx = p->temp_ntc[role];
+        int bidx = p->temp_ntc_backup[role];
+        return (idx >= 0 && idx < NTC_CHANNELS) ||
+               (bidx >= 0 && bidx < NTC_CHANNELS);
+    }
+    if (src == HW_TEMP_SRC_ONEWIRE) {
+        int idx = p->temp[role];
+        int bidx = p->temp_backup[role];
+        return (idx >= 0 && idx < (int)count) ||
+               (bidx >= 0 && bidx < (int)count);
+    }
+    // src == NONE: старая карта без поля источника — только 1-Wire.
     int idx = p->temp[role];
     int bidx = p->temp_backup[role];
     return (idx >= 0 && idx < (int)count) || (bidx >= 0 && bidx < (int)count);
