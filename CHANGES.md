@@ -1,3 +1,9 @@
+# v2.3.4 — NTC на ADS1115
+
+Контроллер V2.3.4, HMI 2.3.4, протокол CAN HMI 2.3.4.
+
+См. подробный список в [CHANGELOG.md](CHANGELOG.md).
+
 # v2.3.3 — маршруты с query, resume и закрытый setup AP
 
 Контроллер V2.3.3, HMI 2.3.3, протокол CAN HMI 2.3.3.
