@@ -504,6 +504,10 @@
 #define WEB_CERT_PATH           LFS_MOUNT_POINT "/cert.pem"
 #define WEB_KEY_PATH            LFS_MOUNT_POINT "/key.pem"
 #define WEB_CERT_PEM_MAX        2048
+
+// Сервисный режим (диагностика приводов): только текущее включение, без
+// сохранения в NVS, и автоматически снимается через указанное время.
+#define SERVICE_MODE_TTL_MIN    60
 #define WEB_KEY_PEM_MAX         1024
 
 // ------------------------------------------------------------

@@ -615,7 +615,9 @@ private fun columnHint(state: ControllerState?): String = when {
 @Composable
 private fun ModeGrid(active: String?, onStart: (ProcessMode) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        ProcessMode.entries.chunked(2).forEach { row ->
+        // «Габриэль» — CAN-алиас двойной перегонки: в меню контроллера и PWA
+        // отдельной плитки нет, API принимает id "gabriel" для совместимости.
+        ProcessMode.entries.filter { it != ProcessMode.GABRIEL }.chunked(2).forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { mode ->
                     ModeTile(

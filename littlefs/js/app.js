@@ -2708,6 +2708,7 @@ function renderCalibration() {
         </div>
         <button class="btn btn-small" type="button" data-ntc-ref="${c.i}">Эталон</button>
         <button class="btn btn-small" type="button" data-ntc-zero="${c.i}">Ноль</button>
+        <button class="btn btn-small" type="button" data-ntc-params="${c.i}">R25/B</button>
       </div>`).join('');
       const ds = (d.ds18b20 || []).map((c) => `<div class="card-row">
         <div class="card-row-main">
@@ -2744,6 +2745,18 @@ function renderCalibration() {
     }
     const ntcZero = event.target.closest('[data-ntc-zero]');
     if (ntcZero) { trimPost({ sensor: 'ntc', idx: Number(ntcZero.dataset.ntcZero), reference_c: 0 }); return; }
+    const ntcParams = event.target.closest('[data-ntc-params]');
+    if (ntcParams) {
+      const idx = Number(ntcParams.dataset.ntcParams);
+      const r25 = Number(prompt('R25 канала, Ом (например 10000)', '10000'));
+      if (!Number.isFinite(r25)) return;
+      const beta = Number(prompt('B25/85 канала (например 3950)', '3950'));
+      if (!Number.isFinite(beta)) return;
+      postJson('/api/ntc/calib', { ch: idx, r25, beta })
+        .then(() => { toast('Параметры канала сохранены'); loadTrims(); })
+        .catch(() => toast('Ошибка сохранения'));
+      return;
+    }
     const dsRef = event.target.closest('[data-ds-ref]');
     if (dsRef) {
       const ref = Number(prompt('Эталонная температура, °C', '0'));

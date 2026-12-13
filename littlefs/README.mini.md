@@ -7,15 +7,11 @@
 
 | Файл | Назначение |
 |---|---|
-| `api.js` | Тонкая обёртка над fetch: добавляет X-API-Key из localStorage. |
-| `charts.js` | JavaScript-код. |
-| `index.html` | HTML-страница. |
-| `manifest.json` | Конфигурационный JSON. |
-| `offline.html` | HTML-страница. |
-| `recipes.js` | Рецепты. |
-| `settings.js` | Настройки. |
-| `sw.js` | Autopilot Service Worker. |
-| `ws.js` | WebSocket-телеметрия PWA. |
+| `index.html` | Оболочка PWA: подключает `/js/app.js` и стили. |
+| `manifest.json` | Манифест PWA: имя, иконки, ярлыки. |
+| `offline.html` | Страница без сети. |
+| `sw.js` | Service worker: кэш оболочки, network-first для навигации. |
+| `widget.html` | Компактный виджет для рабочего стола. |
 
 ## Подпапки
 
@@ -26,5 +22,4 @@
 | [`js/`](js/README.mini.md) | JavaScript веб-интерфейса. |
 | [`vendor/`](vendor/README.mini.md) | Сторонние библиотеки. |
 
-> Описания составлены по именам файлов и первым комментариям.
-> При добавлении новых файлов обновите этот указатель.
+> Обновляйте указатель при добавлении файлов.

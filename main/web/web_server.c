@@ -71,16 +71,6 @@ extern const uint8_t widget_html_start[] asm("_binary_widget_html_start");
 extern const uint8_t widget_html_end[]   asm("_binary_widget_html_end");
 extern const uint8_t widget_js_start[]  asm("_binary_widget_js_start");
 extern const uint8_t widget_js_end[]    asm("_binary_widget_js_end");
-extern const uint8_t charts_js_start[]  asm("_binary_charts_js_start");
-extern const uint8_t charts_js_end[]    asm("_binary_charts_js_end");
-extern const uint8_t api_js_start[]     asm("_binary_api_js_start");
-extern const uint8_t api_js_end[]       asm("_binary_api_js_end");
-extern const uint8_t ws_js_start[]      asm("_binary_ws_js_start");
-extern const uint8_t ws_js_end[]        asm("_binary_ws_js_end");
-extern const uint8_t recipes_js_start[] asm("_binary_recipes_js_start");
-extern const uint8_t recipes_js_end[]   asm("_binary_recipes_js_end");
-extern const uint8_t settings_js_start[]asm("_binary_settings_js_start");
-extern const uint8_t settings_js_end[]  asm("_binary_settings_js_end");
 extern const uint8_t manifest_start[]   asm("_binary_manifest_json_start");
 extern const uint8_t manifest_end[]     asm("_binary_manifest_json_end");
 extern const uint8_t sw_js_start[]      asm("_binary_sw_js_start");
@@ -218,26 +208,6 @@ static esp_err_t h_tokens_generated(httpd_req_t *r) {
 static esp_err_t h_components(httpd_req_t *r) {
     return send_embedded(r, "/css/components.css", "text/css; charset=utf-8",
                          components_css_start, components_css_end);
-}
-static esp_err_t h_charts(httpd_req_t *r) {
-    return send_embedded(r, "/charts.js", "application/javascript; charset=utf-8",
-                         charts_js_start, charts_js_end);
-}
-static esp_err_t h_apijs(httpd_req_t *r) {
-    return send_embedded(r, "/api.js", "application/javascript; charset=utf-8",
-                         api_js_start, api_js_end);
-}
-static esp_err_t h_wsjs(httpd_req_t *r) {
-    return send_embedded(r, "/ws.js", "application/javascript; charset=utf-8",
-                         ws_js_start, ws_js_end);
-}
-static esp_err_t h_recipes(httpd_req_t *r) {
-    return send_embedded(r, "/recipes.js", "application/javascript; charset=utf-8",
-                         recipes_js_start, recipes_js_end);
-}
-static esp_err_t h_settings(httpd_req_t *r) {
-    return send_embedded(r, "/settings.js", "application/javascript; charset=utf-8",
-                         settings_js_start, settings_js_end);
 }
 static esp_err_t h_manifest(httpd_req_t *r) {
     return send_embedded(r, "/manifest.json", "application/manifest+json; charset=utf-8",
@@ -466,11 +436,6 @@ static void register_static(httpd_handle_t srv) {
         { .uri="/css/tokens.generated.css", .method=HTTP_GET, .handler=h_tokens_generated },
         { .uri="/css/components.css", .method=HTTP_GET, .handler=h_components },
         { .uri="/style.css",          .method=HTTP_GET, .handler=h_components },
-        { .uri="/charts.js",     .method=HTTP_GET, .handler=h_charts },
-        { .uri="/api.js",        .method=HTTP_GET, .handler=h_apijs },
-        { .uri="/ws.js",         .method=HTTP_GET, .handler=h_wsjs },
-        { .uri="/recipes.js",    .method=HTTP_GET, .handler=h_recipes },
-        { .uri="/settings.js",   .method=HTTP_GET, .handler=h_settings },
         { .uri="/manifest.json", .method=HTTP_GET, .handler=h_manifest },
         { .uri="/sw.js",         .method=HTTP_GET, .handler=h_sw },
         { .uri="/offline.html",  .method=HTTP_GET, .handler=h_offline },

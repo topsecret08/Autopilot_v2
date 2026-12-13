@@ -93,6 +93,9 @@ def find_violations(root: Path) -> list[str]:
             continue
 
         path = root / rel
+        # Файл мог быть удалён в рабочем дереве, но ещё числиться в индексе.
+        if not path.is_file():
+            continue
         # Табуляция допустима в коде и таблицах, но не в прозе.
         allow_tab = path.suffix.lower() not in {".md", ".txt"}
         try:

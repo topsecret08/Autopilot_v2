@@ -105,8 +105,6 @@ idf_component_register(
         "${WEB_DIR}/css/tokens.css" "${WEB_DIR}/css/tokens.generated.css"
         "${WEB_DIR}/css/components.css" "${WEB_DIR}/css/widget.css"
         "${WEB_DIR}/vendor/uPlot.iife.min.js" "${WEB_DIR}/vendor/uPlot.min.css"
-        "${WEB_DIR}/charts.js" "${WEB_DIR}/api.js" "${WEB_DIR}/ws.js"
-        "${WEB_DIR}/recipes.js" "${WEB_DIR}/settings.js"
         "${WEB_DIR}/manifest.json" "${WEB_DIR}/sw.js" "${WEB_DIR}/offline.html"
         "${WEB_DIR}/icons/icon-192.png" "${WEB_DIR}/icons/icon-512.png"
         "${WEB_DIR}/icons/icon-maskable-512.png"
