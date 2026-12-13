@@ -33,6 +33,7 @@ BUILD_YML = ROOT / ".github" / "workflows" / "build.yml"
 GRADLE_KTS = ROOT / "android" / "app" / "build.gradle.kts"
 PWA_MANIFEST = ROOT / "littlefs" / "manifest.json"
 PWA_APP_JS = ROOT / "littlefs" / "js" / "app.js"
+HMI_CMAKE = ROOT / "firmware_hmi_project" / "CMakeLists.txt"
 
 
 def check() -> list[str]:
@@ -100,6 +101,14 @@ def check() -> list[str]:
     version_code = re.search(r"versionCode\s*=\s*(\d+)", gradle)
     if not version_code or int(version_code.group(1)) < 1:
         errors.append("android/app/build.gradle.kts: versionCode must be >= 1")
+
+    # HMI берёт PROJECT_VER из VERSION.json; проверяем, что хардкода нет.
+    hmi_cmake = HMI_CMAKE.read_text(encoding="utf-8")
+    if re.search(r'^set\(PROJECT_VER\s+"[0-9]', hmi_cmake, re.M):
+        errors.append("firmware_hmi_project/CMakeLists.txt hardcodes PROJECT_VER")
+    if "VERSION.json" not in hmi_cmake or "hmi.version" not in hmi_cmake:
+        errors.append(
+            "firmware_hmi_project/CMakeLists.txt must take PROJECT_VER from VERSION.json")
 
     # PWA едет вместе с прошивкой: её версия и манифест не должны отставать.
     try:
