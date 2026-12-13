@@ -2,7 +2,7 @@
 
 Сгенерировано `tools/gen_api_docs.py` из таблиц маршрутов `main/web/web_api.c`, `main/web/web_push.c` и `firmware_hmi_project/main/hmi_data_service.c`.
 
-Всего маршрутов: 143.
+Всего маршрутов: 145.
 
 ## HTTP API контроллера
 
@@ -30,6 +30,8 @@
 | `POST` | `/api/calib/scale/points/clear` | `h_calib_scale_points_clear` | ключ |
 | `POST` | `/api/calib/scale/start` | `h_calib_scale_start` | ключ |
 | `POST` | `/api/calib/scale/tare` | `h_calib_scale_tare` | ключ |
+| `GET` | `/api/calib/sensors` | `h_calib_sensors` | ключ |
+| `POST` | `/api/calib/sensors` | `h_calib_sensors` | ключ |
 | `POST` | `/api/calib/sensors/abort` | `h_calib_sensors_abort` | ключ |
 | `GET` | `/api/calib/state` | `h_calib_state` | ключ |
 | `GET` | `/api/config` | `h_config` | ключ |

@@ -1,5 +1,6 @@
 ﻿#include "pressure_xgzp6897d.h"
 #include "hal_i2c.h"
+#include "sensor_trim.h"
 #include "config.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -102,7 +103,8 @@ float pressure_xgzp6897d_kpa(void) {
 #if !XGZP6897D_ENABLED
     return NAN;
 #else
-    return pressure_xgzp6897d_is_ready() ? s_kpa : NAN;
+    if (!pressure_xgzp6897d_is_ready()) return NAN;
+    return sensor_trim_apply_add(s_kpa, sensor_trim_xgzp());
 #endif
 }
 

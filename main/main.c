@@ -49,6 +49,7 @@
 #include "hal/hal_touch.h"
 #include "hal/hal_1wire.h"
 #include "hal/hal_adc.h"
+#include "hal/sensor_trim.h"
 #include "hal/ntc.h"
 #include "hal/hal_dac.h"
 #include "hal/hal_relay.h"
@@ -251,9 +252,9 @@ void app_main(void) {
         ESP_LOGE(TAG, "I2C init failed: %s", esp_err_to_name(hw));
         events_log(EVENT_ERROR, "I2C init failed: %s", esp_err_to_name(hw));
     }
+    sensor_trim_init();
     hal_adc_init();
     ntc_init();
-
     hw = hal_1wire_init();
     if (hw != ESP_OK) {
         ESP_LOGE(TAG, "1-Wire init failed: %s", esp_err_to_name(hw));

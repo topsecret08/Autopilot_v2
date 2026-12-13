@@ -47,7 +47,11 @@
 #include "hal/hal_safety_relay.h"
 #include "esp_timer.h"
 #include "hal/hal_1wire.h"
+#include "hal/hal_adc.h"
 #include "hal/ntc.h"
+#include "hal/sensor_trim.h"
+#include "hal/pressure_pt506.h"
+#include "hal/pressure_xgzp6897d.h"
 #include "hal/hal_i2c.h"
 #include "hal/baro.h"
 #include "hal/pressure_sensor.h"
@@ -1163,6 +1167,235 @@ static esp_err_t h_ntc_calib(httpd_req_t *r) {
         return send_err(r, "400 Bad Request",
                         "{\"error\":\"need ch, r25 (1000..1e6), beta (1000..10000)\"}");
     return send_json(r, "{\"status\":\"ok\"}");
+}
+
+// GET /api/calib/sensors — поправки всех датчиков и текущие значения.
+// POST {"sensor":"pressure","zero":..,"span":..,"capture_zero":true,
+//       "capture_span":4.0}; для ds18b20/ntc — idx, offset, scale,
+//       reference_c; {"sensor":"all","reset":true} — сброс всех поправок.
+static void calib_add_lin(cJSON *root, const char *key, const trim_lin_t *c,
+                          float value) {
+    cJSON *o = cJSON_AddObjectToObject(root, key);
+    if (!o) return;
+    cJSON_AddNumberToObject(o, "zero", c->zero);
+    cJSON_AddNumberToObject(o, "span", c->span);
+    if (isfinite(value)) cJSON_AddNumberToObject(o, "value", value);
+}
+
+static esp_err_t h_calib_sensors(httpd_req_t *r) {
+    if (r->method == HTTP_GET) {
+        if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
+
+        cJSON *root = cJSON_CreateObject();
+        if (!root) return send_err(r, "500 Internal Server Error", "{\"error\":\"memory\"}");
+
+        calib_add_lin(root, "pressure", sensor_trim_pressure(),
+                      hal_adc_pressure_bar());
+        calib_add_lin(root, "vacuum", sensor_trim_vacuum(),
+                      hal_adc_vacuum_mbar());
+        calib_add_lin(root, "spill", sensor_trim_spill(),
+                      hal_adc_spill_voltage());
+        calib_add_lin(root, "mq3", sensor_trim_vapor(),
+                      hal_adc_vapor_ppm());
+        calib_add_lin(root, "pt506", sensor_trim_pt506(),
+                      pt506_pressure_bar());
+        calib_add_lin(root, "xgzp", sensor_trim_xgzp(),
+                      pressure_xgzp6897d_kpa());
+        calib_add_lin(root, "baro", sensor_trim_baro(),
+                      baro_get_pressure_hpa());
+        calib_add_lin(root, "zmpt", sensor_trim_zmpt(),
+                      zmpt_rms_ctrl_v());
+
+        cJSON *ds = cJSON_AddArrayToObject(root, "ds18b20");
+        int count = hal_1wire_count();
+        if (count > MAX_TEMP_SENSORS) count = MAX_TEMP_SENSORS;
+        for (int i = 0; ds && i < count; i++) {
+            const ds18b20_calib_t *c = hal_1wire_get_calib(i);
+            cJSON *o = cJSON_CreateObject();
+            if (!o) continue;
+            cJSON_AddNumberToObject(o, "i", i);
+            cJSON_AddStringToObject(o, "addr", hal_1wire_addr_str(i));
+            cJSON_AddBoolToObject(o, "present", hal_1wire_present(i));
+            cJSON_AddNumberToObject(o, "offset", c ? c->offset : 0.0f);
+            cJSON_AddNumberToObject(o, "scale", c ? c->scale : 1.0f);
+            cJSON_AddNumberToObject(o, "raw", hal_1wire_read_raw(i));
+            cJSON_AddNumberToObject(o, "value", hal_1wire_read(i));
+            cJSON_AddItemToArray(ds, o);
+        }
+
+        cJSON *ntc = cJSON_AddArrayToObject(root, "ntc");
+        for (int i = 0; ntc && i < NTC_CHANNELS; i++) {
+            float r25 = NTC_R25, beta = NTC_BETA;
+            ntc_get_calib(i, &r25, &beta);
+            cJSON *o = cJSON_CreateObject();
+            if (!o) continue;
+            cJSON_AddNumberToObject(o, "i", i);
+            cJSON_AddNumberToObject(o, "r25", r25);
+            cJSON_AddNumberToObject(o, "beta", beta);
+            cJSON_AddNumberToObject(o, "offset", sensor_trim_ntc_offset(i));
+            cJSON_AddNumberToObject(o, "value", ntc_read_c(i));
+            cJSON_AddBoolToObject(o, "ok", ntc_channel_ok(i));
+            cJSON_AddItemToArray(ntc, o);
+        }
+
+        char *json = cJSON_PrintUnformatted(root);
+        cJSON_Delete(root);
+        if (!json) return send_err(r, "500 Internal Server Error", "{\"error\":\"memory\"}");
+        esp_err_t err = send_json(r, json);
+        free(json);
+        return err;
+    }
+
+    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
+
+    char body[256];
+    if (recv_body(r, body, sizeof(body)) <= 0)
+        return send_err(r, "400 Bad Request", "{\"error\":\"empty body\"}");
+    cJSON *root = cJSON_Parse(body);
+    if (!root) return send_err(r, "400 Bad Request", "{\"error\":\"bad json\"}");
+
+    const char *sensor = json_string(root, "sensor");
+    if (!sensor) {
+        cJSON_Delete(root);
+        return send_err(r, "400 Bad Request", "{\"error\":\"sensor required\"}");
+    }
+
+    const cJSON *j_reset = cJSON_GetObjectItemCaseSensitive(root, "reset");
+    if (cJSON_IsTrue(j_reset)) {
+        if (strcmp(sensor, "all") == 0) {
+            sensor_trim_reset_all();
+        } else if (strcmp(sensor, "pressure") == 0) {
+            sensor_trim_set_pressure(0.0f, 1.0f);
+        } else if (strcmp(sensor, "vacuum") == 0) {
+            sensor_trim_set_vacuum(0.0f, 1.0f);
+        } else if (strcmp(sensor, "spill") == 0) {
+            sensor_trim_set_spill(0.0f, 1.0f);
+        } else if (strcmp(sensor, "mq3") == 0) {
+            sensor_trim_set_vapor(0.0f, 1.0f);
+        } else if (strcmp(sensor, "pt506") == 0) {
+            sensor_trim_set_pt506(0.0f, 1.0f);
+        } else if (strcmp(sensor, "xgzp") == 0) {
+            sensor_trim_set_xgzp(0.0f, 1.0f);
+        } else if (strcmp(sensor, "baro") == 0) {
+            sensor_trim_set_baro(0.0f, 1.0f);
+        } else if (strcmp(sensor, "zmpt") == 0) {
+            sensor_trim_set_zmpt(0.0f, 1.0f);
+        } else {
+            cJSON_Delete(root);
+            return send_err(r, "400 Bad Request", "{\"error\":\"unknown sensor\"}");
+        }
+        sensor_trim_save();
+        cJSON_Delete(root);
+        return send_json(r, "{\"ok\":true}");
+    }
+
+    const cJSON *j_idx = cJSON_GetObjectItemCaseSensitive(root, "idx");
+    const cJSON *j_off = cJSON_GetObjectItemCaseSensitive(root, "offset");
+    const cJSON *j_scale = cJSON_GetObjectItemCaseSensitive(root, "scale");
+    const cJSON *j_zero = cJSON_GetObjectItemCaseSensitive(root, "zero");
+    const cJSON *j_span = cJSON_GetObjectItemCaseSensitive(root, "span");
+    const cJSON *j_ref = cJSON_GetObjectItemCaseSensitive(root, "reference_c");
+    const cJSON *j_cap0 = cJSON_GetObjectItemCaseSensitive(root, "capture_zero");
+    const cJSON *j_cap_span = cJSON_GetObjectItemCaseSensitive(root, "capture_span");
+
+    bool ok = false;
+    if (strcmp(sensor, "ds18b20") == 0) {
+        int idx = cJSON_IsNumber(j_idx) ? j_idx->valueint : -1;
+        const ds18b20_calib_t *c = (idx >= 0) ? hal_1wire_get_calib(idx) : NULL;
+        bool have_ref = cJSON_IsNumber(j_ref);
+        bool have_off = cJSON_IsNumber(j_off);
+        bool have_scale = cJSON_IsNumber(j_scale);
+        float offset = have_off ? (float)j_off->valuedouble : (c ? c->offset : 0.0f);
+        float scale = have_scale ? (float)j_scale->valuedouble : (c ? c->scale : 1.0f);
+        if (have_ref && idx >= 0) {
+            float raw = hal_1wire_read_raw(idx);
+            if (isfinite(raw)) {
+                offset = (float)j_ref->valuedouble - raw;
+                have_off = true;
+            }
+        }
+        if (idx >= 0 && (have_off || have_scale) && scale >= 0.8f && scale <= 1.2f &&
+            fabsf(offset) <= 20.0f) {
+            hal_1wire_set_calib(idx, offset, scale);
+            hal_1wire_save_calib();
+            ok = true;
+        }
+    } else if (strcmp(sensor, "ntc") == 0) {
+        int idx = cJSON_IsNumber(j_idx) ? j_idx->valueint : -1;
+        if (idx >= 0 && idx < NTC_CHANNELS) {
+            float offset = sensor_trim_ntc_offset(idx);
+            if (cJSON_IsNumber(j_off)) offset = (float)j_off->valuedouble;
+            if (cJSON_IsNumber(j_ref)) offset = (float)j_ref->valuedouble - ntc_read_c(idx);
+            if (fabsf(offset) <= 20.0f) {
+                sensor_trim_set_ntc_offset(idx, offset);
+                sensor_trim_save();
+                ok = true;
+            }
+        }
+    } else {
+        const trim_lin_t *cur = NULL;
+        void (*setter)(float, float) = NULL;
+        float value = NAN;
+        if (strcmp(sensor, "pressure") == 0) {
+            cur = sensor_trim_pressure();
+            setter = sensor_trim_set_pressure;
+            value = hal_adc_pressure_bar();
+        } else if (strcmp(sensor, "vacuum") == 0) {
+            cur = sensor_trim_vacuum();
+            setter = sensor_trim_set_vacuum;
+            value = hal_adc_vacuum_mbar();
+        } else if (strcmp(sensor, "spill") == 0) {
+            cur = sensor_trim_spill();
+            setter = sensor_trim_set_spill;
+            value = hal_adc_spill_voltage();
+        } else if (strcmp(sensor, "mq3") == 0) {
+            cur = sensor_trim_vapor();
+            setter = sensor_trim_set_vapor;
+            value = hal_adc_vapor_ppm();
+        } else if (strcmp(sensor, "pt506") == 0) {
+            cur = sensor_trim_pt506();
+            setter = sensor_trim_set_pt506;
+            value = pt506_pressure_bar();
+        } else if (strcmp(sensor, "xgzp") == 0) {
+            cur = sensor_trim_xgzp();
+            setter = sensor_trim_set_xgzp;
+            value = pressure_xgzp6897d_kpa();
+        } else if (strcmp(sensor, "baro") == 0) {
+            cur = sensor_trim_baro();
+            setter = sensor_trim_set_baro;
+            value = baro_get_pressure_hpa();
+        } else if (strcmp(sensor, "zmpt") == 0) {
+            cur = sensor_trim_zmpt();
+            setter = sensor_trim_set_zmpt;
+            value = zmpt_rms_ctrl_v();
+        }
+
+        if (cur && setter) {
+            float zero = cJSON_IsNumber(j_zero) ? (float)j_zero->valuedouble
+                                                : cur->zero;
+            float span = cJSON_IsNumber(j_span) ? (float)j_span->valuedouble
+                                                : cur->span;
+            if (cJSON_IsTrue(j_cap0) && isfinite(value)) {
+                zero = cur->zero + (0.0f - value) / (cur->span != 0.0f ? cur->span : 1.0f);
+            }
+            if (cJSON_IsNumber(j_cap_span) && isfinite(value) &&
+                fabsf(value) > 1e-4f) {
+                float target = (float)j_cap_span->valuedouble;
+                span = cur->span * target / value;
+            }
+            if (span >= 0.5f && span <= 2.0f && fabsf(zero) <= 1000.0f) {
+                setter(zero, span);
+                sensor_trim_save();
+                ok = true;
+            }
+        }
+    }
+
+    cJSON_Delete(root);
+    if (!ok)
+        return send_err(r, "400 Bad Request",
+                        "{\"error\":\"invalid calibration\"}");
+    return send_json(r, "{\"ok\":true}");
 }
 
 static esp_err_t h_beer(httpd_req_t *r) {    if (r->method == HTTP_GET) {
@@ -3999,6 +4232,8 @@ void web_api_register(httpd_handle_t srv) {
 { .uri="/api/maint/db",            .method=HTTP_POST, .handler=h_maint_db },
 { .uri="/api/usb/status",          .method=HTTP_GET,  .handler=h_usb_status },
 { .uri="/api/calib/state",         .method=HTTP_GET,  .handler=h_calib_state },
+{ .uri="/api/calib/sensors",       .method=HTTP_GET,  .handler=h_calib_sensors },
+{ .uri="/api/calib/sensors",       .method=HTTP_POST, .handler=h_calib_sensors },
 { .uri="/api/menu/toggle",         .method=HTTP_POST, .handler=h_menu_toggle },
 { .uri="/api/recipes",             .method=HTTP_GET,  .handler=h_recipes_list },
 { .uri="/api/help",                .method=HTTP_GET,  .handler=h_help_get },

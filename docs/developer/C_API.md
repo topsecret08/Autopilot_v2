@@ -1,7 +1,7 @@
 # C API
 
 Сгенерировано `tools/gen_api_docs.py` из комментариев в заголовках.
-Всего функций: 193.
+Всего функций: 196.
 
 Не редактируйте вручную: измените комментарий в `.h` и перегенерируйте.
 
@@ -996,6 +996,26 @@ float temp_pipeline_compensate(const TempPipeline *p, float pressure_hpa);
 ```
 
 Скомпенсировать последнюю оценку без нового отсчёта.
+
+## `main/hal/sensor_trim.h`
+
+```c
+const trim_lin_t *sensor_trim_pressure(void);
+```
+
+Текущие коэффициенты.
+
+```c
+void sensor_trim_set_pressure(float zero, float span);
+```
+
+Установка коэффициентов (значения проверяются вызывающим кодом).
+
+```c
+float sensor_trim_apply_lin(float raw, const trim_lin_t *c);
+```
+
+Применение поправок. Все функции сохраняют NAN.
 
 ## `main/hal/temp_filter.h`
 
