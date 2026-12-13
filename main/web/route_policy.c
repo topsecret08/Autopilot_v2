@@ -2,6 +2,7 @@
 
 #include "api_auth.h"
 #include "core/control_config.h"
+#include "web/route_match.h"
 
 #include <string.h>
 
@@ -22,8 +23,8 @@ const route_policy_entry_t *route_policy_lookup(const char *uri,
                                                  httpd_method_t method) {
     if (!uri) return NULL;
     for (size_t i = 0; i < route_policy_count(); i++) {
-        if (s_routes[i].method == method && strcmp(s_routes[i].uri, uri) == 0)
-            return &s_routes[i];
+        if (s_routes[i].method != method) continue;
+        if (route_uri_match(s_routes[i].uri, uri)) return &s_routes[i];
     }
     return NULL;
 }

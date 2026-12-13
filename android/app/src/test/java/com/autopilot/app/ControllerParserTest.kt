@@ -155,6 +155,22 @@ class ControllerParserTest {
     }
 
     @Test
+    fun abvComesFromMassBalanceWhenEstimateIsValid() {
+        // Прошивка отдаёт mb_abv и abv_est_valid, а не abv_stream.
+        val valid = ControllerParser.state(
+            JSONObject("""{"mb_abv":42.5,"abv_est_valid":1}""")
+        )
+        assertEquals(42.5, valid.abvStream, 0.001)
+
+        val invalid = ControllerParser.state(
+            JSONObject("""{"mb_abv":42.5,"abv_est_valid":0}""")
+        )
+        assertEquals(0.0, invalid.abvStream, 0.001)
+
+        assertEquals(0.0, ControllerParser.state(JSONObject("{}")).abvStream, 0.001)
+    }
+
+    @Test
     fun missingFieldsUseSafeDefaults() {
         val state = ControllerParser.state(JSONObject("{}"))
         assertTrue(state.cube.isNaN())
