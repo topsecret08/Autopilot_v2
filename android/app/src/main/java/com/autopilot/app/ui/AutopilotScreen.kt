@@ -680,8 +680,6 @@ private fun modeEmoji(mode: ProcessMode): String = when (mode) {
     ProcessMode.FERMENT -> "🌡"
 }
 
-/** Мощность, АВТО и разгон: те же элементы, что на панели и в PWA. */
-@Composable
 @Composable
 private fun NtcCard(ui: UiState) {
     val ntc = ui.ntc ?: return
@@ -712,7 +710,10 @@ private fun NtcCard(ui: UiState) {
     }
 }
 
-private fun PowerCard(ui: UiState, vm: AutopilotViewModel, onBoostSetup: () -> Unit) {    val state = ui.state
+/** Мощность, АВТО и разгон: те же элементы, что на панели и в PWA. */
+@Composable
+private fun PowerCard(ui: UiState, vm: AutopilotViewModel, onBoostSetup: () -> Unit) {
+    val state = ui.state
     val current = state?.power?.toFloat() ?: 0f
     var target by remember { mutableFloatStateOf(current) }
     var dragging by remember { mutableStateOf(false) }
