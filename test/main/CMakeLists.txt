@@ -35,6 +35,8 @@ idf_component_register(
         "test_readback_relay.c"
         "test_stepper.c"
         "test_hw_profile.c"
+        "test_ntc.c"
+        "test_sensor_trim.c"
         "test_boost_logic.c"
         "test_column_rise.c"
         "${PROD_DIR}/hal/temp_filter.c"

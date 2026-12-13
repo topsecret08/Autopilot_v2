@@ -48,6 +48,10 @@ Rate limit: общий backstop 10 запросов/с, burst 20, плюс от�
 | GET | `/api/script/state` | 🔓 | состояние Lua-движка |
 | GET | `/api/control` | 🔓 | текущие параметры регулирования |
 | GET | `/api/config` | 🔓 | конфигурация без секретов |
+| GET | `/api/hardware` | 🔓 | карта оборудования: роли, источники, устройства |
+| GET | `/api/ntc` | 🔓 | восемь каналов NTC: значения и признак ответа |
+| GET/POST | `/api/ntc/calib` | 🔑 | R25 и B канала NTC (хранятся в NVS `ntc`) |
+| GET/POST | `/api/calib/sensors` | 🔑 | поправки всех датчиков и текущие значения |
 
 `GET /api/state`:
 

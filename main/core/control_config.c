@@ -4,6 +4,7 @@
 
 #include "esp_log.h"
 #include "esp_random.h"
+#include "esp_timer.h"
 #include "nvs.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -28,6 +29,7 @@ static float            s_rate = DOSER_RATE_MIN_MLMIN;
 static float            s_flow = DOSER_FLOW_DEFAULT_MLMIN;
 static uint32_t         s_steps_per_ml = 1000;
 static bool             s_service = false;
+static int64_t          s_service_on_us = 0;
 static regulator_type_t s_regulator = REGULATOR_NONE;
 static uint32_t         s_reg_baud = 9600;
 static int16_t          s_pwm_gpio = REG_SSR_GPIO;
@@ -111,9 +113,17 @@ static void load(void) {
         u32 >= 1 && u32 <= 1000000)
         s_steps_per_ml = u32;
 
+    // Сервисный режим действует только в текущем включении и ограничен по
+    // времени: сохранённый ранее флаг сбрасываем, чтобы он не пережил
+    // перезагрузку и не открыл анонимную генерацию ключа.
     u8 = 0;
-    if (nvs_get_u8(s_nvs, "svc", &u8) == ESP_OK)
-        s_service = (u8 != 0);
+    if (nvs_get_u8(s_nvs, "svc", &u8) == ESP_OK && u8 != 0) {
+        nvs_erase_key(s_nvs, "svc");
+        nvs_commit(s_nvs);
+        ESP_LOGW(TAG, "service mode was persisted; cleared on boot");
+    }
+    s_service = false;
+    s_service_on_us = 0;
 
     u8 = 0;
     if (nvs_get_u8(s_nvs, "reg_type", &u8) == ESP_OK &&
@@ -448,6 +458,16 @@ void control_config_api_copy(char *out, size_t out_len) {
 bool control_config_service_enabled(void) {
     lock();
     bool v = s_service;
+    if (v && s_service_on_us > 0) {
+        int64_t limit = (int64_t)SERVICE_MODE_TTL_MIN * 60LL * 1000000LL;
+        if (esp_timer_get_time() - s_service_on_us > limit) {
+            s_service = false;
+            s_service_on_us = 0;
+            v = false;
+            ESP_LOGW(TAG, "service mode expired after %d min",
+                     SERVICE_MODE_TTL_MIN);
+        }
+    }
     unlock();
     return v;
 }
@@ -457,12 +477,13 @@ esp_err_t control_config_set_service(bool on) {
 
     lock();
     s_service = on;
-    esp_err_t err = nvs_set_u8(s_nvs, "svc", on ? 1 : 0);
-    if (err == ESP_OK) err = nvs_commit(s_nvs);
+    // Флаг живёт только в RAM: после перезагрузки сервисный режим выключен.
+    s_service_on_us = on ? esp_timer_get_time() : 0;
     unlock();
 
-    ESP_LOGW(TAG, "service mode: %s", on ? "ON" : "off");
-    return err;
+    ESP_LOGW(TAG, "service mode: %s (ttl %d min)", on ? "ON" : "off",
+             SERVICE_MODE_TTL_MIN);
+    return ESP_OK;
 }
 
 // --- Внешний регулятор ------------------------------------------------
