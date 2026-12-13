@@ -9,6 +9,7 @@ import com.autopilot.app.data.ControllerApi
 import com.autopilot.app.data.ControllerState
 import com.autopilot.app.data.DemoController
 import com.autopilot.app.data.HttpControllerApi
+import com.autopilot.app.data.NtcState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -37,6 +38,7 @@ data class UiState(
     val link: Link = Link.DEMO,
     val state: ControllerState? = null,
     val version: String = "",
+    val ntc: NtcState? = null,
     val message: String = "",
     val busy: Boolean = false,
 )
@@ -192,7 +194,10 @@ class AutopilotViewModel(
             val state = api.state()
             failures = 0
             val version = runCatching { api.health().version }.getOrDefault("")
-            _ui.update { it.copy(link = Link.LIVE, state = state, version = version) }
+            val ntc = runCatching { api.ntc() }.getOrNull()
+            _ui.update {
+                it.copy(link = Link.LIVE, state = state, version = version, ntc = ntc)
+            }
         } catch (e: Exception) {
             failures++
             if (failures >= FAILURES_BEFORE_DEMO) {

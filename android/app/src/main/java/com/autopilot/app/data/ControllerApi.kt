@@ -146,6 +146,14 @@ enum class ProcessMode(val id: String, val title: String) {
     FERMENT("ferment", "Брожение"),
 }
 
+/** NTC-каналы на ADS1115 #3/#4: null в celsius — канал не отвечает. */
+data class NtcState(
+    val channels: Int,
+    val devices: Int,
+    val celsius: List<Double?>,
+    val present: List<Boolean>,
+)
+
 /**
  * Один интерфейс для живого контроллера и демо-режима.
  * Общие JSON-методы дают доступ ко всем настройкам контроллера без отдельного кода на каждое поле.
@@ -166,6 +174,8 @@ interface ControllerApi {
     /** «Конец работы»: стоп, журнал в новый файл, охлаждение и насос флегмы 3 минуты. */
     suspend fun finishWork(): JSONObject
     suspend fun resetSafety()
+    /** NTC-каналы; пустое состояние, если прошивка не поддерживает. */
+    suspend fun ntc(): NtcState = NtcState(0, 0, emptyList(), emptyList())
     suspend fun getJson(path: String): JSONObject
     suspend fun getArray(path: String): JSONArray
     suspend fun postJson(path: String, body: JSONObject): JSONObject

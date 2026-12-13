@@ -25,6 +25,9 @@ class HttpControllerApi(
     override suspend fun health(): ControllerHealth =
         ControllerParser.health(JSONObject(request("GET", "/api/health", null)))
 
+    override suspend fun ntc(): NtcState =
+        ControllerParser.ntc(getJson("/api/ntc"))
+
     override suspend fun storageStatus(): StorageCapabilities =
         ControllerParser.storageStatus(getJson("/api/storage/status"))
 

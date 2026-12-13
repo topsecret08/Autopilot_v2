@@ -468,6 +468,8 @@ private fun Dashboard(
 
         PowerCard(ui, vm, onBoostSetup)
 
+        NtcCard(ui)
+
         HmiSection("Режим работы")
         // Активный режим показываем только у работающего процесса: после «Конца работы» он уже не активен.
         ModeGrid(active = if (running) state?.mode else null, onStart = onStart)
@@ -676,6 +678,36 @@ private fun modeEmoji(mode: ProcessMode): String = when (mode) {
     ProcessMode.DOUBLE -> "♻"
     ProcessMode.GABRIEL -> "🧫"
     ProcessMode.FERMENT -> "🌡"
+}
+
+@Composable
+private fun NtcCard(ui: UiState) {
+    val ntc = ui.ntc ?: return
+    if (ntc.channels <= 0) return
+    HmiCard {
+        HmiLabel("NTC на ADS1115")
+        ntc.celsius.forEachIndexed { index, value ->
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "NTC ${index + 1}",
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    when {
+                        value != null -> fmt(value) + " °C"
+                        ntc.present.getOrNull(index) == true -> "нет данных"
+                        else -> "—"
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
 }
 
 /** Мощность, АВТО и разгон: те же элементы, что на панели и в PWA. */

@@ -3227,19 +3227,22 @@ async function renderSensors() {
   app.innerHTML = `
     <section class="section">
       <div id="sensor-list" class="card"><div class="empty">Загрузка…</div></div>
+      <div class="section-title mt-8">NTC на ADS1115</div>
+      <div id="ntc-list" class="card"><div class="empty">Загрузка…</div></div>
       <p class="hint mt-8">
-        Значения приходят из /api/env и /api/state. Если датчик не
-        установлен, его поля будут нулевыми или present:0.
+        Значения приходят из /api/env и /api/state, каналы NTC — из /api/ntc.
+        Если датчик не установлен, его поля будут нулевыми или present:0.
       </p>
     </section>
   `;
 
   try {
-    const [envResponse, stateResponse] = await Promise.all([
-      fetch('/api/env'), fetch('/api/state')
+    const [envResponse, stateResponse, ntcResponse] = await Promise.all([
+      fetch('/api/env'), fetch('/api/state'), fetch('/api/ntc')
     ]);
     const env = envResponse.ok ? await envResponse.json() : {};
     const st = stateResponse.ok ? await stateResponse.json() : {};
+    const ntc = ntcResponse.ok ? await ntcResponse.json() : {};
     const baro = env.baro || {};
     const column = env.column || {};
 
@@ -3259,8 +3262,37 @@ async function renderSensors() {
         <span class="card-row-value">${value}</span>
       </div>
     `).join('');
+
+    const ntcList = $('#ntc-list');
+    if (ntcList) {
+      const values = Array.isArray(ntc.c) ? ntc.c : [];
+      const present = Array.isArray(ntc.present) ? ntc.present : [];
+      const channels = Number(ntc.channels || values.length || 0);
+      if (!channels) {
+        ntcList.innerHTML = '<div class="empty">NTC не настроены</div>';
+      } else {
+        const ntcRows = [];
+        for (let i = 0; i < channels; i++) {
+          const value = values[i];
+          const valid = value !== null && value !== undefined &&
+                        Number.isFinite(Number(value));
+          const label = `NTC ${i + 1}`;
+          const valueText = valid ? Number(value).toFixed(1) + ' °C'
+                                  : (present[i] ? 'нет данных' : '—');
+          ntcRows.push(`
+            <div class="card-row">
+              <span class="card-row-title">${label}</span>
+              <span class="card-row-value">${valueText}</span>
+            </div>
+          `);
+        }
+        ntcList.innerHTML = ntcRows.join('');
+      }
+    }
   } catch (_) {
     $('#sensor-list').innerHTML = '<div class="empty">НЕТ СВЯЗИ</div>';
+    const ntcList = $('#ntc-list');
+    if (ntcList) ntcList.innerHTML = '<div class="empty">НЕТ СВЯЗИ</div>';
   }
 }
 

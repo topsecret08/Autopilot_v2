@@ -1122,6 +1122,49 @@ static esp_err_t h_ntc(httpd_req_t *r) {
     return send_json(r, json);
 }
 
+// GET /api/ntc/calib, POST {"ch":0,"r25":10000,"beta":3950}
+static esp_err_t h_ntc_calib(httpd_req_t *r) {
+    if (r->method == HTTP_GET) {
+        if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
+        char json[768];
+        int off = snprintf(json, sizeof(json), "{\"ch\":[");
+        for (int i = 0; i < NTC_CHANNELS && off < (int)sizeof(json); i++) {
+            float r25 = NTC_R25, beta = NTC_BETA;
+            ntc_get_calib(i, &r25, &beta);
+            off += snprintf(json + off, sizeof(json) - (size_t)off,
+                            "%s{\"r25\":%.0f,\"beta\":%.0f}",
+                            i ? "," : "", (double)r25, (double)beta);
+        }
+        if (off < 0 || off >= (int)sizeof(json)) off = (int)sizeof(json) - 1;
+        snprintf(json + off, sizeof(json) - (size_t)off, "]}");
+        return send_json(r, json);
+    }
+
+    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
+
+    char body[160];
+    if (recv_body(r, body, sizeof(body)) <= 0)
+        return send_err(r, "400 Bad Request", "{\"error\":\"empty body\"}");
+    cJSON *root = cJSON_Parse(body);
+    if (!root) return send_err(r, "400 Bad Request", "{\"error\":\"bad json\"}");
+
+    const cJSON *ch = cJSON_GetObjectItemCaseSensitive(root, "ch");
+    const cJSON *r25 = cJSON_GetObjectItemCaseSensitive(root, "r25");
+    const cJSON *beta = cJSON_GetObjectItemCaseSensitive(root, "beta");
+    bool ok = cJSON_IsNumber(ch) && cJSON_IsNumber(r25) && cJSON_IsNumber(beta) &&
+              ch->valueint >= 0 && ch->valueint < NTC_CHANNELS &&
+              r25->valuedouble >= 1000.0 && r25->valuedouble <= 1000000.0 &&
+              beta->valuedouble >= 1000.0 && beta->valuedouble <= 10000.0;
+    if (ok)
+        ntc_set_calib(ch->valueint, (float)r25->valuedouble,
+                      (float)beta->valuedouble);
+    cJSON_Delete(root);
+    if (!ok)
+        return send_err(r, "400 Bad Request",
+                        "{\"error\":\"need ch, r25 (1000..1e6), beta (1000..10000)\"}");
+    return send_json(r, "{\"status\":\"ok\"}");
+}
+
 static esp_err_t h_beer(httpd_req_t *r) {    if (r->method == HTTP_GET) {
         if (api_check_read_auth(r) != ESP_OK)
             return api_reject_unauthorized(r);
@@ -3868,6 +3911,8 @@ void web_api_register(httpd_handle_t srv) {
 { .uri="/api/hardware", .method=HTTP_GET,  .handler=h_hardware },
 { .uri="/api/hardware", .method=HTTP_POST, .handler=h_hardware },
 { .uri="/api/ntc",      .method=HTTP_GET,  .handler=h_ntc },
+{ .uri="/api/ntc/calib", .method=HTTP_GET, .handler=h_ntc_calib },
+{ .uri="/api/ntc/calib", .method=HTTP_POST, .handler=h_ntc_calib },
 { .uri="/api/beer",     .method=HTTP_GET,  .handler=h_beer },
 { .uri="/api/beer",     .method=HTTP_POST, .handler=h_beer },
         { .uri="/api/boost",   .method=HTTP_GET,  .handler=h_boost },

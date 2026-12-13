@@ -90,6 +90,22 @@ class DemoController(
     override suspend fun health(): ControllerHealth =
         ControllerHealth(version = "демо", uptimeSec = (clock() - startedAtMs) / 1000)
 
+    override suspend fun ntc(): NtcState {
+        val running = runStartMs != null
+        val t = elapsedMs() / 1000.0
+        val cube = if (running) AMBIENT_C + min(t * CUBE_RATE_PER_SEC, CUBE_MAX_C - AMBIENT_C) else AMBIENT_C
+        val values = (0 until 8).map { index ->
+            when (index) {
+                0 -> cube
+                1 -> max(AMBIENT_C, cube - COLUMN_OFFSET_C)
+                2 -> AMBIENT_C + 1.5
+                3 -> AMBIENT_C + 0.8
+                else -> null
+            }
+        }
+        return NtcState(8, 2, values, List(8) { it < 4 })
+    }
+
     override suspend fun storageStatus(): StorageCapabilities = StorageCapabilities(
         owner = "hmi_tf",
         migrated = true,

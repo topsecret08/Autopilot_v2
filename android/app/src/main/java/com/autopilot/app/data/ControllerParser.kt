@@ -19,7 +19,7 @@ object ControllerParser {
         tails = json.optDouble("tails", 0.0),
         mode = json.optString("mode", ""),
         elapsedSec = json.optInt("elapsed", 0),
-        abvStream = if (json.optInt("abv_est_valid", 0) != 0) json.optDouble("mb_abv", 0.0) else 0.0,
+        abvStream = json.optDouble("abv_stream", 0.0),
         boostActive = json.optInt("boost_active", 0) != 0,
         boostPower = json.optDouble("boost_power", 0.0),
         boostStopCube = json.optDouble("boost_stop_cube", 0.0),
@@ -32,6 +32,21 @@ object ControllerParser {
         rateMlMin = json.optDouble("scale_flow", 0.0),
         collectedMl = json.optDouble("scale_collected_ml", 0.0),
     )
+
+    /** /api/ntc: 8 каналов NTC, null — канал не отвечает. */
+    fun ntc(json: JSONObject): NtcState {
+        val channels = json.optInt("channels", 0)
+        val values = json.optJSONArray("c")
+        val present = json.optJSONArray("present")
+        val celsius = (0 until channels).map { index ->
+            if (values == null || values.isNull(index)) null
+            else values.optDouble(index).takeUnless { it.isNaN() }
+        }
+        val online = (0 until channels).map { index ->
+            present != null && present.optInt(index, 0) != 0
+        }
+        return NtcState(channels, json.optInt("devices", 0), celsius, online)
+    }
 
     /** /api/events отдаёт массив {ts_ms, type, name, msg}; выводим "имя  текст". */
     fun events(json: JSONArray): List<String> = (0 until json.length()).mapNotNull { index ->
