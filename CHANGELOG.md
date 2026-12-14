@@ -14,6 +14,10 @@
   буферы Wi-Fi — 6/16/8, TCP-окна 2880. Стеки `web_push`, `tg_notify` и
   `tg_backup` перенесены в PSRAM с откатом на внутреннюю память. До этого
   `httpd_ssl_start` падал с `ESP_ERR_HTTPD_TASK`, а Wi-Fi писал `mem fail`.
+- **LEDC: конфликт таймеров.** Дозер (25 Гц) и LSA-ШИМ (2 кГц) делили глобальный
+  клок с регулятором: `ledc_set_timer_div: timer clock conflict` и
+  `DOSER: solenoid PWM init failed`. Теперь у каждого свой таймер и канал,
+  источник клока задан явно `LEDC_APB_CLK`.
 
 ## V2.3.5 (2026-12-13)
 

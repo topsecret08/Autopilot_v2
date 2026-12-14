@@ -28,8 +28,8 @@
 
 static const char *TAG = "DOSER";
 
-#define LEDC_TIMER_DOSE     LEDC_TIMER_1
-#define LEDC_CH_DOSE        LEDC_CHANNEL_1
+#define LEDC_TIMER_DOSE     LEDC_TIMER_3
+#define LEDC_CH_DOSE        LEDC_CHANNEL_2
 #define LEDC_RES_DOSE       LEDC_TIMER_10_BIT     /* 0..1023 ⇒ 0.1 % */
 
 typedef enum { DOSE_CMD_VOLUME = 1, DOSE_CMD_STOP } dose_cmd_t;
@@ -154,7 +154,7 @@ esp_err_t ctrl_dose_enable_solenoid_pwm(int gpio) {
         .duty_resolution = LEDC_RES_DOSE,
         .timer_num = LEDC_TIMER_DOSE,
         .freq_hz = DOSER_SOLENOID_HZ,
-        .clk_cfg = LEDC_AUTO_CLK,
+        .clk_cfg = LEDC_APB_CLK,
     };
     if (ledc_timer_config(&t) != ESP_OK) return ESP_FAIL;
 
