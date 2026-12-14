@@ -205,8 +205,10 @@ static void wifi_reserve_rx(const uint8_t *payload, size_t len)
         can_hmi_handle_wifi_recipe(payload, len);
         return;
     }
-    if (len == 4 && memcmp(payload, "PING", 4) == 0) {
-        wifi_reserve_send((const uint8_t *)"PONG", 4);
+    if (len >= 4 && len <= 8 && memcmp(payload, "PING", 4) == 0) {
+        uint8_t reply[8] = { 'P', 'O', 'N', 'G', 0, 0, 0, 0 };
+        if (len > 4) memcpy(&reply[4], &payload[4], len - 4);
+        (void)wifi_reserve_send(reply, len);
         return;
     }
     if (len > 8 && memcmp(payload, "OTA1", 4) == 0) {
@@ -328,7 +330,10 @@ void app_main(void) {
 
     valve_control_init();
     valve_calib_init();
-    ctrl_dose_init();
+    if (ctrl_dose_init() != ESP_OK) {
+        ESP_LOGE(TAG, "doser init failed: queue unavailable");
+        events_log(EVENT_ERROR, "Doser init failed: unavailable state");
+    }
     ctrl_stepper_init();
     /* scale_init должен идти до hw_profile_init: профиль определяет
      * наличие весов через scale_is_ready(). */

@@ -1,4 +1,4 @@
-﻿#include "hmi_wifi.h"
+#include "hmi_wifi.h"
 
 #include <string.h>
 #include <stdio.h>
@@ -7,6 +7,7 @@
 #include "esp_log.h"
 #include "esp_netif.h"
 #include "esp_wifi.h"
+#include "esp_timer.h"
 #include "nvs.h"
 #include "nvs_flash.h"
 #include "freertos/FreeRTOS.h"
@@ -26,6 +27,7 @@ static bool s_connected;
 static bool s_ap_mode;
 static int s_retry;
 static char s_ssid[33];
+static char s_pass[65];
 static char s_ip[16];
 
 static void save_ip_from_netif(esp_netif_t *netif)
@@ -65,60 +67,121 @@ static esp_err_t save_creds(const char *ssid, const char *password)
     return err;
 }
 
-static void start_ap(void)
+static esp_timer_handle_t s_retry_timer;
+static void hmi_wifi_start_sta(const char *ssid, const char *password);
+static esp_err_t hmi_wifi_start_ap(void);
+
+static void hmi_wifi_retry_cb(void *arg)
+{
+    (void)arg;
+    if (s_ap_mode) {
+        if (s_ssid[0]) hmi_wifi_start_sta(s_ssid, s_pass);
+    } else if (!s_connected) {
+        esp_wifi_connect();
+    }
+}
+
+static void hmi_wifi_schedule_retry(uint32_t ms)
+{
+    if (!s_retry_timer) {
+        const esp_timer_create_args_t args = { .callback = hmi_wifi_retry_cb,
+                                               .name = "hmi_wifi_retry" };
+        if (esp_timer_create(&args, &s_retry_timer) != ESP_OK) return;
+    }
+    (void)esp_timer_stop(s_retry_timer);
+    (void)esp_timer_start_once(s_retry_timer, (uint64_t)ms * 1000ULL);
+}
+
+static esp_err_t hmi_wifi_start_ap(void)
 {
     if (!s_ap_netif) s_ap_netif = esp_netif_create_default_wifi_ap();
+    if (!s_ap_netif) return ESP_ERR_NO_MEM;
     wifi_config_t ap = {0};
     snprintf((char *)ap.ap.ssid, sizeof(ap.ap.ssid), "Autopilot-HMI-Setup");
     ap.ap.ssid_len = strlen((char *)ap.ap.ssid);
     ap.ap.channel = 1;
     ap.ap.max_connection = 2;
-    ap.ap.authmode = WIFI_AUTH_OPEN; /* bringup; can be tightened with POP later */
-    ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_AP));
-    ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_AP, &ap));
+    ap.ap.authmode = WIFI_AUTH_OPEN;
+    esp_err_t err = esp_wifi_set_mode(WIFI_MODE_AP);
+    if (err == ESP_OK) err = esp_wifi_set_config(WIFI_IF_AP, &ap);
+    if (err == ESP_OK) err = esp_wifi_start();
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "AP start failed: %s", esp_err_to_name(err));
+        return err;
+    }
     s_ap_mode = true;
     s_connected = false;
+    s_ip[0] = '\0';
     ESP_LOGI(TAG, "AP started: %s", ap.ap.ssid);
+    /* ??????? ? ???????: AP ?? ?????? ??????????? STA ????????. */
+    if (s_ssid[0]) hmi_wifi_schedule_retry(60000);
+    return ESP_OK;
 }
 
-static void start_sta(const char *ssid, const char *password)
+static void hmi_wifi_start_sta(const char *ssid, const char *password)
 {
     if (!s_sta_netif) s_sta_netif = esp_netif_create_default_wifi_sta();
+    if (!s_sta_netif || !ssid || !ssid[0]) return;
+    if (s_retry_timer) (void)esp_timer_stop(s_retry_timer);
     wifi_config_t sta = {0};
     snprintf((char *)sta.sta.ssid, sizeof(sta.sta.ssid), "%s", ssid);
     snprintf((char *)sta.sta.password, sizeof(sta.sta.password), "%s", password ? password : "");
     sta.sta.threshold.authmode = WIFI_AUTH_OPEN;
     sta.sta.pmf_cfg.capable = true;
     sta.sta.pmf_cfg.required = false;
-    ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
-    ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &sta));
+    esp_err_t err = esp_wifi_set_mode(WIFI_MODE_STA);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "STA mode failed: %s", esp_err_to_name(err));
+    } else {
+        err = esp_wifi_set_config(WIFI_IF_STA, &sta);
+        if (err != ESP_OK) ESP_LOGW(TAG, "STA config failed: %s", esp_err_to_name(err));
+    }
     snprintf(s_ssid, sizeof(s_ssid), "%s", ssid);
+    snprintf(s_pass, sizeof(s_pass), "%s", password ? password : "");
     s_ap_mode = false;
+    s_connected = false;
+    s_ip[0] = '\0';
+    xEventGroupClearBits(s_wifi_eg, HMI_WIFI_CONNECTED_BIT);
+    if (err == ESP_OK) {
+        err = esp_wifi_start();
+        if (err == ESP_OK || err == ESP_ERR_WIFI_STATE) {
+            err = esp_wifi_connect();
+            if (err == ESP_OK || err == ESP_ERR_WIFI_STATE) err = ESP_OK;
+        }
+    }
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "STA start failed: %s", esp_err_to_name(err));
+        s_retry = 8;
+        (void)hmi_wifi_start_ap();
+        return;
+    }
     s_retry = 0;
     ESP_LOGI(TAG, "STA connecting to %s", ssid);
-    esp_wifi_connect();
 }
 
 static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, void *data)
 {
     (void)arg; (void)data;
     if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START) {
-        esp_wifi_connect();
+        if (!s_ap_mode && !s_connected) esp_wifi_connect();
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
         s_connected = false;
         s_ip[0] = '\0';
+        xEventGroupClearBits(s_wifi_eg, HMI_WIFI_CONNECTED_BIT);
         if (s_ap_mode) return;
         if (s_retry < 8) {
             s_retry++;
-            ESP_LOGW(TAG, "STA disconnected, retry %d/8", s_retry);
-            esp_wifi_connect();
+            uint32_t sec = 1u << (s_retry - 1 > 3 ? 3 : s_retry - 1);
+            ESP_LOGW(TAG, "STA disconnected, retry %d/8 in %us", s_retry, (unsigned)sec);
+            hmi_wifi_schedule_retry(sec * 1000u);
         } else {
             ESP_LOGW(TAG, "STA retries exhausted, falling back to AP");
-            start_ap();
+            (void)hmi_wifi_start_ap();
         }
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
         s_connected = true;
         s_retry = 0;
+        if (s_retry_timer) (void)esp_timer_stop(s_retry_timer);
         save_ip_from_netif(s_sta_netif);
         ESP_LOGI(TAG, "STA got IP: %s", s_ip);
         xEventGroupSetBits(s_wifi_eg, HMI_WIFI_CONNECTED_BIT);
@@ -133,7 +196,6 @@ esp_err_t hmi_wifi_init(void)
     if (s_started) return ESP_OK;
     s_wifi_eg = xEventGroupCreate();
     if (!s_wifi_eg) return ESP_ERR_NO_MEM;
-
     wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
     esp_err_t err = esp_wifi_init(&cfg);
     if (err != ESP_OK) return err;
@@ -141,18 +203,16 @@ esp_err_t hmi_wifi_init(void)
     if (err != ESP_OK) return err;
     err = esp_event_handler_register(IP_EVENT, ESP_EVENT_ANY_ID, &wifi_event_handler, NULL);
     if (err != ESP_OK) return err;
-
     err = esp_wifi_set_storage(WIFI_STORAGE_RAM);
     if (err != ESP_OK) return err;
-    err = esp_wifi_start();
-    if (err != ESP_OK) return err;
-    s_started = true;
-
     char ssid[33] = {0}, pass[65] = {0};
-    if (load_creds(ssid, sizeof(ssid), pass, sizeof(pass)) == ESP_OK && ssid[0]) {
-        start_sta(ssid, pass);
+    bool have = load_creds(ssid, sizeof(ssid), pass, sizeof(pass)) == ESP_OK && ssid[0];
+    s_started = true;
+    if (have) {
+        hmi_wifi_start_sta(ssid, pass);
     } else {
-        start_ap();
+        err = hmi_wifi_start_ap();
+        if (err != ESP_OK) { s_started = false; return err; }
     }
     return ESP_OK;
 }
@@ -169,7 +229,7 @@ esp_err_t hmi_wifi_set_credentials(const char *ssid, const char *password)
     if (err != ESP_OK) return err;
     ESP_LOGI(TAG, "Wi-Fi credentials saved, reconnecting to %s", ssid);
     esp_wifi_disconnect();
-    start_sta(ssid, password ? password : "");
+    hmi_wifi_start_sta(ssid, password ? password : "");
     return ESP_OK;
 }
 
@@ -183,8 +243,9 @@ esp_err_t hmi_wifi_clear_credentials(void)
     err = nvs_commit(h);
     nvs_close(h);
     s_ssid[0] = '\0';
+    s_pass[0] = '\0';
     esp_wifi_disconnect();
-    start_ap();
+    hmi_wifi_start_ap();
     return err;
 }
 

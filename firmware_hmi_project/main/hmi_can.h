@@ -19,6 +19,14 @@ esp_err_t hmi_can_send_recipe(const char *path, uint8_t type, uint32_t timeout_m
 /* Stats for diagnostics screen. */
 void hmi_can_get_stats(uint32_t *rx_err, uint32_t *frames,
                        uint16_t *latency_ms, bool *link);
+typedef struct {
+    bool can_ready, can_ok, wifi_transport, wifi_ok, overall_link;
+    uint8_t source; /* 0 none, 1 CAN, 2 Wi-Fi */
+    uint16_t can_latency_ms, wifi_latency_ms;
+    uint32_t can_age_ms, wifi_age_ms;
+    uint32_t rx_errors, frames;
+} hmi_link_info_t;
+void hmi_can_get_link_info(hmi_link_info_t *out);
 
 /* v2.2 helpers. */
 esp_err_t hmi_can_profile_name(int slot, char *out, size_t max);

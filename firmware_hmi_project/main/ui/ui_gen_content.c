@@ -132,7 +132,7 @@ static int s_eq_test_ch = -1;
  * spi_flash на время записи отключает кэш → assert
  * esp_task_stack_is_sane_cache_disabled(). Все сохранения уходят в очередь,
  * пишет отдельная задача с внутренним стеком. */
-enum { UI_ST_SCREEN = 1, UI_ST_MODE, UI_ST_EQ, UI_ST_RECIPE, UI_ST_LAYOUT, UI_ST_DISPLAY };
+enum { UI_ST_SCREEN = 1, UI_ST_MODE, UI_ST_EQ, UI_ST_RECIPE, UI_ST_LAYOUT, UI_ST_DISPLAY, UI_ST_LINK };
 
 typedef struct {
     uint8_t version, brightness, text_size, gestures;
@@ -149,7 +149,13 @@ typedef struct {
     uint32_t mask;
     char recipe[UI_GEN_PATH_LEN];
     display_settings_t display;
+    char host[64];
+    char wifi_ssid[33];
+    char wifi_pass[65];
+    uint16_t port;
+    bool set_wifi;
 } ui_state_job_t;
+static atomic_int s_link_result;
 
 static QueueHandle_t s_state_q;
 
@@ -160,7 +166,21 @@ static void ui_state_worker(void *arg)
     for (;;) {
         if (xQueueReceive(s_state_q, &j, portMAX_DELAY) != pdTRUE) continue;
         nvs_handle_t h;
-        if (j.kind == UI_ST_DISPLAY) {
+        if (j.kind == UI_ST_LINK) {
+            hmi_link_cfg_t cfg = *hmi_link_cfg_get();
+            snprintf(cfg.host, sizeof(cfg.host), "%s", j.host);
+            if (j.port) cfg.port = j.port;
+            if (j.set_wifi) {
+                snprintf(cfg.ssid, sizeof(cfg.ssid), "%s", j.wifi_ssid);
+                snprintf(cfg.pass, sizeof(cfg.pass), "%s", j.wifi_pass);
+            }
+            esp_err_t err = hmi_link_cfg_save(&cfg);
+            if (err == ESP_OK) {
+                hmi_wifi_reserve_stop();
+                if (cfg.host[0]) err = hmi_wifi_reserve_init(cfg.host, cfg.port);
+            }
+            s_link_result = err == ESP_OK ? 1 : -1;
+        } else if (j.kind == UI_ST_DISPLAY) {
             esp_err_t err = nvs_open("ui", NVS_READWRITE, &h);
             if (err == ESP_OK) {
                 err = nvs_set_blob(h, "display", &j.display, sizeof(j.display));
@@ -3982,15 +4002,32 @@ static lv_obj_t *create_diag_ai_update(ui_gen_screen_t id)
 static void net_can_apply(screen_ctx_t *c)
 {
     if (!c) return;
-    uint32_t rx = 0, frames = 0;
-    uint16_t lat = 0;
-    bool link = false;
-    hmi_can_get_stats(&rx, &frames, &lat, &link);
-    set_lbl(c->lbl[0], link ? "ОБМЕН" : "НЕТ СВЯЗИ",
-            link ? C_GREEN : C_ORANGE);
-    lv_label_set_text_fmt(c->lbl[1], "%lu", (unsigned long)frames);
-    lv_label_set_text_fmt(c->lbl[2], "%lu", (unsigned long)rx);
-    lv_label_set_text_fmt(c->lbl[3], "%u мс", (unsigned)lat);
+    hmi_link_info_t li;
+    hmi_can_get_link_info(&li);
+    set_lbl(c->lbl[0], li.can_ok ? "ЕСТЬ" :
+            (li.can_ready ? "НЕТ" : "НЕДОСТУПЕН"),
+            li.can_ok ? C_GREEN : C_ORANGE);
+    set_lbl(c->lbl[1], li.wifi_ok ? "ЕСТЬ" :
+            (li.wifi_transport ? "НЕТ ОТВЕТА" : "НЕТ"),
+            li.wifi_ok ? C_GREEN : C_MUTED);
+    static const char *const src[] = {"—", "CAN", "Wi-Fi"};
+    set_lbl(c->lbl[2], li.source <= 2 ? src[li.source] : "—",
+            li.source ? C_WHITE : C_ORANGE);
+    lv_label_set_text_fmt(c->lbl[3], "%u мс",
+                          (unsigned)(li.source == 1 ? li.can_latency_ms :
+                                     li.source == 2 ? li.wifi_latency_ms : 0));
+    uint32_t age = li.source == 1 ? li.can_age_ms :
+                   (li.source == 2 ? li.wifi_age_ms : UINT32_MAX);
+    if (li.source && age != UINT32_MAX)
+        lv_label_set_text_fmt(c->lbl[4], "%lu мс", (unsigned long)age);
+    else
+        lv_label_set_text(c->lbl[4], "—");
+    lv_label_set_text_fmt(c->lbl[5], "%lu", (unsigned long)li.frames);
+    lv_label_set_text_fmt(c->lbl[6], "%lu", (unsigned long)li.rx_errors);
+    const char *note = li.source == 1 ? "Данные контроллера идут по CAN." :
+        li.source == 2 ? "Резерв: данные контроллера идут по Wi-Fi TCP." :
+        "Нет свежих данных ни по CAN, ни по резервному Wi-Fi.";
+    set_lbl(c->lbl[8], note, li.source ? C_MUTED : C_ORANGE);
 }
 
 static void net_can_tick(lv_timer_t *t)
@@ -4001,13 +4038,18 @@ static void net_can_tick(lv_timer_t *t)
 static lv_obj_t *create_diag_net_can(ui_gen_screen_t id)
 {
     lv_obj_t *body = NULL;
-    screen_ctx_t *c = ctx_create(id, "CAN", &body);
+    screen_ctx_t *c = ctx_create(id, "Связь", &body);
     if (!c) return NULL;
-    lv_obj_t *p = card(body, "СТАТИСТИКА ШИНЫ", 1);
+    lv_obj_t *p = card(body, "ИСТОЧНИКИ ТЕЛЕМЕТРИИ", 1);
     lv_obj_set_width(p, LV_PCT(100));
-    static const char *names[4] = { "Связь", "Кадров", "Ошибок RX", "Задержка" };
-    for (int i = 0; i < 4; i++)
+    static const char *names[7] = {
+        "CAN", "Wi-Fi резерв", "Источник данных", "Задержка", "Возраст данных",
+        "Кадров", "Ошибок RX",
+    };
+    for (int i = 0; i < 7; i++)
         row_item(p, names[i], "—", C_WHITE, &c->lbl[i]);
+    c->lbl[8] = ui_fut_label(body, "", &cyr_14, C_MUTED);
+    lv_obj_set_width(c->lbl[8], LV_PCT(100));
     c->status = ui_fut_label(body, "", &cyr_14, C_MUTED);
     lv_obj_set_width(c->status, LV_PCT(100));
     lv_obj_t *acts = action_row(body, 44);
@@ -4029,11 +4071,20 @@ static void net_wifi_apply(screen_ctx_t *c)
             w.configured ? C_GREEN : C_MUTED);
     lv_label_set_text(c->lbl[2], w.ssid[0] ? w.ssid : "—");
     lv_label_set_text(c->lbl[3], w.ip[0] ? w.ip : "—");
-    lv_label_set_text_fmt(c->lbl[4], "%s",
-                          hmi_wifi_reserve_connected() ? "РЕЗЕРВ ЕСТЬ"
-                                                       : "РЕЗЕРВА НЕТ");
-    lv_obj_set_style_text_color(c->lbl[4],
-        hmi_wifi_reserve_connected() ? C_GREEN : C_MUTED, 0);
+    bool rl = hmi_wifi_reserve_connected();
+    set_lbl(c->lbl[4], rl ? "СОЕДИНЕНИЕ ЕСТЬ" : "НЕТ СОЕДИНЕНИЯ",
+            rl ? C_GREEN : C_ORANGE);
+    const hmi_link_cfg_t *cfg = hmi_link_cfg_get();
+    if (cfg && c->lbl[5]) {
+        if (cfg->host[0])
+            lv_label_set_text_fmt(c->lbl[5], "%s:%u", cfg->host, (unsigned)cfg->port);
+        else
+            lv_label_set_text(c->lbl[5], "не настроен");
+    }
+    int result = atomic_exchange(&s_link_result, 0);
+    if (result && c->status)
+        lv_label_set_text(c->status, result > 0 ? "Настройки связи сохранены" :
+                          "Не удалось сохранить или подключиться");
 }
 
 static void net_wifi_tick(lv_timer_t *t)
@@ -4041,24 +4092,177 @@ static void net_wifi_tick(lv_timer_t *t)
     net_wifi_apply((screen_ctx_t *)t->user_data);
 }
 
+static lv_obj_t *s_lk_ov, *s_lk_host, *s_lk_port, *s_lk_kb;
+
+static void link_edit_close(void)
+{
+    if (s_lk_ov) { lv_obj_del(s_lk_ov); s_lk_ov = NULL; }
+    s_lk_host = s_lk_port = s_lk_kb = NULL;
+}
+
+static bool link_host_ok(const char *h)
+{
+    if (!h || !h[0]) return false;
+    size_t n = strlen(h);
+    if (n >= 64) return false;
+    for (size_t i = 0; i < n; i++) {
+        unsigned char ch = (unsigned char)h[i];
+        if (!((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'z') ||
+              (ch >= 'A' && ch <= 'Z') || ch == '.' || ch == '-' || ch == '_'))
+            return false;
+    }
+    /* If all characters are digits and dots, validate IPv4 octets. */
+    bool numeric = true;
+    for (size_t i = 0; i < n; i++)
+        if (!((h[i] >= '0' && h[i] <= '9') || h[i] == '.')) numeric = false;
+    if (numeric) {
+        int dots = 0, octet = 0, digits = 0;
+        for (size_t i = 0; i <= n; i++) {
+            char ch = i < n ? h[i] : '.';
+            if (ch >= '0' && ch <= '9') {
+                octet = octet * 10 + (ch - '0');
+                digits++;
+                if (digits > 3 || octet > 255) return false;
+            } else if (ch == '.') {
+                if (digits == 0) return false;
+                dots++;
+                octet = 0;
+                digits = 0;
+            } else return false;
+        }
+        if (dots != 4) return false;
+    }
+    return true;
+}
+
+static void link_kb_focus_cb(lv_event_t *e)
+{
+    lv_obj_t *kb = (lv_obj_t *)lv_event_get_user_data(e);
+    if (kb && s_lk_ov) lv_keyboard_set_textarea(kb, lv_event_get_target(e));
+}
+
+static void link_edit_save_cb(lv_event_t *e)
+{
+    (void)e;
+    if (!s_lk_host || !s_lk_port || !s_ctx) return;
+    const char *host = lv_textarea_get_text(s_lk_host);
+    const char *ptxt = lv_textarea_get_text(s_lk_port);
+    char *end = NULL;
+    long port = strtol(ptxt, &end, 10);
+    if (!link_host_ok(host)) {
+        if (s_ctx->status) lv_label_set_text(s_ctx->status, "Некорректный IP или имя контроллера");
+        return;
+    }
+    if (!ptxt[0] || !end || *end || port <= 0 || port > 65535) {
+        if (s_ctx->status) lv_label_set_text(s_ctx->status, "Порт должен быть 1..65535");
+        return;
+    }
+    const hmi_link_cfg_t *cfg = hmi_link_cfg_get();
+    ui_state_job_t job = {0};
+    job.kind = UI_ST_LINK;
+    snprintf(job.host, sizeof(job.host), "%s", host);
+    job.port = (uint16_t)port;
+    job.set_wifi = false;
+    if (cfg) {
+        snprintf(job.wifi_ssid, sizeof(job.wifi_ssid), "%s", cfg->ssid);
+        snprintf(job.wifi_pass, sizeof(job.wifi_pass), "%s", cfg->pass);
+    }
+    s_link_result = 0;
+    if (!ui_state_queue_init() || xQueueSend(s_state_q, &job, 0) != pdTRUE) {
+        if (s_ctx->status) lv_label_set_text(s_ctx->status, "Очередь занята, попробуйте ещё раз");
+        return;
+    }
+    if (s_ctx->status) lv_label_set_text(s_ctx->status, "Сохранение и переподключение...");
+    link_edit_close();
+}
+
+static void link_edit_cancel_cb(lv_event_t *e) { (void)e; link_edit_close(); }
+
+static void link_edit_open_cb(lv_event_t *e)
+{
+    (void)e;
+    if (s_lk_ov) return;
+    const hmi_link_cfg_t *cfg = hmi_link_cfg_get();
+    s_lk_ov = lv_obj_create(lv_layer_top());
+    lv_obj_set_size(s_lk_ov, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_style_bg_color(s_lk_ov, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(s_lk_ov, LV_OPA_70, 0);
+    lv_obj_set_style_border_width(s_lk_ov, 0, 0);
+    lv_obj_set_style_radius(s_lk_ov, 0, 0);
+    lv_obj_clear_flag(s_lk_ov, LV_OBJ_FLAG_SCROLLABLE);
+
+    lv_obj_t *panel = ui_fut_panel_active(s_lk_ov);
+    lv_obj_set_size(panel, 680, 282);
+    lv_obj_align(panel, LV_ALIGN_TOP_MID, 0, 12);
+    lv_obj_set_flex_flow(panel, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_all(panel, 12, 0);
+    lv_obj_set_style_pad_gap(panel, 6, 0);
+    lv_obj_t *title = ui_fut_label(panel, "Адрес контроллера для резервного Wi-Fi", &cyr_18, C_CYAN);
+    lv_obj_set_height(title, 26);
+    lv_obj_t *rh = lv_obj_create(panel);
+    lv_obj_remove_style_all(rh);
+    lv_obj_set_size(rh, LV_PCT(100), 46);
+    lv_obj_set_flex_flow(rh, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_gap(rh, 8, 0);
+    lv_obj_t *hl = ui_fut_label(rh, "IP или имя", &cyr_16, C_MUTED);
+    lv_obj_set_width(hl, 130);
+    s_lk_host = lv_textarea_create(rh);
+    lv_textarea_set_one_line(s_lk_host, true);
+    lv_textarea_set_text(s_lk_host, cfg && cfg->host[0] ? cfg->host : "");
+    lv_obj_set_flex_grow(s_lk_host, 1);
+    lv_obj_set_height(s_lk_host, 44);
+    lv_obj_set_style_text_font(s_lk_host, &cyr_16, 0);
+    lv_obj_t *rp = lv_obj_create(panel);
+    lv_obj_remove_style_all(rp);
+    lv_obj_set_size(rp, LV_PCT(100), 46);
+    lv_obj_set_flex_flow(rp, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_gap(rp, 8, 0);
+    lv_obj_t *pl = ui_fut_label(rp, "TCP порт", &cyr_16, C_MUTED);
+    lv_obj_set_width(pl, 130);
+    s_lk_port = lv_textarea_create(rp);
+    lv_textarea_set_one_line(s_lk_port, true);
+    lv_textarea_set_accepted_chars(s_lk_port, "0123456789");
+    lv_textarea_set_max_length(s_lk_port, 5);
+    char pb[8]; snprintf(pb, sizeof(pb), "%u", (unsigned)(cfg ? cfg->port : 3333));
+    lv_textarea_set_text(s_lk_port, pb);
+    lv_obj_set_width(s_lk_port, 140);
+    lv_obj_set_height(s_lk_port, 44);
+    lv_obj_set_style_text_font(s_lk_port, &cyr_16, 0);
+    lv_obj_t *acts = action_row(panel, 44);
+    action_btn(acts, "СОХРАНИТЬ", link_edit_save_cb, NULL, 0x1D6B3A);
+    action_btn(acts, "ОТМЕНА", link_edit_cancel_cb, NULL, 0x2A3B4C);
+
+    s_lk_kb = lv_keyboard_create(s_lk_ov);
+    lv_obj_set_size(s_lk_kb, LV_PCT(100), 170);
+    lv_obj_align(s_lk_kb, LV_ALIGN_BOTTOM_MID, 0, 0);
+    lv_obj_set_style_text_font(s_lk_kb, &cyr_16, 0);
+    lv_keyboard_set_mode(s_lk_kb, LV_KEYBOARD_MODE_TEXT_LOWER);
+    lv_obj_add_event_cb(s_lk_host, link_kb_focus_cb, LV_EVENT_FOCUSED, s_lk_kb);
+    lv_obj_add_event_cb(s_lk_port, link_kb_focus_cb, LV_EVENT_FOCUSED, s_lk_kb);
+    lv_obj_add_event_cb(s_lk_kb, link_edit_save_cb, LV_EVENT_READY, NULL);
+}
+
 static lv_obj_t *create_diag_net_wifi(ui_gen_screen_t id)
 {
     lv_obj_t *body = NULL;
-    screen_ctx_t *c = ctx_create(id, "WI-FI", &body);
+    screen_ctx_t *c = ctx_create(id, "Wi-Fi", &body);
     if (!c) return NULL;
     lv_obj_t *p = card(body, "СОСТОЯНИЕ Wi-Fi", 1);
     lv_obj_set_width(p, LV_PCT(100));
-    static const char *names[5] = {
+    static const char *names[6] = {
         "Подключение", "Настроен", "SSID", "IP-адрес", "Резервный канал",
+        "Контроллер (резерв)",
     };
-    for (int i = 0; i < 5; i++)
+    for (int i = 0; i < 6; i++)
         row_item(p, names[i], "—", C_WHITE, &c->lbl[i]);
-    c->status = ui_fut_label(body, "", &cyr_14, C_MUTED);
+    c->status = ui_fut_label(body, "Настройки связи сохраняются в NVS и применяются без перезагрузки",
+                             &cyr_14, C_MUTED);
     lv_obj_set_width(c->status, LV_PCT(100));
     lv_obj_t *acts = action_row(body, 44);
+    action_btn(acts, "АДРЕС КОНТРОЛЛЕРА", link_edit_open_cb, NULL, 0x1D6B3A);
     action_btn(acts, "НАЗАД", on_back_cb, NULL, 0x2A3B4C);
     net_wifi_apply(c);
-    c->timer = lv_timer_create(net_wifi_tick, 2000, c);
+    c->timer = lv_timer_create(net_wifi_tick, 1000, c);
     return c->scr;
 }
 
@@ -4116,7 +4320,7 @@ static lv_obj_t *create_diag_net_ping(ui_gen_screen_t id)
     row_item(p, "Контроллер", (cfg && cfg->host[0]) ? cfg->host : "не настроен",
              C_WHITE, &c->lbl[0]);
     row_item(p, "Результат", "не проверялся", C_MUTED, &c->lbl[1]);
-    c->status = ui_fut_label(body, "Ping идёт через CAN до контроллера",
+    c->status = ui_fut_label(body, "Проверка резервного канала: ответ PONG с номером запроса",
                              &cyr_14, C_MUTED);
     lv_obj_set_width(c->status, LV_PCT(100));
     lv_obj_t *acts = action_row(body, 44);
@@ -4132,14 +4336,18 @@ static void on_diag_export(lv_event_t *e)
     if (!tm) return;
     cJSON *root = cJSON_CreateObject();
     if (!root) return;
-    uint32_t rx = 0, frames = 0;
-    uint16_t lat = 0;
-    bool link = false;
-    hmi_can_get_stats(&rx, &frames, &lat, &link);
+    hmi_link_info_t li;
+    hmi_can_get_link_info(&li);
+    uint32_t rx = li.rx_errors, frames = li.frames;
+    uint16_t lat = li.source == 1 ? li.can_latency_ms :
+                   (li.source == 2 ? li.wifi_latency_ms : 0);
+    bool link = li.can_ok;
     hmi_wifi_status_t w;
     hmi_wifi_get_status(&w);
     cJSON_AddNumberToObject(root, "uptime_s", (double)(esp_timer_get_time() / 1000000ULL));
     cJSON_AddBoolToObject(root, "can_link", link);
+    cJSON_AddBoolToObject(root, "wifi_link", li.wifi_ok);
+    cJSON_AddNumberToObject(root, "link_source", li.source);
     cJSON_AddNumberToObject(root, "can_frames", frames);
     cJSON_AddNumberToObject(root, "can_rx_err", rx);
     cJSON_AddNumberToObject(root, "can_latency_ms", lat);
@@ -4635,10 +4843,19 @@ static void on_restore_pick(lv_event_t *e)
     if (cJSON_IsNumber(port)) cfg.port = (uint16_t)port->valuedouble;
     if (cJSON_IsString(ssid))
         snprintf(cfg.ssid, sizeof(cfg.ssid), "%s", ssid->valuestring);
-    esp_err_t err = hmi_link_cfg_save(&cfg);
     cJSON_Delete(doc);
-    set_status(err == ESP_OK ? "Восстановлено: %s" : "Ошибка записи (%s)",
-               s_ctx->files[i], esp_err_to_name(err));
+    ui_state_job_t job = {0};
+    job.kind = UI_ST_LINK;
+    snprintf(job.host, sizeof(job.host), "%s", cfg.host);
+    job.port = cfg.port;
+    job.set_wifi = true;
+    snprintf(job.wifi_ssid, sizeof(job.wifi_ssid), "%s", cfg.ssid);
+    snprintf(job.wifi_pass, sizeof(job.wifi_pass), "%s", cfg.pass);
+    s_link_result = 0;
+    if (!ui_state_queue_init() || xQueueSend(s_state_q, &job, 0) != pdTRUE)
+        set_status("Очередь занята, попробуйте ещё раз");
+    else
+        set_status("Восстановлено, применяю настройки связи...");
 }
 
 static lv_obj_t *create_sys_io_backup(ui_gen_screen_t id)

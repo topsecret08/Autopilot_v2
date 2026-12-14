@@ -321,9 +321,21 @@ void ctrl_dose_task(void *arg) {
     (void)arg;
     wd_register("doser", 30000, false);
 
+    if (!s_queue) {
+        ESP_LOGE(TAG, "doser queue unavailable; task disabled");
+        while (1) {
+            WD_FEED("doser");
+            vTaskDelay(pdMS_TO_TICKS(1000));
+        }
+    }
     dose_msg_t msg;
     while (1) {
-        if (xQueueReceive(s_queue, &msg, pdMS_TO_TICKS(500)) != pdTRUE) continue;
+        if (xQueueReceive(s_queue, &msg, pdMS_TO_TICKS(500)) != pdTRUE) {
+            // ???????? ? ??????? ?????? ??????; ????? watchdog ???????
+            // ????????? ??????? ???????? ? ???????.
+            WD_FEED("doser");
+            continue;
+        }
         WD_FEED("doser");
 
         if (msg.cmd == DOSE_CMD_STOP) {

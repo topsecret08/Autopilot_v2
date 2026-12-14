@@ -174,11 +174,31 @@ static void test_wifi_hmi(void) {
     uint8_t payload[] = "hello";
     uint8_t frame[64]; size_t flen = 0;
     CHECK(wifi_hmi_frame_encode(frame, &flen, payload, 5));
-    CHECK(flen == 5 + 4 + 2);
+    CHECK(flen == 5 + WIFI_HMI_FRAME_OVERHEAD);
+    CHECK(memcmp(frame, "AWH2", 4) == 0 && frame[4] == 5 && frame[5] == 0);
     uint8_t out[64]; size_t olen = 0;
     CHECK(wifi_hmi_frame_decode(frame, flen, out, &olen));
     CHECK(olen == 5);
     CHECK(memcmp(out, payload, 5) == 0);
+    CHECK(!wifi_hmi_frame_decode(frame, flen - 1, out, &olen));
+    frame[4] = 0xFF; frame[5] = 0x7F; /* oversized length */
+    CHECK(!wifi_hmi_frame_decode(frame, flen, out, &olen));
+    frame[4] = 5; frame[5] = 0;
+
+    /* legacy AWH1 frame decode and parser compatibility */
+    uint8_t legacy[4 + 5 + 2] = {'A','W','H','1','h','e','l','l','o'};
+    uint16_t lcrc = wifi_hmi_crc16((const uint8_t *)"hello", 5);
+    legacy[9] = (uint8_t)(lcrc & 0xFF); legacy[10] = (uint8_t)(lcrc >> 8);
+    CHECK(wifi_hmi_frame_decode(legacy, sizeof(legacy), out, &olen));
+    CHECK(olen == 5 && memcmp(out, "hello", 5) == 0);
+    wifi_hmi_parser_t pl; wifi_hmi_parser_init(&pl);
+    int lc = 0;
+    for (size_t i = 0; i < sizeof(legacy); i++) lc += wifi_hmi_parser_feed(&pl, legacy + i, 1);
+    CHECK(lc == 1 && pl.payload_len == 5);
+
+    /* trailing bytes after a complete AWH2 frame are rejected by decode */
+    uint8_t trailing[80]; memcpy(trailing, frame, flen); trailing[flen] = 0;
+    CHECK(!wifi_hmi_frame_decode(trailing, flen + 1, out, &olen));
 
     /* parser byte-by-byte */
     wifi_hmi_parser_t p; wifi_hmi_parser_init(&p);
@@ -242,6 +262,8 @@ static void test_protocol_macros(void) {
     CHECK(CAN_HMI_PARAM_POWER == 0x0A);
     CHECK(CAN_HMI_PARAM_SETPOINT == 0x0B);
     CHECK(WIFI_HMI_FRAME_MAX_PAYLOAD == 2047);
+    CHECK(WIFI_HMI_FRAME_OVERHEAD == 8);
+    CHECK(WIFI_HMI_RESULT_LEN == 8);
     CHECK(WIFI_HMI_TCP_PORT == 3333);
     CHECK(WIFI_HMI_CAN_FALLBACK_MS == 800);
     CHECK(CAN_HMI_CMD_PROFILE_LIST == 0x0F);

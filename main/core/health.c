@@ -19,6 +19,7 @@
 
 #include "esp_heap_caps.h"
 #include "hal/hal_mcp23017.h"
+#include "net/wifi_reserve.h"
 #include "esp_log.h"
 #include "esp_system.h"
 #include "esp_timer.h"
@@ -123,7 +124,7 @@ const char *health_json(void) {
         "{\"level\":\"%s\",\"reason\":\"%s\","
         "\"free_heap\":%u,\"min_free_heap\":%u,\"free_psram\":%u,"
         "\"largest_internal_bytes\":%u,\"caller_stack_min_bytes\":%u,"
-        "\"mcp_ready\":%d,\"mcp_fault\":%d,"
+        "\"mcp_ready\":%d,\"mcp_fault\":%d,\"wifi_stack_min\":%d,"
         "\"uptime_s\":%lld,\"reset\":%d,"
         "\"wifi_rssi\":%d,\"sd\":%d,\"db\":%d,\"sensors\":%d,"
         "\"safety\":%d,\"estop\":%d,\"running\":%d,\"stage\":%d,"
@@ -138,7 +139,7 @@ const char *health_json(void) {
         (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM),
         (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
         (unsigned)uxTaskGetStackHighWaterMark(NULL),
-        hal_mcp23017_is_ready(), hal_mcp23017_faulted(),
+        hal_mcp23017_is_ready(), hal_mcp23017_faulted(), wifi_reserve_stack_min_bytes(),
         (long long)(esp_timer_get_time() / 1000000),
         (int)esp_reset_reason(),
         rssi,

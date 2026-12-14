@@ -10,17 +10,23 @@
  * (default 192.168.4.1:3333). Used as fallback when CAN is unavailable and
  * for single-frame recipe/params transfer up to 2047 bytes.
  *
- * Frame format: magic "AWH1" + payload (<= 2047 bytes) + CRC16 (CCITT-FALSE).
+ * Frame format (AWH2): magic "AWH2" + payload_len (u16 LE) +
+ * payload (<= 2047 bytes) + CRC16 (CCITT-FALSE) over payload.
+ * Decode/parser also accepts the legacy "AWH1" frame (magic + payload + CRC)
+ * while both boards are updated. New frames always use AWH2.
  * All multi-byte fields are little-endian.
  */
 
 #define WIFI_HMI_TCP_PORT           3333u
 #define WIFI_HMI_DEFAULT_HOST       "192.168.4.1"
-#define WIFI_HMI_FRAME_MAGIC        "AWH1"
+#define WIFI_HMI_FRAME_MAGIC        "AWH2"
+#define WIFI_HMI_FRAME_MAGIC_V1     "AWH1"
 #define WIFI_HMI_FRAME_MAGIC_LEN    4u
+#define WIFI_HMI_FRAME_LEN_LEN      2u
 #define WIFI_HMI_FRAME_MAX_PAYLOAD  2047u
 #define WIFI_HMI_FRAME_CRC_LEN      2u
-#define WIFI_HMI_FRAME_OVERHEAD     (WIFI_HMI_FRAME_MAGIC_LEN + WIFI_HMI_FRAME_CRC_LEN)
+#define WIFI_HMI_FRAME_HEADER_LEN   (WIFI_HMI_FRAME_MAGIC_LEN + WIFI_HMI_FRAME_LEN_LEN)
+#define WIFI_HMI_FRAME_OVERHEAD     (WIFI_HMI_FRAME_HEADER_LEN + WIFI_HMI_FRAME_CRC_LEN)
 #define WIFI_HMI_CAN_FALLBACK_MS    800u
 
 #define WIFI_HMI_CHANNEL_CAN        0u
@@ -41,6 +47,15 @@
 #define WIFI_HMI_TAG_CAN            0xA5u
 #define WIFI_HMI_TAG_POLL           0x51u
 #define WIFI_HMI_TAG_LOG_POLL       0x52u
+/* Result of a multi-frame operation sent over the reserve link:
+ * { WIFI_HMI_TAG_RESULT, op, status, detail, value[4] LE } (8 bytes).
+ * op: 1 recipe, 2 OTA chunk. status: 0 failed, 1 ok.
+ * recipe: detail = CAN_HMI_ERR_*, value = apply status.
+ * OTA:    detail = 0, value = bytes written acknowledged by controller. */
+#define WIFI_HMI_TAG_RESULT         0x53u
+#define WIFI_HMI_RESULT_LEN         8u
+#define WIFI_HMI_RESULT_RECIPE      1u
+#define WIFI_HMI_RESULT_OTA         2u
 #define WIFI_HMI_TAGGED_FRAME_LEN   11u
 #define WIFI_HMI_POLL_LEN           2u
 #define WIFI_HMI_LOG_POLL_LEN       3u
@@ -56,6 +71,8 @@
 typedef struct {
     uint8_t  state;
     uint8_t  magic_pos;
+    uint8_t  version;
+    uint8_t  len_pos;
     uint16_t payload_len;
     uint16_t payload_received;
     uint8_t  payload[WIFI_HMI_FRAME_MAX_PAYLOAD];
