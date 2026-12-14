@@ -5,8 +5,11 @@
 #include "core/watchdog.h"
 
 #include "esp_log.h"
+#include "esp_heap_caps.h"
 #include "esp_netif.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/idf_additions.h"
 #include "freertos/task.h"
 #include "lwip/inet.h"
 #include "lwip/sockets.h"
@@ -22,6 +25,7 @@ static const char *TAG = "MDNS";
 #define MDNS_TTL         120
 #define MDNS_BUF         1024
 #define MDNS_RETRY_MS    5000
+#define MDNS_TASK_STACK  4096
 #define MDNS_QU_BIT      0x8000
 #define MDNS_QTYPE_A     1
 #define MDNS_QTYPE_AAAA  28
@@ -338,11 +342,30 @@ static void mdns_task(void *arg) {
 esp_err_t mdns_service_start(void) {
     if (s_running || s_task) return ESP_OK;
 
+    // Сразу после подъёма Wi-Fi внутренней RAM может не хватить на стек
+    // задачи (4 КБ + TCB) — тогда создаём её со стеком в PSRAM.
     BaseType_t ok = xTaskCreatePinnedToCore(
-        mdns_task, "mdns", 4096, NULL, 2, &s_task, 0);
+        mdns_task, "mdns", MDNS_TASK_STACK, NULL, 2, &s_task, 0);
+    if (ok != pdPASS) {
+        ok = xTaskCreatePinnedToCoreWithCaps(
+            mdns_task, "mdns", MDNS_TASK_STACK, NULL, 2, &s_task, 0,
+            MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    }
     if (ok != pdPASS) {
         s_task = NULL;
-        ESP_LOGE(TAG, "failed to start task");
+        // Повторяем раз в 30 с, чтобы не заливать журнал каждой секундой.
+        static int64_t s_last_log_us = 0;
+        int64_t now = esp_timer_get_time();
+        if (s_last_log_us == 0 || now - s_last_log_us > 30000000LL) {
+            s_last_log_us = now;
+            ESP_LOGE(TAG,
+                     "failed to start task: internal free=%u (largest=%u), "
+                     "psram free=%u",
+                     (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+                     (unsigned)heap_caps_get_largest_free_block(
+                         MALLOC_CAP_INTERNAL),
+                     (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+        }
         return ESP_ERR_NO_MEM;
     }
     return ESP_OK;

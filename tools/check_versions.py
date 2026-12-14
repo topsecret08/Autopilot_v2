@@ -34,6 +34,7 @@ GRADLE_KTS = ROOT / "android" / "app" / "build.gradle.kts"
 PWA_MANIFEST = ROOT / "littlefs" / "manifest.json"
 PWA_APP_JS = ROOT / "littlefs" / "js" / "app.js"
 HMI_CMAKE = ROOT / "firmware_hmi_project" / "CMakeLists.txt"
+ROOT_CMAKE = ROOT / "CMakeLists.txt"
 
 
 def check() -> list[str]:
@@ -109,6 +110,13 @@ def check() -> list[str]:
     if "VERSION.json" not in hmi_cmake or "hmi.version" not in hmi_cmake:
         errors.append(
             "firmware_hmi_project/CMakeLists.txt must take PROJECT_VER from VERSION.json")
+
+    # Контроллер тоже должен брать версию приложения из VERSION.json.
+    root_cmake = ROOT_CMAKE.read_text(encoding="utf-8")
+    if re.search(r'^set\(PROJECT_VER\s+"[0-9]', root_cmake, re.M):
+        errors.append("CMakeLists.txt hardcodes PROJECT_VER")
+    if "VERSION.json" not in root_cmake or "controller.version" not in root_cmake:
+        errors.append("CMakeLists.txt must take PROJECT_VER from VERSION.json")
 
     # PWA едет вместе с прошивкой: её версия и манифест не должны отставать.
     try:
