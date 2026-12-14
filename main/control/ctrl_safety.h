@@ -3,6 +3,7 @@
 #include "esp_err.h"
 
 void ctrl_safety_init(void);
+void ctrl_safety_startup_failed(void);
 void ctrl_safety_task(void *arg);
 bool ctrl_safety_ok(void);
 void ctrl_safety_trigger(const char *reason);

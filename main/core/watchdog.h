@@ -8,7 +8,8 @@ typedef struct {
     uint32_t    timeout_ms;
     uint32_t    last_feed_ms;
     uint32_t    max_stale_ms;
-    uint32_t    restarts;
+    uint32_t    restarts;  // Число просрочек; прежнее имя оставлено для API.
+    bool        overdue;
     bool        enabled;
     bool        critical;
 } wd_task_t;
@@ -20,7 +21,8 @@ void  wd_remove(const char *name);
 void  wd_task(void *arg);
 void  wd_stats_dump(void);
 int   wd_count(void);
-wd_task_t* wd_get(int idx);
+bool wd_snapshot(int idx, wd_task_t *out, uint32_t *age_ms);
+bool wd_healthy(void);
 
 // Наибольшее «зависание» любой зарегистрированной задачи, мс
 // (используется health-check и автоподтверждением OTA).

@@ -103,6 +103,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include <string.h>
+#include "core/mem_attr.h"
 #include <limits.h>
 #include <math.h>
 #include <stdio.h>
@@ -3606,7 +3607,7 @@ static esp_err_t h_help_get(httpd_req_t *r) {
         title = a->title;
         content = a->content_md;
     }
-    static char sd_buf[4096];
+    static LARGE_BSS_ATTR char sd_buf[4096];
     char name[80];
     if (!content) {
         snprintf(name, sizeof(name), "%s.md", id);
@@ -3686,20 +3687,22 @@ static esp_err_t h_diag_sensors(httpd_req_t *r) {
 
 static esp_err_t h_diag_watchdog(httpd_req_t *r) {
     if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
-    uint32_t now_ms = (uint32_t)(esp_timer_get_time() / 1000);
     cJSON *arr = cJSON_CreateArray();
     if (!arr) return send_err(r, "500 Internal Server Error", "{\"error\":\"memory\"}");
     int n = wd_count();
     for (int i = 0; i < n; i++) {
-        const wd_task_t *t = wd_get(i);
-        if (!t) continue;
+        wd_task_t snapshot;
+        uint32_t age_ms;
+        if (!wd_snapshot(i, &snapshot, &age_ms)) continue;
+        const wd_task_t *t = &snapshot;
         cJSON *o = cJSON_CreateObject();
         if (!o) continue;
         cJSON_AddStringToObject(o, "name", t->name);
         cJSON_AddNumberToObject(o, "timeout_ms", (double)t->timeout_ms);
-        cJSON_AddNumberToObject(o, "age_ms", (double)(now_ms - t->last_feed_ms));
+        cJSON_AddNumberToObject(o, "age_ms", age_ms);
         cJSON_AddNumberToObject(o, "max_stale_ms", (double)t->max_stale_ms);
         cJSON_AddNumberToObject(o, "restarts", (double)t->restarts);
+        cJSON_AddNumberToObject(o, "timeouts", t->restarts);
         cJSON_AddBoolToObject(o, "enabled", t->enabled);
         cJSON_AddBoolToObject(o, "critical", t->critical);
         cJSON_AddItemToArray(arr, o);

@@ -6,6 +6,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "core/mem_attr.h"
+#include "control/ctrl_phlegm_pump.h"
 
 #include "cJSON.h"
 #include "esp_log.h"
@@ -420,7 +422,7 @@ static void act_test_off(int ch)
     case 4: ctrl_valve_set_pct(VALVE_TAILS, 0); break;
     case 5: hal_mcp23017_write_pin(MCP23017_SSR_STIRRER_CH, false); break;
     case 6: hal_mcp23017_write_pin(MCP23017_SSR_COOLING_CH, false); break;
-    case 7: hal_mcp23017_write_pin(MCP23017_SSR_PHLEGM_CH, false); break;
+    case 7: ctrl_phlegm_pump_force_off(); break;
     case 8: ctrl_dose_stop(); break;
     case 9: hal_mcp23017_write_pin(MCP23017_SSR_SPARE_CH, false); break;
     default: break;
@@ -449,7 +451,7 @@ static esp_err_t act_test_on(int ch)
     case 6:
         return hal_mcp23017_write_pin(MCP23017_SSR_COOLING_CH, true);
     case 7:
-        return hal_mcp23017_write_pin(MCP23017_SSR_PHLEGM_CH, true);
+        return ESP_ERR_NOT_SUPPORTED; // Только автомат по достоверному уровню
     case 8:
         return ctrl_dose_volume(5.0f, 60.0f) ? ESP_OK : ESP_ERR_INVALID_STATE;
     case 9:
@@ -1066,7 +1068,7 @@ static void handle_cmd_once(const can_hmi_cmd_t *cmd)
 static size_t s_log_cursor;
 static size_t s_log_pending;
 
-static uint8_t s_recipe_buf[CAN_HMI_RECIPE_MAX_BYTES];
+static LARGE_BSS_ATTR uint8_t s_recipe_buf[CAN_HMI_RECIPE_MAX_BYTES];
 static size_t s_recipe_len;
 static uint16_t s_recipe_next_idx;
 static bool s_recipe_active;

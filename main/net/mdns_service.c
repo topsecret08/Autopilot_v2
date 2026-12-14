@@ -17,6 +17,7 @@
 #include <ctype.h>
 #include <errno.h>
 #include <string.h>
+#include "core/mem_attr.h"
 
 static const char *TAG = "MDNS";
 
@@ -296,7 +297,7 @@ static void mdns_task(void *arg) {
     snprintf(s_fqdn, sizeof(s_fqdn), "%s.local", MDNS_HOSTNAME);
 
     // Буфер приёма в статике: 1 КБ на стеке задачи — лишняя нагрузка.
-    static uint8_t s_buf[MDNS_BUF];
+    static LARGE_BSS_ATTR uint8_t s_buf[MDNS_BUF];
 
     for (;;) {
         int sock = open_socket();

@@ -5,6 +5,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include "core/mem_attr.h"
 
 static const char *TAG = "HELP";
 
@@ -249,7 +250,7 @@ bool help_show_article(const char *id) {
         return true;
     }
 
-    static char buf[4096];
+    static LARGE_BSS_ATTR char buf[4096];
     char name[96];
     snprintf(name, sizeof(name), "%s.md", id);
 

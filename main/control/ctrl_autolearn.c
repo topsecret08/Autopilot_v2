@@ -201,6 +201,10 @@ void autolearn_task(void *arg) {
             autolearn_save();
             saved_samples = total;
         }
-        vTaskDelay(pdMS_TO_TICKS(600000));
+        // Запись — раз в 10 минут, отметка watchdog — каждые 5 секунд.
+        for (unsigned i = 0; i < 120; ++i) {
+            WD_FEED("autolearn");
+            vTaskDelay(pdMS_TO_TICKS(5000));
+        }
     }
 }

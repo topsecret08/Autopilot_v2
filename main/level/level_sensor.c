@@ -64,7 +64,12 @@ static void debounce(bool raw, bool *state, uint8_t *cnt) {
 }
 
 static void poll_xkc(void) {
-    if (!hal_mcp23017_is_ready()) return;
+    if (!hal_mcp23017_is_ready()) {
+        s_xkc_ready = false;
+        s_xkc_fault = hal_mcp23017_faulted();
+        s_diopter_cnt = s_receiver_cnt = 0;
+        return;
+    }
 
     uint16_t inputs = 0;
     if (!hal_mcp23017_read_inputs_ex(&inputs)) {

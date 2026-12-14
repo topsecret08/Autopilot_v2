@@ -6,7 +6,6 @@
 #include "core/hw_profile.h"
 #include "core/state.h"
 #include "control/ctrl_phlegm_pump.h"
-#include "hal/hal_mcp23017.h"
 #include "hal/hal_relay.h"
 
 #include "esp_log.h"
@@ -40,18 +39,14 @@ static void cooling_on(void) {
     }
 }
 
-// Насос флегмы в ректификации ведёт поплавок до конца процесса.
-// Проверяем уровень на каждом шаге, а не только в момент срабатывания
-// сторожа: поплавок может подняться позже.
-static void phlegm_follow(void) {
+// Выходом управляет только ctrl_phlegm_pump_poll, здесь — журнал.
+static void log_float(void) {
+    if (!ctrl_phlegm_pump_level_valid()) return;
     bool high = ctrl_phlegm_pump_level_high();
     if (high && !s_float_high) {
         events_log(EVENT_WARNING, "Phlegm float HIGH: pump follows level");
     }
     s_float_high = high;
-    if (high && !ctrl_phlegm_pump_is_on() && hal_mcp23017_is_ready()) {
-        hal_mcp23017_write_pin(MCP23017_SSR_PHLEGM_CH, true);
-    }
 }
 
 void ctrl_cool_guard_poll(float dt_s) {
@@ -68,7 +63,7 @@ void ctrl_cool_guard_poll(float dt_s) {
     }
 
     // Флегма: следим за поплавком всю ректификацию, не только при срабатывании.
-    if (st->type == PROCESS_RECTIFY) phlegm_follow();
+    if (st->type == PROCESS_RECTIFY) log_float();
 
     float col = hw_temp_read_fast(HW_TEMP_COLUMN);
     int64_t sample_us = hw_temp_last_update_us(HW_TEMP_COLUMN);
@@ -82,7 +77,8 @@ void ctrl_cool_guard_poll(float dt_s) {
             bool level_high = ctrl_phlegm_pump_level_high();
             events_log(EVENT_WARNING,
                        "Column rise %.1f C: cooling ON, phlegm float %s",
-                       col, level_high ? "HIGH" : "OK");
+                       col, !ctrl_phlegm_pump_level_valid() ? "нет данных" :
+                            (level_high ? "HIGH" : "OK"));
         } else {
             events_log(EVENT_WARNING, "Column rise %.1f C: cooling ON", col);
         }

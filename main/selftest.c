@@ -23,8 +23,11 @@ void selftest_run_all(void) {
     ESP_LOGI(TAG, "Heap:     %6u KB", (unsigned)(esp_get_free_heap_size() / 1024));
     ESP_LOGI(TAG, "PSRAM:    %6u KB free",
              (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024));
-    ESP_LOGI(TAG, "Internal: %6u KB free",
-             (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
+    const uint32_t caps = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
+    ESP_LOGI(TAG, "Internal: свободно=%u минимум=%u блок=%u байт",
+             (unsigned)heap_caps_get_free_size(caps),
+             (unsigned)heap_caps_get_minimum_free_size(caps),
+             (unsigned)heap_caps_get_largest_free_block(caps));
     ESP_LOGI(TAG, "SD card:  %s", storage_sd_ready() ? "OK" : "NOT MOUNTED");
 
     int found = 0;
