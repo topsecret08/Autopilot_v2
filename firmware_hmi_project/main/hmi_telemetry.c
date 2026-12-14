@@ -85,6 +85,7 @@ void hmi_telemetry_from_json(const uint8_t *payload, uint16_t len)
     s_t.lv     = (uint8_t)juint(root, "lv", 0);
     s_t.r      = (uint8_t)juint(root, "r", 0);
     s_t.stg    = (uint8_t)juint(root, "stg", 0);
+    s_t.mode_type = (uint8_t)juint(root, "mode_type", 0);
     s_t.run    = (uint8_t)juint(root, "run", 0);
     s_t.pause  = (uint8_t)juint(root, "pause", 0);
     s_t.heads  = juint(root, "heads", 0);
@@ -167,6 +168,7 @@ void hmi_telemetry_apply_can(const can_hmi_tlm_a_t *a, const can_hmi_tlm_b_t *b,
     if (!a || !b || !c || !d || !e || !f || !g) return;
 
     s_t.stg = a->stage;
+    s_t.mode_type = a->mode_type;
     s_t.run = (a->flags1 & CAN_HMI_F1_RUN) ? 1 : 0;
     s_t.pause = (a->flags1 & CAN_HMI_F1_PAUSE) ? 1 : 0;
     s_t.sa = (a->flags1 & CAN_HMI_F1_SAFETY) != 0;

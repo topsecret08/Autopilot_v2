@@ -39,43 +39,43 @@
 /* Цвета (тёмная тема HMI) — сгенерированы из design/tokens.json */
 #include "../design_tokens.h"
 
-#define UI_BG           DT_COLOR_HMI_BG_DEEP
-#define UI_CARD         DT_COLOR_HMI_SURFACE
-#define UI_CARD_ALT     DT_COLOR_HMI_SURFACE_ALT
+#define UI_BG           0x0B121C
+#define UI_CARD         0x152231
+#define UI_CARD_ALT     0x1B2E40
 #define UI_TEXT         DT_COLOR_HMI_TEXT
-#define UI_MUTED        DT_COLOR_HMI_TEXT_MUTED
-#define UI_BLUE         DT_COLOR_HMI_ACCENT
-#define UI_GREEN        DT_COLOR_HMI_SUCCESS
-#define UI_RED          DT_COLOR_HMI_DANGER
+#define UI_MUTED        0xA5B9CC
+#define UI_BLUE         0x52E1C2
+#define UI_GREEN        0x64E2AC
+#define UI_RED          0xD64750
 #define UI_AMBER        DT_COLOR_HMI_WARNING
 
 /* Futuristic industrial palette (точная тёмная тема HMI) */
-#define UI_NEON_CYAN    DT_COLOR_HMI_ACCENT
-#define UI_NEON_BLUE    DT_COLOR_HMI_ACCENT
-#define UI_BRIGHT_GREEN DT_COLOR_HMI_SUCCESS
+#define UI_NEON_CYAN    0x52E1C2
+#define UI_NEON_BLUE    0x52E1C2
+#define UI_BRIGHT_GREEN 0x64E2AC
 #define UI_WARN_YELLOW  DT_COLOR_HMI_WARNING
 #define UI_WARN_ORANGE  DT_COLOR_HMI_WARNING
 #define UI_WHITE        DT_COLOR_HMI_TEXT
-#define UI_MUTED_BLUE   DT_COLOR_HMI_TEXT_MUTED
-#define UI_GLASS        DT_COLOR_HMI_SURFACE
-#define UI_GLASS_ALT    DT_COLOR_HMI_SURFACE_ALT
+#define UI_MUTED_BLUE   0xA5B9CC
+#define UI_GLASS        0x152231
+#define UI_GLASS_ALT    0x1B2E40
 
 /* Верхний оттенок фонового градиента экрана (HTML-макет). */
-#define UI_HMI_BG_TOP            0x0A1D38
+#define UI_HMI_BG_TOP            0x101D2B
 
 /* Дополнительные роли из design/tokens.json (HMI LVGL) */
 #define UI_ON_ACCENT_CONTAINER   DT_COLOR_ON_ACCENT_CONTAINER
 #define UI_DANGER_SOFT           DT_COLOR_DANGER_SOFT_SOLID
-#define UI_HMI_BG_DEEP           DT_COLOR_HMI_BG_DEEP
+#define UI_HMI_BG_DEEP           0x0B121C
 #define UI_HMI_BORDER            DT_COLOR_HMI_BORDER_MUTED
 #define UI_HMI_CARD_BORDER       DT_COLOR_HMI_SURFACE_BORDER
 #define UI_HMI_TILE_BG           DT_COLOR_HMI_TILE_BG
 #define UI_HMI_TILE_BORDER       DT_COLOR_HMI_TILE_BORDER
 #define UI_HMI_LINE              DT_COLOR_HMI_NEON_CYAN
-#define UI_HMI_PANEL_BG          DT_COLOR_HMI_PANEL_BG
-#define UI_HMI_PANEL_BORDER      DT_COLOR_HMI_PANEL_BORDER
+#define UI_HMI_PANEL_BG          0x19293A
+#define UI_HMI_PANEL_BORDER      0x2A4053
 #define UI_HMI_TEXT_SECONDARY    DT_COLOR_HMI_TEXT_SECONDARY_BRIGHT
 #define UI_HMI_SUCCESS_DARK      DT_COLOR_HMI_SUCCESS_DARK
 #define UI_HMI_DANGER_BRIGHT     DT_COLOR_HMI_DANGER_BRIGHT
-#define UI_HMI_CHART_TEMP        DT_COLOR_HMI_CHART_TEMP
-#define UI_HMI_CHART_STEAM       DT_COLOR_HMI_CHART_STEAM
+#define UI_HMI_CHART_TEMP        0x55DAC6
+#define UI_HMI_CHART_STEAM       0x81AEFF
