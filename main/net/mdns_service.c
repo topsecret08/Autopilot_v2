@@ -25,7 +25,7 @@ static const char *TAG = "MDNS";
 #define MDNS_TTL         120
 #define MDNS_BUF         1024
 #define MDNS_RETRY_MS    5000
-#define MDNS_TASK_STACK  4096
+#define MDNS_TASK_STACK  8192
 #define MDNS_QU_BIT      0x8000
 #define MDNS_QTYPE_A     1
 #define MDNS_QTYPE_AAAA  28
@@ -295,6 +295,9 @@ static void mdns_task(void *arg) {
 
     snprintf(s_fqdn, sizeof(s_fqdn), "%s.local", MDNS_HOSTNAME);
 
+    // Буфер приёма в статике: 1 КБ на стеке задачи — лишняя нагрузка.
+    static uint8_t s_buf[MDNS_BUF];
+
     for (;;) {
         int sock = open_socket();
         if (sock < 0) {
@@ -309,16 +312,15 @@ static void mdns_task(void *arg) {
         announce(sock);
 
         for (;;) {
-            uint8_t buf[MDNS_BUF];
             struct sockaddr_in from;
             socklen_t fl = sizeof(from);
 
-            int n = recvfrom(sock, buf, sizeof(buf), 0,
+            int n = recvfrom(sock, s_buf, sizeof(s_buf), 0,
                              (struct sockaddr *)&from, &fl);
             WD_FEED("mdns");
 
             if (n > 0) {
-                handle_query(sock, buf, n, &from);
+                handle_query(sock, s_buf, n, &from);
             } else if (n == 0) {
                 continue;
             } else if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) {
