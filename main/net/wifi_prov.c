@@ -125,13 +125,18 @@ static void collect_scan_results(void) {
         pos += (size_t)snprintf(out + pos, sizeof(out) - pos, "]}");
     }
     snprintf(s_scan_results, sizeof(s_scan_results), "%s", out);
-    bool resume_sta = s_scan_busy &&
-                      (s_state == WIFI_STATE_CONNECTING ||
-                       s_state == WIFI_STATE_CONNECTED);
+    bool was_connected = s_state == WIFI_STATE_CONNECTED;
+    bool link_alive = xEventGroupGetBits(s_net_eg) & CONNECTED_BIT;
+    bool need_reconnect = s_scan_busy &&
+        (s_state == WIFI_STATE_CONNECTING || (was_connected && !link_alive));
     s_scan_busy = false;
-    if (resume_sta) {
+    if (need_reconnect) {
         set_state(WIFI_STATE_CONNECTING);
+        xEventGroupClearBits(s_net_eg, CONNECTED_BIT);
         esp_wifi_connect();
+    } else if (was_connected && link_alive) {
+        // Сканирование не должно переводить живое соединение в CONNECTING.
+        set_state(WIFI_STATE_CONNECTED);
     }
 }
 
@@ -151,10 +156,12 @@ static void sta_event_handler(void *arg, esp_event_base_t base,
         case WIFI_EVENT_STA_DISCONNECTED: {
             wifi_event_sta_disconnected_t *e = data;
             ESP_LOGW(TAG, "STA disconnected (reason %d)", e ? e->reason : -1);
-            if (!s_prov_running && !s_scan_busy) {
-                set_state(WIFI_STATE_CONNECTING);
+            if (!s_prov_running) {
                 xEventGroupClearBits(s_net_eg, CONNECTED_BIT);
-                esp_wifi_connect();   /* авто-переподключение */
+                if (!s_scan_busy) {
+                    set_state(WIFI_STATE_CONNECTING);
+                    esp_wifi_connect();   /* авто-переподключение */
+                }
             }
             break;
         }

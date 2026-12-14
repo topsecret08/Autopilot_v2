@@ -46,6 +46,8 @@ static hmi_wifi_reserve_rx_cb_t s_rx_cb;
  * There is exactly one client task, so file scope is enough. */
 static uint8_t s_rx_buf[HMI_WIFI_RESERVE_RXBUF];
 static wifi_hmi_parser_t s_parser;
+/* ???????? ????????????? s_sock_mutex; ????? ??????? ?? ????? ??????. */
+static uint8_t s_tx_buf[WIFI_HMI_FRAME_MAX_PAYLOAD + WIFI_HMI_FRAME_OVERHEAD];
 
 /* The configured peer is normally a plain IPv4 literal, so resolve it without
  * lwIP's DNS path (gethostbyname allocates a semaphore and talks to the tcpip
@@ -234,26 +236,26 @@ bool hmi_wifi_reserve_connected(void)
 esp_err_t hmi_wifi_reserve_send(const uint8_t *payload, size_t payload_len)
 {
     if (!s_sock_mutex) return ESP_ERR_INVALID_STATE;
-    uint8_t frame[WIFI_HMI_FRAME_MAX_PAYLOAD + WIFI_HMI_FRAME_OVERHEAD];
-    size_t flen = 0;
-    if (!wifi_hmi_frame_encode(frame, &flen, payload, payload_len)) return ESP_ERR_INVALID_SIZE;
-
     /* The client task and CAN/OTA callers share the socket; serialise writes
      * so two senders cannot interleave a frame. */
     if (xSemaphoreTake(s_sock_mutex, pdMS_TO_TICKS(2000)) != pdTRUE) {
         return ESP_ERR_TIMEOUT;
     }
+    size_t flen = 0;
     esp_err_t err = ESP_OK;
-    int sock = s_sock;
-    if (sock < 0) {
+    if (!wifi_hmi_frame_encode(s_tx_buf, &flen, payload, payload_len)) {
+        err = ESP_ERR_INVALID_SIZE;
+    } else if (s_sock < 0) {
         err = ESP_ERR_INVALID_STATE;
     } else {
+        int sock = s_sock;
         size_t sent = 0;
         while (sent < flen) {
-            int n = send(sock, frame + sent, flen - sent, 0);
+            int n = send(sock, s_tx_buf + sent, flen - sent, 0);
             if (n <= 0) {
                 ESP_LOGW(TAG, "send failed: errno=%d", errno);
                 err = ESP_FAIL;
+                (void)shutdown(sock, SHUT_RDWR);
                 break;
             }
             sent += (size_t)n;

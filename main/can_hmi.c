@@ -118,6 +118,8 @@ static bool s_cmd_ack_valid;
 static can_hmi_cmd_t s_last_command;
 static uint8_t s_cmd_ack[8];
 static bool s_in_cmd;
+static SemaphoreHandle_t s_cmd_mtx;
+static int64_t s_last_cmd_us;
 
 static const struct { const char *id; process_type_t type; } HMI_MODES[] = {
     {"distill", PROCESS_DISTILL}, {"rectify", PROCESS_RECTIFY},
@@ -126,6 +128,14 @@ static const struct { const char *id; process_type_t type; } HMI_MODES[] = {
     {"double", PROCESS_DOUBLE},   {"gabriel", PROCESS_GABRIEL},
     {"ferment", PROCESS_FERMENT},
 };
+
+static const char *mode_id_for_type(process_type_t type)
+{
+    for (size_t i = 0; i < sizeof(HMI_MODES) / sizeof(HMI_MODES[0]); i++) {
+        if (HMI_MODES[i].type == type) return HMI_MODES[i].id;
+    }
+    return NULL;
+}
 
 static process_type_t find_mode_type(uint8_t type_id, bool *found)
 {
@@ -181,13 +191,25 @@ static void wifi_send_frame(uint32_t id, const uint8_t d[8])
     (void)wifi_reserve_send(f, sizeof(f));
 }
 
+static void wifi_send_result(uint8_t op, uint8_t status, uint8_t detail, uint32_t value)
+{
+    if (!wifi_reserve_client_connected()) return;
+    uint8_t f[WIFI_HMI_RESULT_LEN] = {
+        WIFI_HMI_TAG_RESULT, op, status, detail,
+        (uint8_t)(value & 0xFFu), (uint8_t)((value >> 8) & 0xFFu),
+        (uint8_t)((value >> 16) & 0xFFu), (uint8_t)((value >> 24) & 0xFFu),
+    };
+    (void)wifi_reserve_send(f, sizeof(f));
+}
+
 static void send_ack(uint8_t seq, uint8_t kind, bool ok, uint8_t err, const uint8_t data4[4])
 {
     can_hmi_ack_t a = { .seq = seq, .kind = kind, .ok = ok ? 1 : 0, .err_code = err };
     if (data4) memcpy(a.data, data4, 4);
     uint8_t d[8];
     if (can_hmi_pack_ack(d, &a)) {
-        if (s_in_cmd) {
+        if (s_in_cmd && kind != CAN_HMI_ACK_LOG_END &&
+            kind != CAN_HMI_ACK_RECIPE) {
             memcpy(s_cmd_ack, d, 8);
             s_cmd_ack_valid = true;
         }
@@ -556,39 +578,34 @@ static void handle_cmd(const can_hmi_cmd_t *cmd)
         if (can_hmi_test_busy()) { err = CAN_HMI_ERR_BUSY; break; }
         bool have_mode = false;
         process_type_t type = find_mode_type(cmd->p0, &have_mode);
-        if (!have_mode) type = state_get()->type;
-        const process_mode_t *m = mode_from_type(type);
-        if (!m) m = mode_from_type(PROCESS_DISTILL);
+        const char *mode_id = have_mode ? mode_id_for_type(type) : NULL;
         char why[96] = {0};
-        if (!m) { err = CAN_HMI_ERR_MODE; }
-        else if (!process_control_hw_ready(type, why, sizeof(why))) { err = CAN_HMI_ERR_HW; }
-        else if (!ctrl_safety_ok()) { err = CAN_HMI_ERR_SAFETY; }
-        else if (estop_actions_blocked()) { err = estop_bench_mode() ? CAN_HMI_ERR_BENCH : CAN_HMI_ERR_ESTOP; }
-        else {
-            mode_set(m);
-            state_lock();
-            process_state_t *st = state_get();
-            st->type = type;
-            st->is_running = true;
-            st->is_paused = false;
-            state_unlock();
-            ok = true; err = CAN_HMI_ERR_OK;
+        if (!have_mode || !mode_id) {
+            err = CAN_HMI_ERR_MODE;
+        } else if (state_get()->is_running) {
+            err = CAN_HMI_ERR_BUSY;
+        } else if (!ctrl_safety_ok()) {
+            err = CAN_HMI_ERR_SAFETY;
+        } else if (estop_actions_blocked()) {
+            err = estop_bench_mode() ? CAN_HMI_ERR_BENCH : CAN_HMI_ERR_ESTOP;
+        } else if (!process_control_hw_ready(type, why, sizeof(why))) {
+            err = CAN_HMI_ERR_HW;
+        } else {
+            esp_err_t se = process_control_start(mode_id);
+            if (se == ESP_OK) { ok = true; err = CAN_HMI_ERR_OK; }
+            else if (se == ESP_ERR_INVALID_ARG) err = CAN_HMI_ERR_MODE;
+            else if (se == ESP_ERR_INVALID_STATE) err = CAN_HMI_ERR_BUSY;
+            else err = CAN_HMI_ERR_HW;
         }
         break;
     }
     case CAN_HMI_CMD_STOP:
-        ctrl_heater_force_off();
         if (s_act_mutex) {
             xSemaphoreTake(s_act_mutex, portMAX_DELAY);
             act_test_stop_locked();
             xSemaphoreGive(s_act_mutex);
         }
-        ctrl_dose_stop();
-        if (mode_get() && mode_get()->stop) mode_get()->stop();
-        state_lock();
-        state_get()->is_running = false;
-        state_get()->is_paused = false;
-        state_unlock();
+        process_control_stop();
         ok = true; err = CAN_HMI_ERR_OK;
         break;
     case CAN_HMI_CMD_PAUSE:
@@ -1119,18 +1136,26 @@ static void handle_cmd(const can_hmi_cmd_t *cmd)
  * executing it again. */
 static void handle_cmd_once(const can_hmi_cmd_t *cmd)
 {
-    if (s_cmd_ack_valid && memcmp(cmd, &s_last_command, sizeof(*cmd)) == 0) {
+    if (!s_cmd_mtx) s_cmd_mtx = xSemaphoreCreateMutex();
+    if (s_cmd_mtx) xSemaphoreTake(s_cmd_mtx, portMAX_DELAY);
+    const int64_t now = esp_timer_get_time();
+    const bool duplicate = s_cmd_ack_valid &&
+        memcmp(cmd, &s_last_command, sizeof(*cmd)) == 0 &&
+        now - s_last_cmd_us < 5000000LL;
+    if (duplicate) {
         ESP_LOGW(TAG, "duplicate cmd seq=%u, replaying ACK", (unsigned)cmd->seq);
         can_send(CAN_HMI_ID_ACK, s_cmd_ack);
         wifi_send_frame(CAN_HMI_ID_ACK, s_cmd_ack);
+        if (s_cmd_mtx) xSemaphoreGive(s_cmd_mtx);
         return;
     }
-
     s_cmd_ack_valid = false;
     s_last_command = *cmd;
+    s_last_cmd_us = now;
     s_in_cmd = true;
     handle_cmd(cmd);
     s_in_cmd = false;
+    if (s_cmd_mtx) xSemaphoreGive(s_cmd_mtx);
 }
 
 static size_t s_log_cursor;
@@ -1142,6 +1167,7 @@ static uint16_t s_recipe_next_idx;
 static bool s_recipe_active;
 static uint8_t s_recipe_last_apply = CAN_HMI_RECIPE_APPLY_NONE;
 static uint8_t s_recipe_last_err = CAN_HMI_ERR_OK;
+static bool s_recipe_last_ok = false;
 
 /* Log frames go to the link the request came from, so a panel that only has
  * Wi-Fi still receives its event log. */
@@ -1220,10 +1246,16 @@ static void handle_recipe_chunk(const uint8_t d[8], uint8_t dlc, bool ack)
     const uint8_t *payload = &d[3];
     uint8_t payload_len = (dlc > 8 ? 8 : dlc) - 3;
 
+    s_recipe_last_ok = false;
+    s_recipe_last_err = CAN_HMI_ERR_UNKNOWN;
+    s_recipe_last_apply = CAN_HMI_RECIPE_APPLY_FAILED;
     if (flags & CAN_HMI_RECIPE_F_ABORT) {
         s_recipe_active = false;
         s_recipe_len = 0;
         s_recipe_next_idx = 0;
+        s_recipe_last_ok = true;
+        s_recipe_last_err = CAN_HMI_ERR_OK;
+        s_recipe_last_apply = CAN_HMI_RECIPE_APPLY_NONE;
         uint8_t ackd[4] = { idx, CAN_HMI_ERR_OK, 0, 0 };
         send_ack(seq, CAN_HMI_ACK_RECIPE, true, CAN_HMI_ERR_OK, ackd);
         return;
@@ -1236,12 +1268,14 @@ static void handle_recipe_chunk(const uint8_t d[8], uint8_t dlc, bool ack)
     }
 
     if (!s_recipe_active) {
+        s_recipe_last_err = CAN_HMI_ERR_GATE;
         uint8_t ackd[4] = { idx, CAN_HMI_ERR_GATE, 0, 0 };
         send_ack(seq, CAN_HMI_ACK_RECIPE, false, CAN_HMI_ERR_GATE, ackd);
         return;
     }
 
     if (idx != (uint8_t)(s_recipe_next_idx & 0xFFu)) {
+        s_recipe_last_err = CAN_HMI_ERR_VALUE;
         uint8_t ackd[4] = { idx, CAN_HMI_ERR_VALUE, (uint8_t)(s_recipe_next_idx & 0xFFu), 0 };
         send_ack(seq, CAN_HMI_ACK_RECIPE, false, CAN_HMI_ERR_VALUE, ackd);
         return;
@@ -1249,6 +1283,7 @@ static void handle_recipe_chunk(const uint8_t d[8], uint8_t dlc, bool ack)
 
     if (s_recipe_len + payload_len > sizeof(s_recipe_buf)) {
         s_recipe_active = false;
+        s_recipe_last_err = CAN_HMI_ERR_VALUE;
         uint8_t ackd[4] = { idx, CAN_HMI_ERR_VALUE, 0, 0 };
         send_ack(seq, CAN_HMI_ACK_RECIPE, false, CAN_HMI_ERR_VALUE, ackd);
         return;
@@ -1370,6 +1405,7 @@ static void handle_recipe_chunk(const uint8_t d[8], uint8_t dlc, bool ack)
         }
         s_recipe_last_apply = apply_status;
         s_recipe_last_err = ack_err;
+        s_recipe_last_ok = ack_ok;
     }
 
     uint8_t ackd[4] = { idx, ack_err, (uint8_t)(s_recipe_next_idx & 0xFFu), apply_status };
@@ -1439,6 +1475,7 @@ static void can_hmi_task(void *arg)
 esp_err_t can_hmi_init(void)
 {
     if (!s_act_mutex) s_act_mutex = xSemaphoreCreateMutex();
+    if (!s_cmd_mtx) s_cmd_mtx = xSemaphoreCreateMutex();
 #if !CONFIG_HMI_CAN_ENABLE
     ESP_LOGI(TAG, "CAN HMI disabled by CONFIG_HMI_CAN_ENABLE=n");
     return ESP_OK;
@@ -1526,9 +1563,15 @@ void can_hmi_handle_wifi_frame(const uint8_t *payload, size_t len)
 /* Рецепт одним Wi-Fi кадром: разбиваем на 5-байтовые CAN-чанки. */
 void can_hmi_handle_wifi_recipe(const uint8_t *payload, size_t len)
 {
-    if (!payload || len < CAN_HMI_RECIPE_HDR_SIZE) return;
+    if (!payload || len < CAN_HMI_RECIPE_HDR_SIZE) {
+        wifi_send_result(WIFI_HMI_RESULT_RECIPE, 0, CAN_HMI_ERR_JSON, CAN_HMI_RECIPE_APPLY_BAD_JSON);
+        return;
+    }
     size_t off = 0;
     uint8_t idx = 0;
+    s_recipe_last_ok = false;
+    s_recipe_last_err = CAN_HMI_ERR_UNKNOWN;
+    s_recipe_last_apply = CAN_HMI_RECIPE_APPLY_FAILED;
     while (off < len) {
         uint8_t d[8] = {0};
         d[0] = 0;
@@ -1542,20 +1585,27 @@ void can_hmi_handle_wifi_recipe(const uint8_t *payload, size_t len)
         off += chunk;
         idx++;
     }
+    wifi_send_result(WIFI_HMI_RESULT_RECIPE, s_recipe_last_ok ? 1 : 0,
+                     s_recipe_last_err, s_recipe_last_apply);
 }
 
 /* OTA-чанк по Wi-Fi: "OTA1" + offset(4, LE) + data. */
 void can_hmi_handle_wifi_ota(const uint8_t *payload, size_t len)
 {
-    if (!payload || len <= 8) return;
-    uint32_t off = (uint32_t)payload[4] | ((uint32_t)payload[5] << 8) |
-                   ((uint32_t)payload[6] << 16) | ((uint32_t)payload[7] << 24);
-    if (off != ota_hmi_written()) {
-        ESP_LOGW(TAG, "OTA Wi-Fi offset %u != written %u", (unsigned)off,
-                 (unsigned)ota_hmi_written());
+    if (!payload || len <= 8) {
+        wifi_send_result(WIFI_HMI_RESULT_OTA, 0, CAN_HMI_ERR_VALUE, ota_hmi_written());
         return;
     }
-    if (ota_hmi_write(payload + 8, len - 8) != ESP_OK) {
-        ESP_LOGW(TAG, "OTA Wi-Fi write failed");
+    uint32_t off = (uint32_t)payload[4] | ((uint32_t)payload[5] << 8) |
+                   ((uint32_t)payload[6] << 16) | ((uint32_t)payload[7] << 24);
+    uint32_t written = ota_hmi_written();
+    if (off != written) {
+        ESP_LOGW(TAG, "OTA Wi-Fi offset %u != written %u", (unsigned)off,
+                 (unsigned)written);
+        wifi_send_result(WIFI_HMI_RESULT_OTA, 0, CAN_HMI_ERR_VALUE, written);
+        return;
     }
+    esp_err_t err = ota_hmi_write(payload + 8, len - 8);
+    if (err != ESP_OK) ESP_LOGW(TAG, "OTA Wi-Fi write failed: %s", esp_err_to_name(err));
+    wifi_send_result(WIFI_HMI_RESULT_OTA, err == ESP_OK ? 1 : 0, 0, ota_hmi_written());
 }
