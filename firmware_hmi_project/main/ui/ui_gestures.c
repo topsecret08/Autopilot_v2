@@ -429,6 +429,15 @@ static void on_screen_press_lost(lv_event_t *e)
     s_start_scroll = false;
 }
 
+static bool s_horizontal = true, s_shade_enabled = true, s_quick_enabled = true;
+
+void ui_gestures_configure(bool horizontal, bool shade, bool quick)
+{
+    s_horizontal = horizontal;
+    s_shade_enabled = shade;
+    s_quick_enabled = quick;
+}
+
 static void on_screen_gesture(lv_event_t *e)
 {
     (void)e;
@@ -436,6 +445,13 @@ static void on_screen_gesture(lv_event_t *e)
     if (!indev) return;
 
     lv_dir_t dir = lv_indev_get_gesture_dir(indev);
+    if ((!s_horizontal && (dir == LV_DIR_RIGHT || dir == LV_DIR_LEFT)) ||
+        (!s_shade_enabled && dir == LV_DIR_BOTTOM) ||
+        (!s_quick_enabled && dir == LV_DIR_TOP) ||
+        (lv_indev_get_obj_act() && lv_obj_check_type(lv_indev_get_obj_act(), &lv_slider_class))) {
+        s_start_ok = false;
+        return;
+    }
 
     /* Свайп не должен превращаться в CLICKED на отпускании. */
     lv_indev_wait_release(indev);

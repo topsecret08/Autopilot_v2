@@ -184,13 +184,9 @@ static bool parse_cmd_json(const char *json, can_hmi_cmd_t *out)
     } else if (strcmp(cmd, "overflow_reset") == 0 || strcmp(cmd, "reset_overflow") == 0) {
         out->cmd = CAN_HMI_CMD_OVERFLOW_RESET;
     } else if (strcmp(cmd, "actuator_test") == 0) {
-        out->cmd = CAN_HMI_CMD_ACTUATOR_TEST;
-        const cJSON *ch = cJSON_GetObjectItemCaseSensitive(root, "channel");
-        const cJSON *ms = cJSON_GetObjectItemCaseSensitive(root, "ms");
-        uint16_t dur = cJSON_IsNumber(ms) ? (uint16_t)ms->valueint : 3000;
-        out->p0 = cJSON_IsNumber(ch) ? (uint8_t)ch->valueint : 0;
-        out->p1 = (uint8_t)(dur & 0xFF);
-        out->p2 = (uint8_t)(dur >> 8);
+        /* Тест не ставим в очередь: он не должен запуститься позднее. */
+        cJSON_Delete(root);
+        return false;
     } else if (strcmp(cmd, "power") == 0) {
         out->cmd = CAN_HMI_CMD_POWER;
         const cJSON *v = cJSON_GetObjectItemCaseSensitive(root, "value");
@@ -691,6 +687,26 @@ static esp_err_t hmi_cmd_tx_inner(can_hmi_cmd_t *c, uint8_t out4[4], uint32_t ti
     if (hmi_wait_ack(c->seq, &ok, out4, HMI_WIFI_REPLY_TIMEOUT_MS))
         return ok ? ESP_OK : ESP_FAIL;
     return ESP_ERR_TIMEOUT;
+}
+
+esp_err_t hmi_can_test_output(int channel, int ms)
+{
+    if (!can_hmi_test_supported(channel) || ms < 0 || ms > (int)CAN_HMI_TEST_MAX_MS ||
+        (ms && ms < 100)) return ESP_ERR_INVALID_ARG;
+    if (ms && !s_link) return ESP_ERR_INVALID_STATE;
+    if (!s_can_mtx || !xSemaphoreTakeRecursive(s_can_mtx, pdMS_TO_TICKS(150)))
+        return ESP_ERR_TIMEOUT;
+    can_hmi_cmd_t cmd = {
+        .cmd = CAN_HMI_CMD_ACTUATOR_TEST, .p0 = (uint8_t)channel,
+        .p1 = (uint8_t)ms, .p2 = (uint8_t)(ms >> 8), .p3 = CAN_HMI_TEST_MARKER
+    };
+    uint8_t response[4] = {0};
+    esp_err_t err = hmi_cmd_tx_inner(&cmd, response, 350);
+    can_unlock();
+    if (err != ESP_OK) return err;
+    if (response[0] != CAN_HMI_TEST_MARKER || response[1] != channel ||
+        response[2] != (ms != 0)) return ESP_ERR_INVALID_RESPONSE;
+    return ESP_OK;
 }
 
 static esp_err_t hmi_cmd_tx(can_hmi_cmd_t *c, uint8_t out4[4], uint32_t timeout_ms)

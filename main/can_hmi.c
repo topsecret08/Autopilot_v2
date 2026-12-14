@@ -16,6 +16,9 @@
 #include "driver/twai.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "freertos/semphr.h"
+#include <stdatomic.h>
+#include "core/control_config.h"
 
 #include "config.h"
 #include "core/estop.h"
@@ -112,7 +115,7 @@ static volatile uint32_t s_last_cmd_ms;
  * CAN ACK is lost, and a duplicate frame must be acknowledged without running
  * the command a second time (start/stop, actuator test, power would act twice). */
 static bool s_cmd_ack_valid;
-static uint8_t s_cmd_ack_seq;
+static can_hmi_cmd_t s_last_command;
 static uint8_t s_cmd_ack[8];
 static bool s_in_cmd;
 
@@ -186,7 +189,6 @@ static void send_ack(uint8_t seq, uint8_t kind, bool ok, uint8_t err, const uint
     if (can_hmi_pack_ack(d, &a)) {
         if (s_in_cmd) {
             memcpy(s_cmd_ack, d, 8);
-            s_cmd_ack_seq = seq;
             s_cmd_ack_valid = true;
         }
         can_send(CAN_HMI_ID_ACK, d);
@@ -409,8 +411,16 @@ static wifi_cfg_t *wifi_state(void)
     return &s_wifi_cfg;
 }
 
-static esp_timer_handle_t s_act_timer;
+static SemaphoreHandle_t s_act_mutex;
 static int s_act_ch = -1;
+static unsigned s_act_generation;
+static int64_t s_act_until;
+static atomic_bool s_test_busy;
+
+bool can_hmi_test_busy(void)
+{
+    return s_test_busy;
+}
 
 static void act_test_off(int ch)
 {
@@ -427,13 +437,6 @@ static void act_test_off(int ch)
     case 9: hal_mcp23017_write_pin(MCP23017_SSR_SPARE_CH, false); break;
     default: break;
     }
-}
-
-static void act_test_timer_cb(void *arg)
-{
-    (void)arg;
-    if (s_act_ch >= 0) act_test_off(s_act_ch);
-    s_act_ch = -1;
 }
 
 static esp_err_t act_test_on(int ch)
@@ -461,25 +464,86 @@ static esp_err_t act_test_on(int ch)
     }
 }
 
-static void act_test_start(int ch, uint16_t ms)
+static bool act_test_allowed(void)
 {
-    if (s_act_ch >= 0) act_test_off(s_act_ch);
+    return control_config_service_enabled() && hal_mcp23017_is_ready() && ctrl_safety_ok() &&
+           !estop_is_pressed() && !estop_actions_blocked() &&
+           !estop_bench_mode() && !process_control_running() &&
+           !state_get()->is_paused && !state_get()->eq_lock_active &&
+           !state_get()->flood_active && ctrl_heater_get_percent() <= 0;
+}
+
+static bool act_test_level(int ch, bool high)
+{
+    static const uint8_t pins[] = {
+        MCP23017_SSR_HEADS_CH, MCP23017_SSR_BODY_CH, MCP23017_SSR_TAILS_CH,
+        MCP23017_SSR_STIRRER_CH, MCP23017_SSR_COOLING_CH
+    };
+    uint16_t bits;
+    return can_hmi_test_supported(ch) && hal_mcp23017_is_ready() &&
+           hal_mcp23017_read_inputs_ex(&bits) &&
+           !!(bits & (1u << pins[ch - 2])) == high;
+}
+
+static bool act_test_stop_locked(void)
+{
+    if (s_act_ch < 0) return true;
+    int ch = s_act_ch;
+    act_test_off(ch);
     s_act_ch = -1;
-    if (ms == 0) {
-        act_test_off(ch);
-        return;
+    bool stopped = act_test_level(ch, false);
+    if (!stopped) ctrl_safety_trigger("HMI_TEST_OFF_FAILED");
+    s_test_busy = false;
+    return stopped;
+}
+
+/* Задача отключения создаётся до подачи команды. Не зависим от связи
+ * с панелью и не блокируем системную задачу esp_timer транзакциями I²C. */
+static void act_test_guard(void *arg)
+{
+    unsigned generation = (uintptr_t)arg;
+    for (;;) {
+        xSemaphoreTake(s_act_mutex, portMAX_DELAY);
+        bool active = s_act_generation == generation && s_act_ch >= 0;
+        if (active && (esp_timer_get_time() >= s_act_until || !act_test_allowed())) {
+            act_test_stop_locked();
+            active = false;
+        }
+        xSemaphoreGive(s_act_mutex);
+        if (!active) break;
+        vTaskDelay(pdMS_TO_TICKS(20) + 1);
     }
-    if (!s_act_timer) {
-        const esp_timer_create_args_t args = {
-            .callback = act_test_timer_cb,
-            .name = "act_test",
-        };
-        if (esp_timer_create(&args, &s_act_timer) != ESP_OK) return;
-    } else {
-        esp_timer_stop(s_act_timer);
+    vTaskDelete(NULL);
+}
+
+static uint8_t act_test_locked(int ch, uint16_t ms)
+{
+    if (!can_hmi_test_supported(ch) || ms > CAN_HMI_TEST_MAX_MS ||
+        (ms && ms < 100)) return CAN_HMI_ERR_VALUE;
+    if (!ms) {
+        if (ch == s_act_ch && !act_test_stop_locked()) return CAN_HMI_ERR_HW;
+        return act_test_level(ch, false) ? CAN_HMI_ERR_OK : CAN_HMI_ERR_HW;
+    }
+    if (s_act_ch >= 0 || process_control_running()) return CAN_HMI_ERR_BUSY;
+    if (!act_test_allowed()) return CAN_HMI_ERR_SAFETY;
+    if ((ch <= 4 && !ctrl_valves_using_ssr()) || !act_test_level(ch, false))
+        return CAN_HMI_ERR_HW;
+    ++s_act_generation;
+    if (xTaskCreate(act_test_guard, "act_guard", 4096, (void *)(uintptr_t)s_act_generation,
+                    6, NULL) != pdPASS) return CAN_HMI_ERR_BUSY;
+    s_test_busy = true;
+    if (!act_test_allowed()) {
+        s_test_busy = false;
+        return CAN_HMI_ERR_SAFETY;
     }
     s_act_ch = ch;
-    esp_timer_start_once(s_act_timer, (uint64_t)ms * 1000ULL);
+    s_act_until = esp_timer_get_time() + (int64_t)ms * 1000;
+    if (act_test_on(ch) != ESP_OK || !act_test_level(ch, true) ||
+        !act_test_allowed() || esp_timer_get_time() >= s_act_until) {
+        act_test_stop_locked();
+        return CAN_HMI_ERR_HW;
+    }
+    return CAN_HMI_ERR_OK;
 }
 
 static void handle_cmd(const can_hmi_cmd_t *cmd)
@@ -489,6 +553,7 @@ static void handle_cmd(const can_hmi_cmd_t *cmd)
 
     switch (cmd->cmd) {
     case CAN_HMI_CMD_START: {
+        if (can_hmi_test_busy()) { err = CAN_HMI_ERR_BUSY; break; }
         bool have_mode = false;
         process_type_t type = find_mode_type(cmd->p0, &have_mode);
         if (!have_mode) type = state_get()->type;
@@ -513,6 +578,11 @@ static void handle_cmd(const can_hmi_cmd_t *cmd)
     }
     case CAN_HMI_CMD_STOP:
         ctrl_heater_force_off();
+        if (s_act_mutex) {
+            xSemaphoreTake(s_act_mutex, portMAX_DELAY);
+            act_test_stop_locked();
+            xSemaphoreGive(s_act_mutex);
+        }
         ctrl_dose_stop();
         if (mode_get() && mode_get()->stop) mode_get()->stop();
         state_lock();
@@ -1013,19 +1083,16 @@ static void handle_cmd(const can_hmi_cmd_t *cmd)
     case CAN_HMI_CMD_ACTUATOR_TEST: {
         int ch = cmd->p0;
         uint16_t ms = can_hmi_u16(&cmd->p1);
-        if (ch < 0 || ch > 9) {
-            err = CAN_HMI_ERR_VALUE;
-        } else if (estop_is_pressed() || estop_actions_blocked()) {
-            err = estop_bench_mode() ? CAN_HMI_ERR_BENCH : CAN_HMI_ERR_ESTOP;
-        } else if (!ctrl_safety_ok()) {
-            err = CAN_HMI_ERR_SAFETY;
-        } else if (process_control_running()) {
-            err = CAN_HMI_ERR_BUSY;
-        } else {
-            act_test_start(ch, ms);
-            ok = true; err = CAN_HMI_ERR_OK;
+        if (ms && cmd->p3 != CAN_HMI_TEST_MARKER) err = CAN_HMI_ERR_VALUE;
+        else if (!s_act_mutex) err = CAN_HMI_ERR_HW;
+        else {
+            xSemaphoreTake(s_act_mutex, portMAX_DELAY);
+            err = act_test_locked(ch, ms);
+            xSemaphoreGive(s_act_mutex);
         }
-        break;
+        uint8_t result[4] = {CAN_HMI_TEST_MARKER, (uint8_t)ch, ms != 0, 0};
+        send_ack(cmd->seq, CAN_HMI_ACK_ACK, err == CAN_HMI_ERR_OK, err, result);
+        return;
     }
     case CAN_HMI_CMD_BOOST: {
         if (cmd->p0 & 0x01u) {
@@ -1052,7 +1119,7 @@ static void handle_cmd(const can_hmi_cmd_t *cmd)
  * executing it again. */
 static void handle_cmd_once(const can_hmi_cmd_t *cmd)
 {
-    if (s_cmd_ack_valid && cmd->seq == s_cmd_ack_seq) {
+    if (s_cmd_ack_valid && memcmp(cmd, &s_last_command, sizeof(*cmd)) == 0) {
         ESP_LOGW(TAG, "duplicate cmd seq=%u, replaying ACK", (unsigned)cmd->seq);
         can_send(CAN_HMI_ID_ACK, s_cmd_ack);
         wifi_send_frame(CAN_HMI_ID_ACK, s_cmd_ack);
@@ -1060,6 +1127,7 @@ static void handle_cmd_once(const can_hmi_cmd_t *cmd)
     }
 
     s_cmd_ack_valid = false;
+    s_last_command = *cmd;
     s_in_cmd = true;
     handle_cmd(cmd);
     s_in_cmd = false;
@@ -1370,6 +1438,7 @@ static void can_hmi_task(void *arg)
 
 esp_err_t can_hmi_init(void)
 {
+    if (!s_act_mutex) s_act_mutex = xSemaphoreCreateMutex();
 #if !CONFIG_HMI_CAN_ENABLE
     ESP_LOGI(TAG, "CAN HMI disabled by CONFIG_HMI_CAN_ENABLE=n");
     return ESP_OK;

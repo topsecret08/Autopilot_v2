@@ -91,6 +91,13 @@
  * 2/3/4 клапаны головы/тело/хвосты, 5 мешалка GPA3, 6 насос охлаждения GPA4,
  * 7 насос флегмы GPA5, 8 дозатор, 9 резерв GPA7. */
 #define CAN_HMI_CMD_ACTUATOR_TEST       0x28u
+/* Для импульса требуется p3=маркер. ACK возвращает маркер, канал и
+ * уровень выхода GPA. Старый ACK без данных не подтверждает команду. */
+#define CAN_HMI_TEST_MARKER             0xA7u
+#define CAN_HMI_TEST_MAX_MS             3000u
+static inline bool can_hmi_test_supported(int channel) {
+    return channel >= 2 && channel <= 6;
+}
 /* Разгон: p0 = 1 старт, 0 стоп. Мощность и пороги — параметры
  * boost_power / boost_stop_cube / boost_stop_column. */
 #define CAN_HMI_CMD_BOOST               0x29u

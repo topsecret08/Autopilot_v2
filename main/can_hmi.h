@@ -11,6 +11,7 @@
  * контроллер отвечает. Логика безопасности и E-STOP остаются на контроллере.
  */
 esp_err_t can_hmi_init(void);
+bool can_hmi_test_busy(void);
 bool can_hmi_ready(void);
 uint32_t can_hmi_last_cmd_age_ms(void);
 

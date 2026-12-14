@@ -25,6 +25,15 @@ int main(void)
     assert(cmd2.seq == 9 && cmd2.cmd == CAN_HMI_CMD_POWER);
     assert(can_hmi_u16(&d[3]) == 1000);
 
+    assert(!can_hmi_test_supported(-1) && !can_hmi_test_supported(0));
+    assert(!can_hmi_test_supported(1) && !can_hmi_test_supported(7));
+    assert(!can_hmi_test_supported(8) && !can_hmi_test_supported(9));
+    cmd = (can_hmi_cmd_t){ .seq = 10, .cmd = CAN_HMI_CMD_ACTUATOR_TEST,
+        .p0 = 4, .p1 = 0xB8, .p2 = 0x0B, .p3 = CAN_HMI_TEST_MARKER };
+    assert(can_hmi_pack_cmd(d, &cmd) && can_hmi_unpack_cmd(d, &cmd2));
+    assert(can_hmi_test_supported(cmd2.p0) && cmd2.p3 == CAN_HMI_TEST_MARKER);
+    assert(can_hmi_u16(&d[3]) == CAN_HMI_TEST_MAX_MS);
+
     can_hmi_ack_t ack = { .seq = 9, .kind = CAN_HMI_ACK_ACK, .ok = 1, .err_code = CAN_HMI_ERR_OK };
     can_hmi_ack_t ack2;
     assert(can_hmi_pack_ack(d, &ack));

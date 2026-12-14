@@ -279,6 +279,13 @@ lv_obj_t *ui_fut_header(lv_obj_t *parent, const char *title, const char *stage)
     return h;
 }
 
+static int s_text_size = 1;
+
+void ui_fut_set_text_size(int size)
+{
+    if (size >= 0 && size <= 2) s_text_size = size;
+}
+
 lv_obj_t *ui_fut_menu_button(lv_obj_t *parent, const char *icon,
                              const char *title, const char *subtitle,
                              bool active, lv_event_cb_t cb, void *user_data)
@@ -319,11 +326,14 @@ lv_obj_t *ui_fut_menu_button(lv_obj_t *parent, const char *icon,
                           LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
     lv_obj_clear_flag(txt, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
 
-    lv_obj_t *t = ui_fut_label(txt, title, &cyr_20, c_white);
+    const lv_font_t *titles[] = {&cyr_18, &cyr_20, &cyr_24};
+    const lv_font_t *notes[] = {&cyr_12, &cyr_14, &cyr_16};
+    lv_obj_set_style_pad_ver(b, 8, 0);
+    lv_obj_t *t = ui_fut_label(txt, title, titles[s_text_size], c_white);
     lv_obj_set_width(t, LV_PCT(100));
     lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
 
-    lv_obj_t *s = ui_fut_label(txt, subtitle, &cyr_14, c_muted);
+    lv_obj_t *s = ui_fut_label(txt, subtitle, notes[s_text_size], c_muted);
     lv_obj_set_width(s, LV_PCT(100));
     lv_label_set_long_mode(s, LV_LABEL_LONG_DOT);
 
@@ -367,10 +377,11 @@ lv_obj_t *ui_fut_tile_ex(lv_obj_t *parent, const char *icon, const char *title,
                           LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
     lv_obj_clear_flag(txt, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
 
-    lv_obj_t *t = ui_fut_label(txt, title, &cyr_16, c_white);
+    const lv_font_t *sizes[] = {&cyr_14, &cyr_16, &cyr_18};
+    lv_obj_t *t = ui_fut_label(txt, title, sizes[s_text_size], c_white);
     lv_obj_set_width(t, LV_PCT(100));
     /* Одна строка с многоточием: иначе длинное имя рвётся по буквам. */
-    lv_obj_set_height(t, 22);
+    lv_obj_set_height(t, subtitle || value ? 24 : LV_SIZE_CONTENT);
     lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
 
     if (subtitle && subtitle[0]) {

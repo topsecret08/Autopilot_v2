@@ -10,6 +10,8 @@ void hmi_can_init(void);
 
 /* Enqueue JSON command string (legacy UI format) or binary command helper. */
 esp_err_t hmi_can_enqueue_cmd(const char *json);
+/* Подтверждение уровня выхода MCP, не механического движения. */
+esp_err_t hmi_can_test_output(int channel, int ms);
 
 /* Send recipe/params file from HMI storage to controller over CAN. Blocking. */
 esp_err_t hmi_can_send_recipe(const char *path, uint8_t type, uint32_t timeout_ms);
