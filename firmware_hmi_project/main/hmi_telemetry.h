@@ -20,6 +20,7 @@ typedef struct {
     bool     db;        /* database/API ready */
     uint8_t  lv;        /* level, % */
     uint8_t  stg;       /* stage */
+    uint8_t  mode_type; /* PROCESS_* контроллера: 0 — нет активного режима */
     uint8_t  run;
     uint8_t  pause;
     uint8_t  r;         /* run/regulator flag from controller */
