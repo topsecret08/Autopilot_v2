@@ -29,6 +29,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "core/mem_attr.h"
 
 #define TAG "WEB_PUSH"
 #define NS "pushcfg"
@@ -51,7 +52,7 @@ typedef struct {
 
 static mbedtls_ecp_keypair s_key;
 static char s_pub_b64[128];
-static sub_t s_subs[MAX_SUBS];
+static LARGE_BSS_ATTR sub_t s_subs[MAX_SUBS];
 static int s_sub_count = 0;
 static bool s_ready = false;
 static SemaphoreHandle_t s_mtx = NULL;

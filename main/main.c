@@ -4,6 +4,7 @@
 #include "nvs_flash.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "freertos/event_groups.h"
 
 #include "config.h"
 #include "can_hmi.h"
@@ -117,6 +118,36 @@
 #include "ota/fota.h"
 
 static const char *TAG = "MAIN";
+
+static EventGroupHandle_t startup_gate;
+
+static void start_when_ready(void *arg) {
+    TaskFunction_t fn = *(TaskFunction_t *)arg;
+    EventBits_t state = xEventGroupWaitBits(startup_gate, BIT0 | BIT1,
+                                           pdFALSE, pdFALSE, portMAX_DELAY);
+    if (state & BIT0) fn(NULL);
+    vTaskDelete(NULL);
+}
+
+// Не запускаем управление по частям: все задачи должны получить стек.
+#define SPAWN(fn, name, stack, prio, core) do { \
+    static TaskFunction_t entry = (fn); \
+    if (xTaskCreatePinnedToCore(start_when_ready, name, stack, &entry, \
+                                prio, NULL, core) != pdPASS) { \
+        ESP_LOGE(TAG, "Не создана задача %s, запуск заблокирован", name); \
+        ctrl_safety_startup_failed(); \
+        xEventGroupSetBits(startup_gate, BIT1); \
+        return; \
+    } \
+} while (0)
+
+static void log_internal_ram(const char *phase) {
+    const uint32_t caps = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
+    ESP_LOGI(TAG, "%s: RAM свободно=%u минимум=%u блок=%u байт", phase,
+             (unsigned)heap_caps_get_free_size(caps),
+             (unsigned)heap_caps_get_minimum_free_size(caps),
+             (unsigned)heap_caps_get_largest_free_block(caps));
+}
 
 static void events_log_sink(const bus_event_t *e) {
     if (!e) return;
@@ -363,6 +394,12 @@ void app_main(void) {
         ESP_LOGW(TAG, "Wi-Fi reserve server not started");
     }
 
+    startup_gate = xEventGroupCreate();
+    if (!startup_gate) {
+        ctrl_safety_startup_failed();
+        return;
+    }
+    log_internal_ram("До запуска задач");
     ESP_LOGI(TAG, "Starting CORE 0 tasks (network/AI)...");
     // HTTP-обработчики /api/* и /api/diag/* регистрируются здесь же и
     // требуют X-API-Key (см. web/api_auth.h).
@@ -381,13 +418,13 @@ void app_main(void) {
     SPAWN(ctrl_stepper_task,  "stepper",   STACK_STEPPER,     PRIO_STEPPER,      CORE_NETWORK_AI);
     SPAWN(remote_task,       "remote",   6144,              3,                 CORE_NETWORK_AI);
     SPAWN(ota_manager_task,   "ota_mgr",   4096,              3,                 CORE_NETWORK_AI);
-    SPAWN(telegram_notify_task, "tg_notify", 6144,            3,                 CORE_NETWORK_AI);
 
     if (flags_get_by_key("mqtt"))
         SPAWN(mqtt_task,      "mqtt",      4096,              PRIO_HTTP,         CORE_NETWORK_AI);
     SPAWN(telegram_task,      "telegram",  4096,              PRIO_HTTP,         CORE_NETWORK_AI);
     SPAWN(telegram_bot_task,  "tg_bot",    8192,              3,                 CORE_NETWORK_AI);
 
+    log_internal_ram("После задач ядра 0");
     ESP_LOGI(TAG, "Starting CORE 1 tasks (realtime/UI)...");
     // safety и estop — максимальный приоритет на ядре 1.
     SPAWN(estop_task,         "estop",     STACK_ESTOP,       PRIO_ESTOP,        CORE_REALTIME_UI);
@@ -404,6 +441,8 @@ void app_main(void) {
     SPAWN(hal_status_io_task, "status_io", 3072,              2,                 CORE_REALTIME_UI);
     SPAWN(session_recovery_task, "session", 3072,             2,                 CORE_REALTIME_UI);
 
+    log_internal_ram("После задач ядра 1");
+    xEventGroupSetBits(startup_gate, BIT0);
     ESP_LOGI(TAG, "=========== System started (dual-core) ===========");
     ESP_LOGI(TAG, "  CORE 0: web, anomaly, autolearn, dblog, usb, ota, wd, doser, remote, mqtt, telegram, lua");
     ESP_LOGI(TAG, "  CORE 1: estop, safety, fsel, mode, ws_tel, scale, heater, vcalib, valves, events, reflux, status_io, session, sensors");
@@ -412,5 +451,5 @@ void app_main(void) {
     extern void selftest_run_all(void);
     selftest_run_all();
 
-    while (1) vTaskDelay(pdMS_TO_TICKS(10000));
+    // Возврат освобождает стек app_main после самопроверки.
 }

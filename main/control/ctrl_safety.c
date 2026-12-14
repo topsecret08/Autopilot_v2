@@ -86,7 +86,14 @@ void ctrl_safety_init(void) {
     s_reset_error[0] = '\0';
 }
 
-bool ctrl_safety_ok(void) { return s_ok; }
+static bool s_startup_failed;
+
+void ctrl_safety_startup_failed(void) {
+    s_startup_failed = true;
+    ctrl_safety_trigger("TASK_START_FAILED");
+}
+
+bool ctrl_safety_ok(void) { return s_ok && !s_startup_failed; }
 
 void ctrl_safety_trigger(const char *reason) {
     if (!s_ok) {
@@ -135,6 +142,7 @@ void ctrl_safety_trigger(const char *reason) {
 }
 
 esp_err_t ctrl_safety_reset(void) {
+    if (s_startup_failed) return reset_refused("Не запущены задачи контроллера");
     process_state_t *st = state_get();
     if (st->is_running || ctrl_heater_get_percent() > 0.0f)
         return reset_refused("stop the process and cut heating first");
@@ -142,6 +150,11 @@ esp_err_t ctrl_safety_reset(void) {
         return reset_refused("E-STOP active (release the button first)");
     if (estop_bench_mode())
         return reset_refused("SENSOR_ONLY_BENCH: actions blocked");
+    if (hal_mcp23017_faulted()) {
+        if (ctrl_safety_ok()) return reset_refused("Дождитесь остановки по ошибке MCP23017");
+        if (hal_mcp23017_init() != ESP_OK || ctrl_phlegm_pump_init() != ESP_OK)
+            return reset_refused("MCP23017: нет подтверждения отключения выходов");
+    }
     if (!estop_acknowledge())
         return reset_refused("E-STOP latch is not cleared / forced");
     if (level_is_available() && level_is_too_low() &&
@@ -177,6 +190,10 @@ void ctrl_safety_task(void *arg) {
 
     while (1) {
         WD_FEED("safety");
+        if (hal_mcp23017_faulted()) {
+            if (ctrl_safety_ok()) ctrl_safety_trigger("MCP23017_IO");
+            hal_mcp23017_retry_off();
+        }
         hal_ext_watchdog_kick();
 #if !defined(CONFIG_SAFETY_RELAY_ENABLE) || CONFIG_SAFETY_RELAY_ENABLE
         if (ctrl_safety_ok() && !estop_is_pressed())

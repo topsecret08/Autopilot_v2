@@ -120,6 +120,9 @@ idf_component_register(
         espressif__lua hayschan__autopid_for_esp_idf joltwallet__littlefs
 )
 
+target_compile_options(${COMPONENT_LIB} PRIVATE
+    "$<$<COMPILE_LANGUAGE:C>:-Werror=incompatible-pointer-types;-Werror=int-conversion>")
+
 # Образ littlefs для раздела `assets` (1 МБ, см. partitions.csv).
 # Содержимое — PWA-оболочка из ../littlefs: index/app/style, manifest.json,
 # sw.js, offline.html, icons/. Образ собирается при каждом `idf.py build`

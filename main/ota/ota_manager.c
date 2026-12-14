@@ -157,7 +157,7 @@ static void confirm_from_window(void) {
 /* Обновление по URL                                                   */
 /* ------------------------------------------------------------------ */
 
-static esp_err_t flash_from_url(const char *url) {
+static esp_err_t flash_from_url(const char *url, const char *watchdog_name) {
     // Строгая проверка схемы: "httpx://" и пустая строка больше не проходят.
     if (!ota_url_scheme_allowed(url, OTA_ALLOW_PLAIN_HTTP)) {
         ESP_LOGE(TAG, "OTA URL scheme rejected; use https://");
@@ -228,7 +228,7 @@ static esp_err_t flash_from_url(const char *url) {
         err = esp_ota_write(ota, buf, (size_t)r);
         if (err != ESP_OK) break;
         written += r;
-        WD_FEED("ota");
+        WD_FEED(watchdog_name);
 
         uint8_t pct = (uint8_t)((int64_t)written * 100 / len);
         s_progress = pct;
@@ -279,7 +279,7 @@ static esp_err_t flash_from_url(const char *url) {
     return ESP_OK;
 }
 
-esp_err_t ota_manager_flash_url(const char *url) { return flash_from_url(url); }
+esp_err_t ota_manager_flash_url(const char *url) { return flash_from_url(url, "ota"); }
 
 typedef struct {
     char url[192];
@@ -289,7 +289,7 @@ static void ota_update_task(void *arg) {
     ota_job_t *job = (ota_job_t *)arg;
     wd_register("ota_upd", 30000, true);
 
-    esp_err_t err = flash_from_url(job->url);
+    esp_err_t err = flash_from_url(job->url, "ota_upd");
     s_update_running = false;
 
     if (err == ESP_OK) {

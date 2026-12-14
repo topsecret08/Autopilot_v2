@@ -20,6 +20,7 @@ static const char *TAG = "OTA_SIG";
 
 esp_err_t ota_signature_verify(const esp_partition_t *part, size_t total_len, size_t *image_len) {
     if (!part || !image_len) return ESP_ERR_INVALID_ARG;
+    *image_len = 0;
     if (total_len <= SIG_FIXED_LEN + SIG_MIN_LEN || total_len > part->size) return ESP_ERR_INVALID_SIZE;
 
     uint8_t tail[SIG_FIXED_LEN];
@@ -35,10 +36,10 @@ esp_err_t ota_signature_verify(const esp_partition_t *part, size_t total_len, si
         ESP_LOGE(TAG, "bad signature length %u", (unsigned)sig_len);
         return ESP_FAIL;
     }
-    *image_len = total_len - SIG_FIXED_LEN - sig_len;
+    const size_t payload_len = total_len - SIG_FIXED_LEN - sig_len;
 
     uint8_t sig[SIG_MAX_LEN];
-    err = esp_partition_read(part, *image_len, sig, sig_len);
+    err = esp_partition_read(part, payload_len, sig, sig_len);
     if (err != ESP_OK) return err;
 
     uint8_t *buf = malloc(HASH_CHUNK);
@@ -46,30 +47,36 @@ esp_err_t ota_signature_verify(const esp_partition_t *part, size_t total_len, si
 
     mbedtls_sha256_context sha;
     mbedtls_sha256_init(&sha);
-    mbedtls_sha256_starts(&sha, 0);
+    int rc = mbedtls_sha256_starts(&sha, 0);
     size_t off = 0;
-    while (off < *image_len) {
-        size_t n = *image_len - off;
+    while (rc == 0 && off < payload_len) {
+        size_t n = payload_len - off;
         if (n > HASH_CHUNK) n = HASH_CHUNK;
         err = esp_partition_read(part, off, buf, n);
         if (err != ESP_OK) break;
-        mbedtls_sha256_update(&sha, buf, n);
+        rc = mbedtls_sha256_update(&sha, buf, n);
         off += n;
     }
     free(buf);
     uint8_t hash[32];
-    if (err == ESP_OK) mbedtls_sha256_finish(&sha, hash);
+    if (err == ESP_OK && rc == 0) rc = mbedtls_sha256_finish(&sha, hash);
     mbedtls_sha256_free(&sha);
     if (err != ESP_OK) return err;
+    if (rc != 0) return ESP_FAIL;
 
     mbedtls_ecp_group grp;
     mbedtls_ecp_point Q;
+    mbedtls_ecdsa_context ctx;
+    mbedtls_ecdsa_init(&ctx);
     mbedtls_ecp_group_init(&grp);
     mbedtls_ecp_point_init(&Q);
-    int rc = mbedtls_ecp_group_load(&grp, MBEDTLS_ECP_DP_SECP256R1);
+    rc = mbedtls_ecp_group_load(&grp, MBEDTLS_ECP_DP_SECP256R1);
     if (rc == 0) rc = mbedtls_ecp_point_read_binary(&grp, &Q, OTA_SIGN_PUBKEY, sizeof(OTA_SIGN_PUBKEY));
     if (rc == 0) rc = mbedtls_ecp_check_pubkey(&grp, &Q);
-    if (rc == 0) rc = mbedtls_ecdsa_verify(&grp, hash, sizeof(hash), &Q, sig, sig_len);
+    if (rc == 0) rc = mbedtls_ecp_set_public_key(MBEDTLS_ECP_DP_SECP256R1, &ctx, &Q);
+    // sign_firmware.py выдаёт ASN.1 DER, а не два объекта mbedtls_mpi.
+    if (rc == 0) rc = mbedtls_ecdsa_read_signature(&ctx, hash, sizeof(hash), sig, sig_len);
+    mbedtls_ecdsa_free(&ctx);
     mbedtls_ecp_point_free(&Q);
     mbedtls_ecp_group_free(&grp);
 
@@ -77,6 +84,7 @@ esp_err_t ota_signature_verify(const esp_partition_t *part, size_t total_len, si
         ESP_LOGE(TAG, "signature check failed (mbedtls %d)", rc);
         return ESP_FAIL;
     }
+    *image_len = payload_len;
     ESP_LOGI(TAG, "image signature OK (%u bytes)", (unsigned)*image_len);
     return ESP_OK;
 }

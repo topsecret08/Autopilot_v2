@@ -18,6 +18,7 @@
 #include "script/lua_engine.h"
 
 #include "esp_heap_caps.h"
+#include "hal/hal_mcp23017.h"
 #include "esp_log.h"
 #include "esp_system.h"
 #include "esp_timer.h"
@@ -61,21 +62,11 @@ bool health_check_healthy(void) {
         return false;
     }
 
-    /* Любая задача, «зависавшая» дольше своего таймаута — признак
-     * нестабильного образа (чаще всего — новая прошивка после OTA). */
-    if (wd_count() > 0) {
-        uint32_t worst = 0;
-        for (int i = 0; i < wd_count(); i++) {
-            wd_task_t *t = wd_get(i);
-            if (!t || !t->enabled) continue;
-            if (t->max_stale_ms > t->timeout_ms && t->max_stale_ms > worst)
-                worst = t->max_stale_ms;
-        }
-        if (worst > 0) {
-            snprintf(s_last_reason, sizeof(s_last_reason),
-                     "task stale %ums", (unsigned)worst);
-            return false;
-        }
+    // Исторический максимум остаётся в диагностике. Непрерывное окно
+    // исправной работы после восстановления отсчитывает ota_manager.
+    if (!wd_healthy()) {
+        snprintf(s_last_reason, sizeof(s_last_reason), "watchdog: нет отметок задач");
+        return false;
     }
 
     s_last_reason[0] = '\0';
@@ -131,6 +122,8 @@ const char *health_json(void) {
     snprintf(out, sizeof(out),
         "{\"level\":\"%s\",\"reason\":\"%s\","
         "\"free_heap\":%u,\"min_free_heap\":%u,\"free_psram\":%u,"
+        "\"largest_internal_bytes\":%u,\"caller_stack_min_bytes\":%u,"
+        "\"mcp_ready\":%d,\"mcp_fault\":%d,"
         "\"uptime_s\":%lld,\"reset\":%d,"
         "\"wifi_rssi\":%d,\"sd\":%d,\"db\":%d,\"sensors\":%d,"
         "\"safety\":%d,\"estop\":%d,\"running\":%d,\"stage\":%d,"
@@ -143,6 +136,9 @@ const char *health_json(void) {
         (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
         (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL),
         (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM),
+        (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+        (unsigned)uxTaskGetStackHighWaterMark(NULL),
+        hal_mcp23017_is_ready(), hal_mcp23017_faulted(),
         (long long)(esp_timer_get_time() / 1000000),
         (int)esp_reset_reason(),
         rssi,

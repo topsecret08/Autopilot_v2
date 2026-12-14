@@ -40,6 +40,3 @@
 #define STACK_VALVE_CALIB   3072
 #define STACK_FPS           3072
 #define STACK_EVENTS        3072
-
-#define SPAWN(fn, name, stack, prio, core) \
-    xTaskCreatePinnedToCore(fn, name, stack, NULL, prio, NULL, core)

@@ -11,5 +11,6 @@ void      ctrl_phlegm_pump_poll(void);   // вызывать периодиче�
 void      ctrl_phlegm_pump_force_off(void);
 
 bool  ctrl_phlegm_pump_is_on(void);
+bool  ctrl_phlegm_pump_level_valid(void);
 bool  ctrl_phlegm_pump_level_high(void); // текущее состояние поплавка (после фильтра/порога)
 float ctrl_phlegm_pump_float_voltage(void); // NAN если цифровой режим/не готов

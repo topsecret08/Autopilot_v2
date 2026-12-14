@@ -23,6 +23,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include "core/mem_attr.h"
 #include <math.h>
 
 static const char *TAG = "WS_TEL";
@@ -38,7 +39,7 @@ typedef struct {
 
 static char              s_uri[32] = WS_TELEMETRY_PATH;
 static SemaphoreHandle_t s_mtx = NULL;
-static ws_client_t       s_clients[WS_TELEMETRY_REGISTERED_MAX];
+static LARGE_BSS_ATTR ws_client_t s_clients[WS_TELEMETRY_REGISTERED_MAX];
 
 static void registry_reset(void) {
     for (int i = 0; i < WS_TELEMETRY_REGISTERED_MAX; i++) {
