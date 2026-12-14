@@ -10,6 +10,8 @@
 #include "esp_http_client.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/idf_additions.h"
+#include "esp_heap_caps.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
 
@@ -183,8 +185,12 @@ esp_err_t tg_backup_init(void) {
     s_q = xQueueCreate(1, sizeof(uint8_t));
     if (!s_q) return ESP_ERR_NO_MEM;
 
-    BaseType_t ok = xTaskCreatePinnedToCore(
-        tg_backup_task, "tg_backup", 6144, NULL, 3, NULL, CORE_NETWORK_AI);
+    BaseType_t ok = xTaskCreatePinnedToCoreWithCaps(
+        tg_backup_task, "tg_backup", 6144, NULL, 3, NULL, CORE_NETWORK_AI,
+        MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (ok != pdPASS)
+        ok = xTaskCreatePinnedToCore(tg_backup_task, "tg_backup", 6144, NULL,
+                                     3, NULL, CORE_NETWORK_AI);
     if (ok != pdPASS) {
         vQueueDelete(s_q);
         s_q = NULL;

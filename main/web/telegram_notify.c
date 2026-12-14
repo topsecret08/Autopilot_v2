@@ -11,6 +11,8 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/idf_additions.h"
+#include "esp_heap_caps.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
 
@@ -143,8 +145,12 @@ esp_err_t telegram_notify_init(void) {
     s_queue = xQueueCreate(TELEGRAM_QUEUE_LEN, sizeof(tg_msg_t));
     if (!s_queue) return ESP_ERR_NO_MEM;
 
-    BaseType_t ok = xTaskCreatePinnedToCore(telegram_notify_task, "tg_notify",
-                                            6144, NULL, 3, &s_task, 0);
+    BaseType_t ok = xTaskCreatePinnedToCoreWithCaps(
+        telegram_notify_task, "tg_notify", 6144, NULL, 3, &s_task, 0,
+        MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (ok != pdPASS)
+        ok = xTaskCreatePinnedToCore(telegram_notify_task, "tg_notify", 6144,
+                                     NULL, 3, &s_task, 0);
     if (ok != pdPASS) {
         vQueueDelete(s_queue);
         s_queue = NULL;

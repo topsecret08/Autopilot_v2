@@ -13,6 +13,8 @@
 #include "esp_timer.h"
 #include "esp_crt_bundle.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/idf_additions.h"
+#include "esp_heap_caps.h"
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
@@ -174,8 +176,13 @@ esp_err_t web_push_init(void) {
     }
 
     if (!s_task) {
-        BaseType_t ok = xTaskCreatePinnedToCore(web_push_task, "web_push",
-                                                8192, NULL, 3, &s_task, 0);
+        // Стек в PSRAM: внутренней RAM и так мало, а задача только шлёт HTTP.
+        BaseType_t ok = xTaskCreatePinnedToCoreWithCaps(
+            web_push_task, "web_push", 8192, NULL, 3, &s_task, 0,
+            MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        if (ok != pdPASS)
+            ok = xTaskCreatePinnedToCore(web_push_task, "web_push", 8192, NULL,
+                                         3, &s_task, 0);
         if (ok != pdPASS) {
             s_task = NULL;
             s_ready = false;
