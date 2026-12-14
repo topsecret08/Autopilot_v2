@@ -9,8 +9,8 @@ static const char *TAG = "LSA_PWM";
 static bool s_ready = false;
 static float s_duty = 0.0f;
 
-#define LSA_LEDC_TIMER LEDC_TIMER_2
-#define LSA_LEDC_CH    LEDC_CHANNEL_2
+#define LSA_LEDC_TIMER LEDC_TIMER_1
+#define LSA_LEDC_CH    LEDC_CHANNEL_1
 #define LSA_LEDC_MODE  LEDC_LOW_SPEED_MODE
 
 esp_err_t hal_lsa_pwm_init(void) {
@@ -20,7 +20,7 @@ esp_err_t hal_lsa_pwm_init(void) {
         .duty_resolution = (ledc_timer_bit_t)LSA_PWM_RES_BITS,
         .timer_num = LSA_LEDC_TIMER,
         .freq_hz = LSA_PWM_HZ,
-        .clk_cfg = LEDC_AUTO_CLK,
+        .clk_cfg = LEDC_APB_CLK,
     };
     esp_err_t err = ledc_timer_config(&t);
     if (err != ESP_OK) return err;

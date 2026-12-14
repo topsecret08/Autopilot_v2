@@ -96,7 +96,7 @@ static esp_err_t pwm_init(const regulator_config_t *cfg) {
         .timer_num = REG_LEDC_TIMER,
         .duty_resolution = (ledc_timer_bit_t)cfg->pwm_res,
         .freq_hz = cfg->pwm_freq_hz,
-        .clk_cfg = LEDC_AUTO_CLK,
+        .clk_cfg = LEDC_APB_CLK,
     };
     esp_err_t err = ledc_timer_config(&timer);
     if (err != ESP_OK) {
