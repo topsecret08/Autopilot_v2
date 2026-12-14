@@ -108,6 +108,7 @@ static int s_cur_mode_hint;
 static char s_pending[40];
 static lv_obj_t *s_toast;
 static lv_timer_t *s_toast_timer;
+static int s_pending_channel = -1, s_pending_ms;
 static char s_pending_cmd[192];
 static char s_pending_msg[96];
 static lv_obj_t *s_input;
@@ -664,7 +665,13 @@ static void cl_confirm_cancel(lv_event_t *e)
 static void cl_confirm_ok(lv_event_t *e)
 {
     (void)e;
-    if (s_pending_cmd[0]) {
+    if (s_pending_channel >= 0) {
+        esp_err_t err = hmi_can_test_output(s_pending_channel, s_pending_ms);
+        if (err == ESP_ERR_TIMEOUT || err == ESP_ERR_INVALID_RESPONSE)
+            hmi_can_test_output(s_pending_channel, 0);
+        cl_toast(err == ESP_OK ? "Сигнал выхода подтверждён" : "Нет подтверждения теста",
+                 err == ESP_OK);
+    } else if (s_pending_cmd[0]) {
         bool ok = hmi_can_enqueue_cmd(s_pending_cmd) == ESP_OK;
         cl_toast(ok ? s_pending_msg : "CAN занят", ok);
         s_pending_cmd[0] = '\0';
@@ -677,6 +684,7 @@ static void cl_confirm_show(const char *cmd, const char *title,
                             const char *sub, const char *yes_text)
 {
     cl_confirm_close();
+    s_pending_channel = -1;
     snprintf(s_pending_cmd, sizeof(s_pending_cmd), "%s", cmd ? cmd : "");
 
     lv_obj_t *top = lv_layer_top();
@@ -750,29 +758,25 @@ static void cl_send_or_confirm(cJSON *L, const char *cmd, const char *msg)
     }
 }
 
-static void cl_actuator_confirm(int ch, const char *name)
+static void cl_actuator_confirm(int ch, int ms)
 {
-    char cmd[96];
-    snprintf(cmd, sizeof(cmd),
-             "{\"cmd\":\"actuator_test\",\"channel\":%d,\"ms\":3000}", ch);
-    snprintf(s_pending_msg, sizeof(s_pending_msg), "Тест канала запущен (3 с)");
-    cl_confirm_show(cmd, "ПРОВЕРКА ИСПОЛНИТЕЛЯ",
-                    name && name[0] ? name : "канал", "ТЕСТ");
+    if (!can_hmi_test_supported(ch) || ms < 100 || ms > (int)CAN_HMI_TEST_MAX_MS) {
+        cl_toast("Канал или длительность теста не поддерживается", false);
+        return;
+    }
+    static const char *names[] = {"Клапан голов", "Клапан тела", "Клапан хвостов",
+                                  "Мешалка", "Насос охлаждения"};
+    char label[96];
+    snprintf(label, sizeof(label), "%s · %d мс", names[ch - 2], ms);
+    cl_confirm_show(NULL, "ПРОВЕРКА ИСПОЛНИТЕЛЯ", label, "ТЕСТ");
+    s_pending_channel = ch;
+    s_pending_ms = ms;
 }
 
 static void cl_actuator_cb(lv_event_t *e)
 {
-    cJSON *L = (cJSON *)lv_event_get_user_data(e);
-    int ch = cl_num(L, "channel", 0);
-    const char *name = cl_str(L, "name", "");
-    if (cl_bool(L, "confirm", true)) {
-        cl_actuator_confirm(ch, name);
-    } else {
-        char cmd[96];
-        snprintf(cmd, sizeof(cmd),
-                 "{\"cmd\":\"actuator_test\",\"channel\":%d,\"ms\":3000}", ch);
-        hmi_can_enqueue_cmd(cmd);
-    }
+    cJSON *L = lv_event_get_user_data(e);
+    cl_actuator_confirm(cl_num(L, "channel", -1), cl_num(L, "ms", 3000));
 }
 
 static void cl_button_cb(lv_event_t *e)
@@ -824,14 +828,7 @@ static void cl_button_cb(lv_event_t *e)
     } else if (!strcmp(act, "mode")) {
         if (mode >= 0) ui_state_mode_select(mode);
     } else if (!strcmp(act, "actuator_test")) {
-        int ch = cl_num(L, "channel", 0);
-        int ms = cl_num(L, "ms", 3000);
-        if (ms < 100) ms = 100;
-        if (ms > 60000) ms = 60000;
-        snprintf(cmd, sizeof(cmd),
-                 "{\"cmd\":\"actuator_test\",\"channel\":%d,\"ms\":%d}", ch, ms);
-        snprintf(msg, sizeof(msg), "Тест канала %d", ch);
-        cl_send_or_confirm(L, cmd, msg);
+        cl_actuator_confirm(cl_num(L, "channel", -1), cl_num(L, "ms", 3000));
     } else if (!strcmp(act, "back")) {
         ui_nav_back();
     } else if (!strcmp(act, "screen")) {

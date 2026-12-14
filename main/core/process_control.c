@@ -1,4 +1,5 @@
 #include "process_control.h"
+#include "can_hmi.h"
 #include "core/events.h"
 #include "core/estop.h"
 #include "esp_log.h"
@@ -48,6 +49,10 @@ static const mode_map_t *find_mode(const char *id) {
 }
 
 bool process_control_hw_ready(process_type_t type, char *reason, size_t reason_len) {
+    if (can_hmi_test_busy()) {
+        snprintf(reason, reason_len, "Идёт проверка выхода HMI");
+        return false;
+    }
     hw_mode_status_t hw;
     hw_profile_check_mode(type, &hw);
     if (!hw.ready) {

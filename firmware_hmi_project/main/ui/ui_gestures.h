@@ -16,6 +16,7 @@
 
 /* Создаёт таймер, который цепляет обработчики к каждому новому экрану. */
 void ui_gestures_init(void);
+void ui_gestures_configure(bool horizontal, bool shade, bool quick);
 
 /* Явно подключить экран (вызывается навигацией; таймер — страховка). */
 void ui_gestures_attach(lv_obj_t *scr);

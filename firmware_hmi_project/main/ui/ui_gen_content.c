@@ -49,6 +49,8 @@
 #include "ui_layout.h"
 #include "ui_metrics.h"
 #include "ui_nav.h"
+#include "ui_gestures.h"
+#include <stdatomic.h>
 #include "waveshare_rgb_lcd_port.h"
 
 #include "freertos/FreeRTOS.h"
@@ -121,7 +123,8 @@ static screen_ctx_t *s_ctx;
 
 /* Активный тест исполнителя (оборудование): один на экран. */
 static lv_timer_t *s_eq_test_timer;
-static lv_obj_t *s_eq_test_btn;
+static screen_ctx_t *s_test_owner;
+static void eq_test_finish(bool show_result);
 static lv_obj_t *s_eq_test_lbl;
 static int s_eq_test_ch = -1;
 
@@ -129,7 +132,15 @@ static int s_eq_test_ch = -1;
  * spi_flash на время записи отключает кэш → assert
  * esp_task_stack_is_sane_cache_disabled(). Все сохранения уходят в очередь,
  * пишет отдельная задача с внутренним стеком. */
-enum { UI_ST_SCREEN = 1, UI_ST_MODE, UI_ST_EQ, UI_ST_RECIPE, UI_ST_LAYOUT };
+enum { UI_ST_SCREEN = 1, UI_ST_MODE, UI_ST_EQ, UI_ST_RECIPE, UI_ST_LAYOUT, UI_ST_DISPLAY };
+
+typedef struct {
+    uint8_t version, brightness, text_size, gestures;
+} display_settings_t;
+static display_settings_t s_display = {1, 100, 1, 7};
+static lv_obj_t *s_dimmer;
+static atomic_int s_display_result;
+static void display_init(void);
 
 typedef struct {
     uint8_t kind;
@@ -137,6 +148,7 @@ typedef struct {
     uint16_t screen;
     uint32_t mask;
     char recipe[UI_GEN_PATH_LEN];
+    display_settings_t display;
 } ui_state_job_t;
 
 static QueueHandle_t s_state_q;
@@ -148,7 +160,15 @@ static void ui_state_worker(void *arg)
     for (;;) {
         if (xQueueReceive(s_state_q, &j, portMAX_DELAY) != pdTRUE) continue;
         nvs_handle_t h;
-        if (j.kind == UI_ST_SCREEN) {
+        if (j.kind == UI_ST_DISPLAY) {
+            esp_err_t err = nvs_open("ui", NVS_READWRITE, &h);
+            if (err == ESP_OK) {
+                err = nvs_set_blob(h, "display", &j.display, sizeof(j.display));
+                if (err == ESP_OK) err = nvs_commit(h);
+                nvs_close(h);
+            }
+            s_display_result = err == ESP_OK ? 1 : -1;
+        } else if (j.kind == UI_ST_SCREEN) {
             if (nvs_open("ui", NVS_READWRITE, &h) == ESP_OK) {
                 nvs_set_u8(h, "ver", 2);
                 nvs_set_u16(h, "screen", j.screen);
@@ -341,7 +361,9 @@ void ui_state_mode_select(int mode)
 }
 
 ui_gen_screen_t ui_state_start_screen(void)
-{    uint16_t id = UI_GEN_MAIN;
+{
+    display_init();
+    uint16_t id = UI_GEN_MAIN;
     nvs_handle_t h;
     if (nvs_open("ui", NVS_READONLY, &h) == ESP_OK) {
         uint8_t ver = 0;
@@ -497,20 +519,7 @@ static void ctx_delete_cb(lv_event_t *e)
         lv_timer_del(c->timer);
         c->timer = NULL;
     }
-    if (s_eq_test_timer) {
-        lv_timer_del(s_eq_test_timer);
-        s_eq_test_timer = NULL;
-        s_eq_test_btn = NULL;
-        s_eq_test_lbl = NULL;
-        if (s_eq_test_ch >= 0) {
-            char json[80];
-            snprintf(json, sizeof(json),
-                     "{\"cmd\":\"actuator_test\",\"channel\":%d,\"ms\":0}",
-                     s_eq_test_ch);
-            hmi_can_enqueue_cmd(json);
-            s_eq_test_ch = -1;
-        }
-    }
+    if (s_test_owner == c) eq_test_finish(false);
     if (s_ctx == c) s_ctx = NULL;
     free(c);
 }
@@ -569,6 +578,14 @@ static void add_footer(lv_obj_t *scr, ui_gen_screen_t id)
     }
 }
 
+static const char *screen_title(ui_gen_screen_t id)
+{
+    if (id == UI_GEN_SYS_UI_INPUT) return "Сенсорные жесты";
+    if (id == UI_GEN_SYS_UI_FONT) return "Размер текста меню";
+    if (id == UI_GEN_SYS_UI_BRIGHTNESS) return "Яркость и сон";
+    return ui_gen_title(id);
+}
+
 static screen_ctx_t *ctx_create(ui_gen_screen_t id, const char *stage,
                                 lv_obj_t **body_out)
 {
@@ -593,7 +610,7 @@ static screen_ctx_t *ctx_create(ui_gen_screen_t id, const char *stage,
     else if (id == UI_GEN_MODES)
         ui_fut_header(scr, "Выбор режима", "Автопилот");
     else
-        ui_fut_header(scr, ui_gen_title(id), stage ? stage : mode_name(c->mode));
+        ui_fut_header(scr, screen_title(id), stage ? stage : mode_name(c->mode));
 
     c->scr = scr;
     *body_out = make_body(scr);
@@ -978,7 +995,7 @@ static lv_obj_t *create_menu(ui_gen_screen_t id)
     if (id == UI_GEN_MAIN)
         ui_fut_header(scr, "Главная", "Автопилот");
     else
-        ui_fut_header(scr, ui_gen_title(id), ui_gen_title(ui_gen_parent(id)));
+        ui_fut_header(scr, screen_title(id), screen_title(ui_gen_parent(id)));
 
     lv_obj_t *grid = make_body(scr);
     lv_obj_set_style_pad_gap(grid, 12, 0);
@@ -1022,7 +1039,7 @@ static lv_obj_t *create_menu(ui_gen_screen_t id)
                     if (i >= n) break;
                     ui_gen_screen_t ch = ui_gen_child(id, i);
                     lv_obj_t *t = ui_fut_tile(row, section_icon(ch),
-                                          ui_gen_title(ch), NULL, false,
+                                          screen_title(ch), NULL, false,
                                           nav_cb, (void *)(intptr_t)ch);
                     lv_obj_set_flex_grow(t, 1);
                     lv_obj_set_height(t, LV_PCT(100));
@@ -2108,76 +2125,74 @@ static void eq_report_saved(int mode)
     set_status("Сохранено в режим %s · %s", mode_name(mode), tbuf);
 }
 
-static void eq_test_finish(bool send_off)
+static void eq_test_finish(bool show_result)
 {
-    if (s_eq_test_timer) {
-        lv_timer_del(s_eq_test_timer);
-        s_eq_test_timer = NULL;
-    }
-    if (send_off && s_eq_test_ch >= 0) {
-        char json[80];
-        snprintf(json, sizeof(json),
-                 "{\"cmd\":\"actuator_test\",\"channel\":%d,\"ms\":0}",
-                 s_eq_test_ch);
-        hmi_can_enqueue_cmd(json);
-    }
-    if (s_eq_test_lbl) lv_label_set_text(s_eq_test_lbl, "ТЕСТ");
-    s_eq_test_btn = NULL;
+    int ch = s_eq_test_ch;
+    if (s_eq_test_timer) lv_timer_del(s_eq_test_timer);
+    s_eq_test_timer = NULL;
+    if (show_result && s_eq_test_lbl) lv_label_set_text(s_eq_test_lbl, "Тест");
     s_eq_test_lbl = NULL;
+    s_test_owner = NULL;
     s_eq_test_ch = -1;
+    if (ch < 0) return;
+    esp_err_t err = hmi_can_test_output(ch, 0);
+    if (show_result)
+        set_status(err == ESP_OK ? "Контроллер подтвердил низкий уровень выхода" :
+                                  "Отключение не подтверждено. Проверьте оборудование");
 }
 
 static void eq_test_tick(lv_timer_t *t)
 {
-    (void)t;
-    if (s_eq_test_left > 1) {
-        s_eq_test_left--;
-        if (s_eq_test_lbl)
-            lv_label_set_text_fmt(s_eq_test_lbl, "СТОП %d", s_eq_test_left);
-        return;
+    if (s_ctx != s_test_owner) { eq_test_finish(false); return; }
+    if (s_eq_test_ch < 0) {
+        eq_test_finish(true);
+        set_status("Подтверждение отменено");
+    } else if (--s_eq_test_left > 0) {
+        lv_label_set_text_fmt(s_eq_test_lbl, "Стоп %d", s_eq_test_left);
+    } else {
+        eq_test_finish(true);
     }
-    eq_test_finish(true);
-    set_status("Тест завершён, канал выключен");
 }
 
 static void on_eq_test(lv_event_t *e)
 {
     int ch = (int)(intptr_t)lv_event_get_user_data(e);
-    screen_ctx_t *c = s_ctx;
-    if (!c) return;
-    if (s_eq_test_timer) {
-        eq_test_finish(true);
-        set_status("Тест остановлен");
-        return;
-    }
+    if (!s_ctx || !can_hmi_test_supported(ch)) return;
+    if (s_eq_test_ch >= 0) { eq_test_finish(true); return; }
     const hmi_telemetry_t *tm = hmi_telemetry_get();
-    const char *why = NULL;
-    if (!tm || !tm->link) why = "нет связи CAN";
-    else if (!tm->sa) why = "safety не подтверждён";
-    else if (tm->estop_active) why = "E-STOP";
-    else if (tm->actions_blocked) why = "действия заблокированы";
-    else if (tm->bench_mode) why = "bench-режим";
-    else if (tm->run) why = "процесс запущен";
-    else if (tm->pause) why = "процесс на паузе";
-    if (why) {
-        set_status("Тест запрещён: %s", why);
+    if (!controls_allowed(tm) || !tm->sa || tm->bench_mode || tm->run || tm->pause ||
+        tm->flood_active || tm->p > 0) {
+        if (s_eq_test_timer) eq_test_finish(true);
+        set_status("Нет связи или действует блокировка");
         return;
     }
-    char json[96];
-    snprintf(json, sizeof(json),
-             "{\"cmd\":\"actuator_test\",\"channel\":%d,\"ms\":3000}", ch);
-    if (hmi_can_enqueue_cmd(json) != ESP_OK) {
-        set_status("Очередь CAN занята");
+    lv_obj_t *lbl = lv_obj_get_child(lv_event_get_target(e), 0);
+    if (!s_eq_test_timer || s_eq_test_lbl != lbl) {
+        if (s_eq_test_timer) eq_test_finish(true);
+        s_eq_test_timer = lv_timer_create(eq_test_tick, 5000, NULL);
+        if (!s_eq_test_timer) { set_status("Недостаточно памяти"); return; }
+        s_test_owner = s_ctx;
+        s_eq_test_lbl = lbl;
+        lv_label_set_text(lbl, "Пуск?");
+        set_status("Сервисный режим: повторное касание включит выход на 3 с");
         return;
     }
-    lv_obj_t *btn = lv_event_get_target(e);
+    esp_err_t err = hmi_can_test_output(ch, 3000);
+    if (err != ESP_OK) {
+        eq_test_finish(true);
+        if (err == ESP_ERR_TIMEOUT || err == ESP_ERR_INVALID_RESPONSE) {
+            esp_err_t off = hmi_can_test_output(ch, 0);
+            set_status(off == ESP_OK ? "Пуск не подтверждён. Выход выключен" :
+                                      "Нет подтверждения. Проверьте выход и версию контроллера");
+        } else set_status("Тест отклонён. Проверьте сервисный режим и оборудование");
+        return;
+    }
     s_eq_test_left = 3;
     s_eq_test_ch = ch;
-    s_eq_test_btn = btn;
-    s_eq_test_lbl = lv_obj_get_child(btn, 0);
-    if (s_eq_test_lbl) lv_label_set_text(s_eq_test_lbl, "СТОП 3");
-    s_eq_test_timer = lv_timer_create(eq_test_tick, 1000, NULL);
-    set_status("Тест канала: 3 с, авто-стоп");
+    lv_label_set_text(lbl, "Стоп 3");
+    lv_timer_set_period(s_eq_test_timer, 1000);
+    lv_timer_reset(s_eq_test_timer);
+    set_status("Сигнал на выходе подтверждён. Проверьте работу механизма");
 }
 
 static void on_eq_check(lv_event_t *e)
@@ -2262,21 +2277,9 @@ static void eq_update_data(screen_ctx_t *c)
     snprintf(buf, sizeof(buf), "%.0f %%",
              (double)(tm->lsa_pwm > 0 ? tm->lsa_pwm : tm->p));
     EQV(0, link ? buf : "нет данных", link ? C_GREEN : C_ORANGE);
-    EQV(1, link && tm->p > 0 ? "ВКЛ" : (link ? "ВЫКЛ" : "нет данных"),
-        link ? C_WHITE : C_ORANGE);
-    EQV(2, !link ? "нет данных" : (tm->heads ? "ВКЛ" : "ВЫКЛ"),
-        link ? C_WHITE : C_ORANGE);
-    EQV(3, !link ? "нет данных" : (tm->body ? "ВКЛ" : "ВЫКЛ"),
-        link ? C_WHITE : C_ORANGE);
-    EQV(4, !link ? "нет данных" : (tm->tails ? "ВКЛ" : "ВЫКЛ"),
-        link ? C_WHITE : C_ORANGE);
-    EQV(5, !link ? "нет данных" : (tm->eq_lock_active ? "БЛОК" : "ВЫКЛ"),
-        link ? (tm->eq_lock_active ? C_YELLOW : C_WHITE) : C_ORANGE);
-    EQV(6, link ? "ВЫКЛ" : "нет данных", link ? C_WHITE : C_ORANGE);
-    EQV(7, !link ? "нет данных" : (tm->flow > 0 ? "ВКЛ" : "ВЫКЛ"),
-        link ? C_WHITE : C_ORANGE);
-    snprintf(buf, sizeof(buf), "%.0f мл/мин", (double)tm->flow);
-    EQV(8, link ? buf : "нет данных", link ? C_WHITE : C_ORANGE);
+    // Накопленный объём и расход не показывают состояние привода.
+    for (int ch = 1; ch <= 8; ++ch)
+        EQV(ch, link && ch == s_eq_test_ch ? "Тест" : "нет данных", C_MUTED);
 
     snprintf(buf, sizeof(buf), "%.1f °C", (double)tm->tc);
     EQV(10, link ? buf : "нет данных", link ? C_WHITE : C_ORANGE);
@@ -2316,7 +2319,7 @@ static void eq_update_data(screen_ctx_t *c)
                    !tm->run && !tm->pause;
     for (int i = 0; i < EQ_N; i++) {
         if (!c->eq_tbtn[i]) continue;
-        if (allowed) lv_obj_clear_state(c->eq_tbtn[i], LV_STATE_DISABLED);
+        if (i == s_eq_test_ch || (allowed && s_eq_test_ch < 0)) lv_obj_clear_state(c->eq_tbtn[i], LV_STATE_DISABLED);
         else lv_obj_add_state(c->eq_tbtn[i], LV_STATE_DISABLED);
     }
 }
@@ -2334,7 +2337,7 @@ static lv_obj_t *eq_header_row(lv_obj_t *parent)
     lv_obj_t *b = ui_fut_label(r, "ДАННЫЕ", &cyr_12, C_MUTED);
     lv_obj_set_width(b, 160);
     lv_obj_set_style_text_align(b, LV_TEXT_ALIGN_RIGHT, 0);
-    lv_obj_t *c = ui_fut_label(r, "В РЕЖИМЕ", &cyr_12, C_MUTED);
+    lv_obj_t *c = ui_fut_label(r, "ПРОВЕРКА", &cyr_12, C_MUTED);
     lv_obj_set_width(c, 88);
     lv_obj_set_style_text_align(c, LV_TEXT_ALIGN_CENTER, 0);
     return r;
@@ -2353,6 +2356,7 @@ static void equipment_fill(screen_ctx_t *c, lv_obj_t *body, bool embedded)
 
     for (int i = 0; i < EQ_N; i++) {
         if (i == 9) continue; /* резерв скрыт, если не сконфигурирован */
+        if (c->id == UI_GEN_DIAG_TEST_ACTUATORS && !can_hmi_test_supported(i)) continue;
         lv_obj_t *row = lv_obj_create(list);
         lv_obj_set_width(row, LV_PCT(100));
         lv_obj_set_height(row, EQ_ROW_H);
@@ -2373,6 +2377,7 @@ static void equipment_fill(screen_ctx_t *c, lv_obj_t *body, bool embedded)
         lv_obj_set_size(cb, 40, 40);
         if (c->eq_mask & (1u << i)) lv_obj_add_state(cb, LV_STATE_CHECKED);
         c->eq_cb[i] = cb;
+        if (c->id == UI_GEN_DIAG_TEST_ACTUATORS) lv_obj_add_flag(cb, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_event_cb(cb, on_eq_check, LV_EVENT_VALUE_CHANGED,
                             (void *)(intptr_t)i);
 
@@ -2386,14 +2391,14 @@ static void equipment_fill(screen_ctx_t *c, lv_obj_t *body, bool embedded)
         lv_label_set_long_mode(val, LV_LABEL_LONG_DOT);
         c->lbl[i] = val;
 
-        if (EQ_CH[i].actuator) {
+        if (EQ_CH[i].actuator && can_hmi_test_supported(i)) {
             lv_obj_t *btn = lv_btn_create(row);
             lv_obj_set_size(btn, 88, 40);
             lv_obj_set_style_radius(btn, UI_CARD_R, 0);
             lv_obj_set_style_bg_color(btn, lv_color_hex(UI_NEON_BLUE), 0);
             lv_obj_add_event_cb(btn, on_eq_test, LV_EVENT_CLICKED,
                                 (void *)(intptr_t)i);
-            lv_obj_t *bl = ui_fut_label(btn, "ТЕСТ", &cyr_14, C_WHITE);
+            lv_obj_t *bl = ui_fut_label(btn, "Тест", &cyr_14, lv_color_hex(UI_HMI_BG_DEEP));
             lv_obj_center(bl);
             c->eq_tbtn[i] = btn;
         } else {
@@ -2405,7 +2410,7 @@ static void equipment_fill(screen_ctx_t *c, lv_obj_t *body, bool embedded)
         }
     }
 
-    if (!embedded) {
+    if (!embedded && c->id != UI_GEN_DIAG_TEST_ACTUATORS) {
         lv_obj_t *row = action_row(body, 44);
         s_eq_src_dd = lv_dropdown_create(row);
         lv_obj_set_width(s_eq_src_dd, 190);
@@ -2432,6 +2437,8 @@ static void equipment_fill(screen_ctx_t *c, lv_obj_t *body, bool embedded)
     }
 
     c->status = ui_fut_label(body,
+        c->id == UI_GEN_DIAG_TEST_ACTUATORS ?
+        "Нужен сервисный режим · Клапаны только SSR · Проверка выхода до 3 с" :
         "Галочка = канал участвует в режиме · сохраняется сразу",
         &cyr_12, C_MUTED);
     lv_obj_set_width(c->status, LV_PCT(100));
@@ -2662,6 +2669,7 @@ static void settings_show(screen_ctx_t *c, int tab)
         lv_timer_del(c->timer);
         c->timer = NULL;
     }
+    memset(c->eq_tbtn, 0, sizeof(c->eq_tbtn));
     for (int i = 0; i < 24; i++) c->lbl[i] = NULL;
     lv_obj_clean(c->content);
     c->tab = (uint8_t)tab;
@@ -2691,6 +2699,12 @@ static void settings_show(screen_ctx_t *c, int tab)
         break;
     }
     settings_tab_style(tab);
+    if (tab == 0 || tab == 2 || tab == 3) {
+        ui_gen_screen_t target = tab == 0 ? UI_GEN_PARAMS :
+                                 tab == 2 ? UI_GEN_EQUIPMENT : UI_GEN_LIMITS;
+        action_btn(action_row(c->content, 44), "Открыть на весь экран", nav_cb,
+                   (void *)(intptr_t)target, UI_HMI_PANEL_BG);
+    }
 }
 
 static void on_settings_tab(lv_event_t *e)
@@ -4213,85 +4227,203 @@ static lv_obj_t *create_sys_theme(ui_gen_screen_t id)
     return c->scr;
 }
 
-static void on_brightness(lv_event_t *e)
+/* EXIO2 — цифровой выход. Промежуточные значения задаём прозрачностью
+ * чёрного слоя, не меняя частоту обмена по I²C. */
+static void apply_display(void)
 {
-    int level = (int)(intptr_t)lv_event_get_user_data(e);
-    esp_err_t err = waveshare_rgb_lcd_exio_set_bits(WAVESHARE_EXIO_LCD_BL,
-                                                    level > 0);
-    set_status(err == ESP_OK ? (level ? "Подсветка включена"
-                                      : "Подсветка выключена")
-                             : "Ошибка EXIO (%s)", esp_err_to_name(err));
-    if (s_ctx && s_ctx->lbl[0])
-        lv_label_set_text(s_ctx->lbl[0], level ? "ВКЛ" : "ВЫКЛ");
+    ui_fut_set_text_size(s_display.text_size);
+    ui_gestures_configure(s_display.gestures & 1, s_display.gestures & 2,
+                          s_display.gestures & 4);
+    lv_obj_set_style_bg_opa(s_dimmer, (100 - s_display.brightness) * 255 / 100, 0);
+    if (s_display.brightness == 100) lv_obj_add_flag(s_dimmer, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_clear_flag(s_dimmer, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void on_wake(lv_event_t *e)
+{
+    (void)e;
+    if (waveshare_rgb_lcd_exio_set_bits(WAVESHARE_EXIO_LCD_BL, true) != ESP_OK)
+        return; // Следующее касание повторит попытку.
+    lv_obj_clear_flag(s_dimmer, LV_OBJ_FLAG_CLICKABLE);
+    apply_display();
+}
+
+static void display_init(void)
+{
+    if (s_dimmer) return;
+    nvs_handle_t h;
+    if (nvs_open("ui", NVS_READONLY, &h) == ESP_OK) {
+        display_settings_t v;
+        size_t n = sizeof(v);
+        if (nvs_get_blob(h, "display", &v, &n) == ESP_OK && n == sizeof(v) &&
+            v.version == 1 && v.brightness >= 30 && v.brightness <= 100 &&
+            v.text_size <= 2 && v.gestures <= 7)
+            s_display = v;
+        nvs_close(h);
+    }
+    s_dimmer = lv_obj_create(lv_layer_sys());
+    lv_obj_remove_style_all(s_dimmer);
+    lv_obj_set_size(s_dimmer, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_style_bg_color(s_dimmer, lv_color_black(), 0);
+    lv_obj_clear_flag(s_dimmer, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE |
+                      LV_OBJ_FLAG_GESTURE_BUBBLE);
+    lv_obj_add_event_cb(s_dimmer, on_wake, LV_EVENT_RELEASED, NULL);
+    apply_display();
+}
+
+static bool sleep_allowed(void)
+{
+    const hmi_telemetry_t *tm = hmi_telemetry_get();
+    return controls_allowed(tm) && tm->sa && !tm->run && !tm->pause &&
+           !tm->flood_active && !tm->overflow_latched && !tm->volume_overflow &&
+           !tm->volume_no_flow && !s_eq_test_timer;
+}
+
+static void on_sleep(lv_event_t *e)
+{
+    (void)e;
+    if (!sleep_allowed()) {
+        set_status("Сон доступен в ожидании при исправной связи и без аварий");
+        return;
+    }
+    if (waveshare_rgb_lcd_exio_set_bits(WAVESHARE_EXIO_LCD_BL, false) != ESP_OK) {
+        set_status("Не удалось выключить подсветку");
+        return;
+    }
+    lv_obj_move_foreground(s_dimmer);
+    lv_obj_clear_flag(s_dimmer, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_flag(s_dimmer, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_bg_opa(s_dimmer, LV_OPA_COVER, 0);
+}
+
+static void display_saved(lv_timer_t *timer)
+{
+    if (lv_obj_has_flag(s_dimmer, LV_OBJ_FLAG_CLICKABLE) && !sleep_allowed())
+        on_wake(NULL);
+    screen_ctx_t *c = timer->user_data;
+    int state = atomic_exchange(&s_display_result, 0);
+    if (state && c == s_ctx)
+        set_status(state > 0 ? "Настройки сохранены" : "Ошибка записи в память");
+}
+
+static void save_display(void)
+{
+    ui_state_job_t job = { .kind = UI_ST_DISPLAY, .display = s_display };
+    s_display_result = 0;
+    if (!ui_state_queue_init() || xQueueSend(s_state_q, &job, 0) != pdTRUE)
+        set_status("Изменено до перезагрузки: очередь занята");
+    else set_status("Сохранение…");
+}
+
+static screen_ctx_t *display_page(ui_gen_screen_t id, lv_obj_t **panel, const char *hint)
+{
+    lv_obj_t *body = NULL;
+    screen_ctx_t *c = ctx_create(id, "Интерфейс", &body);
+    if (!c) return NULL;
+    *panel = card(body, hint, 1);
+    lv_obj_set_width(*panel, LV_PCT(100));
+    lv_obj_set_style_pad_all(*panel, 18, 0);
+    lv_obj_set_style_pad_gap(*panel, 12, 0);
+    c->status = ui_fut_label(body, "Изменения сохраняются автоматически", &cyr_16, C_MUTED);
+    c->timer = lv_timer_create(display_saved, 200, c);
+    s_display_result = 0;
+    return c;
+}
+
+static void brightness_event(lv_event_t *e)
+{
+    if (!s_ctx) return;
+    s_display.brightness = lv_slider_get_value(lv_event_get_target(e));
+    lv_label_set_text_fmt(s_ctx->lbl[0], "%d %%", (int)s_display.brightness);
+    apply_display();
+    if (lv_event_get_code(e) == LV_EVENT_RELEASED) save_display();
 }
 
 static lv_obj_t *create_sys_brightness(ui_gen_screen_t id)
 {
-    lv_obj_t *body = NULL;
-    screen_ctx_t *c = ctx_create(id, "ПОДСВЕТКА", &body);
+    lv_obj_t *panel;
+    screen_ctx_t *c = display_page(id, &panel, "Яркость изображения");
     if (!c) return NULL;
-    lv_obj_t *p = card(body, "LCD BACKLIGHT (EXIO2)", 1);
-    lv_obj_set_width(p, LV_PCT(100));
-    row_item(p, "Состояние", "—", C_WHITE, &c->lbl[0]);
-    lv_obj_set_style_text_font(c->lbl[0], &cyr_20, 0);
-    c->status = ui_fut_label(body, "Аппаратный выход без ШИМ: ВКЛ / ВЫКЛ",
-                             &cyr_14, C_MUTED);
-    lv_obj_set_width(c->status, LV_PCT(100));
-    lv_obj_t *acts = action_row(body, 44);
-    action_btn(acts, "ВКЛ", on_brightness, (void *)(intptr_t)1, 0x2A6E3B);
-    action_btn(acts, "ВЫКЛ", on_brightness, (void *)(intptr_t)0, 0x8C2A2A);
-    action_btn(acts, "НАЗАД", on_back_cb, NULL, 0x2A3B4C);
+    c->lbl[0] = ui_fut_label(panel, "", &cyr_28, C_CYAN);
+    lv_label_set_text_fmt(c->lbl[0], "%d %%", (int)s_display.brightness);
+    lv_obj_t *row = tile_row(panel, 54);
+    lv_obj_set_style_pad_hor(row, 18, 0);
+    lv_obj_t *slider = lv_slider_create(row);
+    lv_obj_set_flex_grow(slider, 1);
+    lv_obj_set_height(slider, 14);
+    lv_slider_set_range(slider, 30, 100);
+    lv_slider_set_value(slider, s_display.brightness, LV_ANIM_OFF);
+    lv_obj_set_style_bg_color(slider, C_CYAN, LV_PART_INDICATOR);
+    lv_obj_set_style_bg_color(slider, C_CYAN, LV_PART_KNOB);
+    lv_obj_set_ext_click_area(slider, 12);
+    lv_obj_add_event_cb(slider, brightness_event, LV_EVENT_VALUE_CHANGED, NULL);
+    lv_obj_add_event_cb(slider, brightness_event, LV_EVENT_RELEASED, NULL);
+    ui_fut_label(panel, "Затемнение программное. Для пробуждения коснитесь экрана.", &cyr_16, C_MUTED);
+    action_btn(action_row(panel, 48), "Выключить подсветку до касания", on_sleep, NULL, 0x24515B);
     return c->scr;
+}
+
+static void font_preview(screen_ctx_t *c)
+{
+    const lv_font_t *fonts[] = {&cyr_18, &cyr_20, &cyr_24};
+    lv_obj_set_style_text_font(c->lbl[0], fonts[s_display.text_size], 0);
+    for (int i = 0; i < 3; ++i)
+        lv_obj_set_style_bg_color(c->lbl[i+1], lv_color_hex(
+            i == s_display.text_size ? 0x126255 : 0x25394F), 0);
+}
+
+static void on_font(lv_event_t *e)
+{
+    if (!s_ctx) return;
+    s_display.text_size = (uint8_t)(intptr_t)lv_event_get_user_data(e);
+    apply_display();
+    font_preview(s_ctx);
+    save_display();
 }
 
 static lv_obj_t *create_sys_font(ui_gen_screen_t id)
 {
-    lv_obj_t *body = NULL;
-    screen_ctx_t *c = ctx_create(id, "ШРИФТЫ", &body);
+    lv_obj_t *panel;
+    screen_ctx_t *c = display_page(id, &panel, "Текст карточек и разделов меню");
     if (!c) return NULL;
-    lv_obj_t *p = card(body, "ВСТРОЕННЫЕ КИРИЛЛИЧЕСКИЕ ШРИФТЫ", 1);
-    lv_obj_set_width(p, LV_PCT(100));
-    static const struct { const char *name; int size; } fonts[] = {
-        { "cyr_12 · подписи", 12 }, { "cyr_14 · строки", 14 },
-        { "cyr_16 · значения", 16 }, { "cyr_18 · пункты", 18 },
-        { "cyr_20 · KPI", 20 }, { "cyr_24 · плитки", 24 },
-        { "cyr_28 · заголовки", 28 }, { "cyr_32 · иконки", 32 },
-    };
-    for (int i = 0; i < 8; i++)
-        row_item(p, fonts[i].name, "OK", C_GREEN, &c->lbl[i]);
-    c->status = ui_fut_label(body,
-        "Сжатые шрифты включены (CONFIG_LV_USE_FONT_COMPRESSED)",
-        &cyr_14, C_MUTED);
-    lv_obj_set_width(c->status, LV_PCT(100));
-    lv_obj_t *acts = action_row(body, 44);
-    action_btn(acts, "НАЗАД", on_back_cb, NULL, 0x2A3B4C);
+    c->lbl[0] = ui_fut_label(panel, "Ректификация", &cyr_20, C_CYAN);
+    lv_obj_set_height(c->lbl[0], 40);
+    ui_fut_label(panel, "Размер показаний и аварийных кнопок не меняется.", &cyr_16, C_MUTED);
+    lv_obj_t *row = action_row(panel, 52);
+    const char *names[] = {"Компактный", "Обычный", "Крупный"};
+    for (int i = 0; i < 3; ++i)
+        c->lbl[i+1] = action_btn(row, names[i], on_font, (void *)(intptr_t)i, UI_GLASS);
+    font_preview(c);
     return c->scr;
+}
+
+static void on_gesture_option(lv_event_t *e)
+{
+    uint8_t bit = (uint8_t)(intptr_t)lv_event_get_user_data(e);
+    if (lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED)) s_display.gestures |= bit;
+    else s_display.gestures &= ~bit;
+    apply_display();
+    save_display();
 }
 
 static lv_obj_t *create_sys_input(ui_gen_screen_t id)
 {
-    lv_obj_t *body = NULL;
-    screen_ctx_t *c = ctx_create(id, "ВВОД", &body);
+    lv_obj_t *panel;
+    screen_ctx_t *c = display_page(id, &panel, "Управление касанием");
     if (!c) return NULL;
-    lv_obj_t *p = card(body, "ЖЕСТЫ И КНОПКИ", 1);
-    lv_obj_set_width(p, LV_PCT(100));
-    static const char *names[5] = {
-        "Свайп вправо", "Свайп влево", "Сверху вниз", "Снизу вверх",
-        "Касание плитки",
-    };
-    static const char *vals[5] = {
-        "НАЗАД", "ВПЕРЁД", "ШТОРКА", "БЫСТРЫЕ ПЕРЕХОДЫ", "ВХОД",
-    };
-    for (int i = 0; i < 5; i++)
-        row_item(p, names[i], vals[i], C_WHITE, &c->lbl[i]);
-    c->status = ui_fut_label(body, "Обработчик: ui_gestures.c", &cyr_14, C_MUTED);
-    lv_obj_set_width(c->status, LV_PCT(100));
-    lv_obj_t *acts = action_row(body, 44);
-    action_btn(acts, "НАЗАД", on_back_cb, NULL, 0x2A3B4C);
+    const char *names[] = {"Влево и вправо: история и вкладки",
+                            "От верхнего края: шторка", "От нижнего края: быстрые переходы"};
+    for (int i = 0; i < 3; ++i) {
+        lv_obj_t *row = tile_row(panel, 56);
+        lv_obj_set_flex_grow(ui_fut_label(row, names[i], &cyr_18, C_WHITE), 1);
+        lv_obj_t *sw = lv_switch_create(row);
+        lv_obj_set_size(sw, 80, 44);
+        lv_obj_set_style_bg_color(sw, C_CYAN, LV_PART_INDICATOR | LV_STATE_CHECKED);
+        if (s_display.gestures & (1u << i)) lv_obj_add_state(sw, LV_STATE_CHECKED);
+        lv_obj_add_event_cb(sw, on_gesture_option, LV_EVENT_VALUE_CHANGED, (void *)(intptr_t)(1u << i));
+    }
     return c->scr;
 }
-
-/* ---------- роли и доступ ---------- */
 
 static bool roles_ensure(void)
 {
@@ -5323,7 +5455,7 @@ lv_obj_t *ui_gen_content_create(ui_gen_screen_t id)
 
     if (strcmp(n, "diag_equipment") == 0)      return create_diag_equipment(id);
     if (strcmp(n, "diag_test_sensors") == 0)   return create_diag_sensors(id);
-    if (strcmp(n, "diag_test_actuators") == 0) return create_diag_actuators(id);
+    if (strcmp(n, "diag_test_actuators") == 0) return create_equipment(id);
     if (strcmp(n, "diag_test_result") == 0)    return create_diag_test_result(id);
     if (strcmp(n, "diag_journal_events") == 0) return create_diag_journal_events(id);
     if (strcmp(n, "diag_journal_alarms") == 0) return create_diag_journal_alarms(id);

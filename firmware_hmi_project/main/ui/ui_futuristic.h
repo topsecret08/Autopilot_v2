@@ -6,6 +6,7 @@
 /* Общие элементы стиля "Futuristic industrial control panel". */
 
 lv_obj_t *ui_fut_panel(lv_obj_t *parent);
+void ui_fut_set_text_size(int size);
 lv_obj_t *ui_fut_panel_active(lv_obj_t *parent);
 lv_obj_t *ui_fut_label(lv_obj_t *parent, const char *txt,
                        const lv_font_t *font, lv_color_t color);
