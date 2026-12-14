@@ -30,7 +30,8 @@ static const char *TAG = "DOSER";
 
 #define LEDC_TIMER_DOSE     LEDC_TIMER_3
 #define LEDC_CH_DOSE        LEDC_CHANNEL_2
-#define LEDC_RES_DOSE       LEDC_TIMER_10_BIT     /* 0..1023 ⇒ 0.1 % */
+#define LEDC_RES_DOSE       LEDC_TIMER_12_BIT     /* 25 Гц на APB достижимы только с 12 бит */
+#define LEDC_DUTY_MAX_DOSE  ((1u << 12) - 1u)
 
 typedef enum { DOSE_CMD_VOLUME = 1, DOSE_CMD_STOP } dose_cmd_t;
 
@@ -177,7 +178,7 @@ static void solenoid_duty(float permille) {
     if (!s_ledc_ready) return;
     if (permille < 0) permille = 0;
     if (permille > 1000.0f) permille = 1000.0f;
-    uint32_t duty = ((uint32_t)permille * 1023u) / 1000u;
+    uint32_t duty = ((uint32_t)permille * LEDC_DUTY_MAX_DOSE) / 1000u;
     ledc_set_duty(LEDC_LOW_SPEED_MODE, LEDC_CH_DOSE, duty);
     ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CH_DOSE);
 }
