@@ -9,6 +9,11 @@
 - **Версия контроллера в esp_app_desc.** Корневой `CMakeLists.txt` берёт
   `PROJECT_VER` из `VERSION.json` (`controller.version`); раньше OTA и
   описание приложения показывали «1».
+- **Внутренняя RAM: HTTPS и Wi-Fi снова помещаются.** Мелкие выделения уходят
+  в PSRAM (`SPIRAM_MALLOC_ALWAYSINTERNAL=2048`), буферы TLS уменьшены до 8 КБ,
+  буферы Wi-Fi — 6/16/8, TCP-окна 2880. Стеки `web_push`, `tg_notify` и
+  `tg_backup` перенесены в PSRAM с откатом на внутреннюю память. До этого
+  `httpd_ssl_start` падал с `ESP_ERR_HTTPD_TASK`, а Wi-Fi писал `mem fail`.
 
 ## V2.3.5 (2026-12-13)
 
