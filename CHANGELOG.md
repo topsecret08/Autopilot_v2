@@ -2,6 +2,12 @@
 
 ## Не выпущено
 
+- **Корень `/` на HTTP снова открывается.** При `WEB_HTTPS_REDIRECT=1`
+  статика на :80 регистрируется только через fallback `/*`, а HTTP/HTTPS
+  серверы не включали `httpd_uri_match_wildcard`: ESP-IDF сравнивал URI точно,
+  и `GET http://192.168.4.1/` возвращал `404 URI '/' not found`. Теперь
+  `/*` работает как wildcard: при живом HTTPS отдаёт 301 на HTTPS, иначе —
+  статику с `/lfs/www`.
 - **Внутренняя RAM под SoftAP + provisioning.** Уменьшены Wi‑Fi‑буферы
   (`STATIC_RX=4`, `STATIC_TX=4`, `DYNAMIC_RX=8`, `CACHE_TX=16`, BA/mgmt
   окна 4/3), фоновые сетевые и вычислительные задачи (`anomaly`, `autolearn`,

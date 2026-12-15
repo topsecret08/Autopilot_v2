@@ -243,6 +243,8 @@ esp_err_t https_server_start(httpd_handle_t *out) {
     cfg.httpd.lru_purge_enable  = true;
     cfg.httpd.recv_wait_timeout = 10;
     cfg.httpd.send_wait_timeout = 10;
+    // SPA-fallback "/*" на HTTPS тоже требует wildcard-сопоставления URI.
+    cfg.httpd.uri_match_fn      = httpd_uri_match_wildcard;
 
     esp_err_t err = httpd_ssl_start(&s_srv, &cfg);
     if (err != ESP_OK) {

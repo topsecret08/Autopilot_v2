@@ -496,6 +496,9 @@ void web_start(void *arg) {
     cfg.max_open_sockets = 4;
     cfg.stack_size = 8192;
     cfg.lru_purge_enable = true;
+    // Fallback "/*" (статика или 301 на HTTPS) требует wildcard-сопоставления:
+    // при uri_match_fn == NULL ESP-IDF сравнивает URI точно и "/" даёт 404.
+    cfg.uri_match_fn = httpd_uri_match_wildcard;
 
     // Провижининг останавливается чуть позже события подключения: порт 80
     // может быть занят ещё несколько секунд, поэтому повторяем попытку.
