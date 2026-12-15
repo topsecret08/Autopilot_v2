@@ -101,6 +101,7 @@ idf_component_register(
         "${WEB_DIR}/js/gestures.js" "${WEB_DIR}/js/tab-swipe.js"
         "${WEB_DIR}/js/swipe-delete.js" "${WEB_DIR}/js/pull-refresh.js"
         "${WEB_DIR}/js/session-widget.js" "${WEB_DIR}/js/storage-status.js"
+        "${WEB_DIR}/js/device-settings.js" "${WEB_DIR}/js/hmi-service.js"
         "${WEB_DIR}/widget.html" "${WEB_DIR}/js/widget.js"
         "${WEB_DIR}/css/tokens.css" "${WEB_DIR}/css/tokens.generated.css"
         "${WEB_DIR}/css/components.css" "${WEB_DIR}/css/widget.css"
