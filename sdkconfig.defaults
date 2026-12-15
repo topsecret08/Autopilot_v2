@@ -75,6 +75,10 @@ CONFIG_ESP_SQLITE3_THREADSAFE=y
 CONFIG_ESP_SQLITE3_SYNCHRONOUS_NORMAL=y
 # WebSocket API для web_api.c
 CONFIG_HTTPD_WS_SUPPORT=y
+# Браузеры присылают заголовки длиннее дефолтных 512 Б (User-Agent,
+# sec-ch-ua, cookies и т.п.) — иначе httpd отвечает 431
+# "header fields are too long". Буфер один на сервер (~4 КБ, в PSRAM).
+CONFIG_HTTPD_MAX_REQ_HDR_LEN=4096
 
 # --- OTA с автоматическим откатом (anti-brick) ------------------------
 # Загрузчик держит новый образ в ESP_OTA_IMG_PENDING_VERIFY, пока
