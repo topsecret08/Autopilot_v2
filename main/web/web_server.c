@@ -55,6 +55,10 @@ extern const uint8_t session_widget_js_start[] asm("_binary_session_widget_js_st
 extern const uint8_t session_widget_js_end[]   asm("_binary_session_widget_js_end");
 extern const uint8_t storage_status_js_start[] asm("_binary_storage_status_js_start");
 extern const uint8_t storage_status_js_end[]   asm("_binary_storage_status_js_end");
+extern const uint8_t device_settings_js_start[] asm("_binary_device_settings_js_start");
+extern const uint8_t device_settings_js_end[]   asm("_binary_device_settings_js_end");
+extern const uint8_t hmi_service_js_start[] asm("_binary_hmi_service_js_start");
+extern const uint8_t hmi_service_js_end[]   asm("_binary_hmi_service_js_end");
 extern const uint8_t uplot_js_start[] asm("_binary_uPlot_iife_min_js_start");
 extern const uint8_t uplot_js_end[]   asm("_binary_uPlot_iife_min_js_end");
 extern const uint8_t uplot_css_start[] asm("_binary_uPlot_min_css_start");
@@ -173,6 +177,14 @@ static esp_err_t h_sessionwidgetjs(httpd_req_t *r) {
 static esp_err_t h_storagestatusjs(httpd_req_t *r) {
     return send_embedded(r, "/js/storage-status.js", "application/javascript; charset=utf-8",
                          storage_status_js_start, storage_status_js_end);
+}
+static esp_err_t h_devicesettingsjs(httpd_req_t *r) {
+    return send_embedded(r, "/js/device-settings.js", "application/javascript; charset=utf-8",
+                         device_settings_js_start, device_settings_js_end);
+}
+static esp_err_t h_hmiservicejs(httpd_req_t *r) {
+    return send_embedded(r, "/js/hmi-service.js", "application/javascript; charset=utf-8",
+                         hmi_service_js_start, hmi_service_js_end);
 }
 static esp_err_t h_widget(httpd_req_t *r) {
     return send_embedded(r, "/widget.html", "text/html; charset=utf-8",
@@ -426,6 +438,8 @@ static void register_static(httpd_handle_t srv) {
         { .uri="/js/pull-refresh.js", .method=HTTP_GET, .handler=h_pullrefreshjs },
         { .uri="/js/session-widget.js", .method=HTTP_GET, .handler=h_sessionwidgetjs },
         { .uri="/js/storage-status.js", .method=HTTP_GET, .handler=h_storagestatusjs },
+        { .uri="/js/device-settings.js", .method=HTTP_GET, .handler=h_devicesettingsjs },
+        { .uri="/js/hmi-service.js", .method=HTTP_GET, .handler=h_hmiservicejs },
         { .uri="/widget.html",   .method=HTTP_GET, .handler=h_widget },
         { .uri="/js/widget.js",  .method=HTTP_GET, .handler=h_widgetjs },
         { .uri="/css/widget.css", .method=HTTP_GET, .handler=h_widgetcss },
