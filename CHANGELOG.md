@@ -2,6 +2,10 @@
 
 ## Не выпущено
 
+- **Длинные HTTP-заголовки браузеров.** Увеличен лимит
+  `CONFIG_HTTPD_MAX_REQ_HDR_LEN` с дефолтных 512 до 4096 Б: современные
+  браузеры присылают `User-Agent`, `sec-ch-ua`, cookies и другие поля
+  длиннее 512 Б, из-за чего httpd отвечал `431 header fields are too long`.
 - **Корень `/` на HTTP снова открывается.** При `WEB_HTTPS_REDIRECT=1`
   статика на :80 регистрируется только через fallback `/*`, а HTTP/HTTPS
   серверы не включали `httpd_uri_match_wildcard`: ESP-IDF сравнивал URI точно,
