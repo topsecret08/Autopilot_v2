@@ -454,8 +454,13 @@ esp_err_t lua_engine_init(void) {
     open_libs(L);
 
     // Задача на ядре 0 (сеть/скрипты), стек побольше: Lua VM рекурсивен.
-    BaseType_t ok = xTaskCreatePinnedToCore(lua_engine_task, "lua", 12288,
-                                            NULL, 2, &s_task, 0);
+    // Стек в PSRAM: 12 КБ внутренней RAM нужны Wi-Fi/SoftAP с запасом.
+    BaseType_t ok = xTaskCreatePinnedToCoreWithCaps(
+        lua_engine_task, "lua", 12288, NULL, 2, &s_task, 0,
+        MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (ok != pdPASS)
+        ok = xTaskCreatePinnedToCore(lua_engine_task, "lua", 12288,
+                                     NULL, 2, &s_task, 0);
     if (ok != pdPASS) {
         s_task = NULL;
         lua_close(L);

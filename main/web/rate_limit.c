@@ -1,4 +1,5 @@
 #include "rate_limit.h"
+#include "core/mem_attr.h"
 #include "web/rate_logic.h"
 #include "api_auth.h"
 #include "route_policy.h"
@@ -31,7 +32,7 @@ typedef struct {
     int64_t  seen_us;
 } client_bucket_t;
 
-static client_bucket_t s_clients[RL_CLIENTS];
+static LARGE_BSS_ATTR client_bucket_t s_clients[RL_CLIENTS];
 
 void rate_limit_init(void) {
     if (s_mtx) return;

@@ -1,11 +1,12 @@
 #include "alerts.h"
+#include "core/mem_attr.h"
 #include "esp_timer.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 
 #define ALERT_MAX 32
-static alert_t s_buf[ALERT_MAX];
+static LARGE_BSS_ATTR alert_t s_buf[ALERT_MAX];
 static size_t s_head = 0; // next write
 static size_t s_count = 0;
 

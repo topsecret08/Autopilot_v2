@@ -9,6 +9,7 @@
 #include "core/events.h"
 #include "core/flags.h"
 #include "core/hw_profile.h"
+#include "core/mem_attr.h"
 #include "core/state.h"
 #include "core/storage.h"
 #include "core/watchdog.h"
@@ -105,7 +106,7 @@ const char *health_public_json(void) {
 }
 
 const char *health_json(void) {
-    static char out[1280];
+    static LARGE_BSS_ATTR char out[1280];
 
     // Снимок под mutex: JSON не должен собираться из полей, которые
     // control-задачи меняют между чтениями.

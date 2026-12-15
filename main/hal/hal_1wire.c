@@ -1,6 +1,7 @@
 #include "hal_1wire.h"
 #include "sensor_trust.h"
 #include "core/trust_dashboard.h"
+#include "core/mem_attr.h"
 #include "core/event_bus.h"
 #include "temp_filter.h"
 #include "sensor_pipeline.h"
@@ -44,7 +45,7 @@ static bool    s_known_valid[MAX_SENSORS];
 static ds18b20_calib_t calibs[MAX_SENSORS];
 static nvs_handle_t nvs;
 
-static float noise_buf[MAX_SENSORS][NOISE_WIN];
+static LARGE_BSS_ATTR float noise_buf[MAX_SENSORS][NOISE_WIN];
 static int   noise_idx[MAX_SENSORS];
 static int   noise_fill[MAX_SENSORS];
 
