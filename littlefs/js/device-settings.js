@@ -261,6 +261,15 @@ function renderTabs() {
   if (saveBtn) saveBtn.textContent = TABS[activeTab].save;
 }
 
+function renderHeader() {
+  const tab = TABS[activeTab];
+  if (!tab) return;
+  const title = document.getElementById('ds-title');
+  if (title) title.textContent = `Настройки · ${tab.title}`;
+  const sub = document.getElementById('ds-sub');
+  if (sub) sub.textContent = tab.sub;
+}
+
 function selectOptions(count, value) {
   let html = `<option value="-1"${value < 0 ? ' selected' : ''}>—</option>`;
   for (let i = 0; i < count; i++) {
@@ -451,11 +460,7 @@ function renderBody() {
 
   const tab = TABS[activeTab];
   body.innerHTML = tab.render();
-
-  const title = document.getElementById('ds-title');
-  if (title) title.textContent = `Настройки · ${tab.title}`;
-  const sub = document.getElementById('ds-sub');
-  if (sub) sub.textContent = tab.sub;
+  renderHeader();
 
   body.querySelectorAll('[data-ds-param]').forEach((button) => {
     button.addEventListener('click', () => {
@@ -592,6 +597,7 @@ export async function open(tab = 'mode') {
   const body = document.getElementById('ds-body');
   if (body) body.innerHTML = '<div class="empty">Загрузка…</div>';
   renderTabs();
+  renderHeader();
 
   await loadData();
   if (activeTab === 'mode' && hw?.modes?.length) modeId = hw.modes[0].id;

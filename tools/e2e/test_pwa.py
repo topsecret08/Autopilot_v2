@@ -393,6 +393,9 @@ def test_dashboard_gear_opens_mode_settings(make_page, base_url, api_requests):
 
     page.locator('#mode-picker [data-settings="mode"]').click()
     page.wait_for_selector('#device-settings.open')
+    # Данные вкладки подгружаются асинхронно (/api/hardware, /api/config,
+    # /api/param): ждём отрисовки тела, иначе проверяем ещё «Загрузка…».
+    page.wait_for_selector('#ds-mode')
     assert "Режим" in page.locator("#ds-title").inner_text()
 
     # Матрица режима: обязательные данные, функции и настройки.
