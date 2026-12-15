@@ -31,9 +31,10 @@ CONFIG_ESP_WIFI_TX_BA_WIN=4
 CONFIG_ESP_WIFI_RX_MGMT_BUF_NUM_DEF=3
 CONFIG_LWIP_TCP_SND_BUF_DEFAULT=2880
 CONFIG_LWIP_TCP_WND_DEFAULT=2880
-# Сокеты lwIP: HTTP 4 + HTTPS 3 + WebSocket + mDNS + SNTP + резерв.
-# 8 не хватало: accept падал с ENFILE (error 23) при заходе по IP.
-CONFIG_LWIP_MAX_SOCKETS=16
+# Сокеты lwIP: HTTP 4 + HTTPS 8 (6 параллельных соединений браузера +
+# WebSocket + запас) + служебные сокеты серверов, mDNS/SNTP, MQTT/Telegram.
+# 16 не хватало: accept падал с ENFILE (error 23).
+CONFIG_LWIP_MAX_SOCKETS=24
 
 # Ограничиваем размер буферов TLS.
 CONFIG_MBEDTLS_SSL_IN_CONTENT_LEN=8192

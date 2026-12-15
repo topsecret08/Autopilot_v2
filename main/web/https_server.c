@@ -238,11 +238,19 @@ esp_err_t https_server_start(httpd_handle_t *out) {
 
     // TLS-сессия требует больше стека, чем обычный HTTP.
     cfg.httpd.max_uri_handlers  = 192;
-    cfg.httpd.max_open_sockets  = 3;
+    // Браузер держит до 6 соединений на origin: при 3 слотах с
+    // lru_purge_enable httpd закрывал активные соединения (reset -0x0050)
+    // и PWA загружалась десятки секунд, повторяя TLS-handshake.
+    cfg.httpd.max_open_sockets  = 8;
     cfg.httpd.stack_size        = 10240;
     cfg.httpd.lru_purge_enable  = true;
     cfg.httpd.recv_wait_timeout = 10;
     cfg.httpd.send_wait_timeout = 10;
+    // Переиспользуем TLS-соединения для CSS/JS/API без новых handshake.
+    cfg.httpd.keep_alive_enable   = true;
+    cfg.httpd.keep_alive_idle     = 5;
+    cfg.httpd.keep_alive_interval = 2;
+    cfg.httpd.keep_alive_count    = 3;
     // SPA-fallback "/*" на HTTPS тоже требует wildcard-сопоставления URI.
     cfg.httpd.uri_match_fn      = httpd_uri_match_wildcard;
 

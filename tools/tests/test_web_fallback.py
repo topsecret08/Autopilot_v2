@@ -53,6 +53,19 @@ class WebFallbackTest(unittest.TestCase):
         # И наоборот: всё встроенное должно иметь HTTP-обработчик.
         self.assertEqual(sorted(embedded - registered), [])
 
+    def test_servers_support_parallel_connections_and_keepalive(self):
+        http = (ROOT / "main/web/web_server.c").read_text(encoding="utf-8")
+        https = (ROOT / "main/web/https_server.c").read_text(encoding="utf-8")
+        self.assertIn("cfg.keep_alive_enable = true;", http)
+        self.assertIn("cfg.httpd.keep_alive_enable   = true;", https)
+        m = re.search(r"cfg\.httpd\.max_open_sockets\s*=\s*(\d+);", https)
+        self.assertTrue(m)
+        self.assertGreaterEqual(int(m.group(1)), 6)
+        defaults = (ROOT / "sdkconfig.defaults").read_text(encoding="utf-8")
+        m = re.search(r"(?m)^CONFIG_LWIP_MAX_SOCKETS=(\d+)$", defaults)
+        self.assertTrue(m)
+        self.assertGreaterEqual(int(m.group(1)), 20)
+
 
 if __name__ == "__main__":
     unittest.main()
