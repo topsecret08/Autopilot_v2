@@ -36,6 +36,7 @@ static httpd_handle_t s_ext_httpd = NULL;
 
 #define SCAN_MAX_APS 12
 static volatile bool s_scan_busy = false;
+static volatile bool s_scan_pending = false;
 // Задержка перед выключением AP: HTTP-ответ должен дойти до PWA, подключённой
 // к setup AP. Значение в секундах (тик задачи wifi_prov_task).
 static volatile int s_manual_connect_countdown = 0;
@@ -126,7 +127,7 @@ static void collect_scan_results(void) {
     }
     snprintf(s_scan_results, sizeof(s_scan_results), "%s", out);
     bool was_connected = s_state == WIFI_STATE_CONNECTED;
-    bool link_alive = xEventGroupGetBits(s_net_eg) & CONNECTED_BIT;
+    bool link_alive = (xEventGroupGetBits(s_net_eg) & CONNECTED_BIT) != 0;
     bool need_reconnect = s_scan_busy &&
         (s_state == WIFI_STATE_CONNECTING || (was_connected && !link_alive));
     s_scan_busy = false;
@@ -135,7 +136,7 @@ static void collect_scan_results(void) {
         xEventGroupClearBits(s_net_eg, CONNECTED_BIT);
         esp_wifi_connect();
     } else if (was_connected && link_alive) {
-        // Сканирование не должно переводить живое соединение в CONNECTING.
+        // Фоновый скан не должен переводить живое соединение в CONNECTING.
         set_state(WIFI_STATE_CONNECTED);
     }
 }
@@ -158,6 +159,8 @@ static void sta_event_handler(void *arg, esp_event_base_t base,
             ESP_LOGW(TAG, "STA disconnected (reason %d)", e ? e->reason : -1);
             if (!s_prov_running) {
                 xEventGroupClearBits(s_net_eg, CONNECTED_BIT);
+                if (s_state == WIFI_STATE_CONNECTED)
+                    set_state(WIFI_STATE_CONNECTING);
                 if (!s_scan_busy) {
                     set_state(WIFI_STATE_CONNECTING);
                     esp_wifi_connect();   /* авто-переподключение */
@@ -321,36 +324,55 @@ esp_err_t wifi_prov_apply_credentials(const char *ssid, const char *pass) {
     return ESP_OK;
 }
 
+static esp_err_t wifi_scan_begin(void) {
+    wifi_scan_config_t cfg = {
+        .channel = 0,
+        .show_hidden = false,
+        .scan_type = WIFI_SCAN_TYPE_ACTIVE,
+        /* Короткий фоновый скан: реже уходим с канала AP и быстрее
+         * возвращаемся на домашний канал, чтобы не терять beacons. */
+        .scan_time.active.min = 50,
+        .scan_time.active.max = 100,
+        .home_chan_dwell_time = 30,
+    };
+    snprintf(s_scan_results, sizeof(s_scan_results),
+             "{\"scanning\":true,\"networks\":[]}");
+    s_scan_busy = true;
+    esp_err_t err = esp_wifi_scan_start(&cfg, false);
+    if (err != ESP_OK) {
+        s_scan_busy = false;
+        snprintf(s_scan_results, sizeof(s_scan_results),
+                 "{\"scanning\":false,\"error\":\"%s\",\"networks\":[]}",
+                 esp_err_to_name(err));
+    }
+    return err;
+}
+
 esp_err_t wifi_prov_scan_start(void) {
-    if (s_scan_busy) return ESP_ERR_INVALID_STATE;
+    if (s_scan_busy || s_scan_pending) return ESP_ERR_INVALID_STATE;
+    if (s_state == WIFI_STATE_OFF) return ESP_ERR_INVALID_STATE;
 
     wifi_mode_t mode = WIFI_MODE_NULL;
     esp_err_t err = esp_wifi_get_mode(&mode);
     if (err != ESP_OK) return err;
     if (mode == WIFI_MODE_NULL) return ESP_ERR_INVALID_STATE;
 
-    wifi_scan_config_t cfg = {
-        .channel = 0,
-        .show_hidden = false,
-        .scan_type = WIFI_SCAN_TYPE_ACTIVE,
-        .scan_time.active.min = 120,
-        .scan_time.active.max = 150,
-        .home_chan_dwell_time = 0,
-    };
-    snprintf(s_scan_results, sizeof(s_scan_results),
-             "{\"scanning\":true,\"networks\":[]}");
-    // Во время сканирования не мешаем ему авто-reconnect'ом.
-    s_scan_busy = true;
-    if (s_state == WIFI_STATE_CONNECTING) esp_wifi_disconnect();
-    err = esp_wifi_scan_start(&cfg, false);   // без блокировки HTTP-хандлера
-    if (err != ESP_OK) {
-        s_scan_busy = false;
-        if (s_state == WIFI_STATE_CONNECTING) esp_wifi_connect();
+    /* Пока STA подключается, esp_wifi_scan_start возвращает ESP_ERR_WIFI_STATE.
+     * Не отключаем STA ради скана: откладываем до завершения подключения. */
+    if (s_state == WIFI_STATE_CONNECTING) {
+        s_scan_pending = true;
         snprintf(s_scan_results, sizeof(s_scan_results),
-                 "{\"scanning\":false,\"error\":\"%s\",\"networks\":[]}",
-                 esp_err_to_name(err));
-        // IDF не сканирует, пока STA подключается; для клиента это 409.
-        if (err == ESP_ERR_WIFI_STATE) err = ESP_ERR_INVALID_STATE;
+                 "{\"scanning\":true,\"networks\":[]}");
+        return ESP_OK;
+    }
+
+    err = wifi_scan_begin();
+    if (err == ESP_ERR_WIFI_STATE) {
+        // Гонка между статусом и драйвером: повторим из wifi_prov_task.
+        s_scan_pending = true;
+        snprintf(s_scan_results, sizeof(s_scan_results),
+                 "{\"scanning\":true,\"networks\":[]}");
+        return ESP_OK;
     }
     return err;
 }
@@ -474,6 +496,16 @@ void wifi_prov_task(void *arg) {
 
     while (1) {
         WD_FEED("wifi_mgr");
+
+        if (s_scan_pending && !s_scan_busy &&
+            s_state != WIFI_STATE_CONNECTING && s_state != WIFI_STATE_OFF) {
+            s_scan_pending = false;
+            esp_err_t scan_err = wifi_scan_begin();
+            if (scan_err == ESP_ERR_WIFI_STATE && s_state == WIFI_STATE_CONNECTING)
+                s_scan_pending = true;
+            else if (scan_err != ESP_OK)
+                ESP_LOGW(TAG, "deferred scan failed: %s", esp_err_to_name(scan_err));
+        }
 
         if (s_manual_connect_countdown > 0) {
             s_manual_connect_countdown--;

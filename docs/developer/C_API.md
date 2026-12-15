@@ -1122,7 +1122,9 @@ esp_err_t wifi_prov_apply_credentials(const char *ssid, const char *pass);
 esp_err_t wifi_prov_scan_start(void);
 ```
 
-@brief Запустить асинхронное сканирование 2.4 ГГц.
+@brief Запустить асинхронное фоновое сканирование 2.4 ГГц.
+Во время подключения STA скан откладывается до подключения; соединение
+не разрывается (скан идёт с home_chan_dwell_time и короткими окнами).
 Результаты читаются через wifi_prov_scan_json().
 
 ```c
