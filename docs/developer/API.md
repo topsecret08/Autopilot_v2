@@ -179,7 +179,7 @@ Rate limit: общий backstop 10 запросов/с, burst 20, плюс от�
 | POST | `/api/settings` | 🔑 | `{"key":"...","value":...}` |
 | GET | `/api/wifi/status` | 🔓 | состояние STA: `state`, `ssid`, `ip`, `connected` |
 | GET | `/api/wifi/scan` | 🔓 | результат асинхронного сканирования: `scanning`, `networks[]` |
-| POST | `/api/wifi/scan` | 🔑 | запустить сканирование 2.4 ГГц |
+| POST | `/api/wifi/scan` | 🔑 | запустить фоновый скан 2.4 ГГц; во время `CONNECTING` откладывается до подключения, соединение не разрывается |
 | POST | `/api/wifi` | 🔑 | `{"ssid":"...","pass":"..."}` — применить сразу, без ребута |
 | POST | `/api/mqtt` | 🔑 | параметры MQTT: `uri`, `user`, `pass`, `token` (приватный топик команд) |
 | POST | `/api/telegram` | 🔑 | токен и chat_id |
@@ -196,7 +196,7 @@ Rate limit: общий backstop 10 запросов/с, burst 20, плюс от�
 | POST | `/api/config/clear-key` | 🔑 | удалить ключ |
 | POST | `/api/backup/telegram` | 🔑 | отправить резервную копию |
 
-`POST /api/wifi` возвращает `{"status":"ok","applied":true,"reboot_required":false,"state":"connecting"}`. Креденшелы записываются в STA-конфигурацию IDF (`nvs.net80211`), provisioning/AP останавливается и выполняется переподключение без перезагрузки; если ответ уходит через setup AP, выключение AP откладывается на ~2 с. `GET /api/wifi/status`, `GET/POST /api/wifi/scan` и `POST /api/wifi` доступны с ключом либо без него, пока поднят setup AP (`Autopilot-Setup`: нет STA-креденшелов или fallback AP); вне этого состояния требуется `X-API-Key`. В setup AP также можно повторно вызвать `POST /api/config/generate-key`, если ключ потерян в браузере. Результат сканирования: до 12 сетей с `ssid`, `rssi`, `channel`, `auth`; повторный запуск во время сканирования даёт `409 scan_in_progress`.
+`POST /api/wifi` возвращает `{"status":"ok","applied":true,"reboot_required":false,"state":"connecting"}`. Креденшелы записываются в STA-конфигурацию IDF (`nvs.net80211`), provisioning/AP останавливается и выполняется переподключение без перезагрузки; если ответ уходит через setup AP, выключение AP откладывается на ~2 с. `GET /api/wifi/status`, `GET/POST /api/wifi/scan` и `POST /api/wifi` доступны с ключом либо без него, пока поднят setup AP (`Autopilot-Setup`: нет STA-креденшелов или fallback AP); вне этого состояния требуется `X-API-Key`. В setup AP также можно повторно вызвать `POST /api/config/generate-key`, если ключ потерян в браузере. Результат сканирования: до 12 сетей с `ssid`, `rssi`, `channel`, `auth`; повторный запуск во время сканирования даёт `409 scan_in_progress`. Скан фоновый: `home_chan_dwell_time=30`, окна 50…100 мс, без принудительного отключения STA; если STA ещё подключается, запрос ставится в очередь и выполняется после подключения (или fallback AP).
 
 ## 8. Диагностика приводов
 
