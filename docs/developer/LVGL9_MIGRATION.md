@@ -10,7 +10,7 @@
 | esp_lcd_touch_ft5x06 | **1.1.1** | <https://components.espressif.com/components/espressif/esp_lcd_touch_ft5x06> |
 | uPlot | **1.6.32** (MIT, 14.03.2025) | <https://github.com/leeoniya/uPlot/releases/tag/1.6.32> |
 
-## Почему проект пока на LVGL 8.3.11
+## Почему проект пока на LVGL 8.4.0
 
 Autopilot использует **295 вызовов LVGL 8 API** в `main/ui/` и собственный
 порт дисплея/тача:
@@ -50,5 +50,5 @@ Autopilot использует **295 вызовов LVGL 8 API** в `main/ui/` �
 6. Прогнать `idf.py build` и тесты, проверить PWA/WS/HTTP.
 7. Только после этого менять major в `idf_component.yml`.
 
-До завершения миграции `lvgl/lvgl` остаётся `~8.3.11`; это осознанное
-ограничение, а не «забытая» зависимость.
+До завершения миграции `lvgl/lvgl` остаётся `>8.3.9,<9` (фактически 8.4.0);
+это осознанное ограничение, а не «забытая» зависимость.

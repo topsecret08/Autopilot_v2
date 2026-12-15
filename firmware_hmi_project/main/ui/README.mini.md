@@ -1,27 +1,18 @@
-# Мини-readme: `firmware_hmi_project/main/ui`
+# Мини-readme: UI панели HMI
 
-Краткий указатель по отслеживаемым файлам Git и подпапкам.
-Подробности смотрите в `README.md` репозитория и в документации `docs/`.
-
-## Файлы
+Актуальные правила интерфейса и сборки — в [`docs/design/HMI_INTERFACE_RULES.md`](../../../docs/design/HMI_INTERFACE_RULES.md)
+и [`firmware_hmi/README.md`](../../../firmware_hmi/README.md).
 
 | Файл | Назначение |
 |---|---|
-| `ui_fonts.h` | Шрифты. |
-| `ui_futuristic.c`, `ui_futuristic.h` | Исходный код C. |
-| `ui_generated.c`, `ui_generated.h` | Генератор файлов/данных. |
-| `ui_metrics.h` | Заголовочный файл C/C++. |
-| `ui_screen_home.c`, `ui_screen_home.h` | Гибридный главный экран HMI для 800x480. |
-| `ui_screen_menu.c`, `ui_screen_menu.h` | Меню интерфейса. |
-| `ui_screen_modes.c`, `ui_screen_modes.h` | Экран «Режимы»: выбор одного из 9 режимов контроллера. |
-| `ui_screen_rectification.c`, `ui_screen_rectification.h` | Экран 1: "Ректификация". |
-| `ui_screens_modes.c`, `ui_screens_modes.h` | Экраны остальных режимов: Подготовка / Диагностика / Система. |
+| `ui_gen_content.c` | Рендер всех 127 экранов дерева: дашборд, графики, параметры, оборудование, настройки, сеть, тест выходов |
+| `ui_generated.c/.h` | Таблицы дерева и диспетчер (генерируются, не редактировать вручную) |
+| `ui_futuristic.c/.h` | Шапка, панели, карточки, кнопки, шрифты, edit popup |
+| `ui_custom_layout.c/.h` | Пользовательские схемы с TF-карты |
+| `ui_gestures.c/.h`, `ui_nav.c/.h` | Жесты и история навигации |
+| `ui_layout.h`, `ui_metrics.h`, `design_tokens.h` | Сетка 800×480, палитра/токены, размеры |
+| `ui_docs.c/.h` | Справка и калькуляторы |
+| `fonts/cyr_*.c` | Кириллические шрифты `cyr_12…cyr_32` |
 
-## Подпапки
-
-| Папка | Назначение |
-|---|---|
-| [`fonts/`](fonts/README.mini.md) | Лицензии/файлы шрифтов. |
-
-> Описания составлены по именам файлов и первым комментариям.
-> При добавлении новых файлов обновите этот указатель.
+Прошивка использует `ui_gen_content.c` + `ui_generated.c`; старые
+`ui_screen_*.c` в сборку не входят и оставлены как история макетов.

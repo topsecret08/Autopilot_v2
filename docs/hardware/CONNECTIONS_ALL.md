@@ -47,7 +47,7 @@
 |---:|---|---|
 | `0x11` | Grove 4-ch SSR | реле 0 охлаждение, 1 вода, 2 мешалка, 3 резерв |
 | `0x20` | I2C-stepper (опция) | SDA/SCL; оси 0 дозатор, 1 мешалка; VM отдельно |
-| `0x21` | MCP23017 | GPA0–7 SSR; GPB0 XKC диоптр, GPB1 XKC overflow/NBK empty, GPB2 reed флегмы |
+| `0x21` | MCP23017 | GPA0–7 SSR; GPB0 XKC диоптр, GPB1 XKC overflow/NBK empty, GPB2 reed флегмы. Ошибка I²C/чтения → `mcp_fault`, выходы блокируются, авария `MCP23017_IO`; сброс после восстановления шины |
 | `0x40` | PCA9685 | 0 HEADS, 1 BODY, 2 TAILS, 3 REFLUX |
 | `0x48` | ADS1115 #1 | A0 давление, A1 вакуум, A2 пролив, A3 пары/MQ-3 |
 | `0x49` | ADS1115 #2 | A0 PT-506 165 Ом 0.1 %, A1–A3 ZMPT101B |

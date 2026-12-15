@@ -1,7 +1,8 @@
 # REST API и WebSocket
 
 Все эндпоинты ниже реально зарегистрированы в `main/web/web_api.c`,
-`main/web/actuator_test.c` и `main/web/ws_telemetry.c` (прошивка V2.3.0).
+`main/web/actuator_test.c` и `main/web/ws_telemetry.c` (актуально для `main`;
+выпущенная версия — V2.3.5, невыпущенные изменения см. `CHANGELOG.md`).
 Никаких «предполагаемых» `/api/sensors/*` и `/api/openapi.json` в прошивке
 нет.
 
@@ -74,12 +75,23 @@ Rate limit: общий backstop 10 запросов/с, burst 20, плюс от�
 
 ```json
 {"level":"ok","reason":"","free_heap":182344,"min_free_heap":154112,
- "free_psram":4123456,"uptime_s":9876,"reset":1,"wifi_rssi":-61,
- "sd":1,"db":1,"sensors":2,"safety":1,"estop":0,"running":1,
- "stage":2,"version":"V2.3.0","tasks":14}
+ "free_psram":4123456,"largest_internal_bytes":65536,
+ "caller_stack_min_bytes":1200,"mcp_ready":1,"mcp_fault":0,"wifi_stack_min":1800,
+ "uptime_s":9876,"reset":1,"wifi_rssi":-61,"sd":1,"db":1,"sensors":2,
+ "safety":1,"estop":0,"running":1,"stage":2,"version":"V2.3.5","tasks":14}
 ```
 
 `level`: `ok` | `degraded` | `fail`. `reason` заполняется при `fail`.
+- `largest_internal_bytes` — крупнейший свободный блок внутренней RAM (PSRAM не
+  входит); `caller_stack_min_bytes` — минимальный остаток стека вызывающей задачи
+  (обычно HTTP); `mcp_ready`/`mcp_fault` — состояние MCP23017 (ошибка I²C
+  блокирует выходы и поднимает `MCP23017_IO`); `wifi_stack_min` — минимальный
+  остаток стека задачи резервного Wi‑Fi (`-1`, пока не запущена).
+- `GET /api/diag/watchdog` возвращает массив задач с `timeout_ms`, `age_ms`,
+  `max_stale_ms`, `restarts` (число просрочек, не перезапусков; алиас
+  `timeouts`), `enabled`, `critical`. `health_check_healthy()`/OTA требуют
+  актуальной работоспособности (`wd_healthy()`), а не только исторического
+  максимума задержки; окно подтверждения OTA — 30 с непрерывного здоровья.
 
 `GET /api/env`:
 
@@ -191,6 +203,7 @@ Rate limit: общий backstop 10 запросов/с, burst 20, плюс от�
 | Метод | Путь | Доступ | Описание |
 |---|---|---|---|
 | GET | `/api/diag/status` | 🔑 | сервисный режим, safety, estop |
+| GET | `/api/diag/watchdog` | 🔑 | задачи watchdog: возраст отметки, максимум, просрочки, critical |
 | POST | `/api/diag/service` | 🔑 | `{"enabled":true|false}` |
 | POST | `/api/diag/actuators` | 🔑🛠 | команда приводу |
 
