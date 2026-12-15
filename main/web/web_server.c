@@ -510,6 +510,12 @@ void web_start(void *arg) {
     cfg.max_open_sockets = 4;
     cfg.stack_size = 8192;
     cfg.lru_purge_enable = true;
+    // Браузер открывает несколько параллельных соединений: keep-alive
+    // убирает повторные handshake/TCP-подключения при загрузке PWA.
+    cfg.keep_alive_enable = true;
+    cfg.keep_alive_idle = 5;
+    cfg.keep_alive_interval = 2;
+    cfg.keep_alive_count = 3;
     // Fallback "/*" (статика или 301 на HTTPS) требует wildcard-сопоставления:
     // при uri_match_fn == NULL ESP-IDF сравнивает URI точно и "/" даёт 404.
     cfg.uri_match_fn = httpd_uri_match_wildcard;

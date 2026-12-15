@@ -2,6 +2,11 @@
 
 ## Не выпущено
 
+- **Быстрая загрузка PWA по HTTPS.** HTTPS-сервер держал только 3 сокета с
+  `lru_purge_enable`: браузер открывал больше параллельных соединений, httpd
+  закрывал активные (`-0x0050` reset), и каждый ресурс заново проходил
+  TLS-handshake. Теперь HTTPS обслуживает до 8 сокетов, у HTTP/HTTPS включён
+  keep-alive, `CONFIG_LWIP_MAX_SOCKETS` увеличен до 24.
 - **PWA снова запускается после чистой прошивки.** `app.js` импортирует
   `device-settings.js` и `hmi-service.js`, но эти файлы не были добавлены в
   `EMBED_FILES` и `register_static`. Модули не загружались (fallback искал их в
