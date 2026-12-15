@@ -2,6 +2,15 @@
 
 ## Не выпущено
 
+- **Внутренняя RAM под SoftAP + provisioning.** Уменьшены Wi‑Fi‑буферы
+  (`STATIC_RX=4`, `STATIC_TX=4`, `DYNAMIC_RX=8`, `CACHE_TX=16`, BA/mgmt
+  окна 4/3), фоновые сетевые и вычислительные задачи (`anomaly`, `autolearn`,
+  `autotune`, `ws_tel`, `remote`, `mqtt`, `telegram`, `tg_bot`, `lua`)
+  получили стеки в PSRAM с откатом во внутреннюю RAM; `mdns` сначала
+  пробует PSRAM. Крупные статические буферы (`alerts`, `trust_dashboard`,
+  `rate_limit`, `health`, `recipes_db`, `1-Wire`, `wifi_prov`) перенесены в
+  PSRAM через `LARGE_BSS_ATTR`. После чистой прошивки SoftAP `Autopilot-Setup`
+  поднимается без `ESP_ERR_NO_MEM` и паники `ieee80211_hostap_attach`.
 - **Окно настроек PWA.** Заголовок и подпись вкладки обновляются сразу при
   открытии, не дожидаясь загрузки `/api/hardware`, `/api/config` и `/api/param`.
   E2E-тест ждёт отрисовки вкладки, устраняя плавающее падение PWA-проверки.

@@ -141,6 +141,24 @@ static void start_when_ready(void *arg) {
     } \
 } while (0)
 
+// Стек в PSRAM для фоновых сетевых/вычислительных задач, которым не нужна
+// внутренняя RAM. При отказе PSRAM — обычный откат во внутреннюю RAM.
+#define SPAWN_PSRAM(fn, name, stack, prio, core) do { \
+    static TaskFunction_t entry = (fn); \
+    BaseType_t rc = xTaskCreatePinnedToCoreWithCaps( \
+        start_when_ready, name, stack, &entry, prio, NULL, core, \
+        MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT); \
+    if (rc != pdPASS) \
+        rc = xTaskCreatePinnedToCore(start_when_ready, name, stack, &entry, \
+                                     prio, NULL, core); \
+    if (rc != pdPASS) { \
+        ESP_LOGE(TAG, "Не создана задача %s, запуск заблокирован", name); \
+        ctrl_safety_startup_failed(); \
+        xEventGroupSetBits(startup_gate, BIT1); \
+        return; \
+    } \
+} while (0)
+
 static void log_internal_ram(const char *phase) {
     const uint32_t caps = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
     ESP_LOGI(TAG, "%s: RAM свободно=%u минимум=%u блок=%u байт", phase,
@@ -413,21 +431,21 @@ void app_main(void) {
     SPAWN(time_sync_task,     "time",      3072,              2,                 CORE_NETWORK_AI);
     SPAWN(baro_task,          "baro",      3072,              2,                 CORE_NETWORK_AI);
     SPAWN(expansion_sensors_task, "exp_sens", 4096,          2,                 CORE_NETWORK_AI);
-    SPAWN(pid_autotune_task,  "autotune",  3072,              2,                 CORE_NETWORK_AI);
-    SPAWN(anomaly_task,       "anomaly",   STACK_ANOMALY,     PRIO_ANOMALY,      CORE_NETWORK_AI);
-    SPAWN(autolearn_task,     "autolearn", STACK_AUTOLEARN,   PRIO_AUTOLEARN,    CORE_NETWORK_AI);
+    SPAWN_PSRAM(pid_autotune_task, "autotune", 3072,         2,                 CORE_NETWORK_AI);
+    SPAWN_PSRAM(anomaly_task, "anomaly",  STACK_ANOMALY,    PRIO_ANOMALY,      CORE_NETWORK_AI);
+    SPAWN_PSRAM(autolearn_task, "autolearn", STACK_AUTOLEARN, PRIO_AUTOLEARN,  CORE_NETWORK_AI);
     SPAWN(db_logger_task,     "dblog",     4096,              PRIO_EVENTS,       CORE_NETWORK_AI);
     SPAWN(hal_usb_task,       "usb",       3072,              2,                 CORE_NETWORK_AI);
     SPAWN(wd_task,            "wd",        3072,              2,                 CORE_NETWORK_AI);
     SPAWN(ctrl_dose_task,     "doser",     4096,              PRIO_DOSER,        CORE_NETWORK_AI);
     SPAWN(ctrl_stepper_task,  "stepper",   STACK_STEPPER,     PRIO_STEPPER,      CORE_NETWORK_AI);
-    SPAWN(remote_task,       "remote",   6144,              3,                 CORE_NETWORK_AI);
+    SPAWN_PSRAM(remote_task, "remote",   6144,               3,                 CORE_NETWORK_AI);
     SPAWN(ota_manager_task,   "ota_mgr",   4096,              3,                 CORE_NETWORK_AI);
 
     if (flags_get_by_key("mqtt"))
-        SPAWN(mqtt_task,      "mqtt",      4096,              PRIO_HTTP,         CORE_NETWORK_AI);
-    SPAWN(telegram_task,      "telegram",  4096,              PRIO_HTTP,         CORE_NETWORK_AI);
-    SPAWN(telegram_bot_task,  "tg_bot",    8192,              3,                 CORE_NETWORK_AI);
+        SPAWN_PSRAM(mqtt_task, "mqtt",    4096,               PRIO_HTTP,         CORE_NETWORK_AI);
+    SPAWN_PSRAM(telegram_task, "telegram", 4096,              PRIO_HTTP,         CORE_NETWORK_AI);
+    SPAWN_PSRAM(telegram_bot_task, "tg_bot", 8192,            3,                 CORE_NETWORK_AI);
 
     log_internal_ram("После задач ядра 0");
     ESP_LOGI(TAG, "Starting CORE 1 tasks (realtime/UI)...");
@@ -436,7 +454,7 @@ void app_main(void) {
     SPAWN(ctrl_safety_task,   "safety",    STACK_SAFETY,      PRIO_SAFETY,       CORE_REALTIME_UI);
     SPAWN(fsel_task,          "fsel",      4096,              5,                 CORE_REALTIME_UI);
     SPAWN(mode_task,          "mode",      STACK_MODE,        PRIO_MODE,         CORE_REALTIME_UI);
-    SPAWN(ws_telemetry_task,  "ws_tel",    4096,              PRIO_TELEMETRY,    CORE_REALTIME_UI);
+    SPAWN_PSRAM(ws_telemetry_task, "ws_tel", 4096,           PRIO_TELEMETRY,    CORE_REALTIME_UI);
     SPAWN(scale_task,         "scale",     STACK_SCALE,       PRIO_SCALE,        CORE_REALTIME_UI);
     SPAWN(ctrl_heater_task,   "heater",    3072,              PRIO_SCALE,        CORE_REALTIME_UI);
     SPAWN(valve_calib_task,   "vcalib",    STACK_VALVE_CALIB, PRIO_VALVE_CALIB,  CORE_REALTIME_UI);

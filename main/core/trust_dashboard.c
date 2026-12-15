@@ -1,4 +1,5 @@
 #include "trust_dashboard.h"
+#include "core/mem_attr.h"
 #include <math.h>
 #include <string.h>
 
@@ -9,7 +10,7 @@ typedef struct {
     int64_t last_good_us;
 } entry_t;
 
-static entry_t g_entries[TRUST_MAX_SENSORS];
+static LARGE_BSS_ATTR entry_t g_entries[TRUST_MAX_SENSORS];
 
 void trust_dashboard_reset(void) {
     memset(g_entries, 0, sizeof(g_entries));

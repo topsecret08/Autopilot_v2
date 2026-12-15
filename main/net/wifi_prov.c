@@ -2,6 +2,7 @@
 #include "config.h"
 
 #include "core/events.h"
+#include "core/mem_attr.h"
 #include "core/watchdog.h"
 #include "net/mdns_service.h"
 #include "web/telegram_notify.h"
@@ -90,8 +91,8 @@ static void collect_scan_results(void) {
     // WIFI_EVENT_SCAN_DONE выполняется в задаче sys_evt, у которой всего
     // 2304 Б стека. APS и строковый буфер раньше жили на стеке и переполняли
     // его (~2.7 КБ) при первом же сканировании. Держим их в статике.
-    static wifi_ap_record_t aps[SCAN_MAX_APS];
-    static char out[1024];
+    static LARGE_BSS_ATTR wifi_ap_record_t aps[SCAN_MAX_APS];
+    static LARGE_BSS_ATTR char out[1024];
 
     uint16_t total = 0;
     uint16_t count = 0;
@@ -457,7 +458,7 @@ esp_err_t wifi_prov_init(void) {
 }
 
 const char *wifi_prov_status_json(void) {
-    static char out[384];
+    static LARGE_BSS_ATTR char out[384];
     char ip[20] = "-";
     char ssid[96] = "";
     esp_netif_t *n = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");

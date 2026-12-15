@@ -1,4 +1,5 @@
 #include "recipes_db.h"
+#include "core/mem_attr.h"
 #include "sdkconfig.h"
 #include "sd_content.h"
 #include "ui/ui_headless.h"
@@ -162,7 +163,7 @@ const recipe_t* recipes_find(const char *id) {
 void recipes_show(const recipe_t *r) {
     if (!r) return;
 
-    static char md[1536];
+    static LARGE_BSS_ATTR char md[1536];
     snprintf(md, sizeof(md),
              "# %s\n\n"
              "_%s_\n\n"
