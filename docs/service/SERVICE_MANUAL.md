@@ -186,7 +186,8 @@ curl -X POST http://autopilot.local/api/ota/url \
 построена на:
 
 - `GET /api/health` — уровень `ok` / `degraded` / `fail`, причина в `reason`,
-  свободная память, RSSI, SD, датчики, safety/estop;
+  свободная память (`largest_internal_bytes`, `caller_stack_min_bytes`), состояние
+  MCP23017 (`mcp_ready`, `mcp_fault`), `wifi_stack_min`, RSSI, SD, датчики, safety/estop;
 - `GET /api/events?limit=N` — кольцевой журнал событий (требует ключ);
 - `GET /api/diag/status` — состояние сервисного режима и приводов.
 
@@ -198,7 +199,8 @@ curl -X POST http://autopilot.local/api/ota/url \
 | `safety fault` | Сработала защита (уровень, пролив, перегрев) | См. журнал событий, устранить причину |
 | `config NVS not ready` | Не смонтировано NVS | Перезагрузить; при повторе — factory reset |
 | `low internal RAM: N` | Мало внутренней памяти | Перезагрузить, отключить Lua/лишние задачи |
-| `task stale N ms` | Задача не кормит watchdog | Перезагрузить; сообщить разработчику |
+| `watchdog: нет отметок задач` | Нет актуальных отметок критичных задач или монитор watchdog не работает | Перезагрузить; при повторе приложить `/api/events` и `/api/diag/watchdog` |
+| `WD: <имя> задержка N мс` | Задача пропустила отметку; для некритичной — без перезапуска, для критичной — авария/перезагрузка | Проверить занятость задачи, журнал и `GET /api/diag/watchdog` |
 
 `degraded` — устройство работает, но не найден ни один датчик DS18B20.
 Это не авария, но защита по тренду температуры ограничена. SD-карта

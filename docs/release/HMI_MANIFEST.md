@@ -1,5 +1,10 @@
 # «Autopilot» HMI — состав архива
 
+> **Исторический снимок** (2026-11-25). Актуальные структура и интерфейс:
+> [`firmware_hmi/README.md`](../../firmware_hmi/README.md),
+> [`docs/design/HMI_INTERFACE_RULES.md`](../design/HMI_INTERFACE_RULES.md),
+> [`docs/user/FIRST_BOOT_HMI.md`](../user/FIRST_BOOT_HMI.md).
+
 Дата: 2026-11-25 (обновлено после подтверждения скорости)
 
 ## Назначение
@@ -39,10 +44,10 @@ ESP32-S3-Touch-LCD-7 (800×480): дерево меню (127 экранов), г�
 
 ### ESP-IDF проект (`firmware_hmi_project/`)
 
-- `CMakeLists.txt`, `sdkconfig.defaults` — ESP32-S3-N16R8, RGB 800×480, PSRAM, LVGL 8.3.
+- `CMakeLists.txt`, `sdkconfig.defaults` — ESP32-S3-N16R8, RGB 800×480, PSRAM, LVGL 8.4.
 - `components/waveshare_rgb_lcd_port.c/.h` — RGB + GT911 + CH422G из примера Waveshare.
 - `main/main.c` — инициализация дисплея/тача/LVGL, UI и CAN master.
-- `main/hmi_proto.h/.c` — бинарные CAN кадры TLM_A..G/ACK/CMD.
+- `protocol/can_hmi`, `protocol/wifi_hmi` — общие бинарные протоколы CAN (TLM_A..I/ACK/CMD) и резервного Wi‑Fi (AWH2).
 - `main/hmi_can.h/.c` — TWAI CAN 500 kbps, POLL 200 мс, очередь CMD, статистика.
 - `main/hmi_telemetry.h/.c` — JSON → `hmi_telemetry_t` → LVGL-экраны.
 - `main/ui/*` — синхронизированная копия UI и шрифтов.
@@ -76,6 +81,6 @@ lv_timer_create(hmi_ui_tick_cb, HMI_POLL_MS, NULL);  // часы + телеме�
 
 - `tests/run_test_proto.sh` → `PROTO TEST OK` (кадр POLL и CRC `0x6E63`).
 - `gcc -fsyntax-only` со заглушками LVGL для всех UI-файлов → `UI OK`.
-- `gcc -fsyntax-only` для `hmi_proto.c` → без предупреждений.
+- `python3 firmware_hmi/tools/check_ui_coverage.py` → 127 экранов, таблицы прошивки совпадают.
 - Исправлены вызовы `lv_obj_set_height()` без аргумента-объекта.
 - Аппаратная проверка — после приезда платы (см. `docs/user/FIRST_BOOT_HMI.md`).

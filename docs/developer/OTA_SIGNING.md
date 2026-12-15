@@ -18,7 +18,10 @@
 - **Приватный ключ** хранится только в секрете GitHub `OTA_SIGNING_KEY`
   (PEM). В репозиторий он не попадает.
 - **Проверка в прошивке:** `main/ota/ota_signature.c`, функция
-  `ota_signature_verify()`. Вызывается перед `esp_ota_set_boot_partition()`
+  `ota_signature_verify()`. DER-подпись разбирается через
+  `mbedtls_ecdsa_read_signature()` (mbedTLS 3.6); ошибки SHA-256 проверяются,
+  а несовместимые типы аргументов сделаны ошибкой сборки (`-Werror`).
+  Вызывается перед `esp_ota_set_boot_partition()`
   во всех путях: `ota_manager` (URL), `web_api` (загрузка),
   `secure_ota` и `ota_url` (через общий путь `ota_manager_flash_url`).
   Путь `ota_sd` (SD) в коде присутствует, но на контроллере без SD сейчас не используется.
@@ -50,6 +53,10 @@ python tools/sign_firmware.py verify autopilot_v2-signed.bin --pub ota_sign_publ
 ```
 
 Тесты: `python -m unittest discover -s tools/tests` (файл `test_sign_firmware.py`).
+C-проверка `ota_signature_verify()` на подписанном и изменённом образе —
+`tools/tests/test_controller_faults.py::test_signed_partition` (нужны
+`MBEDTLS_INCLUDE` и `MBEDCRYPTO_LIB` для нативной mbedcrypto 3.6; без них
+тест пропускается).
 
 ## Выпуск в CI
 
@@ -91,6 +98,10 @@ python tools/sign_firmware.py verify autopilot_v2-signed.bin --pub ota_sign_publ
 3. Неподписанный образ: отклоняется, `image not signed`, версия не меняется.
 4. Те же три случая через загрузку по web (`POST /api/ota`). OTA с SD-карты контроллера сейчас недоступна из-за отключённой SD.
 5. После отказа устройство продолжает работать, журнал событий содержит причину.
+6. Подтверждение нового образа: `health_check_healthy()` проверяет текущую
+   работоспособность задач (`wd_healthy()`), а не исторический максимум задержки;
+   `ota_manager` требует 30 с непрерывного здоровья в окне 60 с, иначе откат.
+   Пропуск `autolearn`/`doser` больше не должен мешать подтверждению.
 
 ## Ограничения
 

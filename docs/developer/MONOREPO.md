@@ -17,7 +17,11 @@
 Организовать разработку, сборку, тестирование и релизы двух независимых ESP-IDF-прошивок в одном GitHub-репозитории:
 
 1. **Controller** — существующая прошивка Autopilot (ядро управления, датчики, PID, safety, REST/MQTT/OTA).
-2. **HMI** — новая прошивка для Waveshare ESP32-S3-Touch-LCD-7 (LVGL 8.3, 800×480, GT911, CAN/TWAI-пульт).
+2. **HMI** — новая прошивка для Waveshare ESP32-S3-Touch-LCD-7 (LVGL 8.4, 800×480, GT911, CAN/TWAI-пульт + резервный Wi‑Fi AWH2).
+
+> Документ содержит исторические сведения о ранней версии 2.3.0. Актуальные
+> версии и совместимость — `VERSION.json`, `CHANGELOG.md`, `docs/COMPATIBILITY.md`;
+> актуальный протокол — `protocol/README.md` и `docs/developer/RS485_PROTOCOL.md`.
 
 Обе прошивки живут в одном репозитории, но **собираются, версионируются, прошиваются и обновляются раздельно**.
 
@@ -73,7 +77,7 @@ Autopilot_v2/
 │
 ├─ firmware_hmi_project/          # второй ESP-IDF-проект (прошивка панели)
 │  ├─ CMakeLists.txt              # project(autopilot_hmi)
-│  ├─ sdkconfig.defaults          # LVGL 8.3, RGB 800x480, PSRAM
+│  ├─ sdkconfig.defaults          # LVGL 8.4, RGB 800x480, PSRAM
 │  ├─ partitions.csv              # свой размер app (графика на панели)
 │  ├─ main/
 │  │  ├─ main.c
@@ -198,11 +202,11 @@ CI проверяет: если заголовок отличается от с�
 
 | HMI | Контроллер | Протокол | Статус |
 |---|---|---|---|
-| `2.3.0` | `V2.3.0` | `2.3.0` | ✅ рекомендуется |
-| `2.3.0` | <`V2.3.0` | — | ❌ HMI покажет `CONTROLLER UNSUPPORTED` |
-| <`2.3.0` | `V2.3.0` | — | ❌ ревизия кадра неизвестна |
-
-HMI при `PING/GET_CONFIG` сверяет `protocol_version`. Контроллер при несовместимой версии отвечает `ACK{"ok":false,"err":"proto_mismatch"}`.
+Актуальная матрица совместимости — в [`docs/COMPATIBILITY.md`](../COMPATIBILITY.md).
+Автоматической блокировки по несовпадению мажорной версии в текущем коде нет:
+версии доступны через `GET_CONFIG`/`VERSION` для диагностики, а несовместимые
+команды отклоняются контроллером с кодом `CAN_HMI_ERR_*`. Для новых функций
+(AWH2/RESULT, тест выходов с маркером `0xA7`) обновляйте обе платы.
 
 ---
 
@@ -283,7 +287,7 @@ HMI при `PING/GET_CONFIG` сверяет `protocol_version`. Контролл
 |---|---|
 | `can_hmi/can_hmi_proto.h` | CAN IDs, константы `CMD`/`ACK`/флагов, структуры кадров |
 | `can_hmi/can_hmi_proto.c` | упаковка/распаковка, `can_hmi_crc16()` (CRC-16/CCITT-FALSE, poly `0x1021`, init `0xFFFF`) |
-| `wifi_hmi/wifi_hmi_proto.c/.h` | кадры Wi-Fi/HMI-обмена |
+| `wifi_hmi/wifi_hmi_proto.c/.h` | кадры Wi-Fi/HMI-обмена: AWH2 (явная длина) + чтение AWH1 |
 | `generated/protocol_version.h` | версия протокола |
 | `can_hmi/CMakeLists.txt` | компонент `can_hmi` |
 

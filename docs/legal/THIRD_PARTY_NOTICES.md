@@ -16,7 +16,7 @@
 | SQLite | `components/esp_sqlite3/sqlite3/` | Public Domain | да | `components/esp_sqlite3/LICENSES.md` |
 | esp_sqlite3 (обвязка) | `components/esp_sqlite3/` | MIT | да | `components/esp_sqlite3/LICENSE`, 2026 |
 | qrcodegen (Project Nayuki) | `main/third_party/` | MIT | да | `main/third_party/LICENSE.qrcodegen` |
-| LVGL 8.3.11 | `idf_component.yml`, UI | MIT | нет | managed-компонент, проверить в реестре |
+| LVGL 8.4.0 | `idf_component.yml`, UI | MIT | нет | managed-компонент, проверить в реестре |
 | espressif/lua 5.5 | скрипты Lua | MIT (Lua) | нет | проверить лицензию компонента |
 | espressif/ds18b20, esp_lcd_touch, onewire_bus | драйверы | Apache-2.0 (типично) | нет | проверить по каждому компоненту |
 | littlefs (joltwallet) | раздел assets | BSD-3-Clause (типично) | нет | проверить по компоненту |
