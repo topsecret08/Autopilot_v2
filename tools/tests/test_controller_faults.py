@@ -213,7 +213,7 @@ int main(void) {
             ser.Encoding.PEM, ser.PrivateFormat.PKCS8, ser.NoEncryption()))
         def array(name, data):
             return "static uint8_t " + name + "[]={" + ",".join(map(str, data)) + "};\n"
-        (self.d / "ota_pubkey.h").write_text(array("OTA_SIGN_PUBKEY", pub))
+        (self.d / "ota_pubkey.h").write_text(array("OTA_SIGN_PUBKEY", pub), encoding="utf-8")
         self.run_c(["ota/ota_signature.c", "ota/ota_signature.h"], array("image", blob) + r"""
 typedef struct { size_t size; } esp_partition_t;
 int esp_partition_read(const esp_partition_t *part, size_t off, void *out, size_t n) {

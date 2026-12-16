@@ -1,5 +1,14 @@
 # История
 
+## Не выпущено
+
+- **UTF-8 в скриптах проекта без `PYTHONUTF8`.** Скрипты (`check_*`, `gen_*`,
+  `generate_sdcard.py`, `autopilot_cli.py`, `github_stats.py`) сами переводят
+  stdout/stderr в UTF-8, а текстовый ввод-вывод в тестах указывает `encoding`.
+  Раньше на Windows (cp1252) они падали с `UnicodeEncodeError`. Добавлен тест
+  `tools/tests/test_utf8_io.py`, который запускает проверки с
+  `PYTHONIOENCODING=cp1252` и без `PYTHONUTF8`.
+
 ## V2.3.6 (2026-12-16)
 
 - **Быстрая загрузка PWA по HTTPS.** HTTPS-сервер держал только 3 сокета с
