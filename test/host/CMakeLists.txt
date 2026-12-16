@@ -28,5 +28,15 @@ if(UNIX)
     target_link_libraries(autopilot_host_tests PRIVATE m)
 endif()
 
+add_executable(autopilot_captive_dns_test
+    test_captive_dns.c
+    "${MAIN_DIR}/net/captive_dns_logic.c"
+)
+target_include_directories(autopilot_captive_dns_test PRIVATE
+    "${MAIN_DIR}/net"
+)
+target_compile_options(autopilot_captive_dns_test PRIVATE -Wall -Wextra -Werror)
+
 enable_testing()
 add_test(NAME logic COMMAND autopilot_host_tests)
+add_test(NAME captive_dns COMMAND autopilot_captive_dns_test)

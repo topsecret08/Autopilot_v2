@@ -423,8 +423,9 @@ static esp_err_t h_https_redirect(httpd_req_t *r) {
 // catch-all редирект никогда не сработает — конкретные обработчики имеют
 // приоритет над "/*".
 // ------------------------------------------------------------------
-static void register_static(httpd_handle_t srv) {
-    httpd_uri_t uris[] = {
+// Встроенная статика: одна таблица для HTTP и HTTPS. В режиме настройки
+// HTTP отдаёт эти же ресурсы напрямую (без редиректа на HTTPS).
+static const httpd_uri_t s_static_uris[] = {
         { .uri="/",              .method=HTTP_GET, .handler=h_index },
         { .uri="/index.html",    .method=HTTP_GET, .handler=h_index },
         { .uri="/js/app.js",     .method=HTTP_GET, .handler=h_appjs },
@@ -459,12 +460,67 @@ static void register_static(httpd_handle_t srv) {
         { .uri="/icons/apple-touch-icon.png",  .method=HTTP_GET, .handler=h_apple_icon },
         { .uri="/apple-touch-icon.png",        .method=HTTP_GET, .handler=h_apple_icon },
         { .uri="/apple-touch-icon-precomposed.png", .method=HTTP_GET, .handler=h_apple_icon },
-    };
-    for (size_t i = 0; i < sizeof(uris)/sizeof(*uris); i++) {
-        esp_err_t err = httpd_register_uri_handler(srv, &uris[i]);
+};
+
+static void register_static(httpd_handle_t srv) {
+    for (size_t i = 0; i < sizeof(s_static_uris)/sizeof(*s_static_uris); i++) {
+        esp_err_t err = httpd_register_uri_handler(srv, &s_static_uris[i]);
         if (err != ESP_OK)
-            ESP_LOGW(TAG, "register %s failed: %s", uris[i].uri, esp_err_to_name(err));
+            ESP_LOGW(TAG, "register %s failed: %s", s_static_uris[i].uri, esp_err_to_name(err));
     }
+}
+
+// Режим настройки: точка доступа провижининга или fallback-AP. Здесь HTTP
+// работает без TLS: первое рукопожатие с самоподписанным сертификатом
+// занимает секунды и отпугивает пользователя, а сам сертификат ещё не принят.
+static bool setup_mode_active(void) {
+    wifi_state_t st = wifi_prov_state();
+    return st == WIFI_STATE_PROVISIONING || st == WIFI_STATE_FALLBACK_AP;
+}
+
+// Запросы, которыми телефон и ПК проверяют интернет. Отвечаем 302 на страницу
+// настройки: так система сама открывает captive portal.
+static const char *const s_captive_probes[] = {
+    "/generate_204", "/gen_204", "/hotspot-detect.html",
+    "/library/test/success.html", "/ncsi.txt", "/connecttest.txt",
+    "/success.txt", "/canonical.html", "/redirect",
+};
+
+static bool is_captive_probe(const char *uri) {
+    size_t n = strcspn(uri, "?");
+    for (size_t i = 0; i < sizeof(s_captive_probes)/sizeof(*s_captive_probes); i++) {
+        if (strlen(s_captive_probes[i]) == n && strncmp(s_captive_probes[i], uri, n) == 0)
+            return true;
+    }
+    return false;
+}
+
+static esp_err_t h_captive_redirect(httpd_req_t *r) {
+    httpd_resp_set_status(r, "302 Found");
+    httpd_resp_set_hdr(r, "Location", "http://192.168.4.1/");
+    httpd_resp_set_hdr(r, "Cache-Control", "no-store");
+    return httpd_resp_send(r, NULL, 0);
+}
+
+static bool s_http_redirect = false;
+
+// Catch-all для HTTP. Вне настройки — редирект на HTTPS (или статика без него);
+// в настройке — встроенная статика, captive-проверки и статика с LittleFS.
+static esp_err_t h_http_fallback(httpd_req_t *r) {
+    if (!setup_mode_active()) {
+        return s_http_redirect ? h_https_redirect(r) : h_static(r);
+    }
+    if (is_captive_probe(r->uri)) return h_captive_redirect(r);
+    char path[160];
+    size_t n = strcspn(r->uri, "?");
+    if (n == 0 || n >= sizeof(path)) return h_static(r);
+    memcpy(path, r->uri, n);
+    path[n] = '\0';
+    for (size_t i = 0; i < sizeof(s_static_uris)/sizeof(*s_static_uris); i++) {
+        if (s_static_uris[i].method == r->method && strcmp(s_static_uris[i].uri, path) == 0)
+            return s_static_uris[i].handler(r);
+    }
+    return h_static(r);
 }
 
 // Сертификат нужен и по HTTP: его скачивают до того, как браузер начнёт
@@ -571,8 +627,8 @@ void web_start(void *arg) {
 
     // Catch-all для HTTP — строго последним. При включённом редиректе
     // статика уходит на HTTPS, API остаётся на своих обработчиках.
-    httpd_uri_t fallback = { .uri="/*", .method=HTTP_GET,
-                             .handler = redirect ? h_https_redirect : h_static };
+    s_http_redirect = redirect;
+    httpd_uri_t fallback = { .uri="/*", .method=HTTP_GET, .handler = h_http_fallback };
     httpd_register_uri_handler(s_srv, &fallback);
 
     ESP_LOGI(TAG, "Web server started (HTTP :80%s)",

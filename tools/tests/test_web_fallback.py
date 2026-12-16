@@ -7,6 +7,32 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class WebFallbackTest(unittest.TestCase):
+    def test_setup_mode_serves_http_without_redirect(self):
+        src = (ROOT / "main/web/web_server.c").read_text(encoding="utf-8")
+        self.assertIn("static const httpd_uri_t s_static_uris[]", src)
+        self.assertIn("static esp_err_t h_http_fallback(httpd_req_t *r)", src)
+        fallback = src[src.index("static esp_err_t h_http_fallback"):]
+        fallback = fallback[:fallback.index("\n}\n") + 3]
+        self.assertIn("setup_mode_active()", fallback)
+        self.assertIn("h_https_redirect(r)", fallback)
+        self.assertIn("s_static_uris[i].handler(r)", fallback)
+        self.assertIn('.handler = h_http_fallback', src)
+
+    def test_captive_probes_redirect_to_setup_page(self):
+        src = (ROOT / "main/web/web_server.c").read_text(encoding="utf-8")
+        for probe in ("/generate_204", "/hotspot-detect.html", "/ncsi.txt"):
+            self.assertIn(f'"{probe}"', src)
+        self.assertIn('"302 Found"', src)
+        self.assertIn('"Location", "http://192.168.4.1/"', src)
+
+    def test_captive_dns_is_started_with_provisioning(self):
+        prov = (ROOT / "main/net/wifi_prov.c").read_text(encoding="utf-8")
+        self.assertIn('#include "net/captive_dns.h"', prov)
+        self.assertIn("captive_dns_init();", prov)
+        cmake = (ROOT / "main/CMakeLists.txt").read_text(encoding="utf-8")
+        self.assertIn("net/captive_dns.c", cmake)
+        self.assertIn("net/captive_dns_logic.c", cmake)
+
     def test_http_server_uses_wildcard_uri_match(self):
         src = (ROOT / "main/web/web_server.c").read_text(encoding="utf-8")
         self.assertIn("cfg.uri_match_fn = httpd_uri_match_wildcard;", src)
