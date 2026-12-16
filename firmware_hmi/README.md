@@ -12,7 +12,7 @@ whitelist. Полный справочник протокола — [`protocol/R
 |---|---|
 | CAN | CAN 2.0A / TWAI, onboard TJA1051, 500 kbps, 11-bit ID, DLC=8, LE |
 | HMI CAN пины | TX=GPIO19, RX=GPIO20 |
-| Протокол CAN | `CAN_HMI` v2.3.5 (`protocol/can_hmi/can_hmi_proto.h`) |
+| Протокол CAN | `CAN_HMI` v2.3.6 (`protocol/can_hmi/can_hmi_proto.h`) |
 | Роль | HMI = master: `POLL`/`CMD`/`LOG_POLL`/`RECIPE`; контроллер отвечает |
 | Резерв Wi‑Fi | TCP-клиент к контроллеру (порт 3333), кадры `AWH2` |
 | Адрес резерва | меню **Wi‑Fi / Ethernet → «АДРЕС КОНТРОЛЛЕРА»**, NVS `hmi_link`; по умолчанию пуст |
