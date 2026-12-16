@@ -33,6 +33,11 @@ DOCS = {
 
 
 def main() -> int:
+    # Windows CI использует cp1252 для stdout/stderr: кириллица в print()
+    # иначе падает с UnicodeEncodeError. Переводим вывод в UTF-8.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     data = json.loads(TREE.read_text(encoding="utf-8"))
     screens = data["screens"]
     ids = [s["id"] for s in screens]
