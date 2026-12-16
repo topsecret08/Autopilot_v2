@@ -1,7 +1,7 @@
 {
   "name": "Autopilot Distiller",
   "short_name": "Autopilot",
-  "version": "2.3.5",
+  "version": "2.3.6",
   "description": "Управление ректификацией и дистилляцией",
   "start_url": "/?tab=work",
   "scope": "/",
