@@ -4,6 +4,7 @@
 #include "core/events.h"
 #include "core/mem_attr.h"
 #include "core/watchdog.h"
+#include "net/captive_dns.h"
 #include "net/mdns_service.h"
 #include "web/telegram_notify.h"
 
@@ -452,6 +453,7 @@ esp_err_t wifi_prov_init(void) {
         ESP_LOGW(TAG, "no credentials -> provisioning AP '%s' (waiting web httpd)", PROV_AP_SSID);
     }
 
+    captive_dns_init();
     events_log(EVENT_INFO, "Wi-Fi manager ready (%s)",
                s_prov_ready ? "provisioning available" : "STA only");
     return ESP_OK;

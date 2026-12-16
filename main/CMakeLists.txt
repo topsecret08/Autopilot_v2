@@ -31,6 +31,7 @@ idf_component_register(
         "core/help_db.c" "core/learning.c" "core/recipes_db.c"
         "core/sd_content.c"
         "net/wifi_prov.c" "net/time_sync.c" "net/mdns_service.c" "net/wifi_reserve.c"
+        "net/captive_dns.c" "net/captive_dns_logic.c"
         "hal/hal_i2c.c" "hal/i2c_stepper.c" "hal/hal_1wire.c" "hal/temp_filter.c" "hal/sensor_pipeline.c"
         "hal/sensor_trust.c" "hal/zone_consensus.c"
         "hal/hal_actuator_readback.c" "hal/hal_safety_relay.c" "hal/hal_ext_watchdog.c"
