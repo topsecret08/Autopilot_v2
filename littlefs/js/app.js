@@ -219,14 +219,20 @@ function ensureApiKeyDialog() {
         <div class="temp-title">API-ключ Autopilot</div>
         <button type="button" class="btn-icon" id="api-key-close" aria-label="Закрыть">×</button>
       </div>
-      <div class="card-row-sub">
+      <div class="card-row-sub" id="api-key-hint">
         Введите ключ из конфигуратора или QR-кода устройства. Если устройство
         в режиме «Autopilot-Setup», можно создать новый ключ.
       </div>
       <input id="api-key-input" class="input" type="password" autocomplete="off"
              spellcheck="false" placeholder="X-API-Key">
+      <div class="card-row-sub hidden" id="api-key-created">
+        Ключ показан один раз. Сохраните его (например, в менеджере паролей):
+        без него устройство не откроется с другого браузера. После подключения к
+        домашней сети страница открывается по HTTPS, и ключ нужно ввести там же.
+      </div>
       <div class="btn-row">
-        <button class="btn btn-primary" type="submit">Сохранить</button>
+        <button class="btn btn-primary" type="submit" id="api-key-save">Сохранить</button>
+        <button class="btn btn-secondary hidden" type="button" id="api-key-copy">Копировать ключ</button>
         <button class="btn btn-secondary" type="button" id="api-key-generate">Создать ключ</button>
       </div>
     </form>
@@ -246,6 +252,32 @@ function promptApiKey() {
     const form = $('#api-key-form', modal);
     const close = $('#api-key-close', modal);
     const generate = $('#api-key-generate', modal);
+    const copy = $('#api-key-copy', modal);
+    const save = $('#api-key-save', modal);
+    let created = null;
+
+    const resetView = () => {
+      input.readOnly = false;
+      input.type = 'password';
+      save.textContent = 'Сохранить';
+      copy.classList.add('hidden');
+      generate.classList.remove('hidden');
+      $('#api-key-created', modal).classList.add('hidden');
+      $('#api-key-hint', modal).classList.remove('hidden');
+    };
+
+    const showCreated = (key) => {
+      created = key;
+      input.value = key;
+      input.readOnly = true;
+      input.type = 'text';
+      save.textContent = 'Я сохранил ключ';
+      copy.classList.remove('hidden');
+      generate.classList.add('hidden');
+      $('#api-key-created', modal).classList.remove('hidden');
+      $('#api-key-hint', modal).classList.add('hidden');
+      input.select();
+    };
 
     const finish = (value) => {
       modal.classList.remove('open');
@@ -262,7 +294,18 @@ function promptApiKey() {
       onApiKeyChanged();
       finish(value);
     });
-    close.addEventListener('click', () => finish(null));
+    close.addEventListener('click', () => finish(created));
+    copy.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(created);
+        toast('Ключ скопирован');
+      } catch (_) {
+        // На HTTP (режим настройки) Clipboard API недоступен: выделяем поле.
+        input.focus();
+        input.select();
+        toast('Скопируйте ключ вручную: поле выделено');
+      }
+    });
     generate.addEventListener('click', async () => {
       generate.disabled = true;
       try {
@@ -277,8 +320,8 @@ function promptApiKey() {
         if (!data.api_key) throw new Error('no key');
         setApiKey(data.api_key);
         onApiKeyChanged();
-        toast('Ключ создан и сохранён');
-        finish(data.api_key);
+        showCreated(data.api_key);
+        toast('Ключ создан. Сохраните его: он показан один раз');
       } catch (_) {
         toast('Не удалось создать ключ: нужен setup AP или текущий ключ');
       } finally {
@@ -286,6 +329,7 @@ function promptApiKey() {
       }
     });
 
+    resetView();
     input.value = apiKey();
     modal.classList.add('open');
     document.body.classList.add('modal-open');
