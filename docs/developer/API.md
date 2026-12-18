@@ -623,7 +623,7 @@ HMI data service (`http://<hmi>/api/hmi-storage`) отдаёт capability-фла
 | `POST` | `/api/hmi-storage/upload/:id` | зафиксировать полный файл: `rename()` из `.part-<id>`, обновление manifest, запись в `logs/audit.csv` |
 | `DELETE` | `/api/hmi-storage/upload/:id` | отменить сессию и удалить staged-файл |
 
-Лимиты: файл ≤1 MiB, чанк ≤16 КБ, 4 одновременные сессии, таймаут 5 минут. При нарушении порядка чанков — `409 upload_offset_mismatch`; при незавершённой записи — `409 upload_incomplete`; при выключенном флаге — `403 write_not_enabled`. Полноценная проверка import-бандла (`POST /api/hmi-storage/import`) остаётся в контракте как следующий шаг.
+Лимиты: файл ≤1 MiB, чанк ≤16 КБ, 4 одновременные сессии, таймаут 5 минут. При нарушении порядка чанков — `409 upload_offset_mismatch`; при незавершённой записи — `409 upload_incomplete`; при выключенном флаге — `403 write_not_enabled`. Публикация с перезаписью — `POST /api/hmi-storage/import[/<id>]` (ключ и включённая запись; для БД файл проверяется как SQLite до замены).
 
 ## 16. Верификация и теневой режим
 
