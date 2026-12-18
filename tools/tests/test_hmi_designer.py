@@ -4,6 +4,7 @@
 import base64
 import io
 import json
+import re
 import shutil
 import struct
 import subprocess
@@ -305,6 +306,21 @@ class ServerTests(unittest.TestCase):
         })
         self.assertEqual(code, 400)
         self.assertTrue(j.get("issues"))
+
+
+class LayoutNameLimitTest(unittest.TestCase):
+    """Имя схемы должно открываться на панели (прошивка: 31 символ)."""
+
+    def test_names_fit_panel_limit(self):
+        js = (TOOLS / "hmi_designer" / "app.js").read_text(encoding="utf-8")
+        fw = (TOOLS.parent / "firmware_hmi_project/main/ui/ui_custom_layout.c").read_text(encoding="utf-8")
+        self.assertIn("31, name);", fw)
+        self.assertIn("const PROJECT_MAX = 23;", js)
+        keys = re.findall(r"key: '([a-z]+)'", js)
+        longest = max(len(k) for k in keys)
+        self.assertLessEqual(23 + 1 + longest, 31)
+        self.assertIsNotNone(serve.NAME_RE.fullmatch("a" * 31))
+        self.assertIsNone(serve.NAME_RE.fullmatch("a" * 32))
 
 
 if __name__ == "__main__":

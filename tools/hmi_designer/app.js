@@ -339,9 +339,13 @@ function layerVisible(l) {
  * Вкладки режимов, undo/redo, автосохранение
  * ============================================================ */
 
+// Имя схемы = проект + '_' + режим (до 7 символов), а прошивка открывает
+// каталог не длиннее 31 символа: поэтому проект ограничен 23 символами.
+const PROJECT_MAX = 23;
 function projectBase() {
   const el = $('layoutName');
-  return sanitizeName(el ? el.value : '') || 'my';
+  const base = sanitizeName(el ? el.value : '').slice(0, PROJECT_MAX).replace(/_+$/, '');
+  return base || 'my';
 }
 function currentTab() { return state.tabs[state.mode] || null; }
 function undoStack() { const t = currentTab(); return t ? t.undo : []; }
