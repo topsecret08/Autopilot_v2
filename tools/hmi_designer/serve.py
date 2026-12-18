@@ -63,7 +63,7 @@ PARTS_SOURCE = Path(os.environ.get(
     "HMI_PARTS_SOURCE",
     r"C:\Users\Nick\Desktop\Новая папка\_СЛИЯНИЕ\Похожие_картинки"))
 
-NAME_RE = re.compile(r"^[a-z0-9_-]{1,32}$")
+NAME_RE = re.compile(r"^[a-z0-9_-]{1,31}$")
 ASSET_RE = re.compile(r"^assets/[A-Za-z0-9_-]{1,48}\.png$")
 ZIP_MEMBER_RE = re.compile(r"^([a-z0-9_-]{1,32})/(layout\.json|assets/[A-Za-z0-9_-]{1,48}\.png)$")
 
