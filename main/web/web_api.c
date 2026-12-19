@@ -1546,6 +1546,20 @@ static esp_err_t h_settings(httpd_req_t *r) {
     return send_json(r, "{\"status\":\"ok\"}");
 }
 
+// POST /api/wifi/forget — стереть Wi-Fi и перезагрузить плату в режим настройки.
+// Только с ключом и не во время процесса: перезагрузка остановила бы нагрев.
+static esp_err_t h_wifi_forget(httpd_req_t *r) {
+    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
+    if (state_get()->is_running)
+        return send_err(r, "409 Conflict", "{\"error\":\"process_running\"}");
+    if (ota_guard_check() != ESP_OK)
+        return send_err(r, "409 Conflict", "{\"error\":\"ota_busy\"}");
+    esp_err_t err = send_json(r, "{\"status\":\"ok\",\"rebooting\":true}");
+    if (err != ESP_OK) return err;
+    vTaskDelay(pdMS_TO_TICKS(500));
+    return wifi_prov_reset();
+}
+
 static esp_err_t h_wifi(httpd_req_t *r) {
     if (api_check_setup_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
@@ -4163,6 +4177,7 @@ void web_api_register(httpd_handle_t srv) {
         { .uri="/api/script/state", .method=HTTP_GET,  .handler=h_script_state },
         { .uri="/api/settings", .method=HTTP_POST, .handler=h_settings },
         { .uri="/api/wifi",     .method=HTTP_POST, .handler=h_wifi },
+    { .uri="/api/wifi/forget", .method=HTTP_POST, .handler=h_wifi_forget },
         { .uri="/api/mqtt",     .method=HTTP_POST, .handler=h_mqtt },
         { .uri="/api/telegram", .method=HTTP_POST, .handler=h_telegram },
         { .uri="/api/brewfather", .method=HTTP_POST, .handler=h_brewfather },
