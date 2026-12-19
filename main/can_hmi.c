@@ -44,6 +44,7 @@
 #include "wifi_hmi/wifi_hmi_proto.h"
 #include "ota/ota_hmi.h"
 #include "ota/ota_manager.h"
+#include "ota/ota_guard.h"
 #include "core/storage.h"
 #include "db/db_manager.h"
 #include "verify/verify_db.h"
@@ -568,7 +569,7 @@ static uint8_t act_test_locked(int ch, uint16_t ms)
     return CAN_HMI_ERR_OK;
 }
 
-static void handle_cmd(const can_hmi_cmd_t *cmd)
+static void handle_cmd(const can_hmi_cmd_t *cmd, bool via_wifi)
 {
     bool ok = false;
     uint8_t err = CAN_HMI_ERR_UNKNOWN;
@@ -588,6 +589,8 @@ static void handle_cmd(const can_hmi_cmd_t *cmd)
             err = CAN_HMI_ERR_SAFETY;
         } else if (estop_actions_blocked()) {
             err = estop_bench_mode() ? CAN_HMI_ERR_BENCH : CAN_HMI_ERR_ESTOP;
+        } else if (ota_hmi_state() == OTA_HMI_RUNNING || ota_guard_check() != ESP_OK) {
+            err = CAN_HMI_ERR_BUSY;
         } else if (!process_control_hw_ready(type, why, sizeof(why))) {
             err = CAN_HMI_ERR_HW;
         } else {
@@ -665,6 +668,7 @@ static void handle_cmd(const can_hmi_cmd_t *cmd)
         }
         if (!known) { err = CAN_HMI_ERR_UNKNOWN; }
         else if (param_is_locked(pid)) { err = CAN_HMI_ERR_MODE; }
+        else if (state_get()->is_running) { err = CAN_HMI_ERR_BUSY; }
         else {
             float value;
             if (valve_time) {
@@ -674,7 +678,6 @@ static void handle_cmd(const can_hmi_cmd_t *cmd)
                 int16_t raw = can_hmi_i16(&cmd->p1);
                 value = (float)raw / 100.0f;
             }
-            if (cmd->p0 == CAN_HMI_PARAM_HEADS_TIMER) value = value; /* minutes */
             ok = param_write(pid, value);
             err = ok ? CAN_HMI_ERR_OK : CAN_HMI_ERR_VALUE;
         }
@@ -763,6 +766,7 @@ static void handle_cmd(const can_hmi_cmd_t *cmd)
     }
     case CAN_HMI_CMD_PROFILE_LOAD: {
         int slot = cmd->p0 & 0x0F;
+        if (state_get()->is_running) { err = CAN_HMI_ERR_BUSY; break; }
         esp_err_t e = profile_store_load(slot);
         ok = (e == ESP_OK);
         err = ok ? CAN_HMI_ERR_OK
@@ -844,6 +848,7 @@ static void handle_cmd(const can_hmi_cmd_t *cmd)
         return;
     }
     case CAN_HMI_CMD_MODE_SETTINGS_COPY: {
+        if (state_get()->is_running) { err = CAN_HMI_ERR_BUSY; break; }
         esp_err_t e = mode_settings_copy(cmd->p0, cmd->p1);
         ok = (e == ESP_OK);
         err = ok ? CAN_HMI_ERR_OK
@@ -861,11 +866,16 @@ static void handle_cmd(const can_hmi_cmd_t *cmd)
         case 3: c.setpoint = v; break;
         case 4: c.out_min = v; break;
         case 5: c.out_max = v; break;
-        case 6: c.period_ms = (uint32_t)v; break;
+        case 6:
+            if (v >= 100.0f && v <= 60000.0f) c.period_ms = (uint32_t)v;
+            else err = CAN_HMI_ERR_PID_INVALID;
+            break;
         case 7: c.antiwindup = (v != 0.0f) ? 1 : 0; break;
         default: err = CAN_HMI_ERR_PID_INVALID; break;
         }
-        if (err == CAN_HMI_ERR_UNKNOWN) {
+        if (err == CAN_HMI_ERR_UNKNOWN && state_get()->is_running) {
+            err = CAN_HMI_ERR_BUSY;
+        } else if (err == CAN_HMI_ERR_UNKNOWN) {
             if (!pid_params_valid(&c)) { err = CAN_HMI_ERR_PID_INVALID; }
             else if (pid_store_save(&c) != ESP_OK) { err = CAN_HMI_ERR_HW; }
             else { *p = c; pid_store_apply(p); ok = true; err = CAN_HMI_ERR_OK; }
@@ -927,6 +937,8 @@ static void handle_cmd(const can_hmi_cmd_t *cmd)
         break;
     }
     case CAN_HMI_CMD_OTA_BEGIN: {
+        if (!via_wifi) { err = CAN_HMI_ERR_UNKNOWN; break; }
+        if (ota_guard_check() != ESP_OK) { err = CAN_HMI_ERR_BUSY; break; }
         uint32_t total = (uint32_t)cmd->p0 | ((uint32_t)cmd->p1 << 8) |
                          ((uint32_t)cmd->p2 << 16) | ((uint32_t)cmd->p3 << 24);
         esp_err_t e = ota_hmi_begin(total);
@@ -937,6 +949,7 @@ static void handle_cmd(const can_hmi_cmd_t *cmd)
         break;
     }
     case CAN_HMI_CMD_OTA_CHUNK: {
+        if (!via_wifi) return;
         uint8_t data5[5] = { cmd->p1, cmd->p2, cmd->p3, cmd->p4, cmd->p5 };
         /* HMI always sends a full 8-byte frame; the last chunk may be shorter.
          * Write only the bytes still missing from OTA_BEGIN(total), otherwise
@@ -951,6 +964,7 @@ static void handle_cmd(const can_hmi_cmd_t *cmd)
         return;
     }
     case CAN_HMI_CMD_OTA_CHUNK6: {
+        if (!via_wifi) return;
         /* 6 bytes per frame (v2.3.1+), no chunk index: CAN preserves order.
          * Trim by OTA_BEGIN(total) so the last frame does not pad the image. */
         uint8_t data6[6] = { cmd->p0, cmd->p1, cmd->p2,
@@ -963,6 +977,7 @@ static void handle_cmd(const can_hmi_cmd_t *cmd)
         return;   /* no per-chunk ACK */
     }
     case CAN_HMI_CMD_OTA_END: {
+        if (!via_wifi) { err = CAN_HMI_ERR_UNKNOWN; break; }
         uint32_t crc = (uint32_t)cmd->p0 | ((uint32_t)cmd->p1 << 8) |
                        ((uint32_t)cmd->p2 << 16) | ((uint32_t)cmd->p3 << 24);
         esp_err_t e = ota_hmi_end(crc);
@@ -983,12 +998,14 @@ static void handle_cmd(const can_hmi_cmd_t *cmd)
         return;
     }
     case CAN_HMI_CMD_OTA_ROLLBACK: {
+        if (!via_wifi) { err = CAN_HMI_ERR_UNKNOWN; break; }
         esp_err_t e = ota_hmi_rollback();
         ok = (e == ESP_OK);
         err = ok ? CAN_HMI_ERR_OK : CAN_HMI_ERR_HW;
         break;
     }
     case CAN_HMI_CMD_OTA_URL: {
+        if (!via_wifi) { err = CAN_HMI_ERR_UNKNOWN; break; }
         bool last = (cmd->p0 & 0x80) != 0;
         uint8_t idx = cmd->p1;
         if (idx == 0) {
@@ -1012,7 +1029,9 @@ static void handle_cmd(const can_hmi_cmd_t *cmd)
             size_t end = off + sizeof(raw);
             if (end >= sizeof(s_ota_url)) end = sizeof(s_ota_url) - 1;
             s_ota_url[end] = '\0';
-            esp_err_t e = ota_manager_start_update(s_ota_url);
+            esp_err_t e = ota_guard_check() == ESP_OK
+                              ? ota_manager_start_update(s_ota_url)
+                              : ESP_ERR_INVALID_STATE;
             s_ota_url_idx = 0;
             ok = (e == ESP_OK);
             err = ok ? CAN_HMI_ERR_OK : CAN_HMI_ERR_HW;
@@ -1035,6 +1054,7 @@ static void handle_cmd(const can_hmi_cmd_t *cmd)
         break;
     }
     case CAN_HMI_CMD_MODE_SETTINGS_SET: {
+        if (state_get()->is_running) { err = CAN_HMI_ERR_BUSY; break; }
         esp_err_t e = mode_settings_set_field(cmd->p0, cmd->p1, cmd_float_p2(cmd));
         ok = (e == ESP_OK);
         err = ok ? CAN_HMI_ERR_OK
@@ -1042,6 +1062,7 @@ static void handle_cmd(const can_hmi_cmd_t *cmd)
         break;
     }
     case CAN_HMI_CMD_MODE_SETTINGS_RESET: {
+        if (state_get()->is_running) { err = CAN_HMI_ERR_BUSY; break; }
         esp_err_t e = mode_settings_reset(cmd->p0);
         ok = (e == ESP_OK);
         err = ok ? CAN_HMI_ERR_OK
@@ -1134,7 +1155,7 @@ static void handle_cmd(const can_hmi_cmd_t *cmd)
 /* Entry point for every command frame from either link. A frame whose seq
  * matches the last executed command is a retry: replay its ACK instead of
  * executing it again. */
-static void handle_cmd_once(const can_hmi_cmd_t *cmd)
+static void handle_cmd_once(const can_hmi_cmd_t *cmd, bool via_wifi)
 {
     if (!s_cmd_mtx) s_cmd_mtx = xSemaphoreCreateMutex();
     if (s_cmd_mtx) xSemaphoreTake(s_cmd_mtx, portMAX_DELAY);
@@ -1153,7 +1174,7 @@ static void handle_cmd_once(const can_hmi_cmd_t *cmd)
     s_last_command = *cmd;
     s_last_cmd_us = now;
     s_in_cmd = true;
-    handle_cmd(cmd);
+    handle_cmd(cmd, via_wifi);
     s_in_cmd = false;
     if (s_cmd_mtx) xSemaphoreGive(s_cmd_mtx);
 }
@@ -1257,7 +1278,7 @@ static void handle_recipe_chunk(const uint8_t d[8], uint8_t dlc, bool ack)
         s_recipe_last_err = CAN_HMI_ERR_OK;
         s_recipe_last_apply = CAN_HMI_RECIPE_APPLY_NONE;
         uint8_t ackd[4] = { idx, CAN_HMI_ERR_OK, 0, 0 };
-        send_ack(seq, CAN_HMI_ACK_RECIPE, true, CAN_HMI_ERR_OK, ackd);
+        if (ack) send_ack(seq, CAN_HMI_ACK_RECIPE, true, CAN_HMI_ERR_OK, ackd);
         return;
     }
 
@@ -1270,14 +1291,14 @@ static void handle_recipe_chunk(const uint8_t d[8], uint8_t dlc, bool ack)
     if (!s_recipe_active) {
         s_recipe_last_err = CAN_HMI_ERR_GATE;
         uint8_t ackd[4] = { idx, CAN_HMI_ERR_GATE, 0, 0 };
-        send_ack(seq, CAN_HMI_ACK_RECIPE, false, CAN_HMI_ERR_GATE, ackd);
+        if (ack) send_ack(seq, CAN_HMI_ACK_RECIPE, false, CAN_HMI_ERR_GATE, ackd);
         return;
     }
 
     if (idx != (uint8_t)(s_recipe_next_idx & 0xFFu)) {
         s_recipe_last_err = CAN_HMI_ERR_VALUE;
         uint8_t ackd[4] = { idx, CAN_HMI_ERR_VALUE, (uint8_t)(s_recipe_next_idx & 0xFFu), 0 };
-        send_ack(seq, CAN_HMI_ACK_RECIPE, false, CAN_HMI_ERR_VALUE, ackd);
+        if (ack) send_ack(seq, CAN_HMI_ACK_RECIPE, false, CAN_HMI_ERR_VALUE, ackd);
         return;
     }
 
@@ -1285,7 +1306,7 @@ static void handle_recipe_chunk(const uint8_t d[8], uint8_t dlc, bool ack)
         s_recipe_active = false;
         s_recipe_last_err = CAN_HMI_ERR_VALUE;
         uint8_t ackd[4] = { idx, CAN_HMI_ERR_VALUE, 0, 0 };
-        send_ack(seq, CAN_HMI_ACK_RECIPE, false, CAN_HMI_ERR_VALUE, ackd);
+        if (ack) send_ack(seq, CAN_HMI_ACK_RECIPE, false, CAN_HMI_ERR_VALUE, ackd);
         return;
     }
 
@@ -1324,7 +1345,7 @@ static void handle_recipe_chunk(const uint8_t d[8], uint8_t dlc, bool ack)
                     apply_status = CAN_HMI_RECIPE_APPLY_STORED;
                     ESP_LOGI(TAG, "Recipe received: type=%u payload=%u bytes", (unsigned)rh.type, (unsigned)rh.payload_len);
                     int imported_idx = -1;
-                    bool imported = beer_recipe_load_pending(&imported_idx);
+                    (void)beer_recipe_load_pending(&imported_idx);
                     if (rh.type == CAN_HMI_RECIPE_TYPE_START || rh.type == CAN_HMI_RECIPE_TYPE_JSON) {
                         char *json = (char *)malloc(rh.payload_len + 1);
                         if (json) {
@@ -1335,14 +1356,11 @@ static void handle_recipe_chunk(const uint8_t d[8], uint8_t dlc, bool ack)
                                 const cJSON *modej = cJSON_GetObjectItemCaseSensitive(root, "mode");
                                 const cJSON *autoj = cJSON_GetObjectItemCaseSensitive(root, "auto_start");
                                 const cJSON *beerj = cJSON_GetObjectItemCaseSensitive(root, "beer_recipe_idx");
-                                bool beer_started = false;
 
                                 if (cJSON_IsNumber(beerj)) {
                                     int bidx = beerj->valueint;
                                     if (beer_recipe_get(bidx)) {
-                                        beer_recipe_start(bidx);
-                                        beer_started = true;
-                                        ESP_LOGI(TAG, "Recipe apply: beer_recipe_idx=%d", bidx);
+                                        ESP_LOGI(TAG, "Recipe stored: beer_recipe_idx=%d, start needs confirmation", bidx);
                                     } else {
                                         ESP_LOGW(TAG, "Recipe apply: bad beer_recipe_idx=%d", bidx);
                                     }
@@ -1352,40 +1370,11 @@ static void handle_recipe_chunk(const uint8_t d[8], uint8_t dlc, bool ack)
                                     FILE *mf = fopen("/spiffs/pending_recipe_mode.txt", "wb");
                                     if (mf) { fputs(modej->valuestring, mf); fclose(mf); }
 
-                                    if (cJSON_IsBool(autoj) && cJSON_IsTrue(autoj)) {
-                                        esp_err_t se = process_control_start(modej->valuestring);
-                                        if (se == ESP_OK) {
-                                            apply_status = CAN_HMI_RECIPE_APPLY_STARTED;
-                                        } else if (se == ESP_ERR_INVALID_STATE) {
-                                            ack_ok = false;
-                                            ack_err = state_get()->is_running ? CAN_HMI_ERR_BUSY : CAN_HMI_ERR_SAFETY;
-                                            apply_status = state_get()->is_running ? CAN_HMI_RECIPE_APPLY_RUNNING
-                                                                                   : CAN_HMI_RECIPE_APPLY_SAFETY;
-                                            ESP_LOGW(TAG, "Recipe auto_start rejected: %s", esp_err_to_name(se));
-                                        } else if (se == ESP_ERR_INVALID_ARG) {
-                                            ack_ok = false;
-                                            ack_err = CAN_HMI_ERR_MODE;
-                                            apply_status = CAN_HMI_RECIPE_APPLY_BAD_MODE;
-                                            ESP_LOGW(TAG, "Recipe auto_start bad mode: %s", modej->valuestring);
-                                        } else {
-                                            ack_ok = false;
-                                            ack_err = CAN_HMI_ERR_HW;
-                                            apply_status = CAN_HMI_RECIPE_APPLY_FAILED;
-                                            ESP_LOGW(TAG, "Recipe auto_start failed: %s", esp_err_to_name(se));
-                                        }
-                                    }
+                                        ESP_LOGI(TAG, "Recipe stored: auto_start ignored, start needs confirmation");
                                 } else if (rh.type == CAN_HMI_RECIPE_TYPE_START) {
                                     ack_ok = false;
                                     ack_err = CAN_HMI_ERR_MODE;
                                     apply_status = CAN_HMI_RECIPE_APPLY_BAD_MODE;
-                                }
-                                // Рецепт со steps, присланный HMI, доступен в списке:
-                                // при auto_start запускаем именно его, а не режим по mode.
-                                if (!beer_started && imported && imported_idx >= 0 &&
-                                    cJSON_IsArray(cJSON_GetObjectItemCaseSensitive(root, "steps")) &&
-                                    cJSON_IsBool(autoj) && cJSON_IsTrue(autoj)) {
-                                    beer_recipe_start(imported_idx);
-                                    ESP_LOGI(TAG, "Recipe apply: imported slot=%d", imported_idx);
                                 }
                                 cJSON_Delete(root);
                             } else {
@@ -1467,7 +1456,7 @@ static void can_hmi_task(void *arg)
             can_hmi_cmd_t cmd;
             uint8_t d[8] = {0};
             memcpy(d, msg.data, msg.data_length_code < 8 ? msg.data_length_code : 8);
-            if (can_hmi_unpack_cmd(d, &cmd)) handle_cmd_once(&cmd);
+            if (can_hmi_unpack_cmd(d, &cmd)) handle_cmd_once(&cmd, false);
         }
     }
 }
@@ -1557,7 +1546,7 @@ void can_hmi_handle_wifi_frame(const uint8_t *payload, size_t len)
     can_hmi_cmd_t cmd;
     if (!can_hmi_unpack_cmd(payload, &cmd)) return;
     s_last_cmd_ms = (uint32_t)(esp_timer_get_time() / 1000ULL);
-    handle_cmd_once(&cmd);
+    handle_cmd_once(&cmd, true);
 }
 
 /* Рецепт одним Wi-Fi кадром: разбиваем на 5-байтовые CAN-чанки. */
