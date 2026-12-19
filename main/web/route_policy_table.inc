@@ -129,6 +129,7 @@
     { "/api/verify/stage", HTTP_POST, "h_verify_stage", ROUTE_POLICY_KEY, RL_BUCKET_API },
     { "/api/verify/state", HTTP_GET, "h_verify_state", ROUTE_POLICY_READ, RL_BUCKET_API },
     { "/api/wifi", HTTP_POST, "h_wifi", ROUTE_POLICY_SETUP_LOCAL, RL_BUCKET_API },
+    { "/api/wifi/forget", HTTP_POST, "h_wifi_forget", ROUTE_POLICY_KEY, RL_BUCKET_API },
     { "/api/wifi/scan", HTTP_GET, "h_wifi_scan_get", ROUTE_POLICY_SETUP_LOCAL, RL_BUCKET_API },
     { "/api/wifi/scan", HTTP_POST, "h_wifi_scan_post", ROUTE_POLICY_SETUP_LOCAL, RL_BUCKET_API },
     { "/api/wifi/status", HTTP_GET, "h_wifi_status", ROUTE_POLICY_SETUP_LOCAL, RL_BUCKET_API },

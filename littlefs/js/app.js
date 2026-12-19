@@ -221,7 +221,9 @@ function ensureApiKeyDialog() {
       </div>
       <div class="card-row-sub" id="api-key-hint">
         Введите ключ из конфигуратора или QR-кода устройства. Если устройство
-        в режиме «Autopilot-Setup», можно создать новый ключ.
+        в режиме «Autopilot-Setup», можно создать новый ключ. Если ключ потерян,
+        подключите плату по USB в приложении Autopilot и нажмите «Найти плату»:
+        ключ подставится автоматически.
       </div>
       <input id="api-key-input" class="input" type="password" autocomplete="off"
              spellcheck="false" placeholder="X-API-Key">
@@ -3911,6 +3913,7 @@ async function renderNetwork() {
         </div>
         <button class="btn btn-primary btn-block" type="submit">Подключиться</button>
       </form>
+      <button id="wifi-forget" class="btn btn-secondary btn-block mt-8" type="button">Забыть Wi-Fi и открыть настройку</button>
       <p class="hint mt-8">
         Креденшелы применяются сразу, без перезагрузки. MQTT, Telegram и
         статический IP настраиваются отдельно; этот экран меняет только Wi-Fi STA.
@@ -4025,6 +4028,21 @@ async function renderNetwork() {
       toast('Wi-Fi применён, подключение…');
     } catch (err) {
       toast(`Не удалось изменить Wi-Fi: ${err.message}`);
+    }
+  });
+
+  $('#wifi-forget')?.addEventListener('click', async () => {
+    if (!window.confirm('Стереть Wi-Fi и перезагрузить плату в режим Autopilot-setup? Процесс должен быть остановлен.')) return;
+    try {
+      const response = await postJson('/api/wifi/forget', {});
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const reason = data.error === 'process_running' ? 'процесс запущен, остановите его' : (data.error || `HTTP ${response.status}`);
+        throw new Error(reason);
+      }
+      toast('Плата перезагружается в режим Autopilot-setup');
+    } catch (err) {
+      toast(`Не удалось сбросить Wi-Fi: ${err.message}`);
     }
   });
 }
