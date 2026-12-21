@@ -62,10 +62,9 @@ def file_sha256(path: Path, chunk: int = 1024 * 1024) -> str:
 
 
 class DeviceClient:
-    def __init__(self, host: str, api_key: str = "", timeout: float = 8.0,
+    def __init__(self, host: str, timeout: float = 8.0,
                  verify_tls: bool = True, ca_file: str = ""):
         self.host = host.strip()
-        self.api_key = api_key
         self.timeout = timeout
         self.verify_tls = verify_tls
         self.ca_file = ca_file
@@ -97,8 +96,6 @@ class DeviceClient:
         if body is not None:
             data = json.dumps(body).encode("utf-8")
             headers["Content-Type"] = "application/json"
-        if self.api_key:
-            headers["X-API-Key"] = self.api_key
 
         request = urllib.request.Request(self._base() + path, data=data,
                                          method=method, headers=headers)
@@ -164,12 +161,6 @@ class DeviceClient:
     def telegram_test(self) -> dict:
         return self.request_json("/api/telegram/test", "POST", {})
 
-    def generate_api_key(self) -> dict:
-        return self.request_json("/api/config/generate-key", "POST", {})
-
-    def clear_api_key(self) -> dict:
-        return self.request_json("/api/config/clear-key", "POST", {})
-
     # ------------------------------------------------------------------
     def upload_firmware(self, path: str | Path,
                         progress=None,
@@ -213,8 +204,6 @@ class DeviceClient:
             conn.putheader("Content-Type", "application/octet-stream")
             conn.putheader("Content-Length", str(size))
             conn.putheader("Accept", "application/json")
-            if self.api_key:
-                conn.putheader("X-API-Key", self.api_key)
             conn.endheaders()
 
             sent = 0

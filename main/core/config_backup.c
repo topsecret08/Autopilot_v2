@@ -27,7 +27,7 @@ static bool path_ok(const char *path) {
                  "path %s unavailable: controller SD migrated to HMI TF", path);
         return false;
     }
-    /* /lfs/www отдаётся статикой без ключа: экспорт с секретами туда
+    /* /lfs/www отдаётся как публичная статика: экспорт с секретами туда
        превратил бы API-ключи в публичные файлы. */
     if (strncmp(path, "/lfs/www", 8) == 0 &&
         (path[8] == '/' || path[8] == '\0')) {
@@ -68,12 +68,6 @@ esp_err_t config_backup_export(const char *path, bool include_secrets) {
     cJSON_AddNumberToObject(cfg, "steps_per_ml",
                             (double)control_config_get_steps_per_ml());
     cJSON_AddBoolToObject(cfg, "service", control_config_service_enabled());
-
-    if (include_secrets) {
-        char key[API_KEY_LEN];
-        control_config_api_copy(key, sizeof(key));
-        if (key[0]) cJSON_AddStringToObject(cfg, "api_key", key);
-    }
 
     /* прочие настройки NVS, которые переживают перепрошивку */
     nvs_handle_t h;

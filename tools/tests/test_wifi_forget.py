@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Сброс Wi-Fi из веб-интерфейса: защита и наличие кнопки."""
+"""Сброс Wi-Fi из веб-интерфейса: маршрут, проверки и кнопка."""
 
 import re
 import unittest
@@ -17,14 +17,14 @@ class WifiForgetTest(unittest.TestCase):
         start = self.api.index("static esp_err_t h_wifi_forget(")
         return self.api[start:self.api.index("static esp_err_t h_wifi(httpd_req_t", start)]
 
-    def test_route_registered_with_key_policy(self):
+    def test_route_registered_with_open_policy(self):
         self.assertIn('.uri="/api/wifi/forget", .method=HTTP_POST, .handler=h_wifi_forget', self.api)
         policy = (ROOT / "main/web/route_policy_table.inc").read_text(encoding="utf-8")
-        self.assertIn('"/api/wifi/forget", HTTP_POST, "h_wifi_forget", ROUTE_POLICY_KEY', policy)
+        self.assertIn('"/api/wifi/forget", HTTP_POST, "h_wifi_forget", ROUTE_POLICY_OPEN', policy)
 
-    def test_handler_requires_key_and_refuses_while_running(self):
+    def test_handler_has_no_key_check_and_refuses_while_running(self):
         body = self.handler()
-        self.assertIn("api_check_auth(r) != ESP_OK", body)
+        self.assertNotIn("api_check_auth", body)
         self.assertIn("state_get()->is_running", body)
         self.assertIn("ota_guard_check() != ESP_OK", body)
 
@@ -37,8 +37,8 @@ class WifiForgetTest(unittest.TestCase):
         self.assertIn("postJson('/api/wifi/forget'", self.app)
         self.assertRegex(self.app, r"confirm\(")
 
-    def test_key_dialog_points_to_usb_key_read(self):
-        self.assertIn("«Найти плату»", self.app)
+    def test_no_key_dialog_in_app(self):
+        self.assertNotIn("api-key-modal", self.app)
 
 
 if __name__ == "__main__":

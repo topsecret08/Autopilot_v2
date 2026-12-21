@@ -6,34 +6,25 @@
 Никаких «предполагаемых» `/api/sensors/*` и `/api/openapi.json` в прошивке
 нет.
 
-## 1. Аутентификация
+## 1. Доступ
 
-- Заголовок: `X-API-Key: <ключ>`.
-- Ключ хранится в NVS, генерируется на устройстве:
-  `POST /api/config/generate-key`.
-- Пока ключ не создан, только этот запрос разрешён без авторизации, и только
-  до первой успешной генерации (маркер в NVS). После очистки ключа анонимный
-  bootstrap не открывается повторно: ротация требует текущий ключ или локальный
-  сервисный режим.
-- Все остальные `/api/*`, включая GET и WebSocket-handshake, требуют ключ.
-  `GET /api/health` — единственное публичное исключение (только liveness).
-- Политика каждого маршрута описана в `main/web/route_policy.h` и таблице
+- REST API и WebSocket открыты в локальной сети без аутентификации.
+- Политика маршрутов описана в `main/web/route_policy.h` и таблице
   `main/web/route_policy_table.inc` (генерируется `tools/gen_route_policy.py`).
-  Общий wrapper проверяет политику до вызова handler'а; неизвестный маршрут
-  отклоняется.
-- Ответ при ошибке: `401` и `{"error":"unauthorized","hint":"send X-API-Key"}`.
+  Общий wrapper проверяет политику до вызова handler'а.
+- Исключения: `/alice` требует `X-Skill-Token`; `/api/diag/actuators` доступен
+  только в сервисном режиме; Telegram webhook проверяет свой секрет.
 
 Обозначения в таблицах:
 
-- 🔓 — без ключа (только `/api/health`);
-- 🔑 — требуется `X-API-Key`;
+- 🔓 — открытый доступ;
 - 🛠 — дополнительно требуется сервисный режим
   (`POST /api/diag/service {"enabled":true}`).
 
 Rate limit: общий backstop 10 запросов/с, burst 20, плюс отдельные квоты на
 каждый IP по классу маршрута: `api` 10/20, `auth` 2/5, `ota` 1/2, `config` 3/6,
 `ws` 5/10. Проверка политики выполняется до списания квоты, поэтому ответ
-`401` не расходует токены. При превышении возвращается `429` с целочисленным
+отказ политики не расходует токены. При превышении возвращается `429` с целочисленным
 `Retry-After` (минимум 1 с). Таблица до 32 активных IP, при переполнении
 вытесняется самый давно неактивный. WebSocket-маршруты не проходят через
 обёртку (ограничение httpd), их проверяет handler.
@@ -51,8 +42,8 @@ Rate limit: общий backstop 10 запросов/с, burst 20, плюс от�
 | GET | `/api/config` | 🔓 | конфигурация без секретов |
 | GET | `/api/hardware` | 🔓 | карта оборудования: роли, источники, устройства |
 | GET | `/api/ntc` | 🔓 | восемь каналов NTC: значения и признак ответа |
-| GET/POST | `/api/ntc/calib` | 🔑 | R25 и B канала NTC (хранятся в NVS `ntc`) |
-| GET/POST | `/api/calib/sensors` | 🔑 | поправки всех датчиков и текущие значения |
+| GET/POST | `/api/ntc/calib` | 🔓 | R25 и B канала NTC (хранятся в NVS `ntc`) |
+| GET/POST | `/api/calib/sensors` | 🔓 | поправки всех датчиков и текущие значения |
 
 `GET /api/state`:
 
@@ -106,18 +97,18 @@ Rate limit: общий backstop 10 запросов/с, burst 20, плюс от�
 
 | Метод | Путь | Доступ | Тело / примечание |
 |---|---|---|---|
-| POST | `/api/start` | 🔑 | запуск по текущей конфигурации |
-| POST | `/api/pause` | 🔑 | пауза |
-| POST | `/api/stop` | 🔑 | остановка, нагрев снимается |
-| POST | `/api/power` | 🔑 | `{"power":0..100}` — ручной режим; `{"mode":"auto"}` — авто |
-| GET/POST | `/api/boost` | 🔑 | разгон: `{"action":"start"}` или `{"action":"stop"}`; необязательные `power`, `stop_cube_c`, `stop_column_c` меняют настройки |
-| POST | `/api/work/finish` | 🔑 | конец работы: `{"confirm":true}` — стоп, запись журнала в новый файл `/lfs/logs/events_finish_<метка>.csv`, охлаждение и насос флегмы (по поплавку) на 3 минуты. Метка — местное время `ГГГГММДД-ЧЧММСС`, при ненастроенных часах `boot<секунды>s`; при совпадении метки добавляется `_2`. Старые журналы не удаляются. Ответ: `{"ok":true,"cool_s":180,"log_saved":true,"log_path":"/lfs/logs/events_finish_20261209-183012.csv","log_lines":N}` |
-| GET | `/api/logs/finish` | 🔑 | скачать последний журнал кнопки «Конец работы» (CSV, имя файла — в `Content-Disposition`) |
-| POST | `/api/safety` | 🔑 | сброс защёлки; `409` с `detail`, если процесс/нагрев/уровень/E-STOP не позволяют |
-| GET | `/api/safety` | 🔑 | `safety`, `estop`, `relay_enabled/closed/forced`, `loop_valid/aggregate/flags/latency` |
-| POST | `/api/estop` | 🔑 | программная фиксация E-STOP |
-| POST | `/api/dose` | 🔑 | `{"volume_ml":10,"rate_mlmin":60}` |
-| POST | `/api/control` | 🔑 | параметры регулирования и внешний регулятор (см. ниже) |
+| POST | `/api/start` | 🔓 | запуск по текущей конфигурации |
+| POST | `/api/pause` | 🔓 | пауза |
+| POST | `/api/stop` | 🔓 | остановка, нагрев снимается |
+| POST | `/api/power` | 🔓 | `{"power":0..100}` — ручной режим; `{"mode":"auto"}` — авто |
+| GET/POST | `/api/boost` | 🔓 | разгон: `{"action":"start"}` или `{"action":"stop"}`; необязательные `power`, `stop_cube_c`, `stop_column_c` меняют настройки |
+| POST | `/api/work/finish` | 🔓 | конец работы: `{"confirm":true}` — стоп, запись журнала в новый файл `/lfs/logs/events_finish_<метка>.csv`, охлаждение и насос флегмы (по поплавку) на 3 минуты. Метка — местное время `ГГГГММДД-ЧЧММСС`, при ненастроенных часах `boot<секунды>s`; при совпадении метки добавляется `_2`. Старые журналы не удаляются. Ответ: `{"ok":true,"cool_s":180,"log_saved":true,"log_path":"/lfs/logs/events_finish_20261209-183012.csv","log_lines":N}` |
+| GET | `/api/logs/finish` | 🔓 | скачать последний журнал кнопки «Конец работы» (CSV, имя файла — в `Content-Disposition`) |
+| POST | `/api/safety` | 🔓 | сброс защёлки; `409` с `detail`, если процесс/нагрев/уровень/E-STOP не позволяют |
+| GET | `/api/safety` | 🔓 | `safety`, `estop`, `relay_enabled/closed/forced`, `loop_valid/aggregate/flags/latency` |
+| POST | `/api/estop` | 🔓 | программная фиксация E-STOP |
+| POST | `/api/dose` | 🔓 | `{"volume_ml":10,"rate_mlmin":60}` |
+| POST | `/api/control` | 🔓 | параметры регулирования и внешний регулятор (см. ниже) |
 
 `POST /api/control` / `POST /api/config`:
 
@@ -136,10 +127,10 @@ Rate limit: общий backstop 10 запросов/с, burst 20, плюс от�
 
 | Метод | Путь | Доступ | Описание |
 |---|---|---|---|
-| GET | `/api/events?limit=N` | 🔑 | журнал, N ≤ 200 |
-| GET | `/api/trust` | 🔑 | доверие к датчикам: trust/trend/status/last_good_us |
-| GET | `/api/session` | 🔑 | снимок последней сессии |
-| POST | `/api/session` | 🔑 | `{"action":"restore"}` или `{"action":"clear"}` |
+| GET | `/api/events?limit=N` | 🔓 | журнал, N ≤ 200 |
+| GET | `/api/trust` | 🔓 | доверие к датчикам: trust/trend/status/last_good_us |
+| GET | `/api/session` | 🔓 | снимок последней сессии |
+| POST | `/api/session` | 🔓 | `{"action":"restore"}` или `{"action":"clear"}` |
 
 `GET /api/events` возвращает массив:
 
@@ -153,22 +144,22 @@ Rate limit: общий backstop 10 запросов/с, burst 20, плюс от�
 
 | Метод | Путь | Доступ | Описание |
 |---|---|---|---|
-| GET | `/api/profiles` | 🔑 | массив имён |
-| GET | `/api/profiles?name=NAME` | 🔑 | JSON профиля |
-| POST | `/api/profiles` | 🔑 | создать/перезаписать (тело — JSON профиля) |
-| DELETE | `/api/profiles?name=NAME` | 🔑 | удалить |
-| GET | `/api/autotune` | 🔑 | `{running,done,kp,ki,kd}` |
-| POST | `/api/autotune` | 🔑 | `{"action":"start","target":80}` или `{"action":"stop"}` |
+| GET | `/api/profiles` | 🔓 | массив имён |
+| GET | `/api/profiles?name=NAME` | 🔓 | JSON профиля |
+| POST | `/api/profiles` | 🔓 | создать/перезаписать (тело — JSON профиля) |
+| DELETE | `/api/profiles?name=NAME` | 🔓 | удалить |
+| GET | `/api/autotune` | 🔓 | `{running,done,kp,ki,kd}` |
+| POST | `/api/autotune` | 🔓 | `{"action":"start","target":80}` или `{"action":"stop"}` |
 
 ## 6. OTA
 
 | Метод | Путь | Доступ | Описание |
 |---|---|---|---|
-| POST | `/api/ota` | 🔑 | тело — сырой `.bin`, потоковая запись в OTA-слот |
+| POST | `/api/ota` | 🔓 | тело — сырой `.bin`, потоковая запись в OTA-слот |
 | GET | `/api/ota` | 🔓 | статус и версия |
-| POST | `/api/ota/url` | 🔑 | `{"url":"https://..."}` — managed OTA |
-| POST | `/api/ota/secure` | 🔑 | `{"url":"https://..."}` — secure OTA |
-| POST | `/api/ota/confirm` | 🔑 | подтвердить текущий образ вручную |
+| POST | `/api/ota/url` | 🔓 | `{"url":"https://..."}` — managed OTA |
+| POST | `/api/ota/secure` | 🔓 | `{"url":"https://..."}` — secure OTA |
+| POST | `/api/ota/confirm` | 🔓 | подтвердить текущий образ вручную |
 
 Ограничения: слот 3 МиБ, при `estop`/`safety fault` — `409`.
 
@@ -176,36 +167,34 @@ Rate limit: общий backstop 10 запросов/с, burst 20, плюс от�
 
 | Метод | Путь | Доступ | Описание |
 |---|---|---|---|
-| POST | `/api/settings` | 🔑 | `{"key":"...","value":...}` |
+| POST | `/api/settings` | 🔓 | `{"key":"...","value":...}` |
 | GET | `/api/wifi/status` | 🔓 | состояние STA: `state`, `ssid`, `ip`, `connected` |
 | GET | `/api/wifi/scan` | 🔓 | результат асинхронного сканирования: `scanning`, `networks[]` |
-| POST | `/api/wifi/scan` | 🔑 | запустить фоновый скан 2.4 ГГц; во время `CONNECTING` откладывается до подключения, соединение не разрывается |
-| POST | `/api/wifi` | 🔑 | `{"ssid":"...","pass":"..."}` — применить сразу, без ребута |
-| POST | `/api/mqtt` | 🔑 | параметры MQTT: `uri`, `user`, `pass`, `token` (приватный топик команд) |
-| POST | `/api/telegram` | 🔑 | токен и chat_id |
-| POST | `/api/telegram/test` | 🔑 | тестовое уведомление |
-| POST | `/api/brewfather` | 🔑 | параметры интеграции |
-| POST | `/api/calendar` | 🔑 | параметры календаря |
-| GET/POST | `/api/remote` | 🔓/🔑 | статус / настройка |
-| GET/POST | `/api/i18n` | 🔑 | `{"lang":"ru"|"en"}` |
-| POST | `/api/script/run` | 🔑 | запуск Lua-скрипта |
-| POST | `/api/script/enable` | 🔑 | `{"enabled":true}` (нужен сервисный режим) |
-| POST | `/api/config/export` | 🔑 | `{"path":"/spiffs/cfg.json","secrets":false}`; `/lfs/www` запрещён (публичная статика) |
-| POST | `/api/config/import` | 🔑 | `{"path":"..."}` или `{"reset":true}` |
-| POST | `/api/config/generate-key` | 🔑/bootstrap | создать или rotate ключ |
-| POST | `/api/config/clear-key` | 🔑 | удалить ключ |
-| POST | `/api/backup/telegram` | 🔑 | отправить резервную копию |
+| POST | `/api/wifi/scan` | 🔓 | запустить фоновый скан 2.4 ГГц; во время `CONNECTING` откладывается до подключения, соединение не разрывается |
+| POST | `/api/wifi` | 🔓 | `{"ssid":"...","pass":"..."}` — применить сразу, без ребута |
+| POST | `/api/mqtt` | 🔓 | параметры MQTT: `uri`, `user`, `pass`, `token` (приватный топик команд) |
+| POST | `/api/telegram` | 🔓 | токен и chat_id |
+| POST | `/api/telegram/test` | 🔓 | тестовое уведомление |
+| POST | `/api/brewfather` | 🔓 | параметры интеграции |
+| POST | `/api/calendar` | 🔓 | параметры календаря |
+| GET/POST | `/api/remote` | 🔓/🔓 | статус / настройка |
+| GET/POST | `/api/i18n` | 🔓 | `{"lang":"ru"|"en"}` |
+| POST | `/api/script/run` | 🔓 | запуск Lua-скрипта |
+| POST | `/api/script/enable` | 🔓 | `{"enabled":true}` (нужен сервисный режим) |
+| POST | `/api/config/export` | 🔓 | `{"path":"/spiffs/cfg.json","secrets":false}`; `/lfs/www` запрещён (публичная статика) |
+| POST | `/api/config/import` | 🔓 | `{"path":"..."}` или `{"reset":true}` |
+| POST | `/api/backup/telegram` | 🔓 | отправить резервную копию |
 
-`POST /api/wifi` возвращает `{"status":"ok","applied":true,"reboot_required":false,"state":"connecting"}`. Креденшелы записываются в STA-конфигурацию IDF (`nvs.net80211`), provisioning/AP останавливается и выполняется переподключение без перезагрузки; если ответ уходит через setup AP, выключение AP откладывается на ~2 с. `GET /api/wifi/status`, `GET/POST /api/wifi/scan` и `POST /api/wifi` доступны с ключом либо без него, пока поднят setup AP (`Autopilot-Setup`: нет STA-креденшелов или fallback AP); вне этого состояния требуется `X-API-Key`. В setup AP также можно повторно вызвать `POST /api/config/generate-key`, если ключ потерян в браузере. Результат сканирования: до 12 сетей с `ssid`, `rssi`, `channel`, `auth`; повторный запуск во время сканирования даёт `409 scan_in_progress`. Скан фоновый: `home_chan_dwell_time=30`, окна 50…100 мс, без принудительного отключения STA; если STA ещё подключается, запрос ставится в очередь и выполняется после подключения (или fallback AP).
+`POST /api/wifi` возвращает `{"status":"ok","applied":true,"reboot_required":false,"state":"connecting"}`. Креденшелы записываются в STA-конфигурацию IDF (`nvs.net80211`), provisioning/AP останавливается и выполняется переподключение без перезагрузки; если ответ уходит через setup AP, выключение AP откладывается на ~2 с. Результат сканирования: до 12 сетей с `ssid`, `rssi`, `channel`, `auth`; повторный запуск во время сканирования даёт `409 scan_in_progress`. Скан фоновый: `home_chan_dwell_time=30`, окна 50…100 мс, без принудительного отключения STA; если STA ещё подключается, запрос ставится в очередь и выполняется после подключения (или fallback AP).
 
 ## 8. Диагностика приводов
 
 | Метод | Путь | Доступ | Описание |
 |---|---|---|---|
-| GET | `/api/diag/status` | 🔑 | сервисный режим, safety, estop |
-| GET | `/api/diag/watchdog` | 🔑 | задачи watchdog: возраст отметки, максимум, просрочки, critical |
-| POST | `/api/diag/service` | 🔑 | `{"enabled":true|false}` |
-| POST | `/api/diag/actuators` | 🔑🛠 | команда приводу |
+| GET | `/api/diag/status` | 🔓 | сервисный режим, safety, estop |
+| GET | `/api/diag/watchdog` | 🔓 | задачи watchdog: возраст отметки, максимум, просрочки, critical |
+| POST | `/api/diag/service` | 🔓 | `{"enabled":true|false}` |
+| POST | `/api/diag/actuators` | 🔓🛠 | команда приводу |
 
 `POST /api/diag/actuators`:
 
@@ -222,14 +211,10 @@ Rate limit: общий backstop 10 запросов/с, burst 20, плюс от�
 
 | Путь | Доступ | Описание |
 |---|---|---|
-| `/ws/telemetry` | 🔑 токен | телеметрия раз в секунду |
-| `/ws` | 🔑 токен | legacy-канал, тот же набор полей |
-| `GET /api/ws-token` | 🔑 | короткоживущий токен (60 с) для WebSocket |
+| `/ws/telemetry` | 🔓 | телеметрия раз в секунду |
+| `/ws` | 🔓 | legacy-канал, тот же набор полей |
 
-WebSocket-handshake требует `Sec-WebSocket-Protocol: autopilot,<token>`
-(или `Authorization: Bearer <token>`). Постоянный API-ключ в URL не
-передаётся. Без валидного токена handshake отклоняется до регистрации
-клиента; `/ws/telemetry` защищён так же, как `/ws`.
+WebSocket-handshake открыт без токена и ключа.
 
 Кадр `/ws/telemetry`:
 
@@ -271,15 +256,12 @@ WebSocket-handshake требует `Sec-WebSocket-Protocol: autopilot,<token>`
 ## 11. Примеры
 
 ```bash
-KEY=$(curl -s -X POST http://autopilot.local/api/config/generate-key \
-      | sed -E 's/.*"api_key":"([^"]+)".*/\1/')
+curl -s http://autopilot.local/api/health
 
-curl -s -H "X-API-Key: $KEY" http://autopilot.local/api/health
-
-curl -s -X POST -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
+curl -s -X POST -H "Content-Type: application/json" \
      -d '{"power":35}' http://autopilot.local/api/power
 
-curl -s -H "X-API-Key: $KEY" "http://autopilot.local/api/events?limit=20"
+curl -s "http://autopilot.local/api/events?limit=20"
 ```
 
 `POST /api/power` возвращает
@@ -333,13 +315,13 @@ Inline-кнопки: `run`, `stop`, `restart`, `status`, `log`, `estop_ack`.
 |---|---|---|---|
 | GET | `/api/selection/state` | 🔓 | этап, `t_fix`, `open_time`, `close_time`, `countdown`, клапан, спирт |
 | GET | `/api/selection/config` | 🔓 | полный конфиг отбора |
-| POST | `/api/selection/config` | 🔑 | частичное обновление параметров |
-| POST | `/api/selection/options` | 🔑 | устройство, переходы, режим отбора, датчик, `enabled` |
-| POST | `/api/selection/param` | 🔑 | `{"name":...,"value":...}` — inline-редактор |
-| POST | `/api/selection/algo` | 🔑 | `{"algo":0|1|2}` — классический/тренд/адаптивный |
-| POST | `/api/selection/next`, `/api/selection/next_stage` | 🔑 | принудительный следующий этап |
+| POST | `/api/selection/config` | 🔓 | частичное обновление параметров |
+| POST | `/api/selection/options` | 🔓 | устройство, переходы, режим отбора, датчик, `enabled` |
+| POST | `/api/selection/param` | 🔓 | `{"name":...,"value":...}` — inline-редактор |
+| POST | `/api/selection/algo` | 🔓 | `{"algo":0|1|2}` — классический/тренд/адаптивный |
+| POST | `/api/selection/next`, `/api/selection/next_stage` | 🔓 | принудительный следующий этап |
 | GET | `/api/alcohol` | 🔓 | начальная заливка и остаток спирта |
-| POST | `/api/alcohol` | 🔑 | `{"volume_ml":20000,"abv_percent":40}` |
+| POST | `/api/alcohol` | 🔓 | `{"volume_ml":20000,"abv_percent":40}` |
 
 `GET /api/selection/state`:
 
@@ -435,11 +417,11 @@ Inline-кнопки: `run`, `stop`, `restart`, `status`, `log`, `estop_ack`.
 | Метод | Путь | Доступ | Описание |
 |---|---|---|---|
 | GET | `/api/session/state` | 🔓 | состояние, `running`, `visible`, `paused` |
-| POST | `/api/session/minimize` | 🔑 | пользователь ушёл с главного экрана |
-| POST | `/api/session/restore` | 🔑 | пользователь вернулся |
-| POST | `/api/session/stop` | 🔑 | остановка, тело `{"confirm":true}` |
+| POST | `/api/session/minimize` | 🔓 | пользователь ушёл с главного экрана |
+| POST | `/api/session/restore` | 🔓 | пользователь вернулся |
+| POST | `/api/session/stop` | 🔓 | остановка, тело `{"confirm":true}` |
 | GET | `/api/param` | 🔓 | реестр параметров с текущими значениями |
-| POST | `/api/param` | 🔑 | `{"name":"open_time","value":1.5}` |
+| POST | `/api/param` | 🔓 | `{"name":"open_time","value":1.5}` |
 
 `GET /api/session/state`:
 
@@ -597,7 +579,7 @@ UART подключается только через оптронную раз�
 
 ### `GET /api/hmi/access`
 
-Выдаёт аутентифицированному клиенту (`X-API-Key` как у остальных `/api/*`) адрес и ключ сервиса HMI, чтобы PWA обращалась к HMI напрямую — bulk-байты по-прежнему не идут через контроллер. Ответ: `{"base_url":"http://...","api_key":"...","auth_required":true,"storage_owner":"hmi_tf","note":"..."}`; ключ опускается, если на HMI он не задан. Ответ с `Cache-Control: no-store`, клиент обязан держать ключ только в памяти и не писать его в localStorage. Если endpoint не настроен — `409 Conflict` с `code=hmi_data_service_not_configured`.
+Выдаёт адрес и ключ сервиса HMI (без ключа контроллера), чтобы PWA обращалась к HMI напрямую — bulk-байты по-прежнему не идут через контроллер. Ответ: `{"base_url":"http://...","api_key":"...","auth_required":true,"storage_owner":"hmi_tf","note":"..."}`; ключ опускается, если на HMI он не задан. Ответ с `Cache-Control: no-store`, клиент обязан держать ключ только в памяти и не писать его в localStorage. Если endpoint не настроен — `409 Conflict` с `code=hmi_data_service_not_configured`.
 
 CORS: HMI data service отвечает на `OPTIONS /api/hmi-storage/*` с `Allow-Headers: Authorization, X-API-Key, Content-Type`, `Allow-Methods: GET, POST, PUT, DELETE, OPTIONS` и `Expose-Headers` для `X-HMI-*`; без этого браузер не пропускает прямые запросы PWA.
 
@@ -631,13 +613,13 @@ HMI data service (`http://<hmi>/api/hmi-storage`) отдаёт capability-фла
 | Метод | Путь | Доступ | Описание |
 |---|---|---|---|
 | GET | `/api/verify/state` | 🔓 | этап, политика, прогоны, модули |
-| POST | `/api/verify/shadow` | 🔑 | `{"policy":0..3}` |
-| POST | `/api/verify/stage` | 🔑 | `{"stage":0..6}` |
-| POST | `/api/verify/action` | 🔑 | `run`, `step`, `cancel` (clean только автоматически) |
-| POST | `/api/verify/module` | 🔑 | `{"module":"...","verified":true\|false}` — поле обязательно |
-| POST | `/api/verify/replay` | 🔑 | `{"run_id":N}` |
-| POST | `/api/verify/freeze` | 🔑 | сохранить текущие коэффициенты adaptive PID |
-| POST | `/api/verify/fuzz` | 🔑 | TP/FP/FN детектора аномалий |
+| POST | `/api/verify/shadow` | 🔓 | `{"policy":0..3}` |
+| POST | `/api/verify/stage` | 🔓 | `{"stage":0..6}` |
+| POST | `/api/verify/action` | 🔓 | `run`, `step`, `cancel` (clean только автоматически) |
+| POST | `/api/verify/module` | 🔓 | `{"module":"...","verified":true\|false}` — поле обязательно |
+| POST | `/api/verify/replay` | 🔓 | `{"run_id":N}` |
+| POST | `/api/verify/freeze` | 🔓 | сохранить текущие коэффициенты adaptive PID |
+| POST | `/api/verify/fuzz` | 🔓 | TP/FP/FN детектора аномалий |
 
 Таблицы `verify_runs` и `verify_trace` (целевой формат) хранятся в `autopilot.db`; после миграции владелец БД — HMI TF. **Текущее состояние:** SD контроллера отключена, поэтому verify DB на контроллере недоступна; read-only экспорт выполняется через HMI data service (`GET /api/hmi-storage/db/export?table=verify_runs|verify_trace`). Historic controller-local `/sdcard/autopilot.db` больше не является источником истины.
 Запись — через очередь и задачу на ядре 0; replay сравнивает пересчитанный

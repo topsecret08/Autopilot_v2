@@ -19,7 +19,6 @@ import kotlinx.coroutines.launch
 
 data class Settings(
     val host: String = DEFAULT_HOST,
-    val apiKey: String = "",
     val forceDemo: Boolean = false,
     /** Роль пользователя в приложении: по ней скрываются пункты меню, как на дисплее. */
     val role: Int = ROLE_OPERATOR,
@@ -50,7 +49,6 @@ class SettingsStore(context: Context) {
 
     fun load(): Settings = Settings(
         host = prefs.getString(KEY_HOST, Settings.DEFAULT_HOST) ?: Settings.DEFAULT_HOST,
-        apiKey = prefs.getString(KEY_API_KEY, "") ?: "",
         forceDemo = prefs.getBoolean(KEY_FORCE_DEMO, false),
         role = prefs.getInt(KEY_ROLE, Settings.ROLE_OPERATOR),
     )
@@ -58,7 +56,6 @@ class SettingsStore(context: Context) {
     fun save(settings: Settings) {
         prefs.edit()
             .putString(KEY_HOST, settings.host)
-            .putString(KEY_API_KEY, settings.apiKey)
             .putBoolean(KEY_FORCE_DEMO, settings.forceDemo)
             .putInt(KEY_ROLE, settings.role)
             .apply()
@@ -66,7 +63,6 @@ class SettingsStore(context: Context) {
 
     private companion object {
         const val KEY_HOST = "host"
-        const val KEY_API_KEY = "api_key"
         const val KEY_FORCE_DEMO = "force_demo"
         const val KEY_ROLE = "role"
     }
@@ -75,7 +71,7 @@ class SettingsStore(context: Context) {
 class AutopilotViewModel(
     private val store: SettingsStore,
     private val demo: DemoController = DemoController(),
-    private val live: (Settings) -> ControllerApi = { HttpControllerApi(it.host, it.apiKey) },
+    private val live: (Settings) -> ControllerApi = { HttpControllerApi(it.host) },
 ) : ViewModel() {
 
     private val _ui = MutableStateFlow(UiState(settings = store.load()))

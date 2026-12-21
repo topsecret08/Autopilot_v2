@@ -302,7 +302,7 @@ static bool uri_safe(const char *uri) {
 
 static bool uri_private(const char *uri) {
     // Служебные файлы littlefs не отдаём через статический обработчик:
-    // только через API с ключом. Особенно key.pem и backup.json.
+    // только через API. Особенно key.pem и backup.json.
     return strncmp(uri, "/profiles", 9) == 0 ||
            strncmp(uri, "/scripts", 8) == 0 ||
            strcmp(uri, "/backup.json") == 0 ||
@@ -337,7 +337,7 @@ static esp_err_t h_static(httpd_req_t *r) {
 
     // Отдаём только содержимое /lfs/www. Файлы в корне /lfs (профили,
     // скрипты, резервные копии, сертификаты) не должны быть доступны
-    // статикой: для них есть API с X-API-Key.
+    // статикой: для них есть API.
     // Проверяем тип уже открытого файла: между stat и fopen файл могли подменить.
     FILE *f = fopen(path, "r");
     struct stat st;
@@ -533,7 +533,7 @@ static void register_cert(httpd_handle_t srv) {
 }
 
 static void register_api(httpd_handle_t srv) {
-    // Все обработчики /api/* проверяют X-API-Key и rate limit внутри себя;
+    // Все обработчики /api/* проходят rate limit;
     // actuator_test_register() дополнительно требует сервисный режим.
     web_api_register(srv);
     web_push_register(srv);

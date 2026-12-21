@@ -28,9 +28,13 @@ def load() -> dict:
         raw = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
         if isinstance(raw, dict):
             if isinstance(raw.get("devices"), list):
-                data["devices"] = raw["devices"]
+                data["devices"] = [
+                    {k: v for k, v in item.items() if k != "api_key"}
+                    for item in raw["devices"] if isinstance(item, dict)
+                ]
             if isinstance(raw.get("last"), dict):
-                data["last"] = raw["last"]
+                data["last"] = {k: v for k, v in raw["last"].items()
+                                if k != "api_key"}
             for key in ("build", "ui"):
                 if isinstance(raw.get(key), dict):
                     data[key] = raw[key]
@@ -103,17 +107,13 @@ def remember_ui(**kwargs) -> dict:
     return ui
 
 
-def remember(host: str, api_key: str = "") -> dict:
+def remember(host: str) -> dict:
     data = load()
     devices = [item for item in data["devices"]
                if isinstance(item, dict) and item.get("host") != host]
     entry = {"host": host}
-    if api_key:
-        entry["api_key"] = api_key
     devices.insert(0, entry)
     data["devices"] = devices[:12]
     data["last"] = {"host": host}
-    if api_key:
-        data["last"]["api_key"] = api_key
     save(data)
     return data

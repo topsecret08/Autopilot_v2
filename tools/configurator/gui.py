@@ -134,7 +134,6 @@ class App(tk.Tk):
         last = data.get("last", {})
         build_cfg = store.load_build()
         self.host_var = tk.StringVar(value=last.get("host", "autopilot.local"))
-        self.key_var = tk.StringVar(value=last.get("api_key", ""))
         self.card_dir_var = tk.StringVar(value=ui_cfg["card_dir"])
         self.status_var = tk.StringVar(value=t("Не подключено"))
         self.repo_url_var = tk.StringVar(value=build_cfg["repo_url"])
@@ -177,7 +176,7 @@ class App(tk.Tk):
         self._tool_frames: dict[str, tk.Frame] = {}
         self.current_page = "quick"
 
-        self.client = DeviceClient(self.host_var.get(), self.key_var.get())
+        self.client = DeviceClient(self.host_var.get())
         self._pages: dict[str, tk.Frame] = {}
         self._nav_buttons: dict[str, tk.Button] = {}
         self._web_panels: dict[str, embed.WebPanel] = {}
@@ -220,7 +219,7 @@ class App(tk.Tk):
 
     def _client(self) -> DeviceClient:
         self.client = DeviceClient(
-            self.host_var.get().strip(), self.key_var.get().strip(),
+            self.host_var.get().strip(),
             verify_tls=self.verify_tls.get())
         return self.client
 
@@ -327,24 +326,18 @@ class App(tk.Tk):
         inner.pack(fill="x", padx=16, pady=12)
 
         tk.Label(inner, text=t("Адрес устройства"), bg=CARD, fg=MUTED, font=_font(9)).grid(row=0, column=0, sticky="w")
-        tk.Label(inner, text=t("API-ключ"), bg=CARD, fg=MUTED, font=_font(9)).grid(row=0, column=1, sticky="w", padx=(12, 0))
-
         host_entry = tk.Entry(inner, textvariable=self.host_var, bg=CONTROL_BG, fg=TEXT,
                               insertbackground=TEXT, relief="flat", highlightthickness=1,
                               highlightbackground=BORDER, highlightcolor=ACCENT, font=_font(10))
         host_entry.grid(row=1, column=0, sticky="we", pady=(4, 0), ipady=6)
-        key_entry = tk.Entry(inner, textvariable=self.key_var, show="•", bg=CONTROL_BG, fg=TEXT,
-                             insertbackground=TEXT, relief="flat", highlightthickness=1,
-                             highlightbackground=BORDER, highlightcolor=ACCENT, font=_font(10))
-        key_entry.grid(row=1, column=1, sticky="we", padx=(12, 0), pady=(4, 0), ipady=6)
 
         actions = tk.Frame(inner, bg=CARD)
-        actions.grid(row=1, column=2, padx=(12, 0), pady=(4, 0), sticky="e")
+        actions.grid(row=1, column=1, padx=(12, 0), pady=(4, 0), sticky="e")
         self._btn(actions, t("Найти"), self.discover, icon="wifi").pack(side="left", padx=(0, 6))
         self._btn(actions, t("Подключить"), self.refresh_device, accent=True, icon="play").pack(side="left")
 
         opts = tk.Frame(inner, bg=CARD)
-        opts.grid(row=2, column=0, columnspan=3, sticky="w", pady=(8, 0))
+        opts.grid(row=2, column=0, columnspan=2, sticky="w", pady=(8, 0))
         tk.Checkbutton(opts, text=t("Проверять TLS"), variable=self.verify_tls,
                        bg=CARD, fg=MUTED, selectcolor=CONTROL_BG, activebackground=CARD,
                        activeforeground=TEXT, highlightthickness=0, font=_font(9)).pack(side="left")
@@ -770,12 +763,10 @@ class App(tk.Tk):
 
     def _build_setup_page(self, parent) -> None:
         page = self._scroll_page(parent)
-        _, api_body = self._card(page, "Устройство и API", "API-ключ нужен для защищённых операций. Генерация/очистка выполняется на устройстве.")
+        _, api_body = self._card(page, "Устройство", "Параметры и состояние устройства.")
         api_row = tk.Frame(api_body, bg=CARD)
         api_row.pack(fill="x")
-        self._btn(api_row, "Сгенерировать API-ключ", self.generate_api_key, accent=True).pack(side="left")
-        self._btn(api_row, "Очистить API-ключ", self.clear_api_key).pack(side="left", padx=8)
-        self._btn(api_row, "Загрузить конфиг", self.load_setup).pack(side="left")
+        self._btn(api_row, "Загрузить конфиг", self.load_setup, accent=True).pack(side="left")
 
         _, wifi_body = self._card(page, "Wi-Fi", "Сохраняет SSID/пароль в NVS устройства. Для применения обычно требуется перезагрузка.")
         self.wifi_ssid = self._var("wifi_ssid")
@@ -1303,7 +1294,7 @@ class App(tk.Tk):
                 return
             self.host_var.set(devices[0]["host"])
             self.status_var.set(t("Найдено: {count}", count=len(devices)))
-            store.remember(devices[0]["host"], self.key_var.get())
+            store.remember(devices[0]["host"])
         self._async(work, done)
 
     @staticmethod
@@ -1384,7 +1375,7 @@ class App(tk.Tk):
             self.device_info.insert("1.0", json.dumps(raw, ensure_ascii=False, indent=1))
             self.status_dot.configure(fg=SUCCESS)
             self.status_var.set(t("Подключено: {host}", host=self.host_var.get().strip()))
-            store.remember(self.host_var.get(), self.key_var.get())
+            store.remember(self.host_var.get())
             self._schedule_device()
         self._async(work, done, silent=silent)
 
@@ -1435,14 +1426,10 @@ class App(tk.Tk):
                 return
             port, info = found
             self.port_var.set(usb.guess_flash_port(ports, port.device))
-            key = str(info.get("api_key", ""))
-            if key:
-                self.key_var.set(key)
-                store.remember(self.host_var.get().strip() or "autopilot.local", key)
+            store.remember(self.host_var.get().strip() or "autopilot.local")
             state = t("запущен") if info.get("running") else t("остановлен")
-            self.qlog(t("Найдено на {port}: версия {version}, процесс {state}, API-ключ {key}.",
-                        port=port.device, version=info.get('version', '?'), state=state,
-                        key=t("получен") if key else t("не получен")))
+            self.qlog(t("Найдено на {port}: версия {version}, процесс {state}.",
+                        port=port.device, version=info.get('version', '?'), state=state))
         self._async(work, done)
 
     def download_release(self) -> None:
@@ -1481,9 +1468,6 @@ class App(tk.Tk):
             cdc_device = found[0].device if found else ""
             if info is not None:
                 usb.check_idle(info)
-                key = str(info.get("api_key", ""))
-                if key:
-                    self.after(0, lambda: self.key_var.set(key))
             else:
                 try:
                     state = self._client().state()
@@ -1578,10 +1562,6 @@ class App(tk.Tk):
         found = usb.find_device(ports)
         info = found[1] if found else None
         usb.check_idle(info)
-        if info is not None:
-            key = str(info.get("api_key", ""))
-            if key:
-                self.after(0, lambda: self.key_var.set(key))
         return info
 
     def clone_source(self) -> None:
@@ -1853,27 +1833,6 @@ class App(tk.Tk):
             return self._client().save_control(body)
         def done(result):
             self.status_var.set(t("Параметры сохранены: {result}", result=result))
-        self._async(work, done)
-
-    def generate_api_key(self) -> None:
-        def work():
-            return self._client().generate_api_key()
-        def done(result):
-            key = result.get("api_key", "")
-            if key:
-                self.key_var.set(key)
-                store.remember(self.host_var.get().strip() or "autopilot.local", key)
-            self.status_var.set(t("API-ключ сгенерирован"))
-        self._async(work, done)
-
-    def clear_api_key(self) -> None:
-        if not messagebox.askyesno("Autopilot", t("Очистить API-ключ на устройстве?")):
-            return
-        def work():
-            return self._client().clear_api_key()
-        def done(_result):
-            self.key_var.set("")
-            self.status_var.set(t("API-ключ очищен"))
         self._async(work, done)
 
     def save_wifi(self) -> None:
@@ -2215,7 +2174,7 @@ class App(tk.Tk):
         for c in range(4):
             grid.grid_columnconfigure(c, weight=1)
 
-        _, ctrl = self._card(page, "Управление", "Команды отправляются через REST API с X-API-Key.")
+        _, ctrl = self._card(page, "Управление", "Команды отправляются через REST API.")
         controls = tk.Frame(ctrl, bg=CARD)
         controls.pack(fill="x")
         self._btn(controls, "Старт", lambda: self._monitor_action("start"), accent=True, icon="play").pack(side="left")
@@ -2327,16 +2286,12 @@ def run(argv: list[str] | None = None) -> int:
     import argparse
     parser = argparse.ArgumentParser(description="Autopilot — Configurator")
     parser.add_argument("--host", default="", help="адрес устройства")
-    parser.add_argument("--api-key", default="", help="значение X-API-Key")
     parser.add_argument("--lang", default="", choices=("", "ru", "en"),
                         help="язык интерфейса")
     args = parser.parse_args(argv)
     if args.lang:
         store.remember_ui(lang=args.lang)
     app = App()
-    if args.api_key:
-        app.key_var.set(args.api_key)
-        store.remember(args.host or app.host_var.get(), args.api_key)
     if args.host:
         app.host_var.set(args.host)
         app.refresh_device()

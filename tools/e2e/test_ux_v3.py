@@ -4,7 +4,7 @@ from __future__ import annotations
 
 
 def test_readiness_ready_state(make_page, base_url):
-    page = make_page(api_key="E2E-KEY-123")
+    page = make_page()
     page.goto(base_url + "/?page=dashboard")
 
     page.wait_for_selector("#v3-readiness .v3-ready")
@@ -16,7 +16,6 @@ def test_readiness_ready_state(make_page, base_url):
 def test_readiness_lists_blockers(make_page, base_url):
     page = make_page(
         {"estop": 1, "safety": 0, "running": 0},
-        api_key="E2E-KEY-123",
     )
     page.goto(base_url + "/?page=dashboard")
 
@@ -29,7 +28,7 @@ def test_readiness_lists_blockers(make_page, base_url):
 
 
 def test_dashboard_hint_tracks_stage(make_page, base_url):
-    page = make_page({"stage": 4}, api_key="E2E-KEY-123")
+    page = make_page({"stage": 4})
     page.goto(base_url + "/?page=dashboard")
 
     page.wait_for_function(
@@ -38,7 +37,7 @@ def test_dashboard_hint_tracks_stage(make_page, base_url):
 
 
 def test_qr_label_opens_and_renders(make_page, base_url):
-    page = make_page(api_key="E2E-KEY-123")
+    page = make_page()
     page.goto(base_url + "/?page=dashboard")
     page.wait_for_selector('[data-v3-label="current"]')
 
@@ -54,7 +53,7 @@ def test_qr_label_opens_and_renders(make_page, base_url):
 
 
 def test_health_check_all_lists_results(make_page, base_url):
-    page = make_page(api_key="E2E-KEY-123")
+    page = make_page()
     page.goto(base_url + "/?page=health")
     page.wait_for_selector('[data-v3-action="checkall"]')
 
@@ -64,7 +63,7 @@ def test_health_check_all_lists_results(make_page, base_url):
 
 
 def test_health_shows_safety_thresholds(make_page, base_url):
-    page = make_page(api_key="E2E-KEY-123")
+    page = make_page()
     page.goto(base_url + "/?page=health")
     page.wait_for_selector("#v3-readiness")
 
@@ -76,7 +75,7 @@ def test_health_shows_safety_thresholds(make_page, base_url):
 
 
 def test_health_compares_runs(make_page, base_url):
-    page = make_page(api_key="E2E-KEY-123")
+    page = make_page()
     page.goto(base_url + "/?page=health")
     page.wait_for_selector("#v3-run-a")
 
@@ -91,7 +90,7 @@ def test_health_compares_runs(make_page, base_url):
 
 
 def test_scale_wizard_posts_real_commands(make_page, base_url, api_requests):
-    page = make_page(api_key="E2E-KEY-123")
+    page = make_page()
     page.goto(base_url + "/?page=health")
     page.wait_for_selector('[data-v3-scale="tare"]')
 
@@ -105,11 +104,11 @@ def test_scale_wizard_posts_real_commands(make_page, base_url, api_requests):
     calls = [r for r in api_requests
              if r["path"] == "/api/calib/scale/start" and r["method"] == "POST"]
     assert calls
-    assert calls[-1]["headers"].get("x-api-key") == "E2E-KEY-123"
+    assert "x-api-key" not in calls[-1]["headers"]
 
 
 def test_widget_renders_live_state(make_page, base_url):
-    page = make_page(api_key="E2E-KEY-123")
+    page = make_page()
     page.set_viewport_size({"width": 360, "height": 640})
     page.goto(base_url + "/widget.html")
 

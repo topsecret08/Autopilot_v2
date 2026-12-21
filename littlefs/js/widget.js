@@ -2,7 +2,6 @@
 (function () {
   'use strict';
 
-  var KEY = 'autopilot.apiKey';
   var STAGE = [
     'Ожидание', 'Нагрев', 'Стабилизация', 'Головы', 'Тело',
     'Хвосты', 'Охлаждение', 'Готово', 'Проверка', 'Прогрев',
@@ -18,10 +17,6 @@
   var busy = false;
 
   function byId(id) { return document.getElementById(id); }
-
-  function apiKey() {
-    try { return localStorage.getItem(KEY) || ''; } catch (_) { return ''; }
-  }
 
   function num(value) {
     return Number.isFinite(Number(value)) ? Number(value) : null;
@@ -85,21 +80,8 @@
   async function load() {
     if (busy) return;
     busy = true;
-    var key = apiKey();
-    if (!key) {
-      offline('Нет API-ключа. Откройте основной интерфейс → Система → API-ключ.');
-      busy = false;
-      return;
-    }
     try {
-      var response = await fetch('/api/state', {
-        cache: 'no-store',
-        headers: { 'X-API-Key': key }
-      });
-      if (response.status === 401) {
-        offline('Плата отклонила ключ. Проверьте его в основном интерфейсе.');
-        return;
-      }
+      var response = await fetch('/api/state', { cache: 'no-store' });
       if (!response.ok) throw new Error(String(response.status));
       render(await response.json());
     } catch (_) {

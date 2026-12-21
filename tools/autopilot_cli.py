@@ -7,7 +7,7 @@ mDNS (A-запрос `autopilot.local`) и обычный DNS. GUI — опци�
 Примеры:
     python tools/autopilot_cli.py discover
     python tools/autopilot_cli.py --host autopilot.local health
-    python tools/autopilot_cli.py --host 192.168.1.50 --key KEY power 40
+    python tools/autopilot_cli.py --host 192.168.1.50 power 40
     python tools/autopilot_cli.py gui
 """
 
@@ -36,24 +36,22 @@ MDNS_NAME = "autopilot.local"
 # Конфигурация
 # ---------------------------------------------------------------------------
 def load_config() -> dict:
-    cfg = {"host": DEFAULT_HOST, "api_key": ""}
+    cfg = {"host": DEFAULT_HOST}
     if CONFIG_PATH.exists():
         try:
             data = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
-            if isinstance(data, dict):
-                cfg.update({k: v for k, v in data.items() if isinstance(v, str)})
+            if isinstance(data, dict) and isinstance(data.get("host"), str):
+                cfg["host"] = data["host"]
         except (OSError, ValueError):
             pass
     if os.environ.get("AUTOPILOT_HOST"):
         cfg["host"] = os.environ["AUTOPILOT_HOST"]
-    if os.environ.get("AUTOPILOT_API_KEY"):
-        cfg["api_key"] = os.environ["AUTOPILOT_API_KEY"]
     return cfg
 
 
-def save_config(host: str, api_key: str) -> None:
+def save_config(host: str) -> None:
     CONFIG_PATH.write_text(
-        json.dumps({"host": host, "api_key": api_key}, ensure_ascii=False, indent=2),
+        json.dumps({"host": host}, ensure_ascii=False, indent=2),
         encoding="utf-8",
     )
 
@@ -69,7 +67,7 @@ def base_url(host: str) -> str:
 
 
 def api_request(host: str, path: str, method: str = "GET",
-                body: dict | None = None, key: str = "",
+                body: dict | None = None,
                 timeout: float = 5.0) -> tuple[int, object]:
     url = base_url(host) + path
     data = None
@@ -77,9 +75,6 @@ def api_request(host: str, path: str, method: str = "GET",
     if body is not None:
         data = json.dumps(body).encode("utf-8")
         headers["Content-Type"] = "application/json"
-    if key:
-        headers["X-API-Key"] = key
-
     req = urllib.request.Request(url, data=data, method=method, headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -227,17 +222,16 @@ def cmd_health(args, cfg) -> int:
 
 
 def cmd_state(args, cfg) -> int:
-    status, body = api_request(cfg["host"], "/api/state", key=cfg["api_key"])
+    status, body = api_request(cfg["host"], "/api/state")
     print_json(body)
     return 0 if status == 200 else 1
 
 
 def cmd_safety(args, cfg) -> int:
     if args.reset:
-        status, body = api_request(cfg["host"], "/api/safety", "POST", {},
-                                   key=cfg["api_key"])
+        status, body = api_request(cfg["host"], "/api/safety", "POST", {})
     else:
-        status, body = api_request(cfg["host"], "/api/safety", key=cfg["api_key"])
+        status, body = api_request(cfg["host"], "/api/safety")
     print_json(body)
     return 0 if status == 200 else 1
 
@@ -252,8 +246,7 @@ def cmd_power(args, cfg) -> int:
             print("power: ожидается 0..100 или auto", file=sys.stderr)
             return 2
         body = {"power": max(0.0, min(100.0, pct))}
-    status, resp = api_request(cfg["host"], "/api/power", "POST", body,
-                               key=cfg["api_key"])
+    status, resp = api_request(cfg["host"], "/api/power", "POST", body)
     print_json(resp)
     return 0 if status == 200 else 1
 
@@ -265,18 +258,17 @@ def cmd_process(args, cfg) -> int:
     else:
         path = "/api/stop"
         body = {}
-    status, resp = api_request(cfg["host"], path, "POST", body, key=cfg["api_key"])
+    status, resp = api_request(cfg["host"], path, "POST", body)
     print_json(resp)
     return 0 if status == 200 else 1
 
 
 def cmd_config(args, cfg) -> int:
-    if args.set_host or args.set_key:
-        save_config(args.set_host or cfg["host"], args.set_key or cfg["api_key"])
+    if args.set_host:
+        save_config(args.set_host)
     shown = load_config()
-    # Печатаем только известные поля: в файле могли остаться лишние секреты.
-    print_json({"host": str(shown.get("host", "")),
-                "api_key": "***" if shown.get("api_key") else ""})
+    # Печатаем только известное поле: в файле могли остаться лишние секреты.
+    print_json({"host": str(shown.get("host", ""))})
     return 0
 
 
@@ -297,7 +289,6 @@ def run_gui() -> int:
     root.geometry("560x420")
 
     host_var = tk.StringVar(value=cfg["host"])
-    key_var = tk.StringVar(value=cfg["api_key"])
     status_var = tk.StringVar(value="Не подключено")
 
     frame = ttk.Frame(root, padding=12)
@@ -305,9 +296,6 @@ def run_gui() -> int:
 
     ttk.Label(frame, text="Устройство").grid(row=0, column=0, sticky="w")
     ttk.Entry(frame, textvariable=host_var, width=32).grid(row=0, column=1, sticky="we")
-    ttk.Label(frame, text="API-ключ").grid(row=1, column=0, sticky="w")
-    ttk.Entry(frame, textvariable=key_var, width=32, show="•").grid(row=1, column=1, sticky="we")
-
     log = tk.Text(frame, height=12, wrap="word")
     log.grid(row=4, column=0, columnspan=3, sticky="nsew", pady=(10, 0))
     frame.rowconfigure(4, weight=1)
@@ -321,8 +309,7 @@ def run_gui() -> int:
     def call(path, method="GET", body=None):
         def worker():
             status_var.set("Запрос…")
-            status, value = api_request(host_var.get(), path, method, body,
-                                        key=key_var.get())
+            status, value = api_request(host_var.get(), path, method, body)
             root.after(0, lambda: (show(value), status_var.set(f"HTTP {status}")))
         threading.Thread(target=worker, daemon=True).start()
 
@@ -359,7 +346,6 @@ def run_gui() -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Autopilot CLI")
     parser.add_argument("--host", help="IP или autopilot.local")
-    parser.add_argument("--key", help="X-API-Key")
     sub = parser.add_subparsers(dest="command")
 
     p = sub.add_parser("discover", help="поиск устройства в сети")
@@ -384,9 +370,8 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("stop", help="остановка процесса").set_defaults(
         func=cmd_process, action="stop", mode="")
 
-    p = sub.add_parser("config", help="показать/сохранить host и ключ")
+    p = sub.add_parser("config", help="показать/сохранить host")
     p.add_argument("--set-host")
-    p.add_argument("--set-key")
     p.set_defaults(func=cmd_config)
 
     sub.add_parser("gui", help="окно конфигуратора").set_defaults(func=None)
@@ -405,8 +390,6 @@ def main(argv: list[str] | None = None) -> int:
     cfg = load_config()
     if getattr(args, "host", None):
         cfg["host"] = args.host
-    if getattr(args, "key", None):
-        cfg["api_key"] = args.key
     return int(args.func(args, cfg))
 
 

@@ -8,7 +8,7 @@
 | Файл | Назначение |
 |---|---|
 | `actuator_test.c`, `actuator_test.h` | Тесты. |
-| `api_auth.c`, `api_auth.h` | Авторизация API. |
+| `api_auth.c`, `api_auth.h` | Проверка секрета Telegram webhook. |
 | `auth_logic.h` | Constant-time сравнение двух строк. NULL считается несовпадением: во |
 | `brewfather.c`, `brewfather.h` | BrewFather требует HTTP Basic: user_id:api_key |
 | `calendar.c`, `calendar.h` | Исходный код C. |

@@ -30,13 +30,13 @@
 пишется в `verify_trace` с частотой не более 1 Гц на канал.
 
 ```bash
-curl -X POST -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
+curl -X POST -H "Content-Type: application/json" \
   -d '{"policy":2}' http://autopilot.local/api/verify/shadow
 
 # ручной запуск / один шаг / отмена
-curl -X POST -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
+curl -X POST -H "Content-Type: application/json" \
   -d '{"action":"run"}'  http://autopilot.local/api/verify/action
-curl -X POST -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
+curl -X POST -H "Content-Type: application/json" \
   -d '{"action":"step"}' http://autopilot.local/api/verify/action
 ```
 
@@ -55,10 +55,10 @@ simple_relay → pid_manual → pid_autotune → heads_detector
 `ESP_ERR_INVALID_STATE`.
 
 ```bash
-curl -H "X-API-Key: $KEY" http://autopilot.local/api/verify/state
+curl http://autopilot.local/api/verify/state
 
 # переход на следующий этап
-curl -X POST -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
+curl -X POST -H "Content-Type: application/json" \
   -d '{"stage":1}' http://autopilot.local/api/verify/stage
 ```
 
@@ -78,7 +78,7 @@ curl -X POST -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
 
 ```bash
 # отметить модуль проверенным
-curl -X POST -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
+curl -X POST -H "Content-Type: application/json" \
   -d '{"module":"heads_detector","verified":true}' \
   http://autopilot.local/api/verify/module
 ```
@@ -111,7 +111,7 @@ CREATE TABLE verify_trace(
 Replay:
 
 ```bash
-curl -X POST -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
+curl -X POST -H "Content-Type: application/json" \
   -d '{"run_id":12}' http://autopilot.local/api/verify/replay
 # {"ok":1,"run_id":12,"rows":340,"max_err":0.000000}
 ```
@@ -145,7 +145,7 @@ esp_err_t ok = pid_compute_metrics(sp, y, n, dt, step_c, &m);
 выбросы, обрыв `-127 °C` и дрейф, затем считает TP/FP/FN детектора.
 
 ```bash
-curl -X POST -H "X-API-Key: $KEY" http://autopilot.local/api/verify/fuzz
+curl -X POST http://autopilot.local/api/verify/fuzz
 # {"ok":1,"tp":4,"fp":0,"fn":1,"injected":5}
 ```
 

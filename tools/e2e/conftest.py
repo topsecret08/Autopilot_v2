@@ -184,14 +184,9 @@ def make_page(browser, base_url, api_requests):
 
     contexts = []
 
-    def factory(state_overrides=None, api_key=None, storage_status=None,
-                wifi_state="connected", protect_api=False):
-        """Создаёт страницу.
-
-        `protect_api=True` имитирует закрытые маршруты вне setup AP: запрос
-        без совпадающего `X-API-Key` получает 401. Setup-маршруты Wi-Fi
-        остаются открытыми, как в прошивке (`ROUTE_POLICY_SETUP_LOCAL`).
-        """
+    def factory(state_overrides=None, storage_status=None,
+                wifi_state="connected"):
+        """Создаёт страницу."""
         state = dict(DEFAULT_STATE)
         if state_overrides:
             state.update(state_overrides)
@@ -199,17 +194,7 @@ def make_page(browser, base_url, api_requests):
         if storage_status:
             storage.update(storage_status)
 
-        setup_routes = {
-            "/api/wifi/status",
-            "/api/wifi/scan",
-            "/api/wifi",
-        }
-
         context = browser.new_context(service_workers="block")
-        if api_key:
-            context.add_init_script(
-                "localStorage.setItem('autopilot.apiKey', %s);" % json.dumps(api_key)
-            )
         page = context.new_page()
 
         def handle(route, request):
@@ -224,24 +209,9 @@ def make_page(browser, base_url, api_requests):
                 }
             )
 
-            if (protect_api and path not in setup_routes
-                    and path not in ("/api/health", "/api/ws-token")
-                    and request.headers.get("x-api-key") != api_key):
-                route.fulfill(
-                    status=401,
-                    content_type="application/json",
-                    body=json.dumps({
-                        "error": "unauthorized",
-                        "hint": "send X-API-Key",
-                    }),
-                )
-                return
-
             payload = {}
             if path == "/api/state":
                 payload = state
-            elif path == "/api/ws-token":
-                payload = {"token": "e2e-token"}
             elif path == "/api/health":
                 payload = {
                     "level": "ok",

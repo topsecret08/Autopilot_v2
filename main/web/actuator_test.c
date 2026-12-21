@@ -1,5 +1,4 @@
 #include "actuator_test.h"
-#include "api_auth.h"
 #include "rate_limit.h"
 
 #include "control/ctrl_dose.h"
@@ -46,7 +45,6 @@ static const char *json_str(const cJSON *root, const char *key) {
 }
 
 static esp_err_t h_diag_actuators(httpd_req_t *req) {
-    if (api_check_auth(req) != ESP_OK) return api_reject_unauthorized(req);
     if (!control_config_service_enabled()) {
         httpd_resp_send_err(req, HTTPD_403_FORBIDDEN,
                             "{\"error\":\"service mode disabled\"}");
@@ -152,7 +150,6 @@ static esp_err_t h_diag_actuators(httpd_req_t *req) {
 }
 
 static esp_err_t h_diag_actuator_status(httpd_req_t *req) {
-    if (api_check_auth(req) != ESP_OK) return api_reject_unauthorized(req);
 
     char json[256];
     snprintf(json, sizeof(json),
@@ -168,7 +165,6 @@ static esp_err_t h_diag_actuator_status(httpd_req_t *req) {
 }
 
 static esp_err_t h_diag_service(httpd_req_t *req) {
-    if (api_check_auth(req) != ESP_OK) return api_reject_unauthorized(req);
 
     char buf[96];
     int n = httpd_req_recv(req, buf, sizeof(buf) - 1);
@@ -199,7 +195,6 @@ static esp_err_t h_diag_service(httpd_req_t *req) {
 }
 
 static esp_err_t h_diag_safety(httpd_req_t *req) {
-    if (api_check_auth(req) != ESP_OK) return api_reject_unauthorized(req);
 
     float t0 = hal_1wire_count() > 0 ? hal_1wire_read(0) : -127.0f;
     float t1 = hal_1wire_count() > 1 ? hal_1wire_read(1) : -127.0f;

@@ -1,9 +1,8 @@
 // Прямой канал PWA ↔ сервис данных HMI.
 //
 // Контроллер не пересылает bulk-байты: GET /api/hmi/access отдаёт адрес и
-// ключ сервиса HMI аутентифицированному клиенту, а этот модуль ходит в
-// /api/hmi-storage уже напрямую. Ключ живёт только в памяти вкладки —
-// ничего не пишем в localStorage.
+// ключ сервиса HMI, а этот модуль ходит в /api/hmi-storage уже напрямую.
+// Ключ живёт только в памяти вкладки — ничего не пишем в localStorage.
 
 export const HMI_ACCESS_PATH = '/api/hmi/access';
 export const HMI_CHUNK_MAX = 16 * 1024;
@@ -37,9 +36,8 @@ async function readErrorCode(response) {
 }
 
 /** Адрес и ключ сервиса HMI для текущей вкладки. */
-export async function fetchHmiAccess({ apiKey = '', fetchImpl = fetch } = {}) {
+export async function fetchHmiAccess({ fetchImpl = fetch } = {}) {
   const headers = { Accept: 'application/json' };
-  if (apiKey) headers['X-API-Key'] = apiKey;
   let response;
   try {
     response = await fetchImpl(HMI_ACCESS_PATH, { headers, cache: 'no-store' });
@@ -50,7 +48,7 @@ export async function fetchHmiAccess({ apiKey = '', fetchImpl = fetch } = {}) {
     const code = (await readErrorCode(response)) || '';
     if (code) throw new HmiError(code, code, response.status);
     if (response.status === 401 || response.status === 403) {
-      throw new HmiError('unauthorized', 'Нужен API-ключ контроллера', response.status);
+      throw new HmiError('unauthorized', 'Нет доступа к HMI', response.status);
     }
     throw new HmiError('hmi_access_failed', 'Не удалось получить доступ к HMI', response.status);
   }

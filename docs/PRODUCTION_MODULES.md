@@ -73,8 +73,6 @@ nvs_flash_init
 
 - **Что делает:** читает `schema_ver`, переименовывает ключи v1→v2, готовит
   v2→v3, защищает от downgrade (схема новее прошивки → отказ записи).
-  Фиксированный API-ключ **не** подставляет: пока ключ не сгенерирован,
-  REST API закрыт.
 - **Зависимости:** `nvs_flash`, `core/control_config`, `core/events`.
 - **Проверка:** журнал `NVS schema migrated vN → v3`; `GET /api/config`
   показывает `schema_ver`.
@@ -83,11 +81,10 @@ nvs_flash_init
 
 - **Что делает:** сериализует NVS-настройки в JSON во встроенную flash
   (`/spiffs`, LittleFS) и импортирует обратно по белому списку с валидацией;
-  секреты (`api_key`, `skill_token`) выгружаются только при `"secrets":true`.
+  секреты (`skill_token`, настройки Telegram и т.п.) выгружаются только при `"secrets":true`.
   Пути локальной SD контроллера отклоняются: владелец контента — HMI TF.
 - **Зависимости:** `nvs_flash`, `cJSON`, `core/control_config`, VFS.
-- **Проверка:** `POST /api/config/export`, `POST /api/config/import`
-  (оба требуют `X-API-Key`).
+- **Проверка:** `POST /api/config/export`, `POST /api/config/import`.
 
 ### `web/ws_telemetry.{h,c}` — WebSocket-телеметрия
 
@@ -124,7 +121,7 @@ nvs_flash_init
   CSV в доступное локальное хранилище (локальная SD контроллера отключена;
   журналы и архивы — на HMI TF), JSON-выгрузка с экранированием.
 - **Зависимости:** `esp_timer`, FreeRTOS, `core/storage`.
-- **Проверка:** `GET /api/events?limit=N` (нужен `X-API-Key`);
+- **Проверка:** `GET /api/events?limit=N`;
   unit-тесты `test_event_log.c`.
 
 ### `core/health.{h,c}` — health-check
@@ -133,7 +130,7 @@ nvs_flash_init
   состояние локального хранилища и БД контроллера, watchdog; используется
   OTA-окном для подтверждения/отката. Владелец контента и логов — HMI TF.
 - **Зависимости:** `esp_heap_caps`, `esp_wifi`, `core/watchdog`, `db/db_manager`.
-- **Проверка:** `GET /api/health` **без ключа** (для мониторинга).
+- **Проверка:** `GET /api/health` (для мониторинга).
 
 ### `core/estop.{h,c}` — аппаратный E-STOP
 
@@ -163,12 +160,11 @@ nvs_flash_init
 - **Проверка:** `/api/dose`, `/api/diag/actuators`; unit-тесты
   `test_pump_doser.c` (значения по умолчанию и отказы).
 
-### `web/api_auth.{h,c}` — защита REST
+### `web/api_auth.{h,c}` — webhook-секреты
 
-- **Что делает:** проверяет `X-API-Key` за постоянное время; ключ хранится
-  в NVS `autopilot/api_key`; при отсутствии ключа API закрыт (401).
-- **Исключения:** `/alice` (`X-Skill-Token`) и Telegram-webhook (секрет).
-- **Проверка:** любой POST без заголовка → `401 {"error":"unauthorized"}`.
+- **Что делает:** проверяет секрет Telegram webhook в заголовке.
+- **Исключение:** `/alice` проверяется своим `X-Skill-Token` в `web_alice.c`.
+- **Проверка:** запрос без корректного секрета отклоняется.
 
 ### `hal/temp_filter.{h,c}` — фильтрация и тренд
 
@@ -181,7 +177,7 @@ nvs_flash_init
 ### `core/control_config.{h,c}` — настройки в NVS
 
 - **Что делает:** режим PID/BANG-BANG, устройство отбора (клапан/насос),
-  гистерезис, расходы, `steps_per_ml`, сервисный режим, API-ключ.
+  гистерезис, расходы, `steps_per_ml`, сервисный режим.
 - **Зависимости:** `nvs_flash`, FreeRTOS-мьютекс.
 - **Проверка:** `GET /api/config`, `POST /api/config`, `POST /api/control`.
 

@@ -5,8 +5,7 @@ Vom Auspacken bis zum ersten Start. Details stehen in
 [PWA_INSTALL.md](PWA_INSTALL.md).
 
 > Maßgeblich ist die russische Fassung. Bei Abweichungen gilt der russische Text.
-> Die Beschriftungen der Oberfläche sind standardmäßig russisch («Старт», «Стоп»,
-> «Система → API-ключ»); die deutschen Begriffe hier sind Übersetzungen.
+> Die Beschriftungen der Oberfläche sind standardmäßig russisch («Старт», «Стоп»); die deutschen Begriffe hier sind Übersetzungen.
 
 > **iOS: Es gibt keine native App und keine ist geplant.** Ein Port nach iOS ist
 > ausgeschlossen. Auf iPhone/iPad nutzen Sie die PWA in Safari (siehe

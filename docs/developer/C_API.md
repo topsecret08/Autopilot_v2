@@ -1,7 +1,7 @@
 # C API
 
 Сгенерировано `tools/gen_api_docs.py` из комментариев в заголовках.
-Всего функций: 197.
+Всего функций: 183.
 
 Не редактируйте вручную: измените комментарий в `.h` и перегенерируйте.
 
@@ -395,36 +395,6 @@ regulator_type_t control_config_get_regulator(void);
 ```
 
 --- Внешний регулятор мощности -------------------------------------
-
-```c
-bool control_config_api_has_key(void);
-```
-
---- API key ---------------------------------------------------------
-
-```c
-bool control_config_api_check(const char *key);
-```
-
-Возвращает true, если ключ совпадает (сравнение за постоянное время).
-
-```c
-esp_err_t control_config_api_generate(char *out, size_t out_len);
-```
-
-Новый ключ (32 hex из esp_random) и сохранение в NVS.
-
-```c
-esp_err_t control_config_api_clear(void);
-```
-
-Пустой ключ: API закрыт полностью (любой запрос → 401).
-
-```c
-bool control_config_api_bootstrap_used(void);
-```
-
-true после первой генерации ключа: повторный анонимный bootstrap запрещён.
 
 ```c
 bool control_config_service_enabled(void);
@@ -1317,75 +1287,11 @@ esp_err_t verify_fuzz_anomaly(verify_fuzz_result_t *out);
 ## `main/web/api_auth.h`
 
 ```c
-esp_err_t api_check_auth(httpd_req_t *req);
-```
-
-Проверка X-API-Key.
-
-ESP_OK             — ключ совпадает с сохранённым в NVS.
-ESP_ERR_INVALID_STATE — ключ ещё не задан (API закрыт).
-ESP_FAIL           — заголовка нет или ключ неверный.
-
-Заголовок ищем через esp_http_server; сравнение — за постоянное время
-(см. control_config_api_check()).
-
-```c
-esp_err_t api_check_read_auth(httpd_req_t *req);
-```
-
-Проверка для GET-чтения: X-API-Key обязателен всегда. Bootstrap-доступ
-до issuance ключа закрыт; политика маршрутов описана в route_policy.h.
-
-```c
-esp_err_t api_check_setup_auth(httpd_req_t *req);
-```
-
-Проверка для маршрутов настройки: без ключа разрешено только пока поднят
-setup AP (`Autopilot-Setup`: нет сохранённых STA-креденшелов или fallback
-после неудачного подключения). Вне этого состояния req получает обычную
-проверку X-API-Key.
-
-```c
-esp_err_t api_auth_ws_token_issue(char *out, size_t out_len);
-```
-
-Короткоживущий токен для WebSocket: браузер не может передать
-X-API-Key в handshake, поэтому PWA получает токен по защищённому REST
-и передаёт его в Sec-WebSocket-Protocol (не постоянный ключ в URL).
-
-```c
-bool api_auth_ws_handshake_ok(httpd_req_t *req);
-```
-
-Проверка WebSocket-handshake: нужен короткоживущий токен в Sec-WebSocket-Protocol
-("autopilot,<token>") или Authorization: Bearer <token>.
-
-```c
-esp_err_t api_reject_unauthorized(httpd_req_t *req);
-```
-
-Отправить 401 и вернуть ESP_FAIL — удобный однострочник для обработчиков.
-
-```c
 bool api_check_telegram_secret(httpd_req_t *req);
 ```
 
-Webhook-исключения: Telegram и Яндекс.Алиса присылают запросы сами и
-не могут знать X-API-Key. Для них проверяется секрет в URL/заголовке
-(Telegram, X-Telegram-Bot-Api-Secret-Token) или строгий парсинг тела
-(Алиса — только чтение состояния и старые команды, нагрев не трогают).
-
-```c
-void api_auth_get_key(char *out, size_t out_len);
-```
-
-Полный API-ключ (для QR-кода и настроек).
-
-```c
-void api_auth_show_qr(void);
-```
-
-QR-код с настройкой клиента: "API:<url>|<key>".
+Webhook-исключение: Telegram присылает запросы сам, поэтому для него
+проверяется секрет в заголовке X-Telegram-Bot-Api-Secret-Token.
 
 ## `main/web/https_server.h`
 
@@ -1418,14 +1324,6 @@ void mqtt_set_config(const char *uri, const char *user, const char *pass, const 
 ```
 
 Сохраняет настройки в NVS и перезапускает клиент (uri == NULL — не менять).
-
-## `main/web/route_policy.h`
-
-```c
-esp_err_t route_policy_check(httpd_req_t *req, const route_policy_entry_t *entry);
-```
-
-Проверка политики до вызова handler'а. Неизвестный маршрут отклоняется.
 
 ## `main/web/telegram_bot.h`
 

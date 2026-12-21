@@ -1,6 +1,5 @@
 #include "web_push.h"
 
-#include "api_auth.h"
 #include "rate_limit.h"
 #include "config.h"
 #include "esp_http_client.h"
@@ -585,7 +584,6 @@ void web_push_send(const char *title, const char *body, bool critical) {
 
 /* HTTP handlers */
 static esp_err_t h_vapid(httpd_req_t *req) {
-    if (api_check_read_auth(req) != ESP_OK) return api_reject_unauthorized(req);
     char resp[256];
     snprintf(resp, sizeof(resp), "{\"publicKey\":\"%s\"}", s_pub_b64);
     httpd_resp_set_type(req, "application/json");
@@ -594,7 +592,6 @@ static esp_err_t h_vapid(httpd_req_t *req) {
 }
 
 static esp_err_t h_subscribe(httpd_req_t *req) {
-    if (api_check_auth(req) != ESP_OK) return api_reject_unauthorized(req);
     char buf[1024];
     int n = httpd_req_recv(req, buf, sizeof(buf)-1);
     if (n <= 0) { httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "bad body"); return ESP_FAIL; }
@@ -620,7 +617,6 @@ static esp_err_t h_subscribe(httpd_req_t *req) {
 }
 
 static esp_err_t h_unsubscribe(httpd_req_t *req) {
-    if (api_check_auth(req) != ESP_OK) return api_reject_unauthorized(req);
     char buf[512];
     int n = httpd_req_recv(req, buf, sizeof(buf)-1);
     if (n <= 0) { httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "bad body"); return ESP_FAIL; }
@@ -639,7 +635,6 @@ static esp_err_t h_unsubscribe(httpd_req_t *req) {
 }
 
 static esp_err_t h_test(httpd_req_t *req) {
-    if (api_check_auth(req) != ESP_OK) return api_reject_unauthorized(req);
     web_push_send("Autopilot", "Тестовое уведомление", false);
     httpd_resp_set_type(req, "application/json");
     httpd_resp_sendstr(req, "{\"ok\":true}");

@@ -417,7 +417,7 @@ function renderActuators() {
 
 function renderParams() {
   const list = Array.isArray(paramData?.params) ? paramData.params : [];
-  if (!list.length) return '<div class="ds-note">Параметры недоступны: нет связи или ключа.</div>';
+  if (!list.length) return '<div class="ds-note">Параметры недоступны: нет связи.</div>';
 
   const rows = list.map((p) => {
     const decimals = Number.isFinite(Number(p.decimals)) ? Number(p.decimals) : 1;

@@ -26,7 +26,6 @@ _EN: dict[str, str] = {
     "Не подключено": "Not connected",
     "IDF: не проверено": "IDF: not checked",
     "Файл не выбран": "No file selected",
-    "API-ключ": "API key",
     "Найти": "Find",
     "Подключить": "Connect",
     "Проверять TLS": "Verify TLS",
@@ -78,13 +77,6 @@ _EN: dict[str, str] = {
     "Safety: {safety}, E-STOP: {estop}": "Safety: {safety}, E-STOP: {estop}",
     "Причина: {reason}": "Reason: {reason}",
     "не указана": "not specified",
-    # --- первичная настройка ---
-    "Устройство и API": "Device and API",
-    "API-ключ нужен для защищённых операций. Генерация/очистка выполняется на устройстве.":
-        "The API key is needed for protected operations. Generation and "
-        "clearing run on the device.",
-    "Сгенерировать API-ключ": "Generate API key",
-    "Очистить API-ключ": "Clear API key",
     "Загрузить конфиг": "Load config",
     "Сохраняет SSID/пароль в NVS устройства. Для применения обычно требуется перезагрузка.":
         "Saves SSID and password to device NVS. A reboot is usually needed.",
@@ -217,8 +209,8 @@ _EN: dict[str, str] = {
     "Мощность, %": "Power, %",
     "Поток, мл/мин": "Flow, ml/min",
     "Крепость, %": "ABV, %",
-    "Команды отправляются через REST API с X-API-Key.":
-        "Commands go through the REST API with X-API-Key.",
+    "Команды отправляются через REST API.":
+        "Commands go through the REST API.",
     "Установить": "Set",
     "Сырые данные /api/state": "Raw data /api/state",
     "Для диагностики и проверки полей.":
@@ -237,12 +229,10 @@ _EN: dict[str, str] = {
         "choose the port manually and press «Update from latest release». "
         "Auto detection needs firmware V1.0.1+ with the AUTOPILOT? USB "
         "command.",
-    "Найдено на {port}: версия {version}, процесс {state}, API-ключ {key}.":
-        "Found on {port}: version {version}, process {state}, API key {key}.",
+    "Найдено на {port}: версия {version}, процесс {state}.":
+        "Found on {port}: version {version}, process {state}.",
     "запущен": "running",
     "остановлен": "stopped",
-    "получен": "received",
-    "не получен": "not received",
     "Скачан {tag} в папку: {folder}": "Downloaded {tag} to folder: {folder}",
     "Папка с прошивкой (bootloader.bin, partition-table.bin, ...)":
         "Firmware folder (bootloader.bin, partition-table.bin, ...)",
@@ -312,9 +302,6 @@ _EN: dict[str, str] = {
     "Сохранено: {result}": "Saved: {result}",
     "Конфигурация загружена": "Configuration loaded",
     "Параметры сохранены: {result}": "Parameters saved: {result}",
-    "API-ключ сгенерирован": "API key generated",
-    "Очистить API-ключ на устройстве?": "Clear the API key on the device?",
-    "API-ключ очищен": "API key cleared",
     "SSID обязателен": "SSID is required",
     "Wi-Fi сохранён (может потребоваться перезагрузка)":
         "Wi-Fi saved (a reboot may be needed)",

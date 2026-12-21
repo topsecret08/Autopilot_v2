@@ -50,7 +50,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -1003,7 +1002,6 @@ private fun EventsSection(vm: AutopilotViewModel) {
 @Composable
 private fun SettingsCard(settings: Settings, onSave: (Settings) -> Unit) {
     var host by remember(settings) { mutableStateOf(settings.host) }
-    var apiKey by remember(settings) { mutableStateOf(settings.apiKey) }
     var forceDemo by remember(settings) { mutableStateOf(settings.forceDemo) }
 
     HmiCard {
@@ -1013,14 +1011,6 @@ private fun SettingsCard(settings: Settings, onSave: (Settings) -> Unit) {
             onValueChange = { host = it },
             label = { Text("Адрес контроллера") },
             singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedTextField(
-            value = apiKey,
-            onValueChange = { apiKey = it },
-            label = { Text("API-ключ") },
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
             modifier = Modifier.fillMaxWidth(),
         )
         Row(
@@ -1036,7 +1026,6 @@ private fun SettingsCard(settings: Settings, onSave: (Settings) -> Unit) {
                 onSave(
                     settings.copy(
                         host = host.trim().ifBlank { Settings.DEFAULT_HOST },
-                        apiKey = apiKey.trim(),
                         forceDemo = forceDemo,
                     ),
                 )

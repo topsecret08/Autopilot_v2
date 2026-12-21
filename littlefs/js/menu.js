@@ -40,7 +40,7 @@ export const MENU = {
     icon: 'gear',
     tasks: [
       { id: 'ota', label: 'Обновление', sub: 'Прошивка и откат', page: 'ota', icon: 'download' },
-      { id: 'api', label: 'API-ключ', sub: 'Доступ к устройству', page: 'api', icon: 'key' },
+      { id: 'api', label: 'Приложение', sub: 'Установка и версия', page: 'api', icon: 'key' },
       { id: 'lang', label: 'Язык', sub: 'Интерфейс', page: 'lang', icon: 'globe' },
       { id: 'about', label: 'О устройстве', sub: 'Версия и лицензии', page: 'about', icon: 'info' },
     ],

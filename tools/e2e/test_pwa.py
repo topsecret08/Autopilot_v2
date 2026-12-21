@@ -30,8 +30,8 @@ def test_alarm_banner_and_status(make_page, base_url):
     assert "E-STOP" in banner.inner_text()
 
 
-def test_api_key_is_sent(make_page, base_url, api_requests):
-    page = make_page(api_key="E2E-KEY-123")
+def test_api_requests_have_no_key_header(make_page, base_url, api_requests):
+    page = make_page()
     page.goto(base_url + "/?page=dashboard")
 
     page.wait_for_function(
@@ -39,11 +39,11 @@ def test_api_key_is_sent(make_page, base_url, api_requests):
     )
     state_calls = [r for r in api_requests if r["path"] == "/api/state"]
     assert state_calls, "PWA не запросила /api/state"
-    assert state_calls[0]["headers"].get("x-api-key") == "E2E-KEY-123"
+    assert all("x-api-key" not in r["headers"] for r in api_requests)
 
 
 def test_start_posts_to_device(make_page, base_url, api_requests):
-    page = make_page({"running": 0}, api_key="E2E-KEY-123")
+    page = make_page({"running": 0})
     page.goto(base_url + "/?page=dashboard")
     page.wait_for_selector('#start-btn')
 
@@ -62,7 +62,7 @@ def test_start_posts_to_device(make_page, base_url, api_requests):
 
 
 def test_start_can_be_cancelled(make_page, base_url, api_requests):
-    page = make_page({"running": 0}, api_key="E2E-KEY-123")
+    page = make_page({"running": 0})
     page.goto(base_url + "/?page=dashboard")
     page.wait_for_selector('#start-btn')
 
@@ -78,8 +78,7 @@ def test_start_can_be_cancelled(make_page, base_url, api_requests):
 
 
 def test_overflow_banner_and_reset(make_page, base_url, api_requests):
-    page = make_page({"overflow_latched": 1, "running": 0},
-                     api_key="E2E-KEY-123")
+    page = make_page({"overflow_latched": 1, "running": 0})
     page.goto(base_url + "/?page=dashboard")
 
     banner = page.locator("#overflow-banner")
@@ -100,7 +99,7 @@ def test_overflow_banner_and_reset(make_page, base_url, api_requests):
 
 
 def test_observer_mode_blocks_commands(make_page, base_url, api_requests):
-    page = make_page({"running": 0}, api_key="E2E-KEY-123")
+    page = make_page({"running": 0})
     page.add_init_script(
         "localStorage.setItem('autopilot.ux.observer', 'true');"
     )
@@ -136,7 +135,7 @@ def test_mode_tiles_are_always_visible_and_highlight_active(make_page, base_url)
 
 
 def test_start_scrolls_to_visible_mode_picker(make_page, base_url):
-    page = make_page({"running": 0}, api_key="E2E-KEY-123")
+    page = make_page({"running": 0})
     page.goto(base_url + "/?page=dashboard")
     page.wait_for_selector('#start-btn')
 
@@ -147,17 +146,14 @@ def test_start_scrolls_to_visible_mode_picker(make_page, base_url):
     )
 
 
-def test_setup_ap_scan_without_api_key_does_not_prompt(make_page, base_url,
-                                                      api_requests):
-    page = make_page(wifi_state="fallback-ap", protect_api=True)
+def test_setup_ap_banner_and_scan_without_key(make_page, base_url,
+                                              api_requests):
+    page = make_page(wifi_state="fallback-ap")
     page.goto(base_url + "/?page=dashboard")
     page.wait_for_selector("#setup-banner", state="visible")
 
     assert "режиме настройки" in page.locator("#setup-banner").inner_text()
     assert not page.locator("#api-key-modal.open").count()
-    # Защищённые фоновые опросы не должны запускаться без ключа.
-    assert not [r for r in api_requests if r["path"] == "/api/state"]
-    assert not [r for r in api_requests if r["path"] == "/api/hardware"]
 
     page.goto(base_url + "/?page=network")
     page.wait_for_selector("#wifi-scan")
@@ -198,7 +194,7 @@ def test_hardware_page_lists_roles(make_page, base_url):
 
 
 def test_network_scan_and_manual_connect(make_page, base_url, api_requests):
-    page = make_page(api_key="E2E-KEY-123")
+    page = make_page()
     page.goto(base_url + "/?page=network")
     page.wait_for_selector("#wifi-scan")
     assert "Old-Net" in page.locator("#wifi-status").inner_text()
@@ -222,7 +218,7 @@ def test_network_scan_and_manual_connect(make_page, base_url, api_requests):
     }
     assert any(r["path"] == "/api/wifi/scan" and r["method"] == "POST"
                for r in api_requests)
-    assert posts[-1]["headers"].get("x-api-key") == "E2E-KEY-123"
+    assert "x-api-key" not in posts[-1]["headers"]
 
 
 def test_health_shows_hmi_storage_capability(make_page, base_url, api_requests):
@@ -387,7 +383,7 @@ def test_generated_design_tokens_are_served(base_url, context):
 
 
 def test_dashboard_gear_opens_mode_settings(make_page, base_url, api_requests):
-    page = make_page(api_key="E2E-KEY-123")
+    page = make_page()
     page.goto(base_url + "/?page=dashboard")
     page.wait_for_selector('#mode-picker [data-settings="mode"]')
 
@@ -437,7 +433,7 @@ def test_dashboard_gear_opens_mode_settings(make_page, base_url, api_requests):
 
 
 def test_dashboard_gear_saves_sensor_roles(make_page, base_url, api_requests):
-    page = make_page(api_key="E2E-KEY-123")
+    page = make_page()
     page.goto(base_url + "/?page=dashboard")
     page.wait_for_selector('#mode-picker [data-settings="mode"]')
 

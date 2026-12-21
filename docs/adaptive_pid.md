@@ -98,12 +98,12 @@ RLS и пересчёт выполняются в задаче `ad_pid_model` н
 
 ```bash
 # разрешить модуль после проверки
-curl -X POST -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
+curl -X POST -H "Content-Type: application/json" \
   -d '{"module":"adaptive_pid","verified":true}' \
   http://autopilot.local/api/verify/module
 
 # зафиксировать текущие коэффициенты
-curl -X POST -H "X-API-Key: $KEY" http://autopilot.local/api/verify/freeze
+curl -X POST http://autopilot.local/api/verify/freeze
 ```
 
 ## Ограничения

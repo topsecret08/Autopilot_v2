@@ -10,11 +10,9 @@ import java.net.URL
 
 /**
  * Клиент HTTP API контроллера Autopilot (см. docs/developer/API_ROUTES.md).
- * Ключ передаётся в заголовке X-API-Key.
  */
 class HttpControllerApi(
     host: String,
-    private val apiKey: String,
 ) : ControllerApi {
 
     private val base: String = normalize(host)
@@ -85,7 +83,6 @@ class HttpControllerApi(
                 connection.connectTimeout = CONNECT_TIMEOUT_MS
                 connection.readTimeout = READ_TIMEOUT_MS
                 connection.setRequestProperty("Accept", "application/json")
-                if (apiKey.isNotBlank()) connection.setRequestProperty("X-API-Key", apiKey)
                 if (body != null) {
                     connection.doOutput = true
                     connection.setRequestProperty("Content-Type", "application/json")
@@ -105,7 +102,7 @@ class HttpControllerApi(
                     }
                     throw ControllerException(
                         when (code) {
-                            401 -> "неверный API-ключ"
+                            401 -> "ошибка доступа"
                             403 -> "недостаточно прав (роль)"
                             409 -> "контроллер не готов: ${errorText(text)}"
                             else -> "HTTP $code: ${errorText(text)}"

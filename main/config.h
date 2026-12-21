@@ -169,8 +169,6 @@
 // Жёсткий лимит памяти Lua VM (байт). Скрипт не может выесть всю PSRAM.
 #define LUA_MEM_LIMIT_BYTES   (256 * 1024)
 #define LUA_HOOK_MIN_PERIOD_MS 200
-// Lua по умолчанию только через сервисный ключ: включается POST /api/script/enable
-#define LUA_ENABLE_REQUIRES_API_KEY 1
 
 // ------------------------------------------------------------
 // Health-check (core/health.c, GET /api/health)
