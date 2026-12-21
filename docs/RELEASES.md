@@ -2,10 +2,11 @@
 
 В репозитории публикуется текущий релиз; старые релизы остаются в архиве
 GitHub. `VERSION.json` — единственный источник версий: контроллер, панель HMI
-и протокол CAN HMI выпускаются одной версией, поэтому текущий тег — `v2.3.6`.
+и протокол CAN HMI выпускаются одной версией, поэтому текущий тег — `v2.3.7`.
 
 | Тег | Артефакты релиза | Версия в прошивке |
 |---|---|---|
+| `v2.3.7` | `autopilot-v2.3.7.zip`, `Autopilot-v2.3.7.apk`, `Autopilot-v2.3.7.exe`, `hmi_panel.bin`, `licenses-app.zip`, `build-info.json`, `sbom.spdx.json`, `SHA256SUMS*.txt` | V2.3.7 (HMI 2.3.7, протокол 2.3.7) |
 | `v2.3.6` | `autopilot-v2.3.6.zip`, `Autopilot-v2.3.6.apk`, `Autopilot-v2.3.6.exe`, `hmi_panel.bin`, `licenses-app.zip`, `build-info.json`, `sbom.spdx.json`, `SHA256SUMS*.txt` | V2.3.6 (HMI 2.3.6, протокол 2.3.6) |
 | `v2.3.5` | `autopilot-v2.3.5.zip`, `Autopilot-v2.3.5.apk`, `Autopilot-v2.3.5.exe`, `hmi_panel.bin`, `licenses-app.zip`, `build-info.json`, `sbom.spdx.json`, `SHA256SUMS*.txt` | V2.3.5 (HMI 2.3.5, протокол 2.3.5) |
 | `v2.3.4` | `autopilot-v2.3.4.zip`, `Autopilot-v2.3.4.apk`, `Autopilot-v2.3.4.exe`, `hmi_panel.bin`, `licenses-app.zip`, `build-info.json`, `sbom.spdx.json`, `SHA256SUMS*.txt` | V2.3.4 (HMI 2.3.4, протокол 2.3.4) |
@@ -18,6 +19,20 @@ GitHub. `VERSION.json` — единственный источник верси�
 `Autopilot-<тег>.exe` (`app.yml`), `Autopilot-<тег>.apk` (`android.yml`).
 В релиз также входит образ панели `hmi_panel.bin`: `release.yml` собирает
 `firmware_hmi_project` и кладёт его в zip и отдельным файлом.
+
+## Что нового в V2.3.7
+
+- Удалён API-ключ: веб-интерфейс, REST API, PWA, Android, конфигуратор и CLI
+  работают в локальной сети без `X-API-Key`; HMI data service тоже без ключа.
+- Защита API и HMI: проверка Host/Origin/Content-Type и CORS allowlist;
+  setup AP панели `Autopilot-HMI-Setup` — WPA2 со случайным паролем на экране
+  и таймаутом 10 минут; `write_enabled` меняется только с клиента AP.
+- Безопасность HMI-канала: OTA по CAN отключён (обновление контроллера из
+  панели только по Wi‑Fi); рецепты не запускают процесс без подтверждения
+  START; уставки, PID и профили не меняются во время работы.
+- Сброс Wi‑Fi из веб-интерфейса (`POST /api/wifi/forget`) возвращает плату
+  в режим `Autopilot-setup`.
+- Конструктор экранов: имя схемы «проект_режим» до 31 символа, как читает панель.
 
 ## Что нового в V2.3.6
 

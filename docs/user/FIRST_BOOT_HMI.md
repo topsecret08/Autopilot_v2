@@ -6,7 +6,7 @@
 ## 0. До включения
 
 - [ ] Прошивка HMI собрана: `cd firmware_hmi_project && idf.py build` (LVGL 8.4, ESP-IDF 5.3.x).
-- [ ] Прошивка контроллера собрана из того же `main` (CAN HMI 2.3.6: AWH2/RESULT, тест выходов с маркером 0xA7).
+- [ ] Прошивка контроллера собрана из того же `main` (CAN HMI 2.3.7: AWH2/RESULT, тест выходов с маркером 0xA7).
 - [ ] В `sdkconfig.defaults`: ESP32-S3 N16R8, PSRAM, RGB 800×480, LVGL.
 - [ ] Кириллические `cyr_12…cyr_32` есть в `main/ui/fonts/`.
 - [ ] CAN подключён: HMI `GPIO19 TX / GPIO20 RX` (onboard TJA1051) ↔ контроллер `GPIO17 TX / GPIO18 RX` (TJA1051).
