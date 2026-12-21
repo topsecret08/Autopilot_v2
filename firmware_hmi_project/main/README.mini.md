@@ -10,7 +10,7 @@
 | `CMakeLists.txt` | Файл сборки CMake. |
 | `design_tokens.h` | Generated from design/tokens.json by tools/gen_design_tokens.py. |
 | `hmi_can.c`, `hmi_can.h` | Исходный код C. |
-| `hmi_data_service.c`, `hmi_data_service.h` | Bulk writes stay off until explicitly enabled and an API key is configured. |
+| `hmi_data_service.c`, `hmi_data_service.h` | Bulk writes stay off until explicitly enabled; data endpoints are open on the local network. |
 | `hmi_data_store.c`, `hmi_data_store.h` | Исходный код C. |
 | `hmi_proto.h` | Заголовочный файл C/C++. |
 | `hmi_storage.c`, `hmi_storage.h` | Хранилище. |

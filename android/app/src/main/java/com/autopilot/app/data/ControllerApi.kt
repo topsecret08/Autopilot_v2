@@ -49,7 +49,6 @@ data class StorageCapabilities(
     val status: String,
     val reason: String,
     val baseUrl: String,
-    val authRequired: Boolean,
     val hmiCanControl: Boolean,
 )
 

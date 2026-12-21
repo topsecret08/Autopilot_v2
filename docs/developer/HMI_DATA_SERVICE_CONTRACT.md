@@ -4,9 +4,9 @@
 
 Состояние реализации:
 - Мост discovery на контроллере реализован: `/api/storage/status` и настраиваемый `hmi_data_service_base_url`.
-- На HMI реализованы endpoint'ы: `GET /api/hmi-storage/status`, `GET /api/hmi-storage/manifest`, `GET /api/hmi-storage/file?domain=&path=&offset=&len=`, `GET /api/hmi-storage/logs`, `GET /api/hmi-storage/db/export`, `POST /api/hmi-storage/db/backup` и `GET /api/hmi-storage/db/backup/:id`, `GET/POST /api/hmi-storage/wifi`, пошаговые загрузки `POST /api/hmi-storage/upload` и `PUT/POST/DELETE /api/hmi-storage/upload/<id>` (PR #165). Чтение файлов: списки доменов, защита от path traversal, порции ≤16 КБ, заголовки `X-HMI-File-Size`/`X-HMI-Offset`/`X-HMI-Length`, авторизация при заданном ключе, привязка к IP по событию Wi-Fi.
-- Wi-Fi на HMI реализован: STA-креденшелы в NVS (`hmi_wifi`), подключение с повторами и fallback AP `Autopilot-HMI-Setup`, `GET/POST /api/hmi-storage/wifi` для статуса/настройки (защищено так же, как сервис). Полноценного captive-портала provisioning пока нет.
-- Мост авторизации контроллер→HMI (bringup): контроллер хранит базовый URL сервиса HMI и необязательный API-ключ в NVS; проба `/api/storage/status` отправляет `Authorization: Bearer <key>`, если ключ задан. HMI поддерживает флаг `auth_required` в NVS; при включённом флаге и отсутствии ключа запросы отклоняются. Производственный поток короткоживущих токенов и ужесточение TLS остаются открытыми вопросами.
+- На HMI реализованы endpoint'ы: `GET /api/hmi-storage/status`, `GET /api/hmi-storage/manifest`, `GET /api/hmi-storage/file?domain=&path=&offset=&len=`, `GET /api/hmi-storage/logs`, `GET /api/hmi-storage/db/export`, `POST /api/hmi-storage/db/backup` и `GET /api/hmi-storage/db/backup/:id`, `GET/POST /api/hmi-storage/wifi`, пошаговые загрузки `POST /api/hmi-storage/upload` и `PUT/POST/DELETE /api/hmi-storage/upload/<id>` (PR #165). Чтение файлов: списки доменов, защита от path traversal, порции ≤16 КБ, заголовки `X-HMI-File-Size`/`X-HMI-Offset`/`X-HMI-Length`, привязка к IP по событию Wi-Fi.
+- Wi-Fi на HMI реализован: STA-креденшелы в NVS (`hmi_wifi`), подключение с повторами и fallback AP `Autopilot-HMI-Setup`, `GET/POST /api/hmi-storage/wifi` для статуса/настройки; менять флаг `write_enabled` можно только из setup AP. Полноценного captive-портала provisioning пока нет.
+- Ключ сервиса HMI удалён: HMI data service не хранит и не проверяет API-ключ, контроллер не хранит `hmi_ds_key` и не передаёт ключ в `/api/hmi/access`. Старые NVS-записи `hmi_ds/api_key` и `hmi_ds/auth_req` не читаются.
 
 ## Контекст
 
@@ -57,7 +57,7 @@
   "data_service": {
     "owner": "hmi_tf",
     "base_url": "http://<hmi-host>/api/hmi-storage",
-    "auth": "bearer_device_session",
+    "auth": {"type": "none", "required": false},
     "version": 1
   }
 }
@@ -90,7 +90,7 @@
 
 ## API сервиса данных HMI (реализованные и целевые endpoint'ы)
 
-Endpoint'ы bulk требуют auth, если в NVS HMI задан `hmi_ds/api_key`. Пока ключ не задан, сервис работает в bringup-режиме (open) и должен использоваться только в доверенной сети. Все ответы включают `storage_owner=hmi_tf`. Первоначальная установка `hmi_ds/api_key`, `auth_req` и `write_enabled` через `POST /api/hmi-storage/wifi` допускается только из локального setup AP `Autopilot-HMI-Setup`; после задания ключа любые изменения этих флагов требуют этого ключа.
+Endpoint'ы доступны без API-ключа в локальной сети. Все ответы включают `storage_owner=hmi_tf`. Изменение `hmi_ds/write_enabled` через `POST /api/hmi-storage/wifi` разрешено только из локального setup AP `Autopilot-HMI-Setup` и фиксируется в аудите; старые записи `hmi_ds/api_key` и `hmi_ds/auth_req` игнорируются.
 
 - `GET /api/hmi-storage/status` — готовность, точка монтирования, free/total KB, manifest, auth, capabilities (`file_read`, `file_write`, `manifest`, `logs`, `db_export`, `db_backup`, `bulk_transfer`). Реализован.
 - `GET /api/hmi-storage/manifest` — манифесты доменов: количество, версии, хэши. Реализован.
@@ -103,13 +103,13 @@ Endpoint'ы bulk требуют auth, если в NVS HMI задан `hmi_ds/api
 - `GET /api/hmi-storage/db/export?table=...&format=csv|jsonl` — экспорт таблиц порциями (≤16 КБ на ответ), allowlist таблиц; реализован. Сырую полную БД по узким каналам по умолчанию не отдаём.
 - `POST /api/hmi-storage/db/backup` — создаёт консистентный snapshot SQLite в `/history/backups`; возвращает `id` и URL для скачивания. Реализован.
 - `GET /api/hmi-storage/db/backup/:id?offset=&len=` — скачивание артефакта backup порциями (≤16 КБ на ответ). Реализован.
-- `POST /api/hmi-storage/import[/<id>]` — публикация готовой загрузки с перезаписью цели (в отличие от `upload/<id>`, существующий файл заменяется). Для БД staged-файл сначала проверяется как SQLite (`integrity_check`), предыдущая БД копируется в `/history/backups`. Требует включённой записи и ключа; `id` берётся из пути или из JSON `{"id":"..."}`. Реализован (`firmware_hmi_project/main/hmi_data_service.c`, `h_upload_import`).
+- `POST /api/hmi-storage/import[/<id>]` — публикация готовой загрузки с перезаписью цели (в отличие от `upload/<id>`, существующий файл заменяется). Для БД staged-файл сначала проверяется как SQLite (`integrity_check`), предыдущая БД копируется в `/history/backups`. Требует включённой записи; `id` берётся из пути или из JSON `{"id":"..."}`. Реализован (`firmware_hmi_project/main/hmi_data_service.c`, `h_upload_import`).
 
 Реализовано на текущем этапе: `status` (schema v2 с `auth`/`capabilities`/`write`/`free_kb`/`total_kb`), `manifest`, `file` (только чтение, `offset`/`len`, лимит 16 КБ), `logs` (только чтение, `cursor`/`limit`, лимит 16 КБ), `db/export` (только чтение, allowlist таблиц, CSV/JSONL), `db/backup` (создание и скачивание snapshot), пошаговая `upload` (создание/часть/фиксация/отмена), `import` (публикация с перезаписью), `wifi`. Остальные пункты выше — целевой контракт; клиенты PWA/Windows/Android читают `capabilities` из `/api/storage/status` и опираются на `capabilities.bulk_transfer`, не предполагая, что endpoint существует.
 
 `GET /api/hmi-storage/status` дополнительно сообщает:
-- `capabilities.file_write` / `capabilities.bulk_import` — `true` только при включённом флаге, заданном API-ключе и смонтированной TF-карте;
-- `write` — блок discovery: `enabled` (NVS-флаг), `require_auth`, `chunk_max`, `max_file_bytes`, список доступных для записи `domains`.
+- `capabilities.file_write` / `capabilities.bulk_import` — `true` только при включённом флаге `hmi_ds/write_enabled` и смонтированной TF-карте;
+- `write` — блок discovery: `enabled` (NVS-флаг), `require_auth` (всегда `false`), `chunk_max`, `max_file_bytes`, список доступных для записи `domains`.
 
 ## Коды ошибок/причин
 
@@ -117,12 +117,11 @@ Endpoint'ы bulk требуют auth, если в NVS HMI задан `hmi_ds/api
 
 - `storage_migrated_to_hmi` — локальное хранилище контроллера не является владельцем.
 - `hmi_data_service_unavailable` — владелец HMI TF известен, но сервис недоступен.
-- `hmi_data_service_unauthorized` — сервис доступен, авторизация отсутствует или недействительна.
 - `bulk_transfer_unavailable` — для запрошенной bulk-операции нет поддерживаемого транспорта.
 - `path_namespace_invalid` — вызывающая сторона указала локальный путь контроллера `/sdcard` там, где требуется namespace HMI.
 - `db_op_not_supported_on_controller` — после миграции контроллер не может выполнить операцию с DB.
 - `db_export_unsupported` — устаревшая причина, сохранённая для совместимости; новые клиенты должны читать `capabilities.db_export`/`capabilities.db_backup` из `GET /api/hmi-storage/status` и пользоваться реализованными endpoint'ами экспорта/backup.
-- `write_not_enabled` — bulk-запись отключена (не задан NVS `hmi_ds/write_enabled`, нет API-ключа или TF не готова).
+- `write_not_enabled` — bulk-запись отключена (не задан NVS `hmi_ds/write_enabled` или TF не готова).
 - `upload_not_found` / `upload_incomplete` / `upload_offset_mismatch` — неизвестная сессия, неполная загрузка или часть не по порядку.
 - `file_too_large` / `upload_chunk_too_large` / `upload_size_exceeded` — ограничения размера (1 МиБ на файл, 16 КБ на часть).
 - `upload_target_exists` — целевой файл уже существует; загрузки по умолчанию не перезаписывают его.
@@ -136,11 +135,11 @@ Endpoint'ы bulk требуют auth, если в NVS HMI задан `hmi_ds/api
 
 ## Безопасность
 
-- Используем существующую модель API-ключа/сессии/JWT; анонимное чтение bulk вне локального доверенного provisioning-сценария недопустимо.
-- Запись, backup, импорт и операции с verify DB — под контролем ролей. Bulk-запись остаётся выключенной, пока не заданы NVS `hmi_ds/write_enabled=1` **и** `hmi_ds/api_key` вместе с `auth_req=1`; в bringup-режиме доступ только на чтение. Ключ ограничен 64 символами (размер буфера `load_api_key()`), смена флагов аудируется.
+- Сервис доступен в локальной сети без API-ключа; он не предназначен для публикации в интернет.
+- Bulk-запись остаётся выключенной, пока не задан NVS `hmi_ds/write_enabled=1` и TF-карта не готова; флаг меняется только из setup AP `Autopilot-HMI-Setup`, смена флага аудируется.
 - Проверяем домен/путь по фиксированному списку (разрешённые расширения, без обхода и абсолютных путей); логи, DB, verify и манифест остаются только для чтения.
 - Пошаговые загрузки пишутся в `<target>.part-<id>` и публикуются только при фиксации; сессии однопользовательские, последовательные, ограничены (4 одновременно, таймаут 5 минут) и удаляются при отмене или истечении.
-- Audit log `/sdcard/logs/audit.csv`: действие, домен/путь, байты, код результата (без секретов и значений API-ключа).
+- Audit log `/sdcard/logs/audit.csv`: действие, домен/путь, байты, код результата (без секретов).
 - Секреты в экспорте конфигурации остаются опциональными и по умолчанию маскируются.
 
 ## Этапы миграции
@@ -153,7 +152,7 @@ Endpoint'ы bulk требуют auth, если в NVS HMI задан `hmi_ds/api
 
 ## Открытые вопросы
 
-- Мост авторизации: будет ли контроллер выдавать короткоживущий токен для прямого доступа к сервису данных HMI (сейчас — ключ в NVS, TLS-усиление не сделано)?
+- Ключ сервиса HMI удалён; вопрос TLS-усиления для прямого доступа клиентов к сервису данных HMI остаётся открытым.
 - Discovery: `data_service.base_url` из `/api/storage/status` — основной механизм; нужен ли резервный mDNS/статическая конфигурация?
 - Доступ к DB: нужен ли сырой SQLite для maintenance bundle в дополнение к export-only API?
 - Офлайн-режим: какие домены кэшируются только для чтения на LFS контроллера при отсутствии HMI TF?

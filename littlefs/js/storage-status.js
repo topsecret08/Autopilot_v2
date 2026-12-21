@@ -37,7 +37,6 @@ function normalizeHmiCaps(value) {
     bulkTransfer: asBool(caps.bulk_transfer),
     bulkImport: asBool(caps.bulk_import),
     writeEnabled: asBool(caps.write_enabled),
-    authRequired: asBool(caps.auth_required),
     freeKb: asNumber(caps.free_kb),
     totalKb: asNumber(caps.total_kb),
     truncated: asBool(caps.truncated),
@@ -117,7 +116,6 @@ function hmiCapabilityLines(caps, baseUrl) {
     `HMI файлы: чтение — ${yesNo(caps.fileRead)}, запись — ${yesNo(caps.fileWrite)}, manifest — ${yesNo(caps.manifest)}, логи — ${yesNo(caps.logs)}`,
     `HMI БД: export — ${yesNo(caps.dbExport)}, backup — ${yesNo(caps.dbBackup)}`,
     `HMI bulk: transfer — ${yesNo(caps.bulkTransfer)}, import — ${yesNo(caps.bulkImport)}, запись ${caps.writeEnabled ? 'включена' : 'выключена'}`,
-    `HMI auth: ${caps.authRequired ? 'обязательна' : 'не требуется'}`,
   ];
   if (caps.totalKb > 0) {
     lines.push(`HMI TF: свободно ${sizeLabel(caps.freeKb)} из ${sizeLabel(caps.totalKb)}`);

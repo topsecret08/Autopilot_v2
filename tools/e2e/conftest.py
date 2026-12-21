@@ -96,7 +96,7 @@ DEFAULT_STORAGE_STATUS = {
         "status": "available",
         "reason": "",
         "base_url": "http://192.168.1.51:8080",
-        "auth": {"type": "bearer", "required": True},
+        "auth": {"type": "none", "required": False},
         "hmi_capabilities": {
             "probed": True,
             "version": 2,
@@ -111,7 +111,6 @@ DEFAULT_STORAGE_STATUS = {
             "bulk_transfer": True,
             "bulk_import": False,
             "write_enabled": False,
-            "auth_required": True,
             "free_kb": 3145728,
             "total_kb": 31373312,
             "truncated": False,

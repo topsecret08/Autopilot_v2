@@ -141,18 +141,18 @@
 | Метод | Путь | Обработчик | Авторизация |
 |---|---|---|---|
 | `OPTIONS` | `/api/hmi-storage/*` | `h_cors_preflight` | — |
-| `POST` | `/api/hmi-storage/db/backup` | `h_db_backup_create` | ключ HMI |
-| `GET` | `/api/hmi-storage/db/backup/*` | `h_db_backup_get` | ключ HMI |
-| `GET` | `/api/hmi-storage/db/export` | `h_db_export` | ключ HMI |
-| `GET` | `/api/hmi-storage/file` | `h_file` | ключ HMI |
-| `POST` | `/api/hmi-storage/import` | `h_upload_import` | ключ HMI |
-| `POST` | `/api/hmi-storage/import/*` | `h_upload_import` | ключ HMI |
-| `GET` | `/api/hmi-storage/logs` | `h_logs` | ключ HMI |
-| `GET` | `/api/hmi-storage/manifest` | `h_manifest` | ключ HMI |
-| `GET` | `/api/hmi-storage/status` | `h_status` | ключ HMI |
-| `POST` | `/api/hmi-storage/upload` | `h_upload_create` | ключ HMI |
-| `DELETE` | `/api/hmi-storage/upload/*` | `h_upload_abort` | ключ HMI |
-| `POST` | `/api/hmi-storage/upload/*` | `h_upload_commit` | ключ HMI |
-| `PUT` | `/api/hmi-storage/upload/*` | `h_upload_chunk` | ключ HMI |
-| `GET` | `/api/hmi-storage/wifi` | `h_wifi` | ключ HMI |
-| `POST` | `/api/hmi-storage/wifi` | `h_wifi_config` | ключ HMI |
+| `POST` | `/api/hmi-storage/db/backup` | `h_db_backup_create` | — |
+| `GET` | `/api/hmi-storage/db/backup/*` | `h_db_backup_get` | — |
+| `GET` | `/api/hmi-storage/db/export` | `h_db_export` | — |
+| `GET` | `/api/hmi-storage/file` | `h_file` | — |
+| `POST` | `/api/hmi-storage/import` | `h_upload_import` | — |
+| `POST` | `/api/hmi-storage/import/*` | `h_upload_import` | — |
+| `GET` | `/api/hmi-storage/logs` | `h_logs` | — |
+| `GET` | `/api/hmi-storage/manifest` | `h_manifest` | — |
+| `GET` | `/api/hmi-storage/status` | `h_status` | — |
+| `POST` | `/api/hmi-storage/upload` | `h_upload_create` | — |
+| `DELETE` | `/api/hmi-storage/upload/*` | `h_upload_abort` | — |
+| `POST` | `/api/hmi-storage/upload/*` | `h_upload_commit` | — |
+| `PUT` | `/api/hmi-storage/upload/*` | `h_upload_chunk` | — |
+| `GET` | `/api/hmi-storage/wifi` | `h_wifi` | — |
+| `POST` | `/api/hmi-storage/wifi` | `h_wifi_config` | — |

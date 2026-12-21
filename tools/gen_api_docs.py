@@ -178,11 +178,7 @@ def _function_body(text: str, name: str) -> str:
 
 
 def _auth_for(text: str, handler: str) -> str:
-    # У контроллера API открыт. Собственная проверка check_auth()
-    # осталась у сервиса данных HMI.
-    body = _function_body(text, handler)
-    if "check_auth(" in body:
-        return "ключ HMI"
+    # У контроллера и сервиса данных HMI API открыт.
     return "—"
 
 

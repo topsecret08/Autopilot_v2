@@ -10,8 +10,8 @@ extern "C" {
 /*
  * HMI TF data service (Wi-Fi HTTP, primary transport).
  * Serves status/manifest and chunked read/DB export; bulk bytes go direct
- * client<->HMI. Controlled write is opt-in (NVS hmi_ds/write_enabled) and
- * requires a configured API key; uploads are staged and committed atomically.
+ * client<->HMI. Controlled write is opt-in (NVS hmi_ds/write_enabled);
+ * uploads are staged and committed atomically.
  * CAN remains control/telemetry only.
  */
 esp_err_t hmi_data_service_init(void);

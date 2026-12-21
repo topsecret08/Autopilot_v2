@@ -264,7 +264,6 @@ def test_health_disables_actions_when_capability_missing(make_page, base_url):
                 "db_backup": False,
                 "bulk_transfer": False,
                 "write_enabled": False,
-                "auth_required": True,
                 "age_ms": 500,
             },
         },

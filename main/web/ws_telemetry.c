@@ -187,7 +187,7 @@ static esp_err_t ws_telemetry_handler(httpd_req_t *req) {
     int fd = httpd_req_to_sockfd(req);
 
     if (req->method == HTTP_GET) {
-        /* handshake: до регистрации проверяем токен/ключ */
+        /* handshake: сразу регистрируем клиента */
         add_client(req->handle, fd);
         return ESP_OK;
     }

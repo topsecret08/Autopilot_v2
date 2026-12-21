@@ -570,18 +570,18 @@ UART подключается только через оптронную раз�
 - `hmi_data_service`/`data_service.status` — состояние сервиса данных HMI: `unavailable` (не задан endpoint или недоступен), `configured` (endpoint задан, проба ещё не прошла), `available`, `degraded` (некорректный ответ).
 - `hmi_data_service_transport` — транспорт (`wifi_http|none`); CAN для bulk не используется.
 - `bulk_transfer` — `unavailable|unknown|available`; `unknown` означает, что endpoint задан, но доступность ещё не подтверждена пробой. После успешной пробы значение берётся из `capabilities.bulk_transfer` сервиса HMI.
-- `data_service` — discovery-блок (additive); legacy top-level поля сохраняются. `reason` — машинно-читаемая причина (`endpoint_configured_not_probed`, `hmi_data_service_not_configured` (ранее `hmi_data_service_not_implemented`), `hmi_data_service_unreachable`, `hmi_data_service_unauthorized`, `hmi_data_service_bad_response`, `ok`). `hmi_capabilities` — возможности сервиса HMI из последней успешной пробы: `probed`, `version`, `status`, `hmi_sd_ready`, `file_read`, `file_write`, `manifest`, `logs`, `db_export`, `db_backup`, `bulk_transfer`, `bulk_import`, `write_enabled`, `auth_required`, `free_kb`, `total_kb`, `probed_at_ms`, `age_ms`, `truncated`; при отсутствии пробы — `{"probed":false}`. `age_ms` — возраст пробы, `truncated` — тело ответа HMI не поместилось в буфер пробы (часть флагов может быть неполной). `auth` — объект `{"type":"none|bearer","required":bool}`; клиенты принимают и legacy-строку для совместимости. `base_url` служит только для discovery/статуса: он не владелец хранилища и не канал прошивки контроллера. Если `hmi_data_service_base_url` настроен, контроллер выполняет короткий HTTP probe `GET <base_url>/status` (800 мс, TTL 15 с) без следования редиректам. `can_last_cmd_age_ms` — возраст последней CAN-команды HMI или `null`, если команд не было.
+- `data_service` — discovery-блок (additive); legacy top-level поля сохраняются. `reason` — машинно-читаемая причина (`endpoint_configured_not_probed`, `hmi_data_service_not_configured` (ранее `hmi_data_service_not_implemented`), `hmi_data_service_unreachable`, `hmi_data_service_bad_response`, `ok`). `hmi_capabilities` — возможности сервиса HMI из последней успешной пробы: `probed`, `version`, `status`, `hmi_sd_ready`, `file_read`, `file_write`, `manifest`, `logs`, `db_export`, `db_backup`, `bulk_transfer`, `bulk_import`, `write_enabled`, `free_kb`, `total_kb`, `probed_at_ms`, `age_ms`, `truncated`; при отсутствии пробы — `{"probed":false}`. `age_ms` — возраст пробы, `truncated` — тело ответа HMI не поместилось в буфер пробы (часть флагов может быть неполной). `auth` — объект `{"type":"none","required":false}`; ключ сервиса HMI не используется. `base_url` служит только для discovery/статуса: он не владелец хранилища и не канал прошивки контроллера. Если `hmi_data_service_base_url` настроен, контроллер выполняет короткий HTTP probe `GET <base_url>/status` (800 мс, TTL 15 с) без следования редиректам. `can_last_cmd_age_ms` — возраст последней CAN-команды HMI или `null`, если команд не было.
 
 Настройка endpoint (controller-side bridge, additive):
 - `GET /api/config` включает `hmi_data_service_base_url`.
 - `POST /api/control` принимает `hmi_data_service_base_url` (строка `http(s)://...` или `""` для очистки), сохраняет в NVS.
-- `GET /api/storage/status?refresh=1` обходит TTL пробы (15 с): используйте после смены endpoint или ключа, чтобы UI сразу увидел новое состояние.
+- `GET /api/storage/status?refresh=1` обходит TTL пробы (15 с): используйте после смены endpoint, чтобы UI сразу увидел новое состояние.
 
 ### `GET /api/hmi/access`
 
-Выдаёт адрес и ключ сервиса HMI (без ключа контроллера), чтобы PWA обращалась к HMI напрямую — bulk-байты по-прежнему не идут через контроллер. Ответ: `{"base_url":"http://...","api_key":"...","auth_required":true,"storage_owner":"hmi_tf","note":"..."}`; ключ опускается, если на HMI он не задан. Ответ с `Cache-Control: no-store`, клиент обязан держать ключ только в памяти и не писать его в localStorage. Если endpoint не настроен — `409 Conflict` с `code=hmi_data_service_not_configured`.
+Выдаёт адрес сервиса HMI, чтобы PWA обращалась к HMI напрямую — bulk-байты по-прежнему не идут через контроллер. Ответ: `{"base_url":"http://...","storage_owner":"hmi_tf","note":"..."}`; API-ключ не передаётся. Ответ с `Cache-Control: no-store`. Если endpoint не настроен — `409 Conflict` с `code=hmi_data_service_not_configured`.
 
-CORS: HMI data service отвечает на `OPTIONS /api/hmi-storage/*` с `Allow-Headers: Authorization, X-API-Key, Content-Type`, `Allow-Methods: GET, POST, PUT, DELETE, OPTIONS` и `Expose-Headers` для `X-HMI-*`; без этого браузер не пропускает прямые запросы PWA.
+CORS: HMI data service отвечает на `OPTIONS /api/hmi-storage/*` с `Allow-Headers: Content-Type`, `Allow-Methods: GET, POST, PUT, DELETE, OPTIONS` и `Expose-Headers` для `X-HMI-*`; без этого браузер не пропускает прямые запросы PWA.
 
 ### HMI data service: read-only DB export/backup
 
@@ -593,11 +593,11 @@ HMI data service (`http://<hmi>/api/hmi-storage`) отдаёт capability-фла
 | `POST` | `/api/hmi-storage/db/backup` | создаёт консистентный SQLite snapshot в `/sdcard/history/backups`, возвращает `id`/`url` |
 | `GET` | `/api/hmi-storage/db/backup/:id?offset=&len=` | chunked скачивание snapshot-артефакта, ≤16 КБ на ответ |
 
-Запросы требуют тот же `X-API-Key`/`Bearer`, что и остальные HMI data service endpoints, когда ключ задан в NVS `hmi_ds/api_key`. Контроллер не является владельцем БД; bulk-байты идут напрямую клиент ↔ HMI. `db_export_unsupported` сохраняется только как legacy reason для старых клиентов.
+Запросы не требуют API-ключа: сервис доступен в локальной сети. Контроллер не является владельцем БД; bulk-байты идут напрямую клиент ↔ HMI. `db_export_unsupported` сохраняется только как legacy reason для старых клиентов.
 
 ### Сервис данных HMI: управляемая запись и импорт
 
-Запись на HMI TF выключена по умолчанию и доступна только при `hmi_ds/write_enabled=1`, заданном API-ключе (`hmi_ds/api_key` + `auth_req=1`) и смонтированной TF-карте. `GET /api/hmi-storage/status` возвращает `capabilities.file_write`/`bulk_import` и блок `write` с лимитами. Домены записи: `help`, `lessons`, `tests`, `recipes`, `imports` (каталог `history/imports`); `logs`, `history`, `verify`, `manifest` и БД остаются read-only.
+Запись на HMI TF выключена по умолчанию и доступна только при `hmi_ds/write_enabled=1` и смонтированной TF-карте. Флаг `write_enabled` меняется только из локальной точки настройки HMI. `GET /api/hmi-storage/status` возвращает `capabilities.file_write`/`bulk_import` и блок `write` с лимитами. Домены записи: `help`, `lessons`, `tests`, `recipes`, `imports` (каталог `history/imports`); `logs`, `history`, `verify`, `manifest` и БД остаются read-only.
 
 | Метод | Путь | Описание |
 |---|---|---|
@@ -606,7 +606,7 @@ HMI data service (`http://<hmi>/api/hmi-storage`) отдаёт capability-фла
 | `POST` | `/api/hmi-storage/upload/:id` | зафиксировать полный файл: `rename()` из `.part-<id>`, обновление manifest, запись в `logs/audit.csv` |
 | `DELETE` | `/api/hmi-storage/upload/:id` | отменить сессию и удалить staged-файл |
 
-Лимиты: файл ≤1 MiB, чанк ≤16 КБ, 4 одновременные сессии, таймаут 5 минут. При нарушении порядка чанков — `409 upload_offset_mismatch`; при незавершённой записи — `409 upload_incomplete`; при выключенном флаге — `403 write_not_enabled`. Публикация с перезаписью — `POST /api/hmi-storage/import[/<id>]` (ключ и включённая запись; для БД файл проверяется как SQLite до замены).
+Лимиты: файл ≤1 MiB, чанк ≤16 КБ, 4 одновременные сессии, таймаут 5 минут. При нарушении порядка чанков — `409 upload_offset_mismatch`; при незавершённой записи — `409 upload_incomplete`; при выключенном флаге — `403 write_not_enabled`. Публикация с перезаписью — `POST /api/hmi-storage/import[/<id>]` (включённая запись; для БД файл проверяется как SQLite до замены).
 
 ## 16. Верификация и теневой режим
 

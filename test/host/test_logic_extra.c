@@ -207,11 +207,11 @@ static void test_hmi_data_caps(void) {
         "{\"storage_owner\":\"hmi_tf\",\"service\":\"hmi_data_service\",\"version\":2,"
         "\"status\":\"available\",\"hmi_sd_ready\":true,"
         "\"manifest\":\"/sdcard/manifest.json\",\"free_kb\":1234,\"total_kb\":5678,"
-        "\"auth\":{\"type\":\"bearer\",\"required\":true},"
+        "\"auth\":{\"type\":\"none\",\"required\":false},"
         "\"capabilities\":{\"file_read\":true,\"file_write\":false,"
         "\"manifest\":true,\"logs\":true,\"db_export\":true,"
         "\"db_backup\":false,\"bulk_transfer\":true,\"bulk_import\":false},"
-        "\"write\":{\"enabled\":false,\"require_auth\":true}}";
+        "\"write\":{\"enabled\":false,\"require_auth\":false}}";
     hmi_data_caps_t caps;
     CHECK(hmi_data_caps_parse(body, strlen(body), &caps));
     CHECK(caps.parsed);
@@ -224,7 +224,6 @@ static void test_hmi_data_caps(void) {
     CHECK(caps.db_export && !caps.db_backup);
     CHECK(caps.bulk_transfer && !caps.bulk_import);
     CHECK(!caps.write_enabled);
-    CHECK(caps.auth_required);
     CHECK(caps.free_kb == 1234 && caps.total_kb == 5678);
 
     char js[640];
