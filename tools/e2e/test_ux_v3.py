@@ -128,7 +128,7 @@ def test_widget_renders_live_state(make_page, base_url):
 
 
 def test_widget_explains_offline(make_page, base_url):
-    page = make_page()
+    page = make_page(api_offline=True)
     page.goto(base_url + "/widget.html")
 
     page.wait_for_function(

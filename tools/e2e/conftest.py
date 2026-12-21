@@ -185,8 +185,12 @@ def make_page(browser, base_url, api_requests):
     contexts = []
 
     def factory(state_overrides=None, storage_status=None,
-                wifi_state="connected"):
-        """Создаёт страницу."""
+                wifi_state="connected", api_offline=False):
+        """Создаёт страницу.
+
+        `api_offline=True` имитирует недоступность контроллера: `/api/state`
+        отвечает 503, как при потере Wi-Fi.
+        """
         state = dict(DEFAULT_STATE)
         if state_overrides:
             state.update(state_overrides)
@@ -208,6 +212,11 @@ def make_page(browser, base_url, api_requests):
                     "body": request.post_data,
                 }
             )
+
+            if api_offline and path == "/api/state":
+                route.fulfill(status=503, content_type="application/json",
+                              body="{\"error\":\"offline\"}")
+                return
 
             payload = {}
             if path == "/api/state":
