@@ -64,15 +64,15 @@ static void migrate_v3(nvs_handle_t h) {
 
 esp_err_t nvs_migration_run(void) {
     nvs_handle_t h;
-    esp_err_t err = nvs_open(API_KEY_NVS_NS, NVS_READWRITE, &h);
+    esp_err_t err = nvs_open(AUTOPILOT_NVS_NS, NVS_READWRITE, &h);
 
     if (err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
         err = erase_and_reinit();
         if (err != ESP_OK) return err;
-        err = nvs_open(API_KEY_NVS_NS, NVS_READWRITE, &h);
+        err = nvs_open(AUTOPILOT_NVS_NS, NVS_READWRITE, &h);
     }
     if (err != ESP_OK) {
-        ESP_LOGE(TAG, "nvs_open(%s): %s", API_KEY_NVS_NS, esp_err_to_name(err));
+        ESP_LOGE(TAG, "nvs_open(%s): %s", AUTOPILOT_NVS_NS, esp_err_to_name(err));
         return err;
     }
 

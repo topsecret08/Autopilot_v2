@@ -128,7 +128,7 @@ curl -X POST -H "Content-Type: application/json" \
   -d @profile.json http://autopilot.local/api/profiles
 
 # удалить
-curl -X DELETE \
+curl -X DELETE -H "Content-Type: application/json" \
   "http://autopilot.local/api/profiles?name=default"
 ```
 
@@ -183,7 +183,7 @@ curl -X POST -H "Content-Type: application/json" \
   http://autopilot.local/api/config/export
 
 # отправить в Telegram (если настроен бот)
-curl -X POST http://autopilot.local/api/backup/telegram
+curl -X POST -H "Content-Type: application/json" http://autopilot.local/api/backup/telegram
 ```
 
 `secrets:false` исключает секреты и токены из выгрузки. Для полной копии
@@ -330,7 +330,7 @@ curl -X POST -H "Content-Type: application/json" \
   http://autopilot.local/api/selection/config
 
 # принудительный переход на следующий этап
-curl -X POST http://autopilot.local/api/selection/next
+curl -X POST -H "Content-Type: application/json" http://autopilot.local/api/selection/next
 
 # точечное редактирование параметра (inline-редактор)
 curl -X POST -H "Content-Type: application/json" \

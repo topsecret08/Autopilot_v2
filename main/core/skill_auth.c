@@ -16,7 +16,7 @@ static bool ct_eq(const char *a, const char *b) {
 
 static bool load_token(char *out, size_t max) {
     nvs_handle_t h;
-    if (nvs_open(API_KEY_NVS_NS, NVS_READONLY, &h) != ESP_OK) return false;
+    if (nvs_open(AUTOPILOT_NVS_NS, NVS_READONLY, &h) != ESP_OK) return false;
     size_t sz = max;
     esp_err_t err = nvs_get_str(h, "skill_token", out, &sz);
     nvs_close(h);

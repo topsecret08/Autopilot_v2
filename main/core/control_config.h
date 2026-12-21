@@ -57,7 +57,7 @@ typedef struct {
     bool     ssvr_power_sqrt; // процент = электрическая мощность (sqrt)
 } regulator_settings_t;
 
-#define API_KEY_NVS_NS     "autopilot"
+#define AUTOPILOT_NVS_NS   "autopilot"
 
 esp_err_t       control_config_init(void);
 bool            control_config_ready(void);

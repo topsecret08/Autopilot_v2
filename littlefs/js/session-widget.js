@@ -14,7 +14,11 @@ let lastVisibility = null;
 let widget = null;
 
 function notifyBackend(path) {
-  fetch(path, { method: 'POST' }).catch(() => {});
+  fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}'
+  }).catch(() => {});
 }
 
 function ensureWidget() {

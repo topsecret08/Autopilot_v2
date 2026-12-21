@@ -191,7 +191,7 @@ idf.py -p COM5 flash monitor
 2. Дозируйте 10 мл:
 
 ```bash
-curl -X POST \
+curl -X POST -H "Content-Type: application/json" \
      -d '{"actuator":"pump","action":"dose","ml":10}' \
      http://autopilot.local/api/diag/actuators
 ```
@@ -202,7 +202,7 @@ curl -X POST \
 5. Запишите результат:
 
 ```bash
-curl -X POST -d '{"steps_per_ml":1120}' \
+curl -X POST -H "Content-Type: application/json" -d '{"steps_per_ml":1120}' \
      http://autopilot.local/api/config
 ```
 
@@ -213,10 +213,10 @@ curl -X POST -d '{"steps_per_ml":1120}' \
 3. Пропишите в плату:
 
 ```bash
-curl -X POST \
+curl -X POST -H "Content-Type: application/json" \
      -d '{"token":"ТОКЕН_БОТА","chat_id":"ВАШ_CHAT_ID"}' \
      http://autopilot.local/api/telegram
-curl -X POST http://autopilot.local/api/telegram/test
+curl -X POST -H "Content-Type: application/json" http://autopilot.local/api/telegram/test
 ```
 
 Если пришло тестовое сообщение, уведомления работают.
@@ -295,7 +295,7 @@ curl -X POST -H "Content-Type: application/json" \
 ## Часть 6. Резервная копия
 
 ```bash
-curl -X POST -d '{"path":"/spiffs/cfg.json"}' \
+curl -X POST -H "Content-Type: application/json" -d '{"path":"/spiffs/cfg.json"}' \
      http://autopilot.local/api/config/export
 ```
 

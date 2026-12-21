@@ -9,6 +9,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <ctype.h>
+#include <strings.h>
 
 #include "ff.h"
 #include "sqlite3.h"
@@ -27,6 +28,7 @@
 #include "hmi_storage.h"
 #include "hmi_upload_contract.h"
 #include "hmi_wifi.h"
+#include "hmi_link_cfg.h"
 
 static const char *TAG = "hmi_ds";
 
@@ -131,12 +133,77 @@ static void hmi_upload_expire(void)
 #define HMI_CORS_EXPOSE_HEADERS \
     "X-HMI-Upload-Id, X-HMI-Next-Offset, X-HMI-Chunk-Max, X-HMI-Complete, " \
     "X-HMI-File-Size, X-HMI-Offset, X-HMI-Length, X-HMI-Backup-Id, " \
-    "X-HMI-Export-Table, X-HMI-Export-Format"
+    "X-HMI-Export-Table, X-HMI-Export-Format, X-HMI-Next-Cursor, " \
+    "X-HMI-Has-More, X-HMI-Log-File"
 
-/* actual-ответ: CORS нужен и на нём, если PWA читает X-HMI-* заголовки. */
+/* Origin разрешён только для PWA контроллера: его хост из hmi_link,
+ * autopilot.local/autopilot и локальные IPv4-адреса сети. */
+static bool is_private_ipv4_host(const char *host)
+{
+    unsigned a = 0, b = 0, c = 0, d = 0;
+    char extra = 0;
+    if (!host || sscanf(host, "%u.%u.%u.%u%c", &a, &b, &c, &d, &extra) != 4) return false;
+    if (a > 255 || b > 255 || c > 255 || d > 255) return false;
+    return a == 10 || (a == 172 && b >= 16 && b <= 31) || (a == 192 && b == 168);
+}
+
+static bool cors_origin_allowed(httpd_req_t *req, char *origin_out, size_t len)
+{
+    if (origin_out && len) origin_out[0] = '\0';
+    size_t olen = httpd_req_get_hdr_value_len(req, "Origin");
+    if (olen == 0) return true; /* curl/Android/служебные клиенты без Origin */
+    if (!origin_out || olen >= len) return false;
+    if (httpd_req_get_hdr_value_str(req, "Origin", origin_out, len) != ESP_OK) return false;
+    const char *p = NULL;
+    if (strncmp(origin_out, "http://", 7) == 0) p = origin_out + 7;
+    else if (strncmp(origin_out, "https://", 8) == 0) p = origin_out + 8;
+    else return false;
+    if (!p || !*p) return false;
+    for (const char *q = p; *q; ++q) {
+        unsigned char ch = (unsigned char)*q;
+        if (ch <= 0x20 || ch == '/' || ch == '?' || ch == '#' || ch == '@' || ch == '\\') return false;
+    }
+    char host[80];
+    size_t i = 0;
+    if (*p == '[') {
+        while (*p && *p != ']' && i + 1 < sizeof(host)) host[i++] = *p++;
+        if (*p != ']' || i + 1 >= sizeof(host)) return false;
+        host[i++] = *p++;
+    } else {
+        while (*p && *p != ':' && i + 1 < sizeof(host)) host[i++] = *p++;
+    }
+    host[i] = '\0';
+    if (!host[0]) return false;
+    if (*p == ':') {
+        ++p;
+        if (!*p) return false;
+        for (const char *q = p; *q; ++q) {
+            if (!isdigit((unsigned char)*q)) return false;
+        }
+    } else if (*p) {
+        return false;
+    }
+    const hmi_link_cfg_t *cfg = hmi_link_cfg_get();
+    if (cfg && cfg->host[0] && strcasecmp(host, cfg->host) == 0) return true;
+    if (strcasecmp(host, "autopilot.local") == 0 || strcasecmp(host, "autopilot") == 0) return true;
+    if (is_private_ipv4_host(host)) return true;
+    origin_out[0] = '\0';
+    return false;
+}
+
+static bool hmi_origin_ok(httpd_req_t *req)
+{
+    char origin[128];
+    return cors_origin_allowed(req, origin, sizeof(origin));
+}
+
+/* actual-ответ: CORS только для разрешённого Origin, без wildcard. */
 static void cors_actual(httpd_req_t *req)
 {
-    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+    char origin[128];
+    if (!cors_origin_allowed(req, origin, sizeof(origin)) || !origin[0]) return;
+    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", origin);
+    httpd_resp_set_hdr(req, "Vary", "Origin");
     httpd_resp_set_hdr(req, "Access-Control-Expose-Headers", HMI_CORS_EXPOSE_HEADERS);
 }
 
@@ -351,7 +418,6 @@ static esp_err_t h_status(httpd_req_t *req)
              "\"status\":\"%s\",\"hmi_sd_ready\":%s,"
              "\"manifest\":\"%s\","
              "\"free_kb\":%lu,\"total_kb\":%lu,"
-             "\"auth\":{\"type\":\"none\",\"required\":false},"
              "\"capabilities\":{\"file_read\":true,\"file_write\":%s,"
                "\"manifest\":true,\"logs\":true,\"db_export\":%s,\"db_backup\":%s,"
                "\"bulk_transfer\":%s,\"bulk_import\":%s},"
@@ -517,7 +583,7 @@ static esp_err_t h_file(httpd_req_t *req)
     }
 
     httpd_resp_set_type(req, guess_content_type(path));
-    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+    cors_actual(req);
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
     char hdr_size[32], hdr_offset[32], hdr_length[32];
     snprintf(hdr_size, sizeof(hdr_size), "%u", (unsigned)file_size);
@@ -547,6 +613,9 @@ static esp_err_t h_file(httpd_req_t *req)
  */
 static esp_err_t h_upload_create(httpd_req_t *req)
 {
+    if (!hmi_origin_ok(req)) {
+        return send_err(req, "403 Forbidden", "origin_not_allowed", "origin_not_allowed");
+    }
     if (!s_write_enabled) {
         return send_err(req, "403 Forbidden", "write_not_enabled", "bulk_write_opt_in_required");
     }
@@ -646,6 +715,9 @@ static esp_err_t h_upload_create(httpd_req_t *req)
 /* PUT /api/hmi-storage/upload/<id> with header X-HMI-Offset and raw body <=16KB. */
 static esp_err_t h_upload_chunk(httpd_req_t *req)
 {
+    if (!hmi_origin_ok(req)) {
+        return send_err(req, "403 Forbidden", "origin_not_allowed", "origin_not_allowed");
+    }
     if (!s_write_enabled) {
         return send_err(req, "403 Forbidden", "write_not_enabled", "bulk_write_opt_in_required");
     }
@@ -763,6 +835,9 @@ static int h_publish_no_replace(const char *tmp, const char *path)
 /* POST /api/hmi-storage/upload/<id> — publish the staged file atomically. */
 static esp_err_t h_upload_commit(httpd_req_t *req)
 {
+    if (!hmi_origin_ok(req)) {
+        return send_err(req, "403 Forbidden", "origin_not_allowed", "origin_not_allowed");
+    }
     if (!s_write_enabled) {
         return send_err(req, "403 Forbidden", "write_not_enabled", "bulk_write_opt_in_required");
     }
@@ -813,6 +888,9 @@ static esp_err_t h_upload_commit(httpd_req_t *req)
  * the previous DB is copied to history/backups. */
 static esp_err_t h_upload_import(httpd_req_t *req)
 {
+    if (!hmi_origin_ok(req)) {
+        return send_err(req, "403 Forbidden", "origin_not_allowed", "origin_not_allowed");
+    }
     if (!s_write_enabled) {
         return send_err(req, "403 Forbidden", "write_not_enabled", "bulk_write_opt_in_required");
     }
@@ -922,6 +1000,9 @@ static esp_err_t h_upload_import(httpd_req_t *req)
 
 static esp_err_t h_upload_abort(httpd_req_t *req)
 {
+    if (!hmi_origin_ok(req)) {
+        return send_err(req, "403 Forbidden", "origin_not_allowed", "origin_not_allowed");
+    }
     if (!s_write_enabled) {
         return send_err(req, "403 Forbidden", "write_not_enabled", "bulk_write_opt_in_required");
     }
@@ -997,7 +1078,7 @@ static esp_err_t h_logs(httpd_req_t *req)
     }
 
     httpd_resp_set_type(req, guess_content_type(path));
-    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+    cors_actual(req);
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
     char hdr_size[32], hdr_offset[32], hdr_length[32], hdr_next[32];
     snprintf(hdr_size, sizeof(hdr_size), "%u", (unsigned)file_size);
@@ -1163,6 +1244,9 @@ static esp_err_t h_db_export(httpd_req_t *req)
 /* POST /api/hmi-storage/db/backup — create read-only SQLite snapshot artifact. */
 static esp_err_t h_db_backup_create(httpd_req_t *req)
 {
+    if (!hmi_origin_ok(req)) {
+        return send_err(req, "403 Forbidden", "origin_not_allowed", "origin_not_allowed");
+    }
     if (!hmi_storage_sd_ready() || !hmi_db_available()) {
         return send_err(req, "503 Service Unavailable", "hmi_data_service_unavailable", "hmi_db_not_ready");
     }
@@ -1270,7 +1354,7 @@ static esp_err_t h_db_backup_get(httpd_req_t *req)
         return send_err(req, "500 Internal Server Error", "hmi_data_service_error", "seek_failed");
     }
     httpd_resp_set_type(req, "application/octet-stream");
-    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+    cors_actual(req);
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
     char hdr[32];
     snprintf(hdr, sizeof(hdr), "%u", (unsigned)file_size);
@@ -1366,10 +1450,14 @@ static const httpd_uri_t s_uri_upload_import_wildcard = {
 /* CORS preflight: браузер спрашивает OPTIONS до PUT/POST с Content-Type. */
 static esp_err_t h_cors_preflight(httpd_req_t *req)
 {
-    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+    char origin[128];
+    if (httpd_req_get_hdr_value_len(req, "Origin") > 0 &&
+        !cors_origin_allowed(req, origin, sizeof(origin))) {
+        return send_err(req, "403 Forbidden", "origin_not_allowed", "origin_not_allowed");
+    }
+    cors_actual(req);
     httpd_resp_set_hdr(req, "Access-Control-Allow-Headers", HMI_CORS_ALLOW_HEADERS);
     httpd_resp_set_hdr(req, "Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
-    httpd_resp_set_hdr(req, "Access-Control-Expose-Headers", HMI_CORS_EXPOSE_HEADERS);
     httpd_resp_set_hdr(req, "Access-Control-Max-Age", "600");
     httpd_resp_set_status(req, "204 No Content");
     return httpd_resp_send(req, NULL, 0);
@@ -1391,6 +1479,9 @@ static esp_err_t h_wifi(httpd_req_t *req)
 
 static esp_err_t h_wifi_config(httpd_req_t *req)
 {
+    if (!hmi_origin_ok(req)) {
+        return send_err(req, "403 Forbidden", "origin_not_allowed", "origin_not_allowed");
+    }
     char body[256];
     int n = httpd_req_recv(req, body, sizeof(body) - 1);
     if (n <= 0) return send_err(req, "400 Bad Request", "bad_request", "body_required");
@@ -1439,7 +1530,7 @@ static esp_err_t h_wifi_config(httpd_req_t *req)
     if (has_write_flag) {
         hmi_wifi_status_t wifi = {0};
         hmi_wifi_get_status(&wifi);
-        if (!wifi.ap_mode) {
+        if (!wifi.ap_mode || !hmi_wifi_is_ap_client(req)) {
             audit_upload("security_flags", "system", "hmi_ds", 0, "provisioning_rejected");
             return send_err(req, "403 Forbidden", "provisioning_setup_ap_required",
                             "security_flags_require_setup_ap");

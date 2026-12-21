@@ -98,7 +98,7 @@
 
 - Определён минимальный сервис HMI TF (локально на HMI): manifest, recipes, help/lessons, logs/history, backups.
 - Выбран транспорт controller/PWA -> HMI: HTTP по Wi-Fi LAN / прямое AP HMI; USB — дополнительный канал. CAN исключён для bulk.
-- Зафиксирована модель auth (API-ключ/сессия, device pairing).
+- Модель auth пересмотрена: API-ключ сервиса HMI удалён; доступ ограничен локальной сетью, CORS allowlist и проверкой клиента setup AP для записи.
 
 ### PR D — Targeted runtime cleanup (PR D1/D2) — выполнено
 

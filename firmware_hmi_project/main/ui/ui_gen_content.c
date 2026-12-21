@@ -29,7 +29,6 @@
 #include "esp_heap_caps.h"
 #include "esp_idf_version.h"
 #include "esp_ota_ops.h"
-#include "esp_random.h"
 #include "esp_rom_crc.h"
 #include "esp_system.h"
 #include "esp_timer.h"
@@ -5150,45 +5149,6 @@ static lv_obj_t *create_sys_api_endpoints(ui_gen_screen_t id)
     return c->scr;
 }
 
-static void on_token_generate(lv_event_t *e)
-{
-    (void)e;
-    char tok[33];
-    for (int i = 0; i < 32; i += 8) {
-        snprintf(tok + i, sizeof(tok) - i, "%08lx",
-                 (unsigned long)esp_random());
-    }
-    bool ok = hmi_storage_write_file(HMI_SD_MOUNT_POINT "/config/api_token.txt",
-                                     tok, 32);
-    set_status(ok ? "Токен создан и сохранён в /sdcard/config/api_token.txt"
-                  : "Не удалось сохранить токен");
-    if (s_ctx && s_ctx->lbl[0]) lv_label_set_text(s_ctx->lbl[0], "задан");
-}
-
-static lv_obj_t *create_sys_api_token(ui_gen_screen_t id)
-{
-    lv_obj_t *body = NULL;
-    screen_ctx_t *c = ctx_create(id, "ТОКЕН", &body);
-    if (!c) return NULL;
-    char buf[40] = {0};
-    size_t n = hmi_storage_read_file(HMI_SD_MOUNT_POINT "/config/api_token.txt",
-                                     buf, sizeof(buf) - 1);
-    lv_obj_t *p = card(body, "API-ТОКЕН", 1);
-    lv_obj_set_width(p, LV_PCT(100));
-    row_item(p, "Состояние", n ? "задан" : "не задан",
-             n ? C_GREEN : C_ORANGE, &c->lbl[0]);
-    row_item(p, "Длина", "—", C_WHITE, &c->lbl[1]);
-    lv_label_set_text_fmt(c->lbl[1], "%u символов", (unsigned)n);
-    c->status = ui_fut_label(body,
-        "Токен хранится локально; используйте его в заголовке Authorization",
-        &cyr_14, C_MUTED);
-    lv_obj_set_width(c->status, LV_PCT(100));
-    lv_obj_t *acts = action_row(body, 44);
-    action_btn(acts, "СГЕНЕРИРОВАТЬ", on_token_generate, NULL, 0x2A6E3B);
-    action_btn(acts, "НАЗАД", on_back_cb, NULL, 0x2A3B4C);
-    return c->scr;
-}
-
 static lv_obj_t *create_sys_api_rate(ui_gen_screen_t id)
 {
     lv_obj_t *body = NULL;
@@ -5234,7 +5194,15 @@ static lv_obj_t *create_sys_api_clients(ui_gen_screen_t id)
              cfg ? (unsigned)cfg->port : 0);
     row_item(p, "Контроллер", url, C_WHITE, &c->lbl[3]);
     row_item(p, "Слотов загрузки", "4", C_WHITE, &c->lbl[4]);
-    c->status = ui_fut_label(body, "", &cyr_14, C_MUTED);
+    const char *ap_pass = w.ap_mode ? hmi_wifi_setup_ap_password() : "";
+    row_item(p, "Точка доступа", w.ap_mode ? hmi_wifi_setup_ap_ssid() : "выкл",
+             w.ap_mode ? C_YELLOW : C_MUTED, NULL);
+    row_item(p, "Пароль AP", w.ap_mode && ap_pass[0] ? ap_pass : "—",
+             C_WHITE, NULL);
+    c->status = ui_fut_label(body,
+        w.ap_mode ? "AP доступна 10 минут. Пароль показывается только здесь."
+                  : (hmi_data_service_ready() ? "HTTP-сервер работает" : "HTTP-сервер не запущен"),
+        &cyr_14, w.ap_mode ? C_CYAN : C_MUTED);
     lv_obj_set_width(c->status, LV_PCT(100));
     lv_obj_t *acts = action_row(body, 44);
     action_btn(acts, "НАЗАД", on_back_cb, NULL, 0x2A3B4C);
@@ -5706,7 +5674,6 @@ lv_obj_t *ui_gen_content_create(ui_gen_screen_t id)
     if (strcmp(n, "sys_update_ctrl") == 0)    return create_sys_update_ctrl(id);
     if (strcmp(n, "sys_update_rollback") == 0) return create_sys_update_rollback(id);
     if (strcmp(n, "sys_api_endpoints") == 0)  return create_sys_api_endpoints(id);
-    if (strcmp(n, "sys_api_token") == 0)      return create_sys_api_token(id);
     if (strcmp(n, "sys_api_rate") == 0)       return create_sys_api_rate(id);
     if (strcmp(n, "sys_api_clients") == 0)    return create_sys_api_clients(id);
     if (strcmp(n, "sys_lang_ru") == 0)        return create_sys_lang_ru(id);

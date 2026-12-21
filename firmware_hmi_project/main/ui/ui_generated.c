@@ -126,7 +126,6 @@ static const char * const s_titles[] = {
     "Обновить контроллер", /* sys_update_ctrl */
     "Откат / Rollback", /* sys_update_rollback */
     "Endpoints", /* sys_api_endpoints */
-    "Токен", /* sys_api_token */
     "Rate limit", /* sys_api_rate */
     "Активные клиенты", /* sys_api_clients */
     "Сеть и API", /* network */
@@ -256,7 +255,6 @@ static const char * const s_ids[] = {
     "sys_update_ctrl",
     "sys_update_rollback",
     "sys_api_endpoints",
-    "sys_api_token",
     "sys_api_rate",
     "sys_api_clients",
     "network",
@@ -360,10 +358,10 @@ static const int16_t s_parent[] = {
     82, /* diag_ai_predict */
     82, /* diag_ai_log */
     82, /* diag_ai_update */
-    116, /* diag_net_can */
-    116, /* diag_net_wifi */
-    116, /* diag_net_api */
-    116, /* diag_net_ping */
+    115, /* diag_net_can */
+    115, /* diag_net_wifi */
+    115, /* diag_net_api */
+    115, /* diag_net_ping */
     69, /* diag_export */
     10, /* system */
     92, /* sys_interface */
@@ -385,21 +383,20 @@ static const int16_t s_parent[] = {
     107, /* sys_update_hmi */
     107, /* sys_update_ctrl */
     107, /* sys_update_rollback */
-    116, /* sys_api_endpoints */
-    116, /* sys_api_token */
-    116, /* sys_api_rate */
-    116, /* sys_api_clients */
+    115, /* sys_api_endpoints */
+    115, /* sys_api_rate */
+    115, /* sys_api_clients */
     92, /* network */
     92, /* sys_language */
-    117, /* sys_lang_ru */
-    117, /* sys_lang_en */
-    117, /* sys_lang_date */
-    117, /* sys_lang_units */
+    116, /* sys_lang_ru */
+    116, /* sys_lang_en */
+    116, /* sys_lang_date */
+    116, /* sys_lang_units */
     92, /* sys_service */
-    122, /* sys_srv_status */
-    122, /* sys_srv_temp */
-    122, /* sys_srv_logs */
-    122, /* sys_srv_reboot */
+    121, /* sys_srv_status */
+    121, /* sys_srv_temp */
+    121, /* sys_srv_logs */
+    121, /* sys_srv_reboot */
 };
 
 static const uint16_t s_child_start[] = {
@@ -516,20 +513,19 @@ static const uint16_t s_child_start[] = {
     110, /* sys_update_ctrl */
     110, /* sys_update_rollback */
     110, /* sys_api_endpoints */
-    110, /* sys_api_token */
     110, /* sys_api_rate */
     110, /* sys_api_clients */
     110, /* network */
-    118, /* sys_language */
-    122, /* sys_lang_ru */
-    122, /* sys_lang_en */
-    122, /* sys_lang_date */
-    122, /* sys_lang_units */
-    122, /* sys_service */
-    126, /* sys_srv_status */
-    126, /* sys_srv_temp */
-    126, /* sys_srv_logs */
-    126, /* sys_srv_reboot */
+    117, /* sys_language */
+    121, /* sys_lang_ru */
+    121, /* sys_lang_en */
+    121, /* sys_lang_date */
+    121, /* sys_lang_units */
+    121, /* sys_service */
+    125, /* sys_srv_status */
+    125, /* sys_srv_temp */
+    125, /* sys_srv_logs */
+    125, /* sys_srv_reboot */
 };
 
 static const uint8_t s_child_count[] = {
@@ -646,10 +642,9 @@ static const uint8_t s_child_count[] = {
     0, /* sys_update_ctrl */
     0, /* sys_update_rollback */
     0, /* sys_api_endpoints */
-    0, /* sys_api_token */
     0, /* sys_api_rate */
     0, /* sys_api_clients */
-    8, /* network */
+    7, /* network */
     4, /* sys_language */
     0, /* sys_lang_ru */
     0, /* sys_lang_en */
@@ -736,7 +731,7 @@ static const uint16_t s_children[] = {
     74,
     78,
     82,
-    116,
+    115,
     91,
     71,
     72,
@@ -755,9 +750,9 @@ static const uint16_t s_children[] = {
     98,
     103,
     107,
+    115,
     116,
-    117,
-    122,
+    121,
     94,
     95,
     96,
@@ -780,15 +775,14 @@ static const uint16_t s_children[] = {
     112,
     113,
     114,
-    115,
+    117,
     118,
     119,
     120,
-    121,
+    122,
     123,
     124,
     125,
-    126,
 };
 
 const char *ui_gen_title(ui_gen_screen_t id)
@@ -951,7 +945,6 @@ lv_obj_t *ui_gen_screen_create(ui_gen_screen_t id,
         case UI_GEN_SYS_UPDATE_CTRL: scr = ui_gen_content_create(id); break;
         case UI_GEN_SYS_UPDATE_ROLLBACK: scr = ui_gen_content_create(id); break;
         case UI_GEN_SYS_API_ENDPOINTS: scr = ui_gen_content_create(id); break;
-        case UI_GEN_SYS_API_TOKEN: scr = ui_gen_content_create(id); break;
         case UI_GEN_SYS_API_RATE: scr = ui_gen_content_create(id); break;
         case UI_GEN_SYS_API_CLIENTS: scr = ui_gen_content_create(id); break;
         case UI_GEN_NETWORK: scr = ui_gen_content_create(id); break;

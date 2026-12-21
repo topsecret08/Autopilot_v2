@@ -70,7 +70,7 @@
 
 HMI TF-карта: `MOSI=GPIO11`, `SCK=GPIO12`, `MISO=GPIO13`, `CS=CH422G EXIO4` (active low). Это файлы help/lessons/tests/recipes/logs на стороне панели; **на контроллере GPIO11–13 свободны**.
 
-HMI поднимает STA по креденшелам из NVS; если их нет — fallback AP `Autopilot-HMI-Setup`. Настройка Wi-Fi: `GET/POST /api/hmi-storage/wifi` (доступ защищён так же, как data service). Полноценного captive-UI пока нет.
+HMI поднимает STA по креденшелам из NVS; если их нет — fallback AP `Autopilot-HMI-Setup` (WPA2, случайный пароль на экране «Система → Клиенты», AP работает 10 минут). Настройка Wi-Fi: `GET/POST /api/hmi-storage/wifi` (без API-ключа; `write_enabled` меняется только с клиента setup AP). Полноценного captive-UI пока нет.
 
 ## 6. Смежные документы
 

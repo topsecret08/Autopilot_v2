@@ -82,12 +82,12 @@ V2.3.6 и соответствуют реальным обработчикам `
 
 ```bash
 # включить
-curl -X POST http://autopilot.local/api/diag/service \
+curl -X POST -H "Content-Type: application/json" http://autopilot.local/api/diag/service \
   -H "Content-Type: application/json" \
   -d '{"enabled":true}'
 
 # выключить
-curl -X POST http://autopilot.local/api/diag/service \
+curl -X POST -H "Content-Type: application/json" http://autopilot.local/api/diag/service \
   -H "Content-Type: application/json" \
   -d '{"enabled":false}'
 ```
@@ -98,12 +98,12 @@ curl -X POST http://autopilot.local/api/diag/service \
 
 ```bash
 # 20 % на 5 секунд; после таймера прошивка сама выключает нагрев
-curl -X POST http://autopilot.local/api/diag/actuators \
+curl -X POST -H "Content-Type: application/json" http://autopilot.local/api/diag/actuators \
   -H "Content-Type: application/json" \
   -d '{"actuator":"heater","action":"on","pct":20,"seconds":5}'
 
 # аварийно выключить
-curl -X POST http://autopilot.local/api/diag/actuators \
+curl -X POST -H "Content-Type: application/json" http://autopilot.local/api/diag/actuators \
   -H "Content-Type: application/json" \
   -d '{"actuator":"heater","action":"off"}'
 ```
@@ -114,11 +114,11 @@ curl -X POST http://autopilot.local/api/diag/actuators \
 ### 4.3. Клапан и насос
 
 ```bash
-curl -X POST http://autopilot.local/api/diag/actuators \
+curl -X POST -H "Content-Type: application/json" http://autopilot.local/api/diag/actuators \
   -H "Content-Type: application/json" \
   -d '{"actuator":"valve","action":"open"}'
 
-curl -X POST http://autopilot.local/api/diag/actuators \
+curl -X POST -H "Content-Type: application/json" http://autopilot.local/api/diag/actuators \
   -H "Content-Type: application/json" \
   -d '{"actuator":"pump","action":"dose","ml":10,"rate":60}'
 ```
@@ -127,7 +127,7 @@ curl -X POST http://autopilot.local/api/diag/actuators \
 
 ```bash
 # канал 0 — охлаждение, 1 — вода, 2 — мешалка, 3 — резерв
-curl -X POST http://autopilot.local/api/diag/actuators \
+curl -X POST -H "Content-Type: application/json" http://autopilot.local/api/diag/actuators \
   -H "Content-Type: application/json" \
   -d '{"actuator":"relay","action":"set","ch":0,"state":1}'
 ```
@@ -164,7 +164,7 @@ curl -X POST http://autopilot.local/api/diag/actuators \
 2. Отправьте URL устройству:
 
 ```bash
-curl -X POST http://autopilot.local/api/ota/url \
+curl -X POST -H "Content-Type: application/json" http://autopilot.local/api/ota/url \
   -H "Content-Type: application/json" \
   -d '{"url":"https://example.com/autopilot_v2.bin"}'
 ```
@@ -209,7 +209,7 @@ curl -X POST http://autopilot.local/api/ota/url \
 ## 8. Сброс к заводским настройкам
 
 ```bash
-curl -X POST http://autopilot.local/api/config/import \
+curl -X POST -H "Content-Type: application/json" http://autopilot.local/api/config/import \
   -H "Content-Type: application/json" \
   -d '{"reset":true}'
 ```

@@ -8,6 +8,8 @@
 #include "esp_netif.h"
 #include "esp_wifi.h"
 #include "esp_timer.h"
+#include "esp_random.h"
+#include "lwip/sockets.h"
 #include "nvs.h"
 #include "nvs_flash.h"
 #include "freertos/FreeRTOS.h"
@@ -18,6 +20,9 @@ static const char *TAG = "hmi_wifi";
 #define HMI_WIFI_NVS_NS "hmi_wifi"
 #define HMI_WIFI_CONNECTED_BIT BIT0
 #define HMI_WIFI_FAIL_BIT      BIT1
+#define HMI_SETUP_AP_SSID      "Autopilot-HMI-Setup"
+#define HMI_SETUP_AP_TIMEOUT_US (10ULL * 60ULL * 1000000ULL)
+#define HMI_SETUP_AP_PASS_LEN  10
 
 static EventGroupHandle_t s_wifi_eg;
 static esp_netif_t *s_sta_netif;
@@ -26,9 +31,12 @@ static bool s_started;
 static bool s_connected;
 static bool s_ap_mode;
 static int s_retry;
+static bool s_ap_timer_started;
 static char s_ssid[33];
 static char s_pass[65];
 static char s_ip[16];
+static char s_ap_pass[16];
+static esp_timer_handle_t s_ap_timer;
 
 static void save_ip_from_netif(esp_netif_t *netif)
 {
@@ -71,6 +79,75 @@ static esp_timer_handle_t s_retry_timer;
 static void hmi_wifi_start_sta(const char *ssid, const char *password);
 static esp_err_t hmi_wifi_start_ap(void);
 
+static void generate_ap_password(char out[16])
+{
+    static const char alphabet[] = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    uint8_t rnd[HMI_SETUP_AP_PASS_LEN];
+    esp_fill_random(rnd, sizeof(rnd));
+    for (size_t i = 0; i < HMI_SETUP_AP_PASS_LEN; ++i) {
+        out[i] = alphabet[rnd[i] % (sizeof(alphabet) - 1)];
+    }
+    out[HMI_SETUP_AP_PASS_LEN] = '\0';
+}
+
+static void ensure_ap_password(void)
+{
+    if (s_ap_pass[0]) return;
+    nvs_handle_t h;
+    if (nvs_open(HMI_WIFI_NVS_NS, NVS_READWRITE, &h) == ESP_OK) {
+        size_t len = sizeof(s_ap_pass);
+        esp_err_t err = nvs_get_str(h, "ap_pass", s_ap_pass, &len);
+        if (err == ESP_OK && strlen(s_ap_pass) >= 8) {
+            nvs_close(h);
+            return;
+        }
+        generate_ap_password(s_ap_pass);
+        err = nvs_set_str(h, "ap_pass", s_ap_pass);
+        if (err == ESP_OK) err = nvs_commit(h);
+        if (err != ESP_OK) {
+            ESP_LOGW(TAG, "setup AP password not saved: %s", esp_err_to_name(err));
+        }
+        nvs_close(h);
+        return;
+    }
+    /* NVS недоступна — пароль останется только на эту загрузку. */
+    generate_ap_password(s_ap_pass);
+}
+
+static void ap_timer_stop(void)
+{
+    if (s_ap_timer && s_ap_timer_started) {
+        (void)esp_timer_stop(s_ap_timer);
+        s_ap_timer_started = false;
+    }
+}
+
+static void hmi_wifi_ap_timeout_cb(void *arg)
+{
+    (void)arg;
+    s_ap_timer_started = false;
+    if (!s_ap_mode) return;
+    ESP_LOGW(TAG, "setup AP timeout, Wi-Fi stopped");
+    s_ap_mode = false;
+    s_ip[0] = '\0';
+    if (s_retry_timer) (void)esp_timer_stop(s_retry_timer);
+    esp_err_t err = esp_wifi_stop();
+    if (err != ESP_OK) ESP_LOGW(TAG, "wifi stop failed: %s", esp_err_to_name(err));
+}
+
+static void ap_timer_start(void)
+{
+    if (!s_ap_timer) {
+        const esp_timer_create_args_t args = { .callback = hmi_wifi_ap_timeout_cb,
+                                               .name = "hmi_ap_timeout" };
+        if (esp_timer_create(&args, &s_ap_timer) != ESP_OK) return;
+    }
+    ap_timer_stop();
+    if (esp_timer_start_once(s_ap_timer, HMI_SETUP_AP_TIMEOUT_US) == ESP_OK) {
+        s_ap_timer_started = true;
+    }
+}
+
 static void hmi_wifi_retry_cb(void *arg)
 {
     (void)arg;
@@ -96,12 +173,15 @@ static esp_err_t hmi_wifi_start_ap(void)
 {
     if (!s_ap_netif) s_ap_netif = esp_netif_create_default_wifi_ap();
     if (!s_ap_netif) return ESP_ERR_NO_MEM;
+    ensure_ap_password();
     wifi_config_t ap = {0};
-    snprintf((char *)ap.ap.ssid, sizeof(ap.ap.ssid), "Autopilot-HMI-Setup");
+    snprintf((char *)ap.ap.ssid, sizeof(ap.ap.ssid), "%s", HMI_SETUP_AP_SSID);
     ap.ap.ssid_len = strlen((char *)ap.ap.ssid);
     ap.ap.channel = 1;
     ap.ap.max_connection = 2;
-    ap.ap.authmode = WIFI_AUTH_OPEN;
+    ap.ap.authmode = WIFI_AUTH_WPA2_PSK;
+    ap.ap.pairwise_cipher = WIFI_CIPHER_TYPE_CCMP;
+    snprintf((char *)ap.ap.password, sizeof(ap.ap.password), "%s", s_ap_pass);
     esp_err_t err = esp_wifi_set_mode(WIFI_MODE_AP);
     if (err == ESP_OK) err = esp_wifi_set_config(WIFI_IF_AP, &ap);
     if (err == ESP_OK) err = esp_wifi_start();
@@ -112,7 +192,8 @@ static esp_err_t hmi_wifi_start_ap(void)
     s_ap_mode = true;
     s_connected = false;
     s_ip[0] = '\0';
-    ESP_LOGI(TAG, "AP started: %s", ap.ap.ssid);
+    ap_timer_start();
+    ESP_LOGI(TAG, "AP started: %s (WPA2, 10 min)", ap.ap.ssid);
     /* ??????? ? ???????: AP ?? ?????? ??????????? STA ????????. */
     if (s_ssid[0]) hmi_wifi_schedule_retry(60000);
     return ESP_OK;
@@ -122,6 +203,7 @@ static void hmi_wifi_start_sta(const char *ssid, const char *password)
 {
     if (!s_sta_netif) s_sta_netif = esp_netif_create_default_wifi_sta();
     if (!s_sta_netif || !ssid || !ssid[0]) return;
+    ap_timer_stop();
     if (s_retry_timer) (void)esp_timer_stop(s_retry_timer);
     wifi_config_t sta = {0};
     snprintf((char *)sta.sta.ssid, sizeof(sta.sta.ssid), "%s", ssid);
@@ -272,4 +354,28 @@ esp_err_t hmi_wifi_get_status_json(char *buf, size_t len)
                      st.ap_mode ? "true" : "false",
                      st.ssid, st.ip);
     return (n < 0 || (size_t)n >= len) ? ESP_ERR_INVALID_SIZE : ESP_OK;
+}
+
+const char *hmi_wifi_setup_ap_ssid(void) { return HMI_SETUP_AP_SSID; }
+
+const char *hmi_wifi_setup_ap_password(void)
+{
+    return s_ap_pass;
+}
+
+bool hmi_wifi_is_ap_client(httpd_req_t *req)
+{
+    if (!req || !s_ap_mode || !s_ap_netif) return false;
+    int fd = httpd_req_to_sockfd(req);
+    if (fd < 0) return false;
+    struct sockaddr_storage peer;
+    socklen_t plen = sizeof(peer);
+    if (getpeername(fd, (struct sockaddr *)&peer, &plen) != 0 ||
+        peer.ss_family != AF_INET) return false;
+    esp_netif_ip_info_t ip;
+    if (esp_netif_get_ip_info(s_ap_netif, &ip) != ESP_OK ||
+        ip.ip.addr == 0 || ip.netmask.addr == 0) return false;
+    uint32_t pa = ((const struct sockaddr_in *)&peer)->sin_addr.s_addr;
+    if (pa == ip.ip.addr) return false;
+    return (pa & ip.netmask.addr) == (ip.ip.addr & ip.netmask.addr);
 }

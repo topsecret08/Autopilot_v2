@@ -5,7 +5,7 @@
 Состояние реализации:
 - Мост discovery на контроллере реализован: `/api/storage/status` и настраиваемый `hmi_data_service_base_url`.
 - На HMI реализованы endpoint'ы: `GET /api/hmi-storage/status`, `GET /api/hmi-storage/manifest`, `GET /api/hmi-storage/file?domain=&path=&offset=&len=`, `GET /api/hmi-storage/logs`, `GET /api/hmi-storage/db/export`, `POST /api/hmi-storage/db/backup` и `GET /api/hmi-storage/db/backup/:id`, `GET/POST /api/hmi-storage/wifi`, пошаговые загрузки `POST /api/hmi-storage/upload` и `PUT/POST/DELETE /api/hmi-storage/upload/<id>` (PR #165). Чтение файлов: списки доменов, защита от path traversal, порции ≤16 КБ, заголовки `X-HMI-File-Size`/`X-HMI-Offset`/`X-HMI-Length`, привязка к IP по событию Wi-Fi.
-- Wi-Fi на HMI реализован: STA-креденшелы в NVS (`hmi_wifi`), подключение с повторами и fallback AP `Autopilot-HMI-Setup`, `GET/POST /api/hmi-storage/wifi` для статуса/настройки; менять флаг `write_enabled` можно только из setup AP. Полноценного captive-портала provisioning пока нет.
+- Wi-Fi на HMI реализован: STA-креденшелы в NVS (`hmi_wifi`), подключение с повторами и fallback AP `Autopilot-HMI-Setup` (WPA2, случайный пароль в NVS `hmi_wifi/ap_pass`, показывается на экране HMI «Система → Клиенты»; AP выключается через 10 минут, повторно — только после перезагрузки), `GET/POST /api/hmi-storage/wifi` для статуса/настройки; менять флаг `write_enabled` можно только с клиента setup AP. Полноценного captive-портала provisioning пока нет.
 - Ключ сервиса HMI удалён: HMI data service не хранит и не проверяет API-ключ, контроллер не хранит `hmi_ds_key` и не передаёт ключ в `/api/hmi/access`. Старые NVS-записи `hmi_ds/api_key` и `hmi_ds/auth_req` не читаются.
 
 ## Контекст
@@ -27,7 +27,7 @@
 
 - Не передавать bulk-данные по CAN.
 - Не удалять вслепую legacy-константы `/sdcard` контроллера до введения проверок в клиентах/runtime.
-- Не снижать безопасность: сервис данных использует существующую модель auth/device pairing.
+- Не снижать безопасность: доступ к сервису ограничен локальной сетью, CORS allowlist и проверкой клиента setup AP для `write_enabled`.
 
 ## Модель возможностей
 
@@ -57,7 +57,6 @@
   "data_service": {
     "owner": "hmi_tf",
     "base_url": "http://<hmi-host>/api/hmi-storage",
-    "auth": {"type": "none", "required": false},
     "version": 1
   }
 }
@@ -90,9 +89,11 @@
 
 ## API сервиса данных HMI (реализованные и целевые endpoint'ы)
 
-Endpoint'ы доступны без API-ключа в локальной сети. Все ответы включают `storage_owner=hmi_tf`. Изменение `hmi_ds/write_enabled` через `POST /api/hmi-storage/wifi` разрешено только из локального setup AP `Autopilot-HMI-Setup` и фиксируется в аудите; старые записи `hmi_ds/api_key` и `hmi_ds/auth_req` игнорируются.
+Endpoint'ы доступны без API-ключа в локальной сети. Все ответы включают `storage_owner=hmi_tf`. Изменение `hmi_ds/write_enabled` через `POST /api/hmi-storage/wifi` разрешено только клиенту локального setup AP `Autopilot-HMI-Setup` (WPA2, AP работает 10 минут) и фиксируется в аудите; старые записи `hmi_ds/api_key` и `hmi_ds/auth_req` игнорируются.
 
-- `GET /api/hmi-storage/status` — готовность, точка монтирования, free/total KB, manifest, auth, capabilities (`file_read`, `file_write`, `manifest`, `logs`, `db_export`, `db_backup`, `bulk_transfer`). Реализован.
+CORS: HMI выдаёт `Access-Control-Allow-Origin` только для разрешённого `Origin` (хост контроллера из `hmi_link`, `autopilot.local`/`autopilot`, локальные IPv4-адреса) и добавляет `Vary: Origin`. Чужой `Origin` получает `403 origin_not_allowed` на изменяющих запросах и preflight; запросы без `Origin` разрешены без CORS-заголовка.
+
+- `GET /api/hmi-storage/status` — готовность, точка монтирования, free/total KB, manifest, capabilities (`file_read`, `file_write`, `manifest`, `logs`, `db_export`, `db_backup`, `bulk_transfer`). Реализован.
 - `GET /api/hmi-storage/manifest` — манифесты доменов: количество, версии, хэши. Реализован.
 - `GET /api/hmi-storage/file?domain=...&path=...&offset=&len=` — чтение файла порциями (≤16 КБ за запрос), content-type, `X-HMI-File-Size`/`X-HMI-Offset`/`X-HMI-Length`. Реализован. Допустимые домены чтения: `help`, `lessons`, `recipes`, `schemes`, `calc`, `images`, `lang`, `tests`, `logs`, `verify`, `history`, `manifest`. Все они есть в `dirs`/`counts` манифеста и создаются при монтировании TF.
 - `POST /api/hmi-storage/upload?domain=&path=&size=` — начало пошаговой загрузки в доступные для записи домены (`help`, `lessons`, `tests`, `recipes`, `imports`); возвращает `id`, `next_offset`, `chunk_max` (≤16 КБ) и `url`; существующие файлы перезаписывать отказывается. Реализован.
@@ -105,7 +106,7 @@ Endpoint'ы доступны без API-ключа в локальной сет�
 - `GET /api/hmi-storage/db/backup/:id?offset=&len=` — скачивание артефакта backup порциями (≤16 КБ на ответ). Реализован.
 - `POST /api/hmi-storage/import[/<id>]` — публикация готовой загрузки с перезаписью цели (в отличие от `upload/<id>`, существующий файл заменяется). Для БД staged-файл сначала проверяется как SQLite (`integrity_check`), предыдущая БД копируется в `/history/backups`. Требует включённой записи; `id` берётся из пути или из JSON `{"id":"..."}`. Реализован (`firmware_hmi_project/main/hmi_data_service.c`, `h_upload_import`).
 
-Реализовано на текущем этапе: `status` (schema v2 с `auth`/`capabilities`/`write`/`free_kb`/`total_kb`), `manifest`, `file` (только чтение, `offset`/`len`, лимит 16 КБ), `logs` (только чтение, `cursor`/`limit`, лимит 16 КБ), `db/export` (только чтение, allowlist таблиц, CSV/JSONL), `db/backup` (создание и скачивание snapshot), пошаговая `upload` (создание/часть/фиксация/отмена), `import` (публикация с перезаписью), `wifi`. Остальные пункты выше — целевой контракт; клиенты PWA/Windows/Android читают `capabilities` из `/api/storage/status` и опираются на `capabilities.bulk_transfer`, не предполагая, что endpoint существует.
+Реализовано на текущем этапе: `status` (schema v2 с `capabilities`/`write`/`free_kb`/`total_kb`), `manifest`, `file` (только чтение, `offset`/`len`, лимит 16 КБ), `logs` (только чтение, `cursor`/`limit`, лимит 16 КБ), `db/export` (только чтение, allowlist таблиц, CSV/JSONL), `db/backup` (создание и скачивание snapshot), пошаговая `upload` (создание/часть/фиксация/отмена), `import` (публикация с перезаписью), `wifi`. Остальные пункты выше — целевой контракт; клиенты PWA/Windows/Android читают `capabilities` из `/api/storage/status` и опираются на `capabilities.bulk_transfer`, не предполагая, что endpoint существует.
 
 `GET /api/hmi-storage/status` дополнительно сообщает:
 - `capabilities.file_write` / `capabilities.bulk_import` — `true` только при включённом флаге `hmi_ds/write_enabled` и смонтированной TF-карте;
@@ -136,7 +137,7 @@ Endpoint'ы доступны без API-ключа в локальной сет�
 ## Безопасность
 
 - Сервис доступен в локальной сети без API-ключа; он не предназначен для публикации в интернет.
-- Bulk-запись остаётся выключенной, пока не задан NVS `hmi_ds/write_enabled=1` и TF-карта не готова; флаг меняется только из setup AP `Autopilot-HMI-Setup`, смена флага аудируется.
+- Bulk-запись остаётся выключенной, пока не задан NVS `hmi_ds/write_enabled=1` и TF-карта не готова; флаг меняется только с клиента setup AP `Autopilot-HMI-Setup`, смена флага аудируется.
 - Проверяем домен/путь по фиксированному списку (разрешённые расширения, без обхода и абсолютных путей); логи, DB, verify и манифест остаются только для чтения.
 - Пошаговые загрузки пишутся в `<target>.part-<id>` и публикуются только при фиксации; сессии однопользовательские, последовательные, ограничены (4 одновременно, таймаут 5 минут) и удаляются при отмене или истечении.
 - Audit log `/sdcard/logs/audit.csv`: действие, домен/путь, байты, код результата (без секретов).

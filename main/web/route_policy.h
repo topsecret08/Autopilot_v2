@@ -21,6 +21,7 @@ typedef struct {
 } route_policy_entry_t;
 
 size_t route_policy_count(void);
+const route_policy_entry_t *route_policy_at(size_t index);
 const route_policy_entry_t *route_policy_lookup(const char *uri,
                                                 httpd_method_t method);
 const char *route_policy_name(route_policy_t policy);

@@ -17,7 +17,7 @@
 
 - [ ] HMI TF смонтирован: в логе HMI `hmi_storage: SD OK`, каталоги `help`, `lessons`, `tests`, `recipes`, `logs`, `verify`, `history` существуют.
 - [ ] `GET http://<controller>/api/storage/status` → `storage_owner=hmi_tf`, `storage_migrated_to_hmi=true`, `capabilities.hmi_tf_owner=true`, `capabilities.hmi_can_control=true`.
-- [ ] При настроенном `hmi_data_service_base_url` и успешном probe: `capabilities.bulk_transfer=available`, `data_service.status=available`, `data_service.auth` — объект `{type,required}`.
+- [ ] При настроенном `hmi_data_service_base_url` и успешном probe: `capabilities.bulk_transfer=available`, `data_service.status=available`, поле `data_service.auth` отсутствует.
 - [ ] При недоступном HMI: `bulk_transfer=unavailable`, machine-readable `reason` не пустой; PWA/Windows/Android показывают причину, а не «SD готова».
 - [ ] CAN остаётся control-plane: в логах нет попыток передавать файлы/DB через CAN.
 
@@ -31,7 +31,7 @@ curl -sS http://<controller>/api/preflight | python -m json.tool
 ## 3. HMI data service
 
 - [ ] `GET http://<hmi>/api/hmi-storage/status` → `storage_owner=hmi_tf`, `status=available`, `capabilities.file_read=true`, `capabilities.logs=true`, `capabilities.db_export=true`, `capabilities.db_backup=true` (если `/sdcard/autopilot.db` присутствует).
-- [ ] В `status` есть `free_kb`/`total_kb`, `auth.type=none`, `auth.required=false`.
+- [ ] В `status` есть `free_kb`/`total_kb`, поле `auth` отсутствует.
 - [ ] `GET /api/hmi-storage/manifest` возвращает список доменов/файлов.
 - [ ] `GET /api/hmi-storage/file?domain=help&path=01.md&offset=0&len=4096` возвращает ровно запрошенный диапазон и заголовки `X-HMI-File-Size`, `X-HMI-Offset`, `X-HMI-Length`.
 - [ ] Запрос с `len>16384` или путём `../` отклоняется.
@@ -39,9 +39,12 @@ curl -sS http://<controller>/api/preflight | python -m json.tool
 - [ ] `GET /api/hmi-storage/db/export?table=events&format=csv` возвращает CSV с заголовком и ≤16 КБ; `format=jsonl` — валидные JSON-строки; неизвестная таблица → `400 path_namespace_invalid`.
 - [ ] `POST /api/hmi-storage/db/backup` возвращает `id`/`url`; `GET /api/hmi-storage/db/backup/<id>?offset=0&len=4096` возвращает ровно диапазон и `X-HMI-Backup-Id`.
 - [ ] Запросы без заголовков `Authorization`/`X-API-Key` работают: ключ сервиса HMI не используется.
+- [ ] AP `Autopilot-HMI-Setup` использует WPA2, пароль совпадает с экраном «Система → Клиенты», AP выключается примерно через 10 минут.
+- [ ] Изменяющие запросы HMI с чужим `Origin` и preflight получают `403 origin_not_allowed`; с разрешённым `Origin` приходит `Access-Control-Allow-Origin` и `Vary: Origin`; без `Origin` CORS-заголовка нет.
 
 ### Управляемая запись (только после явного включения `hmi_ds/write_enabled=1`)
 
+- [ ] `POST /api/hmi-storage/wifi` с `write_enabled` с клиента STA/вне подсети AP → `403 provisioning_setup_ap_required`.
 - [ ] Без write-флага `POST /api/hmi-storage/upload` → `403 write_not_enabled`; `capabilities.file_write=false`.
 - [ ] С флагом и смонтированной TF-картой write разрешён: `capabilities.file_write=true`.
 - [ ] `POST /api/hmi-storage/upload?domain=recipes&path=test.json&size=<N>` → `id`, `chunk_max=16384`; повторный create для того же path → `409 upload_target_exists`.

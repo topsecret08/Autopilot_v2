@@ -126,14 +126,21 @@ HMI-панель. Для Lua положите скрипты в `sdcard/scripts/
 REST API и веб-интерфейс открыты в локальной сети.
 Ограничьте доступ своей Wi-Fi-сетью и не открывайте устройство в интернет.
 
+Все изменяющие запросы (`POST`/`PUT`/`DELETE`) требуют заголовок
+`Content-Type: application/json` (для `POST /api/ota` допустим также
+`application/octet-stream`). Контроллер проверяет `Host` (IP-литерал,
+`autopilot`, `autopilot.local`) и, если передан `Origin`, требует совпадения
+его хоста и порта с `Host`; иначе ответ `403 origin_not_allowed`. Запросы без
+`Origin` (curl, Android, Telegram) разрешены.
+
 ### 6.2. Настройка управления
 
 ```bash
 # Режим управления: 0 — PID, 1 — BANG-BANG (гистерезис hys, °C)
-curl -X POST -d '{"ctrl_mode":0,"hys":1.0}' http://<IP>/api/config
+curl -X POST -H "Content-Type: application/json" -d '{"ctrl_mode":0,"hys":1.0}' http://<IP>/api/config
 
 # Устройство отбора: 0 — клапан, 1 — шаговый насос
-curl -X POST -d '{"out_dev":1}' http://<IP>/api/config
+curl -X POST -H "Content-Type: application/json" -d '{"out_dev":1}' http://<IP>/api/config
 ```
 
 ### 6.3. Калибровка насоса
@@ -144,7 +151,7 @@ curl -X POST -d '{"out_dev":1}' http://<IP>/api/config
 4. Пересчитайте: `steps_per_ml_new = steps_per_ml_old * 10 / fact_ml`.
 
 ```bash
-curl -X POST -d '{"steps_per_ml":1120}' http://<IP>/api/config
+curl -X POST -H "Content-Type: application/json" -d '{"steps_per_ml":1120}' http://<IP>/api/config
 ```
 
 ### 6.4. Подбор PID
@@ -160,9 +167,9 @@ curl -X POST -d '{"steps_per_ml":1120}' http://<IP>/api/config
 3. Пропишите (секреты в код не попадают):
 
 ```bash
-curl -X POST \
+curl -X POST -H "Content-Type: application/json" \
      -d '{"token":"<TOKEN>","chat_id":"<CHAT>"}' http://<IP>/api/telegram
-curl -X POST http://<IP>/api/telegram/test
+curl -X POST -H "Content-Type: application/json" http://<IP>/api/telegram/test
 ```
 
 4. Для входящего webhook добавьте `webhook_secret`.
@@ -170,7 +177,7 @@ curl -X POST http://<IP>/api/telegram/test
 ### 6.6. Обновление OTA (managed)
 
 ```bash
-curl -X POST \
+curl -X POST -H "Content-Type: application/json" \
      -d '{"url":"https://example.com/autopilot_v2.bin"}' http://<IP>/api/ota/url
 ```
 
@@ -197,11 +204,11 @@ curl -X POST -H "Content-Type: application/json" \
 
 ```bash
 # Экспорт (без секретов)
-curl -X POST -d '{"path":"/spiffs/cfg.json"}' http://<IP>/api/config/export
+curl -X POST -H "Content-Type: application/json" -d '{"path":"/spiffs/cfg.json"}' http://<IP>/api/config/export
 # Полная копия вместе с секретами (только для переноса!)
-curl -X POST -d '{"path":"/spiffs/cfg.json","secrets":true}' http://<IP>/api/config/export
+curl -X POST -H "Content-Type: application/json" -d '{"path":"/spiffs/cfg.json","secrets":true}' http://<IP>/api/config/export
 # Импорт
-curl -X POST -d '{"path":"/spiffs/cfg.json"}' http://<IP>/api/config/import
+curl -X POST -H "Content-Type: application/json" -d '{"path":"/spiffs/cfg.json"}' http://<IP>/api/config/import
 ```
 
 Контроллер не использует `/sdcard` для конфигурации: пути HMI TF к `cfg.json`
@@ -271,7 +278,7 @@ curl -X POST -H "Content-Type: application/json" \
 ### 6.12. Бэкап в Telegram
 
 ```bash
-curl -X POST http://<IP>/api/backup/telegram
+curl -X POST -H "Content-Type: application/json" http://<IP>/api/backup/telegram
 ```
 
 Файл `autopilot_backup.json` (без секретов) отправляется в чат из

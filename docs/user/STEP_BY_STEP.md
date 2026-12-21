@@ -306,7 +306,7 @@ python -m tools.configurator
 Перед экспериментами сохраните конфигурацию:
 
 ```bash
-curl -X POST \
+curl -X POST -H "Content-Type: application/json" \
   -H "Content-Type: application/json" \
   -d '{"path":"/spiffs/cfg.json"}' \
   http://autopilot.local/api/config/export

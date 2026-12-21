@@ -60,7 +60,7 @@ CAN ID: `0x100` CMD, `0x101` POLL, `0x102` LOG_POLL, `0x103` RECIPE,
 
 ```text
 firmware_hmi/                 # дерево меню, генератор, превью (исходники макетов)
-├── ui_tree/menu_tree.json   # 127 экранов
+├── ui_tree/menu_tree.json   # 126 экранов
 ├── preview/                 # HTML-макеты/предпросмотр
 ├── tools/
 │   ├── make_menu_tree.py, gen_ui.py, gen_fonts.sh
@@ -123,7 +123,7 @@ idf.py -p COMx flash monitor
 ```bash
 python3 firmware_hmi/tools/make_menu_tree.py
 python3 firmware_hmi/tools/gen_ui.py            # пишет в firmware_hmi_project/main/ui
-python3 firmware_hmi/tools/check_ui_coverage.py # 127 экранов и таблицы прошивки
+python3 firmware_hmi/tools/check_ui_coverage.py # 126 экранов и таблицы прошивки
 ```
 
 `ui_generated.c/h` генерируются и не редактируются вручную. Все экраны, кроме

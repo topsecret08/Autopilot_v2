@@ -7,24 +7,19 @@
 // конфигурация лимитов оставалась чистой и тестировалась на host.
 typedef enum {
     RL_BUCKET_API = 0,
-    RL_BUCKET_AUTH,
     RL_BUCKET_OTA,
     RL_BUCKET_CONFIG,
     RL_BUCKET_WS,
     RL_BUCKET_COUNT,
 } rate_bucket_t;
 
-// Лимиты на один класс квот. Значения подобраны так, чтобы поднять стоимость
-// перебора ключей/WS-токенов и не ограничивать обычную работу PWA.
+// Лимиты на один класс квот: отдельные классы для OTA/настроек/WS,
+// чтобы не ограничивать обычную работу PWA.
 static inline void rate_bucket_limits(rate_bucket_t bucket, float *rate_per_s,
                                       float *burst) {
     float rate = 10.0f;
     float cap = 20.0f;
     switch (bucket) {
-    case RL_BUCKET_AUTH:
-        rate = 2.0f;
-        cap = 5.0f;
-        break;
     case RL_BUCKET_OTA:
         rate = 1.0f;
         cap = 2.0f;

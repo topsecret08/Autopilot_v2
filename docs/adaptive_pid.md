@@ -103,7 +103,7 @@ curl -X POST -H "Content-Type: application/json" \
   http://autopilot.local/api/verify/module
 
 # зафиксировать текущие коэффициенты
-curl -X POST http://autopilot.local/api/verify/freeze
+curl -X POST -H "Content-Type: application/json" http://autopilot.local/api/verify/freeze
 ```
 
 ## Ограничения

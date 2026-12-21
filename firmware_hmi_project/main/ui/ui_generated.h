@@ -6,7 +6,7 @@
 /* ---------------------------------------------------------------
  * СГЕНЕРИРОВАНО tools/gen_ui.py из ui_tree/menu_tree.json.
  * НЕ РЕДАКТИРУЙТЕ ВРУЧНУЮ — изменения будут перезаписаны.
- * Экранов: 127. Разрешение: 800x480. LVGL 8.3.
+ * Экранов: 126. Разрешение: 800x480. LVGL 8.3.
  * --------------------------------------------------------------- */
 
 typedef enum {
@@ -123,7 +123,6 @@ typedef enum {
     UI_GEN_SYS_UPDATE_CTRL,
     UI_GEN_SYS_UPDATE_ROLLBACK,
     UI_GEN_SYS_API_ENDPOINTS,
-    UI_GEN_SYS_API_TOKEN,
     UI_GEN_SYS_API_RATE,
     UI_GEN_SYS_API_CLIENTS,
     UI_GEN_NETWORK,
@@ -137,7 +136,7 @@ typedef enum {
     UI_GEN_SYS_SRV_TEMP,
     UI_GEN_SYS_SRV_LOGS,
     UI_GEN_SYS_SRV_REBOOT,
-    UI_GEN_COUNT = 127
+    UI_GEN_COUNT = 126
 } ui_gen_screen_t;
 
 /* Создать экран и сделать его активным. */

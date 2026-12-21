@@ -145,7 +145,7 @@ esp_err_t ok = pid_compute_metrics(sp, y, n, dt, step_c, &m);
 выбросы, обрыв `-127 °C` и дрейф, затем считает TP/FP/FN детектора.
 
 ```bash
-curl -X POST http://autopilot.local/api/verify/fuzz
+curl -X POST -H "Content-Type: application/json" http://autopilot.local/api/verify/fuzz
 # {"ok":1,"tp":4,"fp":0,"fn":1,"injected":5}
 ```
 

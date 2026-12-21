@@ -73,8 +73,6 @@ static void test_rate(void) {
     float rate = 0.0f, cap = 0.0f;
     rate_bucket_limits(RL_BUCKET_API, &rate, &cap);
     CHECK(rate == 10.0f && cap == 20.0f);
-    rate_bucket_limits(RL_BUCKET_AUTH, &rate, &cap);
-    CHECK(rate == 2.0f && cap == 5.0f);
     rate_bucket_limits(RL_BUCKET_OTA, &rate, &cap);
     CHECK(rate == 1.0f && cap == 2.0f);
     rate_bucket_limits(RL_BUCKET_CONFIG, &rate, &cap);
@@ -207,7 +205,6 @@ static void test_hmi_data_caps(void) {
         "{\"storage_owner\":\"hmi_tf\",\"service\":\"hmi_data_service\",\"version\":2,"
         "\"status\":\"available\",\"hmi_sd_ready\":true,"
         "\"manifest\":\"/sdcard/manifest.json\",\"free_kb\":1234,\"total_kb\":5678,"
-        "\"auth\":{\"type\":\"none\",\"required\":false},"
         "\"capabilities\":{\"file_read\":true,\"file_write\":false,"
         "\"manifest\":true,\"logs\":true,\"db_export\":true,"
         "\"db_backup\":false,\"bulk_transfer\":true,\"bulk_import\":false},"
