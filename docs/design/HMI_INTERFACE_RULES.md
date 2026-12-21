@@ -1,6 +1,6 @@
 # Правила интерфейса HMI 800×480
 
-Актуально для `V2.3.6` (LVGL 8.4.0, Waveshare ESP32-S3-Touch-LCD-7).
+Актуально для `V2.3.7` (LVGL 8.4.0, Waveshare ESP32-S3-Touch-LCD-7).
 Источник реализации: `firmware_hmi_project/main/ui/ui_gen_content.c`,
 `ui_futuristic.c`, `ui_gestures.c` и `ui_metrics.h`. Исторические макеты —
 [`hmi_sketches.html`](hmi_sketches.html) и `hmi_sketches/`.

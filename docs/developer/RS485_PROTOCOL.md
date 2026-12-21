@@ -1,6 +1,6 @@
 # Протокол HMI CAN (TWAI) — Autopilot
 
-Статус: актуально для `V2.3.6`; протокол `CAN_HMI 2.3.6`.
+Статус: актуально для `V2.3.7`; протокол `CAN_HMI 2.3.7`.
 Полный справочник команд и форматов — в [`protocol/README.md`](../../protocol/README.md)
 и заголовке `protocol/can_hmi/can_hmi_proto.h`.
 
