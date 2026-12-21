@@ -197,9 +197,11 @@ static esp_err_t wire_discover_locked(void) {
         sensor_slot_reset(slot);
         devs[slot] = dev;
         memcpy(rom_codes[slot], rom, sizeof(rom));
+        /* Полный ROM ID в привычном виде: family code + 6 байт серийного
+         * номера, например 28-0000072A8B4C. CRC в UI не показываем. */
         snprintf(addr_strs[slot], sizeof(addr_strs[0]),
-                 "%02X%02X%02X%02X%02X%02X",
-                 rom[1], rom[2], rom[3], rom[4], rom[5], rom[6]);
+                 "%02X-%02X%02X%02X%02X%02X%02X",
+                 rom[0], rom[1], rom[2], rom[3], rom[4], rom[5], rom[6]);
 
         char key[16];
         char legacy[16];

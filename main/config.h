@@ -485,12 +485,14 @@
 // PWA (Service Worker) требует secure context: https:// или localhost.
 // HTTPS-сервер поднимается на 443 с самоподписанным сертификатом, который
 // генерируется при первом старте и лежит в littlefs (/lfs/cert.pem).
-// HTTP на 80 продолжает работать: API и /cert.pem остаются доступны без
-// сертификата. При WEB_HTTPS_REDIRECT=1 статика на :80 отвечает 301,
-// а /api/* по-прежнему обслуживается по HTTP.
+// HTTP на 80 продолжает работать: интерфейс, API и /cert.pem доступны без
+// установки сертификата. По умолчанию редиректа на HTTPS нет: компьютер
+// открывает http://<IP> и http://autopilot.local без предупреждений, а PWA
+// ставится с https://autopilot.local. При WEB_HTTPS_REDIRECT=1 статика на :80
+// отвечает 301, а /api/* по-прежнему обслуживается по HTTP.
 #define WEB_HTTPS_ENABLE        1
 #define WEB_HTTPS_PORT          443
-#define WEB_HTTPS_REDIRECT      1     // 1 — 301 с HTTP на HTTPS (GET-статика)
+#define WEB_HTTPS_REDIRECT      0     // 1 — 301 с HTTP на HTTPS (GET-статика)
 
 // CN и SAN самоподписанного сертификата. Обращаться к устройству нужно
 // по этому же имени (mDNS), иначе браузер сочтёт сертификат чужим.

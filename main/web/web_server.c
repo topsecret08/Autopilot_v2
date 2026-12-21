@@ -107,16 +107,29 @@ static void set_security_headers(httpd_req_t *r) {
         "object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
 }
 
-// Кэширование: HTML и service worker — всегда свежие, статика — надолго.
+// Кэширование: HTML, service worker и код приложения — всегда свежие
+// (браузер перепроверяет их по ETag и получает 304, если файл не изменился).
+// vendor и иконки меняются редко — их можно держать в кэше неделю.
 static const char *cache_for(const char *path) {
     if (strstr(path, ".html") || strcmp(path, "/") == 0) return "no-cache";
     if (strstr(path, "sw.js")) return "no-cache";
     if (strstr(path, "/vendor/")) return "public, max-age=604800";
-    if (strstr(path, ".css") || strstr(path, ".js")) return "public, max-age=86400";
-    if (strstr(path, ".json")) return "public, max-age=3600";
+    if (strstr(path, ".css") || strstr(path, ".js")) return "no-cache";
+    if (strstr(path, ".json")) return "no-cache";
     if (strstr(path, ".png") || strstr(path, ".svg") || strstr(path, ".ico"))
         return "public, max-age=604800";
     return "no-cache";
+}
+
+// FNV-1a по встроенному файлу: ETag меняется сразу после OTA, даже если
+// версия прошивки и URL не менялись. Это убирает «залипший» старый UI.
+static uint32_t asset_etag(const uint8_t *start, const uint8_t *end) {
+    uint32_t h = 2166136261u;
+    for (const uint8_t *p = start; p < end; p++) {
+        h ^= (uint32_t)*p;
+        h *= 16777619u;
+    }
+    return h;
 }
 
 static esp_err_t send_embedded(httpd_req_t *r, const char *path, const char *type,
@@ -124,6 +137,19 @@ static esp_err_t send_embedded(httpd_req_t *r, const char *path, const char *typ
     set_security_headers(r);
     httpd_resp_set_type(r, type);
     httpd_resp_set_hdr(r, "Cache-Control", cache_for(path));
+    char etag[16];
+    snprintf(etag, sizeof(etag), "\"%08x\"", (unsigned)asset_etag(start, end));
+    httpd_resp_set_hdr(r, "ETag", etag);
+    char inm[48];
+    if (httpd_req_get_hdr_value_str(r, "If-None-Match", inm, sizeof(inm)) == ESP_OK) {
+        const char *v = inm;
+        while (*v == ' ') v++;
+        if (v[0] == 'W' && v[1] == '/') v += 2;
+        if (strcmp(v, etag) == 0) {
+            httpd_resp_set_status(r, "304 Not Modified");
+            return httpd_resp_send(r, NULL, 0);
+        }
+    }
     return httpd_resp_send(r, (const char *)start, (ssize_t)(end - start));
 }
 
@@ -569,7 +595,7 @@ void web_start(void *arg) {
     // Браузер открывает несколько параллельных соединений: keep-alive
     // убирает повторные handshake/TCP-подключения при загрузке PWA.
     cfg.keep_alive_enable = true;
-    cfg.keep_alive_idle = 5;
+    cfg.keep_alive_idle = 15;
     cfg.keep_alive_interval = 2;
     cfg.keep_alive_count = 3;
     // Fallback "/*" (статика или 301 на HTTPS) требует wildcard-сопоставления:

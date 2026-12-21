@@ -2559,7 +2559,7 @@ function renderCalibration() {
       </div>`).join('');
       const ds = (d.ds18b20 || []).map((c) => `<div class="card-row">
         <div class="card-row-main">
-          <div class="card-row-title">DS18B20 #${Number(c.i) + 1}</div>
+          <div class="card-row-title">DS18B20 #${Number(c.i) + 1}${c.addr ? ` · ${escapeHtml(c.addr)}` : ''}</div>
           <div class="card-row-sub">${fmtTrim(c.value, 1)} °C; смещение ${fmtTrim(c.offset, 2)}, шкала ${fmtTrim(c.scale, 3)}</div>
         </div>
         <button class="btn btn-small" type="button" data-ds-ref="${c.i}">Эталон</button>
@@ -3178,6 +3178,9 @@ async function renderSensors() {
 
   app.innerHTML = `
     <section class="section">
+      <div class="section-title">Датчики DS18B20 (1-Wire)</div>
+      <div id="ds18b20-list" class="card"><div class="empty">Загрузка…</div></div>
+      <div class="section-title mt-8">Сводка</div>
       <div id="sensor-list" class="card"><div class="empty">Загрузка…</div></div>
       <div class="section-title mt-8">NTC на ADS1115</div>
       <div id="ntc-list" class="card"><div class="empty">Загрузка…</div></div>
@@ -3189,14 +3192,50 @@ async function renderSensors() {
   `;
 
   try {
-    const [envResponse, stateResponse, ntcResponse] = await Promise.all([
-      fetch('/api/env'), fetch('/api/state'), fetch('/api/ntc')
+    const [envResponse, stateResponse, ntcResponse, diagResponse, hwResponse] = await Promise.all([
+      fetch('/api/env'), fetch('/api/state'), fetch('/api/ntc'),
+      fetch('/api/diag/sensors'), fetch('/api/hardware')
     ]);
     const env = envResponse.ok ? await envResponse.json() : {};
     const st = stateResponse.ok ? await stateResponse.json() : {};
     const ntc = ntcResponse.ok ? await ntcResponse.json() : {};
+    const sensors = diagResponse.ok ? await diagResponse.json() : [];
+    const hwData = hwResponse.ok ? await hwResponse.json() : {};
     const baro = env.baro || {};
     const column = env.column || {};
+
+    const ROLE_NAMES = { cube: 'Куб', column: 'Царга', jacket: 'Рубашка', tank: 'Бак', tsa: 'ТСА' };
+    const rolesOf = (idx) => {
+      const names = [];
+      for (const [role, label] of Object.entries(ROLE_NAMES)) {
+        if (Number(hwData.temp?.[role] ?? -1) === idx) names.push(`${label} (основной)`);
+        else if (Number(hwData.temp_backup?.[role] ?? -1) === idx) names.push(`${label} (резерв)`);
+      }
+      return names.join(', ');
+    };
+    const dsList = $('#ds18b20-list');
+    if (dsList) {
+      if (!Array.isArray(sensors) || !sensors.length) {
+        dsList.innerHTML = '<div class="empty">DS18B20 не найдены. Проверьте шину 1-Wire (GPIO4) и подтяжку 4,7 кОм.</div>';
+      } else {
+        dsList.innerHTML = sensors.map((s) => {
+          const idx = Number(s.idx);
+          const t = Number(s.temp);
+          const temp = Number.isFinite(t) && t > -100 ? `${t.toFixed(1)} °C` : 'нет данных';
+          const age = Number(s.age_ms);
+          const ageText = Number.isFinite(age) && age >= 0 ? ` · обновлён ${(age / 1000).toFixed(1)} с назад` : '';
+          const roles = rolesOf(idx);
+          return `
+            <div class="card-row">
+              <div class="card-row-main">
+                <div class="card-row-title">Датчик ${idx + 1} · ${escapeHtml(s.address || 'адрес неизвестен')}</div>
+                <div class="card-row-sub">${roles || 'роль не назначена'}${ageText}</div>
+              </div>
+              <span class="card-row-value">${temp}</span>
+            </div>`;
+        }).join('');
+      }
+    }
 
     const rows = [
       ['Куб', Number(st.cube || 0).toFixed(1) + ' °C'],
@@ -3243,6 +3282,8 @@ async function renderSensors() {
     }
   } catch (_) {
     $('#sensor-list').innerHTML = '<div class="empty">НЕТ СВЯЗИ</div>';
+    const dsList = $('#ds18b20-list');
+    if (dsList) dsList.innerHTML = '<div class="empty">НЕТ СВЯЗИ</div>';
     const ntcList = $('#ntc-list');
     if (ntcList) ntcList.innerHTML = '<div class="empty">НЕТ СВЯЗИ</div>';
   }
@@ -3361,10 +3402,15 @@ const HW_TEMP_ROLES = [
   ['tank', 'Бак/брожение']
 ];
 
-function hwSelect(id, label, value, count) {
+function hwSelect(id, label, value, count, sensors = []) {
+  const byIdx = new Map((Array.isArray(sensors) ? sensors : []).map((s) => [Number(s.idx), s]));
   const options = ['<option value="-1">Нет</option>'];
   for (let i = 0; i < count; i++) {
-    options.push(`<option value="${i}" ${i === value ? 'selected' : ''}>Датчик ${i}</option>`);
+    const s = byIdx.get(i);
+    const addr = s && s.address ? ` · ${s.address}` : '';
+    const t = Number(s && s.temp);
+    const temp = Number.isFinite(t) && t > -100 ? ` · ${t.toFixed(1)} °C` : '';
+    options.push(`<option value="${i}" ${i === value ? 'selected' : ''}>Датчик ${i + 1}${addr}${temp}</option>`);
   }
   return `<select class="input" id="${id}" aria-label="${label}">${options.join('')}</select>`;
 }
@@ -3375,13 +3421,15 @@ async function renderHardware() {
   app.innerHTML = '<div class="empty">Загрузка…</div>';
 
   try {
-    const [hwResp, cfgResp] = await Promise.all([
+    const [hwResp, cfgResp, diagResp] = await Promise.all([
       api('/api/hardware'),
       api('/api/config'),
+      api('/api/diag/sensors').catch(() => null),
     ]);
     if (!hwResp.ok) throw new Error(String(hwResp.status));
     const data = await hwResp.json();
     const cfg = cfgResp.ok ? await cfgResp.json().catch(() => ({})) : {};
+    const sensors = diagResp && diagResp.ok ? await diagResp.json().catch(() => []) : [];
     hardwareProfile = data;
     const count = Number(data.onewire_count || 0);
     const tsaThr = Number(cfg.tsa_threshold_c ?? 55);
@@ -3398,11 +3446,11 @@ async function renderHardware() {
         <div class="card-row-title">${label}</div>
         <div class="card-row">
           <span class="card-row-title">Основной</span>
-          ${hwSelect(`hw-temp-${role}`, `${label} основной`, primary, count)}
+          ${hwSelect(`hw-temp-${role}`, `${label} основной`, primary, count, sensors)}
         </div>
         <div class="card-row">
           <span class="card-row-title">Резервный</span>
-          ${hwSelect(`hw-temp-backup-${role}`, `${label} резервный`, backup, count)}
+          ${hwSelect(`hw-temp-backup-${role}`, `${label} резервный`, backup, count, sensors)}
         </div>
         ${status}
       </div>`;
@@ -4343,7 +4391,11 @@ async function init() {
 
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('/sw.js').catch(() => {});
+      // Регистрируем после первой отрисовки: precache не должен соревноваться
+      // с загрузкой оболочки и первыми запросами /api/*.
+      setTimeout(() => {
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
+      }, 2000);
     });
   }
 

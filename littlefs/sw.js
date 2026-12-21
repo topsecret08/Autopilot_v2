@@ -1,23 +1,25 @@
 // Autopilot Service Worker.
 //
-// Версия кэша привязана к прошивке: при обновлении FW_VERSION меняйте
-// CACHE_NAME, иначе браузер продолжит отдавать старый app shell.
-// API и WebSocket не кэшируются принципиально: это живые данные.
-const CACHE_NAME = 'autopilot-2.3.6-1';
+// Версия кэша привязана к прошивке: при любом обновлении статики меняйте
+// CACHE_NAME (даже если FW_VERSION не менялся), иначе браузер продолжит
+// отдавать старый app shell. API и WebSocket не кэшируются принципиально.
+const CACHE_NAME = 'autopilot-2.3.6-2';
+// В precache только оболочка. Тяжёлые и редкие файлы (uPlot, иконки 512,
+// widget) кэшируются по мере обращения — первая загрузка быстрее.
 const STATIC_ASSETS = [
-  '/', '/index.html', '/widget.html',
-  '/css/tokens.css', '/css/tokens.generated.css', '/css/components.css', '/css/widget.css',
-  '/js/app.js', '/js/ux.js', '/js/ux-v3.js', '/js/qr.js', '/js/menu.js', '/js/gestures.js', '/js/tab-swipe.js', '/js/swipe-delete.js', '/js/pull-refresh.js', '/js/session-widget.js', '/js/storage-status.js', '/js/hmi-service.js', '/js/device-settings.js', '/js/widget.js', '/vendor/uPlot.iife.min.js', '/vendor/uPlot.min.css',
+  '/', '/index.html',
+  '/css/tokens.css', '/css/tokens.generated.css', '/css/components.css',
+  '/js/app.js', '/js/ux.js', '/js/ux-v3.js', '/js/qr.js', '/js/menu.js', '/js/gestures.js', '/js/tab-swipe.js', '/js/swipe-delete.js', '/js/pull-refresh.js', '/js/session-widget.js', '/js/storage-status.js', '/js/hmi-service.js', '/js/device-settings.js',
   '/offline.html', '/manifest.json',
-  '/icons/icon-192.png', '/icons/icon-512.png',
-  '/icons/icon-maskable-512.png', '/icons/apple-touch-icon.png'
+  '/icons/icon-192.png'
 ];
 
 // Установка: скачиваем оболочку приложения и сразу активируемся.
+// cache: 'reload' обходит старый HTTP-кэш браузера после OTA.
 self.addEventListener('install', (e) => {
   e.waitUntil(
     caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(STATIC_ASSETS))
+      .then((cache) => cache.addAll(STATIC_ASSETS.map((url) => new Request(url, { cache: 'reload' }))))
       .then(() => self.skipWaiting())
   );
 });
@@ -63,11 +65,14 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
-  // Статика: cache-first + фоновое обновление.
+  // Статика: отдаём из кэша сразу и обновляем в фоне. no-cache заставляет
+  // браузер перепроверить файл по ETag, поэтому после OTA оболочка обновится
+  // без ручной очистки данных сайта.
+  if (e.request.method !== 'GET') return;
   e.respondWith(
     caches.match(e.request).then((cached) => {
-      const network = fetch(e.request).then((resp) => {
-        if (resp.ok && e.request.method === 'GET') {
+      const network = fetch(e.request, { cache: 'no-cache' }).then((resp) => {
+        if (resp.ok) {
           const clone = resp.clone();
           caches.open(CACHE_NAME).then((c) => c.put(e.request, clone));
         }

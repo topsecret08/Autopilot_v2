@@ -163,6 +163,7 @@ let modal = null;
 let hw = null;
 let cfg = null;
 let paramData = null;
+let diagSensors = [];
 let activeTab = 'mode';
 let modeId = null;
 let bound = false;
@@ -270,10 +271,15 @@ function renderHeader() {
   if (sub) sub.textContent = tab.sub;
 }
 
-function selectOptions(count, value) {
+function selectOptions(count, value, sensors = []) {
+  const byIdx = new Map((Array.isArray(sensors) ? sensors : []).map((s) => [Number(s.idx), s]));
   let html = `<option value="-1"${value < 0 ? ' selected' : ''}>—</option>`;
   for (let i = 0; i < count; i++) {
-    html += `<option value="${i}"${i === value ? ' selected' : ''}>Датчик ${i + 1}</option>`;
+    const s = byIdx.get(i);
+    const addr = s && s.address ? ` · ${s.address}` : '';
+    const t = Number(s && s.temp);
+    const temp = Number.isFinite(t) && t > -100 ? ` · ${t.toFixed(1)} °C` : '';
+    html += `<option value="${i}"${i === value ? ' selected' : ''}>Датчик ${i + 1}${addr}${temp}</option>`;
   }
   return html;
 }
@@ -293,13 +299,13 @@ function tempRow(role, label, count) {
         <label class="ds-field">
           <span>Основной</span>
           <select class="input" data-ds-temp="${role}" aria-label="${esc(label)}: основной датчик">
-            ${selectOptions(count, primary)}
+            ${selectOptions(count, primary, diagSensors)}
           </select>
         </label>
         <label class="ds-field">
           <span>Резерв</span>
           <select class="input" data-ds-temp-backup="${role}" aria-label="${esc(label)}: резервный датчик">
-            ${selectOptions(count, backup)}
+            ${selectOptions(count, backup, diagSensors)}
           </select>
         </label>
       </div>
@@ -372,8 +378,20 @@ function renderMode() {
 function renderSensors() {
   const count = Math.max(0, num(hw?.onewire_count, 0));
   const tsa = Number(cfg?.tsa_threshold_c ?? 55);
+  const found = Array.isArray(diagSensors) && diagSensors.length
+    ? diagSensors.map((s) => {
+        const idx = Number(s.idx);
+        const t = Number(s.temp);
+        const temp = Number.isFinite(t) && t > -100 ? `${t.toFixed(1)} °C` : 'нет данных';
+        return `<div class="ds-kv"><span>Датчик ${idx + 1} · ${esc(s.address || '—')}</span><b>${temp}</b></div>`;
+      }).join('')
+    : '<div class="ds-note">DS18B20 не найдены: проверьте шину 1-Wire (GPIO4) и подтяжку 4,7 кОм.</div>';
 
   return `
+    <div class="ds-block">
+      <div class="ds-block-title">Найденные DS18B20</div>
+      ${found}
+    </div>
     <div class="ds-block">
       <div class="ds-block-title">Датчики температуры (1-Wire)</div>
       ${count > 0
@@ -486,11 +504,13 @@ async function loadData() {
   hw = null;
   cfg = null;
   paramData = null;
+  diagSensors = [];
 
-  const [hwResp, cfgResp, paramResp] = await Promise.allSettled([
+  const [hwResp, cfgResp, paramResp, diagResp] = await Promise.allSettled([
     ctx.api('/api/hardware'),
     ctx.api('/api/config'),
-    ctx.api('/api/param')
+    ctx.api('/api/param'),
+    ctx.api('/api/diag/sensors')
   ]);
 
   const read = async (result) => (
@@ -499,7 +519,11 @@ async function loadData() {
       : null
   );
 
-  [hw, cfg, paramData] = await Promise.all([read(hwResp), read(cfgResp), read(paramResp)]);
+  let diag = null;
+  [hw, cfg, paramData, diag] = await Promise.all([
+    read(hwResp), read(cfgResp), read(paramResp), read(diagResp)
+  ]);
+  diagSensors = Array.isArray(diag) ? diag : [];
 }
 
 function selectedValue(selector) {
