@@ -1,8 +1,8 @@
 // Прямой канал PWA ↔ сервис данных HMI.
 //
-// Контроллер не пересылает bulk-байты: GET /api/hmi/access отдаёт адрес и
-// ключ сервиса HMI, а этот модуль ходит в /api/hmi-storage уже напрямую.
-// Ключ живёт только в памяти вкладки — ничего не пишем в localStorage.
+// Контроллер не пересылает bulk-байты: GET /api/hmi/access отдаёт адрес
+// сервиса HMI, а этот модуль ходит в /api/hmi-storage уже напрямую.
+// Ключ сервиса HMI не используется.
 
 export const HMI_ACCESS_PATH = '/api/hmi/access';
 export const HMI_CHUNK_MAX = 16 * 1024;
@@ -20,12 +20,6 @@ export function normalizeBaseUrl(url) {
   return String(url || '').trim().replace(/\/+$/, '');
 }
 
-function apiHeaders(access, extra = {}) {
-  const headers = Object.assign({ Accept: 'application/json' }, extra);
-  if (access && access.apiKey) headers['X-API-Key'] = access.apiKey;
-  return headers;
-}
-
 async function readErrorCode(response) {
   try {
     const data = await response.json();
@@ -35,7 +29,7 @@ async function readErrorCode(response) {
   }
 }
 
-/** Адрес и ключ сервиса HMI для текущей вкладки. */
+/** Адрес сервиса HMI для текущей вкладки. */
 export async function fetchHmiAccess({ fetchImpl = fetch } = {}) {
   const headers = { Accept: 'application/json' };
   let response;
@@ -55,8 +49,6 @@ export async function fetchHmiAccess({ fetchImpl = fetch } = {}) {
   const data = await response.json();
   return {
     baseUrl: normalizeBaseUrl(data.base_url),
-    apiKey: String(data.api_key || ''),
-    authRequired: data.auth_required !== false,
   };
 }
 
@@ -66,8 +58,9 @@ async function hmiFetch(access, path, options = {}, fetchImpl = fetch) {
   }
   let response;
   try {
+    const headers = Object.assign({ Accept: 'application/json' }, options.headers || {});
     response = await fetchImpl(access.baseUrl + path, Object.assign({}, options, {
-      headers: apiHeaders(access, options.headers || {}),
+      headers,
       cache: 'no-store',
     }));
   } catch (_) {
@@ -78,7 +71,7 @@ async function hmiFetch(access, path, options = {}, fetchImpl = fetch) {
     const code = (await readErrorCode(response)) || '';
     if (code) throw new HmiError(code, code, response.status);
     if (response.status === 401 || response.status === 403) {
-      throw new HmiError('hmi_unauthorized', 'HMI отклонил ключ сервиса', response.status);
+      throw new HmiError('hmi_unauthorized', 'HMI отклонил запрос', response.status);
     }
     throw new HmiError('hmi_request_failed', 'Запрос к HMI не удался', response.status);
   }

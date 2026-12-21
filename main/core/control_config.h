@@ -57,7 +57,6 @@ typedef struct {
     bool     ssvr_power_sqrt; // процент = электрическая мощность (sqrt)
 } regulator_settings_t;
 
-#define API_KEY_LEN        33        // 32 hex + '\0'
 #define API_KEY_NVS_NS     "autopilot"
 
 esp_err_t       control_config_init(void);
@@ -119,6 +118,3 @@ esp_err_t       control_config_set_boost_stop_column_c(float c);
 void            control_config_get_hmi_data_service_base_url(char *out, size_t out_len);
 esp_err_t       control_config_set_hmi_data_service_base_url(const char *url);
 bool            control_config_hmi_data_service_configured(void);
-void            control_config_get_hmi_data_service_api_key(char *out, size_t out_len);
-esp_err_t       control_config_set_hmi_data_service_api_key(const char *key);
-bool            control_config_hmi_data_service_api_key_configured(void);

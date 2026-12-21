@@ -31,19 +31,19 @@ curl -sS http://<controller>/api/preflight | python -m json.tool
 ## 3. HMI data service
 
 - [ ] `GET http://<hmi>/api/hmi-storage/status` → `storage_owner=hmi_tf`, `status=available`, `capabilities.file_read=true`, `capabilities.logs=true`, `capabilities.db_export=true`, `capabilities.db_backup=true` (если `/sdcard/autopilot.db` присутствует).
-- [ ] В `status` есть `free_kb`/`total_kb`, `auth.required` соответствует NVS `hmi_ds/auth_req` и наличию `hmi_ds/api_key`.
+- [ ] В `status` есть `free_kb`/`total_kb`, `auth.type=none`, `auth.required=false`.
 - [ ] `GET /api/hmi-storage/manifest` возвращает список доменов/файлов.
 - [ ] `GET /api/hmi-storage/file?domain=help&path=01.md&offset=0&len=4096` возвращает ровно запрошенный диапазон и заголовки `X-HMI-File-Size`, `X-HMI-Offset`, `X-HMI-Length`.
 - [ ] Запрос с `len>16384` или путём `../` отклоняется.
 - [ ] `GET /api/hmi-storage/logs?file=events.csv&cursor=0&limit=16384` возвращает `X-HMI-Next-Cursor` и `X-HMI-Has-More`; повтор с новым cursor читает продолжение без потери строк.
 - [ ] `GET /api/hmi-storage/db/export?table=events&format=csv` возвращает CSV с заголовком и ≤16 КБ; `format=jsonl` — валидные JSON-строки; неизвестная таблица → `400 path_namespace_invalid`.
 - [ ] `POST /api/hmi-storage/db/backup` возвращает `id`/`url`; `GET /api/hmi-storage/db/backup/<id>?offset=0&len=4096` возвращает ровно диапазон и `X-HMI-Backup-Id`.
-- [ ] При включённом auth запрос без ключа получает `401 hmi_data_service_unauthorized`, с `Authorization: Bearer <key>` — успех.
+- [ ] Запросы без заголовков `Authorization`/`X-API-Key` работают: ключ сервиса HMI не используется.
 
 ### Управляемая запись (только после явного включения `hmi_ds/write_enabled=1`)
 
 - [ ] Без write-флага `POST /api/hmi-storage/upload` → `403 write_not_enabled`; `capabilities.file_write=false`.
-- [ ] С флагом, но без API-ключа write по-прежнему запрещён; `capabilities.file_write=false`, в логе — предупреждение.
+- [ ] С флагом и смонтированной TF-картой write разрешён: `capabilities.file_write=true`.
 - [ ] `POST /api/hmi-storage/upload?domain=recipes&path=test.json&size=<N>` → `id`, `chunk_max=16384`; повторный create для того же path → `409 upload_target_exists`.
 - [ ] `PUT /api/hmi-storage/upload/<id>` с `X-HMI-Offset=0` и чанком ≤16 КБ → `next_offset`; неверный offset → `409 upload_offset_mismatch`; чанк >16 КБ → `413 upload_chunk_too_large`.
 - [ ] `POST /api/hmi-storage/upload/<id>` до завершения → `409 upload_incomplete`; после последнего чанка → target появился, `.part-<id>` удалён, manifest обновлён, строка добавлена в `logs/audit.csv`.

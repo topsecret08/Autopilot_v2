@@ -109,11 +109,6 @@ object ControllerParser {
                 raw.optString("status", "") == "available"
             else -> false
         }
-        val auth = when (val raw = service.opt("auth")) {
-            is JSONObject -> raw.optBoolean("required", false)
-            is String -> raw.equals("bearer", ignoreCase = true)
-            else -> false
-        }
         return StorageCapabilities(
             owner = json.optString("storage_owner", service.optString("owner", "")),
             migrated = json.optBoolean("storage_migrated_to_hmi", false),
@@ -123,7 +118,6 @@ object ControllerParser {
             status = service.optString("status", ""),
             reason = service.optString("reason", json.optString("reason", "")),
             baseUrl = service.optString("base_url", ""),
-            authRequired = auth,
             hmiCanControl = caps.optBoolean("hmi_can_control", false),
         )
     }

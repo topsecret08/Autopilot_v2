@@ -98,7 +98,6 @@ bool hmi_data_caps_parse(const char *json, size_t len, hmi_data_caps_t *out)
     out->bulk_transfer = json_bool(json, "\"bulk_transfer\"", false);
     out->bulk_import = json_bool(json, "\"bulk_import\"", false);
     out->write_enabled = json_bool(json, "\"enabled\"", false);
-    out->auth_required = json_bool(json, "\"required\"", false);
     out->free_kb = json_ulong(json, "\"free_kb\"", 0);
     out->total_kb = json_ulong(json, "\"total_kb\"", 0);
     return true;
@@ -122,7 +121,7 @@ void hmi_data_caps_to_json(const hmi_data_caps_t *caps, int64_t now_ms,
              "\"hmi_sd_ready\":%s,\"file_read\":%s,\"file_write\":%s,"
              "\"manifest\":%s,\"logs\":%s,\"db_export\":%s,\"db_backup\":%s,"
              "\"bulk_transfer\":%s,\"bulk_import\":%s,"
-             "\"write_enabled\":%s,\"auth_required\":%s,"
+             "\"write_enabled\":%s,"
              "\"free_kb\":%lu,\"total_kb\":%lu}",
              caps->version, caps->status,
              (long long)caps->probed_at_ms, (long long)age_ms,
@@ -137,6 +136,5 @@ void hmi_data_caps_to_json(const hmi_data_caps_t *caps, int64_t now_ms,
              caps->bulk_transfer ? "true" : "false",
              caps->bulk_import ? "true" : "false",
              caps->write_enabled ? "true" : "false",
-             caps->auth_required ? "true" : "false",
              caps->free_kb, caps->total_kb);
 }

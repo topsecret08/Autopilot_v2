@@ -192,7 +192,7 @@ async function postJson(path, body) {
 
 // Хранилище: capabilities приходят с контроллера, а не из локальных догадок.
 
-// Ключ сервиса HMI живёт только в памяти вкладки: в localStorage его не пишем.
+// Адрес сервиса HMI кэшируется на время вкладки.
 let hmiAccess = null;
 
 async function ensureHmiAccess(force = false) {

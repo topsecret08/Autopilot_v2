@@ -115,7 +115,6 @@ class DemoController(
         status = "available",
         reason = "",
         baseUrl = "",
-        authRequired = false,
         hmiCanControl = true,
     )
 

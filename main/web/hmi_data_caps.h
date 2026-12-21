@@ -26,7 +26,6 @@ typedef struct {
     bool bulk_transfer;
     bool bulk_import;
     bool write_enabled;
-    bool auth_required;
     unsigned long free_kb;
     unsigned long total_kb;
 

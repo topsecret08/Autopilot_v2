@@ -49,13 +49,12 @@ class ControllerParserTest {
                 "\"capabilities\":{\"hmi_tf_owner\":true,\"hmi_can_control\":true," +
                 "\"hmi_data_service\":\"available\",\"bulk_transfer\":\"available\"}," +
                 "\"data_service\":{\"status\":\"available\",\"reason\":\"\",\"transport\":\"wifi\"," +
-                "\"auth\":{\"type\":\"bearer\",\"required\":true}}}"
+                "\"auth\":{\"type\":\"none\",\"required\":false}}}"
         )
         val caps = ControllerParser.storageStatus(json)
         assertTrue(caps.migrated)
         assertTrue(caps.bulkAvailable)
         assertTrue(caps.hmiCanControl)
-        assertTrue(caps.authRequired)
         assertEquals("wifi", caps.transport)
 
         val degraded = ControllerParser.storageStatus(JSONObject(
