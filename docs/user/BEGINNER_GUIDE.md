@@ -103,7 +103,7 @@
 1. Скачайте `Autopilot-<версия>.exe` из последнего релиза на GitHub
    (подробно — `docs/user/APP.md`).
 2. Подключите плату USB-кабелем и запустите приложение.
-3. Нажмите **Найти плату** — приложение найдёт порт и возьмёт API-ключ.
+3. Нажмите **Найти плату** — приложение найдёт порт и версию платы.
 4. Нажмите **Обновить до последней версии**. Приложение само скачает
    последний релиз, проверит его и прошьёт плату.
 
@@ -173,32 +173,6 @@ idf.py -p COM5 flash monitor
 
 Если сеть не подключилась за 60 секунд, точка доступа поднимется снова.
 
-### 4.2. API-ключ (обязательно!)
-
-Без ключа все изменения настроек запрещены: это защита от посторонних.
-Если ключ уже создан, приложение «Autopilot» получит его само по USB
-(часть 3.0), вводить вручную не нужно.
-
-1. Включите **сервисный режим** (через меню или сервисную настройку NVS).
-2. Сгенерируйте ключ:
-
-```bash
-curl -X POST http://autopilot.local/api/config/generate-key
-```
-
-Ответ: `{"api_key":"<32 символа>"}`. **Запишите ключ** и храните его
-в надёжном месте. Все дальнейшие команды используют его.
-
-3. Выключите сервисный режим:
-
-```bash
-curl -X POST -H "X-API-Key: ВАШ_КЛЮЧ" -d '{"enabled":false}' \
-     http://autopilot.local/api/diag/service
-```
-
-> Не используйте ключи из старых примеров: они известны всем, кто читает
-> исходники. Ключ создаётся только на вашей плате.
-
 ### 4.3. Датчики и оборудование
 
 1. Откройте в браузере раздел **Подготовка → Оборудование**.
@@ -217,7 +191,7 @@ curl -X POST -H "X-API-Key: ВАШ_КЛЮЧ" -d '{"enabled":false}' \
 2. Дозируйте 10 мл:
 
 ```bash
-curl -X POST -H "X-API-Key: КЛЮЧ" \
+curl -X POST \
      -d '{"actuator":"pump","action":"dose","ml":10}' \
      http://autopilot.local/api/diag/actuators
 ```
@@ -228,7 +202,7 @@ curl -X POST -H "X-API-Key: КЛЮЧ" \
 5. Запишите результат:
 
 ```bash
-curl -X POST -H "X-API-Key: КЛЮЧ" -d '{"steps_per_ml":1120}' \
+curl -X POST -d '{"steps_per_ml":1120}' \
      http://autopilot.local/api/config
 ```
 
@@ -239,10 +213,10 @@ curl -X POST -H "X-API-Key: КЛЮЧ" -d '{"steps_per_ml":1120}' \
 3. Пропишите в плату:
 
 ```bash
-curl -X POST -H "X-API-Key: КЛЮЧ" \
+curl -X POST \
      -d '{"token":"ТОКЕН_БОТА","chat_id":"ВАШ_CHAT_ID"}' \
      http://autopilot.local/api/telegram
-curl -X POST -H "X-API-Key: КЛЮЧ" http://autopilot.local/api/telegram/test
+curl -X POST http://autopilot.local/api/telegram/test
 ```
 
 Если пришло тестовое сообщение, уведомления работают.
@@ -307,7 +281,7 @@ curl -X POST -H "X-API-Key: КЛЮЧ" http://autopilot.local/api/telegram/test
 2. Отправьте команду через HTTPS:
 
 ```bash
-curl -X POST -H "X-API-Key: КЛЮЧ" -H "Content-Type: application/json" \
+curl -X POST -H "Content-Type: application/json" \
      -d '{"url":"https://адрес/autopilot_v2.bin"}' \
      http://autopilot.local/api/ota/secure
 ```
@@ -321,7 +295,7 @@ curl -X POST -H "X-API-Key: КЛЮЧ" -H "Content-Type: application/json" \
 ## Часть 6. Резервная копия
 
 ```bash
-curl -X POST -H "X-API-Key: КЛЮЧ" -d '{"path":"/spiffs/cfg.json"}' \
+curl -X POST -d '{"path":"/spiffs/cfg.json"}' \
      http://autopilot.local/api/config/export
 ```
 
@@ -338,7 +312,7 @@ curl -X POST -H "X-API-Key: КЛЮЧ" -d '{"path":"/spiffs/cfg.json"}' \
 2. Проверьте самотест и состояние датчиков: `GET /api/health`.
 3. Загляните в `docs/service/TROUBLESHOOTING.md`.
 4. Если проблема не решается, создайте issue на GitHub по шаблону из раздела
-   **Issues**, приложив фрагмент журнала (без API-ключа и токенов!).
+   **Issues**, приложив фрагмент журнала (без паролей и токенов!).
 
 ---
 
@@ -346,7 +320,6 @@ curl -X POST -H "X-API-Key: КЛЮЧ" -d '{"path":"/spiffs/cfg.json"}' \
 
 - ✅ E-STOP подключён и проверен.
 - ✅ Аварийное реле — замыкающее (NO).
-- ✅ API-ключ записан и не передаётся третьим лицам.
 - ✅ Датчик уровня работает, сухой ход блокируется.
 - ✅ Перед запуском процесса проверены температуры на экране.
 - ✅ Аппарат не оставлен без присмотра.

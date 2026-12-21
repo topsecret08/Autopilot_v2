@@ -1,7 +1,6 @@
 #include "rate_limit.h"
 #include "core/mem_attr.h"
 #include "web/rate_logic.h"
-#include "api_auth.h"
 #include "route_policy.h"
 #include "config.h"
 
@@ -177,11 +176,15 @@ static esp_err_t (*s_handlers[RL_MAX_HANDLERS])(httpd_req_t *);
 static int s_handler_count = 0;
 
 static esp_err_t rl_dispatch(httpd_req_t *r) {
-    // Политика маршрута проверяется до списания квоты: 401 не должен
+    // Политика маршрута проверяется до списания квоты: отказ не должен
     // расходовать токены легитимного клиента.
     const route_policy_entry_t *entry = route_policy_lookup(r->uri, r->method);
     esp_err_t policy_err = route_policy_check(r, entry);
-    if (policy_err != ESP_OK) return api_reject_unauthorized(r);
+    if (policy_err != ESP_OK) {
+        httpd_resp_send_err(r, HTTPD_403_FORBIDDEN,
+                            "{\"error\":\"service mode required\"}");
+        return ESP_FAIL;
+    }
 
     if (!rate_limit_allow_client(r, entry->bucket)) {
         char retry[16];

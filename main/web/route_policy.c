@@ -1,6 +1,4 @@
 #include "route_policy.h"
-
-#include "api_auth.h"
 #include "core/control_config.h"
 #include "web/route_match.h"
 
@@ -31,16 +29,10 @@ const route_policy_entry_t *route_policy_lookup(const char *uri,
 
 const char *route_policy_name(route_policy_t policy) {
     switch (policy) {
-    case ROUTE_POLICY_KEY:            return "key";
-    case ROUTE_POLICY_READ:           return "read";
-    case ROUTE_POLICY_WS:             return "ws-token";
-    case ROUTE_POLICY_WS_ISSUE:       return "ws-token-issue";
-    case ROUTE_POLICY_PUBLIC_HEALTH:  return "public-health";
-    case ROUTE_POLICY_BOOTSTRAP_ONCE: return "bootstrap-once";
-    case ROUTE_POLICY_SKILL:          return "skill-secret";
-    case ROUTE_POLICY_SERVICE:        return "service";
-    case ROUTE_POLICY_SETUP_LOCAL:    return "setup-local";
-    default:                          return "?";
+    case ROUTE_POLICY_OPEN:    return "open";
+    case ROUTE_POLICY_SKILL:   return "skill-secret";
+    case ROUTE_POLICY_SERVICE: return "service";
+    default:                   return "?";
     }
 }
 
@@ -60,42 +52,16 @@ esp_err_t route_policy_check(httpd_req_t *req,
     if (!req || !entry) return ESP_ERR_NOT_FOUND;
 
     switch (entry->policy) {
-    case ROUTE_POLICY_PUBLIC_HEALTH:
-        return ESP_OK;
-
-    case ROUTE_POLICY_WS:
-        return api_auth_ws_handshake_ok(req) ? ESP_OK : ESP_FAIL;
-
-    case ROUTE_POLICY_BOOTSTRAP_ONCE: {
-        // Только первая генерация ключа без аутентификации. После успешной
-        // генерации маркер в NVS запрещает повторный анонимный bootstrap,
-        // в том числе после /api/config/clear-key. Исключение — setup AP:
-        // пользователь физически подключён к устройству без STA-сети и может
-        // восстановить потерянный ключ.
-        if (!control_config_api_has_key() &&
-            !control_config_api_bootstrap_used()) {
-            return ESP_OK;
-        }
-        if (api_check_setup_auth(req) == ESP_OK) return ESP_OK;
-        // Сервисный режим — локальное физическое подтверждение, не сеть.
-        return control_config_service_enabled() ? ESP_OK : ESP_FAIL;
-    }
-
-    case ROUTE_POLICY_SETUP_LOCAL:
-        return api_check_setup_auth(req);
-
     case ROUTE_POLICY_SERVICE:
         if (!control_config_service_enabled()) return ESP_FAIL;
-        return api_check_auth(req);
+        return ESP_OK;
 
     case ROUTE_POLICY_SKILL:
         // Секрет Алисы проверяется внутри handler'а (/alice).
         return ESP_OK;
 
-    case ROUTE_POLICY_READ:
-    case ROUTE_POLICY_WS_ISSUE:
-    case ROUTE_POLICY_KEY:
+    case ROUTE_POLICY_OPEN:
     default:
-        return api_check_auth(req);
+        return ESP_OK;
     }
 }

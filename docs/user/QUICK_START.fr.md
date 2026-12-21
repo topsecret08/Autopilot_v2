@@ -5,8 +5,7 @@ Du déballage au premier démarrage. Les détails sont dans
 [PWA_INSTALL.md](PWA_INSTALL.md).
 
 > La version russe fait foi. En cas de différence, suivez le texte russe.
-> Les libellés de l'interface sont en russe par défaut («Старт», «Стоп»,
-> «Система → API-ключ») ; les termes français ici sont des traductions.
+> Les libellés de l'interface sont en russe par défaut («Старт», «Стоп») ; les termes français ici sont des traductions.
 
 > **iOS : aucune application native n'existe et aucune n'est prévue.** Ne portez
 > pas le projet sur iOS. Sur iPhone/iPad, utilisez la PWA dans Safari (voir

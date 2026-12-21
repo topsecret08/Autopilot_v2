@@ -15,7 +15,6 @@ object FieldNames {
         "flow_mlmin" to "Полный поток, мл/мин",
         "steps_per_ml" to "Шагов двигателя на 1 мл",
         "service" to "Сервисный режим",
-        "api_key_set" to "API-ключ задан",
         "lua" to "Lua-скрипты включены",
         "algo" to "Алгоритм отбора",
         "regulator" to "Внешний регулятор мощности (тип)",
@@ -36,7 +35,7 @@ object FieldNames {
 
     /** Значения, которые контроллер только сообщает; менять их через приложение нельзя. */
     private val readOnly = setOf(
-        "schema", "api_key_set", "service", "regulator_ready", "regulator_error",
+        "schema", "service", "regulator_ready", "regulator_error",
     )
 
     fun label(key: String): String = labels[key] ?: "$key (ключ API)"

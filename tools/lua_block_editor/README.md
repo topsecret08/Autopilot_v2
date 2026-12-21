@@ -148,17 +148,17 @@ lua_block_editor/
 Затем включите Lua и запустите скрипт через API:
 
 ```bash
-curl -H "X-API-Key: ВАШ_КЛЮЧ" \
+curl \
   -H "Content-Type: application/json" \
   -d '{"enabled":true}' \
   http://ADRES/api/script/enable
 
-curl -H "X-API-Key: ВАШ_КЛЮЧ" \
+curl \
   -H "Content-Type: application/json" \
   -d '{"path":"/lfs/scripts/demo.lua"}' \
   http://ADRES/api/script/run
 
-curl -H "X-API-Key: ВАШ_КЛЮЧ" \
+curl \
   http://ADRES/api/script/state
 ```
 

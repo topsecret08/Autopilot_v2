@@ -44,8 +44,7 @@ static void migrate_v2(nvs_handle_t h) {
  * В примере из задания здесь подставлялся фиксированный
  * "AutopilotSecret2026" — это делает ключ известным всем и не защищает
  * устройство. Мы вместо этого:
- *   - переносим старый токен навыка (если был) в skill_token;
- *   - api_key НЕ подставляем: если его нет, API закрыт до провижининга. */
+ *   - переносим старый токен навыка (если был) в skill_token. */
 static void migrate_v3(nvs_handle_t h) {
     char tmp[64];
     size_t sz = sizeof(tmp);
@@ -61,12 +60,6 @@ static void migrate_v3(nvs_handle_t h) {
     uint8_t svc = 0;
     if (nvs_get_u8(h, "svc", &svc) != ESP_OK)
         nvs_set_u8(h, "svc", 0);
-
-    sz = sizeof(tmp);
-    if (nvs_get_str(h, "api_key", tmp, &sz) != ESP_OK || tmp[0] == '\0') {
-        ESP_LOGW(TAG, "v3: api_key not provisioned — REST API stays locked "
-                      "until POST /api/config/generate-key");
-    }
 }
 
 esp_err_t nvs_migration_run(void) {

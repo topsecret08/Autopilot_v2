@@ -2,8 +2,6 @@
 // Виден на всех страницах, кроме главной; тап возвращает к процессу.
 import { haptic } from './gestures.js';
 
-const API_KEY_STORAGE = 'autopilot.apiKey';
-
 const session = {
   running: false,
   visible: true,
@@ -15,16 +13,8 @@ const session = {
 let lastVisibility = null;
 let widget = null;
 
-function apiKey() {
-  try { return localStorage.getItem(API_KEY_STORAGE) || ''; } catch (_) { return ''; }
-}
-
 function notifyBackend(path) {
-  const key = apiKey();
-  fetch(path, {
-    method: 'POST',
-    headers: key ? { 'X-API-Key': key } : {}
-  }).catch(() => {});
+  fetch(path, { method: 'POST' }).catch(() => {});
 }
 
 function ensureWidget() {

@@ -294,7 +294,7 @@
           <code class="inline">/lfs/scripts/имя.lua</code>.</li>
         <li>Включите Lua через <code class="inline">POST /api/script/enable</code> с сервисным доступом.</li>
         <li>Запустите:
-          <pre>curl -H "X-API-Key: ВАШ_КЛЮЧ" \
+          <pre>curl \
   -H "Content-Type: application/json" \
   -d '{"path":"/lfs/scripts/demo.lua"}' \
   http://ADRES/api/script/run</pre>

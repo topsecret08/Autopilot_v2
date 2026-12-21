@@ -7,7 +7,6 @@
 // "autopilot" (раньше часть лежала в отдельных namespace-ах).
 //
 // Ключи NVS:
-//   api_key      строк(64)  REST API key, X-API-Key. Пусто = ключ не задан.
 //   ctrl_mode    u8         control_mode_t: 0 PID, 1 PWM_BANG_BANG
 //   out_dev      u8         output_device_t: 0 клапан, 1 насос-дозатор
 //   hys          i32        гистерезис BANG_BANG, 0.01 °C (100 = 1.0 °C)
@@ -60,8 +59,6 @@ typedef struct {
 
 #define API_KEY_LEN        33        // 32 hex + '\0'
 #define API_KEY_NVS_NS     "autopilot"
-#define API_KEY_NVS_KEY    "api_key"
-#define API_KEY_BOOTSTRAP_MARK "api_key_bootstrapped"
 
 esp_err_t       control_config_init(void);
 bool            control_config_ready(void);
@@ -91,18 +88,6 @@ esp_err_t        control_config_set_regulator_baud(uint32_t baud);
 esp_err_t        control_config_get_regulator_settings(regulator_settings_t *out);
 esp_err_t        control_config_set_regulator_settings(const regulator_settings_t *in);
 const char      *control_config_regulator_name(regulator_type_t type);
-
-// --- API key ---------------------------------------------------------
-bool            control_config_api_has_key(void);
-// Возвращает true, если ключ совпадает (сравнение за постоянное время).
-bool            control_config_api_check(const char *key);
-// Новый ключ (32 hex из esp_random) и сохранение в NVS.
-esp_err_t       control_config_api_generate(char *out, size_t out_len);
-// Пустой ключ: API закрыт полностью (любой запрос → 401).
-esp_err_t       control_config_api_clear(void);
-void            control_config_api_copy(char *out, size_t out_len);
-// true после первой генерации ключа: повторный анонимный bootstrap запрещён.
-bool            control_config_api_bootstrap_used(void);
 
 // --- сервисный режим -------------------------------------------------
 bool            control_config_service_enabled(void);

@@ -47,7 +47,6 @@ class TestRoutePolicy(unittest.TestCase):
         table_routes = {(uri, method, handler) for uri, method, handler, *_ in rows}
         self.assertEqual(registered - table_routes, set())
 
-        # У каждой записи заполнены политика и класс квоты.
         for uri, method, handler, policy, bucket in rows:
             self.assertTrue(uri, (uri, method))
             self.assertTrue(method.startswith("HTTP_"), method)
@@ -57,36 +56,21 @@ class TestRoutePolicy(unittest.TestCase):
             self.assertNotEqual(bucket, "RL_BUCKET_COUNT", uri)
 
     def test_policy_matrix(self):
-        for uri, method, _handler, policy, _bucket in table_rows():
-            if method != "HTTP_GET":
-                self.assertNotEqual(policy, "ROUTE_POLICY_READ",
-                                    (uri, method, policy))
-            if uri.startswith("/api/") and uri != "/api/health":
-                self.assertNotEqual(policy, "ROUTE_POLICY_PUBLIC_HEALTH", uri)
-                self.assertNotIn(policy, ("ROUTE_POLICY_SKILL",), uri)
+        for uri, method, _handler, policy, bucket in table_rows():
+            if uri == "/alice":
+                self.assertEqual(policy, "ROUTE_POLICY_SKILL", uri)
+            elif uri == "/api/diag/actuators":
+                self.assertEqual(policy, "ROUTE_POLICY_SERVICE", uri)
+            else:
+                self.assertEqual(policy, "ROUTE_POLICY_OPEN", (uri, method, policy))
             if uri in ("/ws", "/ws/telemetry"):
-                self.assertEqual(policy, "ROUTE_POLICY_WS", uri)
-            if uri == "/api/ws-token":
-                self.assertEqual(policy, "ROUTE_POLICY_WS_ISSUE", uri)
-            if uri == "/api/config/generate-key":
-                self.assertEqual(policy, "ROUTE_POLICY_BOOTSTRAP_ONCE", uri)
+                self.assertEqual(bucket, "RL_BUCKET_WS", uri)
 
-    def test_bootstrap_is_single_route(self):
-        bootstrap = {uri for uri, _method, _handler, policy, _bucket
-                     in table_rows()
-                     if policy == "ROUTE_POLICY_BOOTSTRAP_ONCE"}
-        self.assertEqual(bootstrap, {"/api/config/generate-key"})
-
-    def test_setup_local_routes_are_limited(self):
-        setup = {(uri, method) for uri, method, _handler, policy, _bucket
-                 in table_rows()
-                 if policy == "ROUTE_POLICY_SETUP_LOCAL"}
-        self.assertEqual(setup, {
-            ("/api/wifi", "HTTP_POST"),
-            ("/api/wifi/scan", "HTTP_GET"),
-            ("/api/wifi/scan", "HTTP_POST"),
-            ("/api/wifi/status", "HTTP_GET"),
-        })
+    def test_removed_key_routes_are_gone(self):
+        uris = {uri for uri, _method, _handler, _policy, _bucket in table_rows()}
+        self.assertNotIn("/api/ws-token", uris)
+        self.assertNotIn("/api/config/generate-key", uris)
+        self.assertNotIn("/api/config/clear-key", uris)
 
 
 if __name__ == "__main__":

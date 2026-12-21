@@ -4,7 +4,7 @@
 //   GET  /api/state, /api/control, /api/health, /api/events,
 //        /api/storage/status (capability-контракт хранилища)
 //   POST /api/start, /api/pause, /api/stop, /api/power, /api/safety,
-//        /api/control, /api/config/generate-key
+//        /api/control
 // Телеметрия — /ws/telemetry. Никаких несуществующих /api/fraction
 // и /api/sensors/* здесь нет.
 
@@ -39,7 +39,6 @@ import './qr.js';
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
-const STORAGE_KEY = 'autopilot.apiKey';
 const APP_VERSION = 'V2.3.6';
 
 const STAGE_NAMES = [
@@ -140,30 +139,10 @@ const paramDefs = {};
 // ------------------------------------------------------------------
 // API
 // ------------------------------------------------------------------
-function apiKey() {
-  try { return localStorage.getItem(STORAGE_KEY) || ''; } catch (_) { return ''; }
-}
-
-function setApiKey(key) {
-  try {
-    if (key) localStorage.setItem(STORAGE_KEY, key);
-    else localStorage.removeItem(STORAGE_KEY);
-  } catch (_) { /* приватный режим */ }
-}
-
-let apiKeyDialog = null;
 let setupMode = false;
-
-// В setup AP часть маршрутов открыта без ключа. Фоновые опросы должны
-// молча пропускаться, иначе 401 открывает модальное окно поверх экрана
-// сканирования и пользователь не может подключиться к Wi-Fi.
-function isSetupLocal() {
-  return setupMode && !apiKey();
-}
 
 async function detectSetupMode() {
   try {
-    // Не через api(): здесь 401 — нормальный признак обычного STA-режима.
     const response = await fetch('/api/wifi/status');
     if (!response.ok) { setupMode = false; return; }
     const data = await response.json();
@@ -177,10 +156,8 @@ async function detectSetupMode() {
 function setupHintMarkup() {
   return `
     <div class="setup-hint-body">
-      <span>Устройство в режиме настройки. Сканирование и подключение Wi-Fi
-        доступны без ключа; чтобы управлять процессом, создайте или введите ключ.</span>
+      <span>Устройство в режиме настройки. Можно выбрать Wi-Fi и ввести пароль.</span>
       <div class="btn-row mt-8">
-        <button class="btn btn-primary" type="button" data-setup-action="key">Создать ключ</button>
         <button class="btn btn-secondary" type="button" data-setup-action="wifi">Перейти к Wi-Fi</button>
       </div>
     </div>
@@ -188,7 +165,7 @@ function setupHintMarkup() {
 }
 
 function updateSetupHints() {
-  const show = isSetupLocal();
+  const show = setupMode;
   for (const selector of ['#setup-banner', '#network-setup-hint']) {
     const node = $(selector);
     if (!node) continue;
@@ -197,169 +174,12 @@ function updateSetupHints() {
   }
 }
 
-function onApiKeyChanged() {
-  updateSetupHints();
-  if (!apiKey()) return;
-  // Новый ключ уже сохранён: сразу включаем отложенные фоновые опросы.
-  pollState();
-  connectWS();
-  loadStorageStatus();
-}
-
-function ensureApiKeyDialog() {
-  let modal = $('#api-key-modal');
-  if (modal) return modal;
-
-  modal = document.createElement('div');
-  modal.id = 'api-key-modal';
-  modal.className = 'temp-modal';
-  modal.innerHTML = `
-    <form id="api-key-form" class="temp-sheet">
-      <div class="temp-head">
-        <div class="temp-title">API-ключ Autopilot</div>
-        <button type="button" class="btn-icon" id="api-key-close" aria-label="Закрыть">×</button>
-      </div>
-      <div class="card-row-sub" id="api-key-hint">
-        Введите ключ из конфигуратора или QR-кода устройства. Если устройство
-        в режиме «Autopilot-Setup», можно создать новый ключ. Если ключ потерян,
-        подключите плату по USB в приложении Autopilot и нажмите «Найти плату»:
-        ключ подставится автоматически.
-      </div>
-      <input id="api-key-input" class="input" type="password" autocomplete="off"
-             spellcheck="false" placeholder="X-API-Key">
-      <div class="card-row-sub hidden" id="api-key-created">
-        Ключ показан один раз. Сохраните его (например, в менеджере паролей):
-        без него устройство не откроется с другого браузера. После подключения к
-        домашней сети страница открывается по HTTPS, и ключ нужно ввести там же.
-      </div>
-      <div class="btn-row">
-        <button class="btn btn-primary" type="submit" id="api-key-save">Сохранить</button>
-        <button class="btn btn-secondary hidden" type="button" id="api-key-copy">Копировать ключ</button>
-        <button class="btn btn-secondary" type="button" id="api-key-generate">Создать ключ</button>
-      </div>
-    </form>
-  `;
-  document.body.appendChild(modal);
-  return modal;
-}
-
-// Один диалог на все параллельные 401: раньше каждый фоновый опрос вызывал
-// window.prompt, и интерфейс выглядел зависшим/пустым.
-function promptApiKey() {
-  if (apiKeyDialog) return apiKeyDialog;
-
-  apiKeyDialog = new Promise((resolve) => {
-    const modal = ensureApiKeyDialog();
-    const input = $('#api-key-input', modal);
-    const form = $('#api-key-form', modal);
-    const close = $('#api-key-close', modal);
-    const generate = $('#api-key-generate', modal);
-    const copy = $('#api-key-copy', modal);
-    const save = $('#api-key-save', modal);
-    let created = null;
-
-    const resetView = () => {
-      input.readOnly = false;
-      input.type = 'password';
-      save.textContent = 'Сохранить';
-      copy.classList.add('hidden');
-      generate.classList.remove('hidden');
-      $('#api-key-created', modal).classList.add('hidden');
-      $('#api-key-hint', modal).classList.remove('hidden');
-    };
-
-    const showCreated = (key) => {
-      created = key;
-      input.value = key;
-      input.readOnly = true;
-      input.type = 'text';
-      save.textContent = 'Я сохранил ключ';
-      copy.classList.remove('hidden');
-      generate.classList.add('hidden');
-      $('#api-key-created', modal).classList.remove('hidden');
-      $('#api-key-hint', modal).classList.add('hidden');
-      input.select();
-    };
-
-    const finish = (value) => {
-      modal.classList.remove('open');
-      document.body.classList.remove('modal-open');
-      apiKeyDialog = null;
-      resolve(value);
-    };
-
-    form.addEventListener('submit', (event) => {
-      event.preventDefault();
-      const value = (input.value || '').trim();
-      if (!value) return;
-      setApiKey(value);
-      onApiKeyChanged();
-      finish(value);
-    });
-    close.addEventListener('click', () => finish(created));
-    copy.addEventListener('click', async () => {
-      try {
-        await navigator.clipboard.writeText(created);
-        toast('Ключ скопирован');
-      } catch (_) {
-        // На HTTP (режим настройки) Clipboard API недоступен: выделяем поле.
-        input.focus();
-        input.select();
-        toast('Скопируйте ключ вручную: поле выделено');
-      }
-    });
-    generate.addEventListener('click', async () => {
-      generate.disabled = true;
-      try {
-        // Не через api(): иначе неудачный bootstrap снова откроет диалог.
-        const response = await fetch('/api/config/generate-key', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: '{}'
-        });
-        if (!response.ok) throw new Error(String(response.status));
-        const data = await response.json();
-        if (!data.api_key) throw new Error('no key');
-        setApiKey(data.api_key);
-        onApiKeyChanged();
-        showCreated(data.api_key);
-        toast('Ключ создан. Сохраните его: он показан один раз');
-      } catch (_) {
-        toast('Не удалось создать ключ: нужен setup AP или текущий ключ');
-      } finally {
-        generate.disabled = false;
-      }
-    });
-
-    resetView();
-    input.value = apiKey();
-    modal.classList.add('open');
-    document.body.classList.add('modal-open');
-    setTimeout(() => input.focus(), 0);
-  });
-
-  return apiKeyDialog;
-}
-
-async function api(path, options = {}, retry = true) {
+async function api(path, options = {}) {
   const headers = Object.assign(
     { 'Content-Type': 'application/json' },
     options.headers || {}
   );
-  const key = apiKey();
-  if (key) headers['X-API-Key'] = key;
-
-  const response = await fetch(path, Object.assign({}, options, { headers }));
-
-  if (response.status === 401 && retry) {
-    const entered = await promptApiKey();
-    if (entered) {
-      setApiKey(entered.trim());
-      return api(path, options, false);
-    }
-    throw new Error('unauthorized');
-  }
-  return response;
+  return fetch(path, Object.assign({}, options, { headers }));
 }
 
 async function postJson(path, body) {
@@ -377,7 +197,7 @@ let hmiAccess = null;
 
 async function ensureHmiAccess(force = false) {
   if (hmiAccess && !force) return hmiAccess;
-  hmiAccess = await fetchHmiAccess({ apiKey: apiKey() });
+  hmiAccess = await fetchHmiAccess();
   return hmiAccess;
 }
 
@@ -429,7 +249,6 @@ function renderStorageStatusBlock() {
 }
 
 async function loadStorageStatus(force = false) {
-  if (isSetupLocal()) return;
   try {
     const path = force ? '/api/storage/status?refresh=1' : '/api/storage/status';
     const response = await api(path);
@@ -585,24 +404,11 @@ function wsUrl() {
 }
 
 async function connectWS() {
-  if (isSetupLocal() || ux.getSettings().sim) return;
+  if (ux.getSettings().sim) return;
   if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
 
-  let protocols = [];
   try {
-    const tokenResponse = await api('/api/ws-token');
-    if (tokenResponse.ok) {
-      const tokenData = await tokenResponse.json();
-      if (tokenData && tokenData.token) {
-        protocols = ['autopilot', tokenData.token];
-      }
-    }
-  } catch (_) { /* ниже попробуем без subprotocol */ }
-
-  try {
-    ws = protocols.length
-      ? new WebSocket(wsUrl(), protocols)
-      : new WebSocket(wsUrl());
+    ws = new WebSocket(wsUrl());
   } catch (_) {
     scheduleWS();
     return;
@@ -658,7 +464,7 @@ function applyTelemetry(frame) {
 }
 
 async function pollState() {
-  if (document.hidden || isSetupLocal() || ux.getSettings().sim) return;
+  if (document.hidden || ux.getSettings().sim) return;
   try {
     const response = await api('/api/state');
     if (!response.ok) return;
@@ -2281,11 +2087,6 @@ async function runAction(action, payload = {}) {
 
   if (commandsBlocked()) return;
 
-  if (!apiKey()) {
-    toast('Сначала задайте API-ключ: Система → API-ключ');
-    return;
-  }
-
   // Подтверждения для действий, которые меняют нагрев или снимают защиту.
   // Пауза безопасна и остаётся без диалога.
   if (action === 'start') {
@@ -2889,9 +2690,7 @@ async function loadProfiles() {
   try {
     const response = await api('/api/profiles');
     if (!response.ok) {
-      const message = response.status === 401
-        ? 'Нужен API-ключ: Система → API-ключ'
-        : 'Ошибка ' + response.status;
+      const message = 'Ошибка ' + response.status;
       list.innerHTML = `<div class="empty">${message}</div>`;
       return;
     }
@@ -3337,7 +3136,7 @@ async function renderAutotune() {
     try {
       const response = await api('/api/autotune');
       if (!response.ok) {
-        $('#autotune-status').textContent = 'Нужен API-ключ';
+        $('#autotune-status').textContent = 'Нет связи';
         return;
       }
       const data = await response.json();
@@ -3495,7 +3294,7 @@ async function renderActuators() {
     try {
       const response = await api('/api/diag/status');
       if (!response.ok) {
-        $('#service-status').textContent = 'Нужен API-ключ';
+        $('#service-status').textContent = 'Нет связи';
         return;
       }
       const data = await response.json();
@@ -3706,7 +3505,6 @@ function sensorTileDefs() {
 }
 
 async function loadHardwareProfile() {
-  if (isSetupLocal()) return;
   try {
     const response = await api('/api/hardware');
     if (!response.ok) return;
@@ -4106,30 +3904,6 @@ function renderApi() {
 
   app.innerHTML = `
     <section class="section">
-      <div class="section-title">Доступ</div>
-      <div class="card">
-        <div class="field">
-          <label class="field-label" for="api-key">API-ключ (X-API-Key)</label>
-          <input id="api-key" class="input" type="password" autocomplete="off"
-                 placeholder="32 hex-символа">
-        </div>
-        <div class="btn-row">
-          <button class="btn btn-primary" type="button" id="key-save">Сохранить</button>
-          <button class="btn btn-secondary" type="button" id="key-generate">Сгенерировать</button>
-        </div>
-        <div class="btn-row mt-8">
-          <button class="btn btn-secondary btn-block" type="button" id="key-clear">Забыть ключ</button>
-        </div>
-        <div id="key-status" class="hint mt-8" role="status"></div>
-        <p class="hint mt-8">
-          Ключ хранится только в localStorage этого браузера. Если устройство
-          в режиме «Autopilot-Setup», ключ можно создать заново; иначе введите
-          ключ из конфигуратора или QR-кода устройства.
-        </p>
-      </div>
-    </section>
-
-    <section class="section">
       <div class="section-title">Приложение</div>
       <div class="card">
         <div class="card-row">
@@ -4150,21 +3924,6 @@ function renderApi() {
     </section>
   `;
 
-  const keyInput = $('#api-key');
-  if (keyInput) keyInput.value = apiKey();
-
-  $('#key-save')?.addEventListener('click', () => {
-    setApiKey((keyInput?.value || '').trim());
-    onApiKeyChanged();
-    toast('Ключ сохранён');
-  });
-  $('#key-clear')?.addEventListener('click', () => {
-    setApiKey('');
-    if (keyInput) keyInput.value = '';
-    updateSetupHints();
-    toast('Ключ удалён из браузера');
-  });
-  $('#key-generate')?.addEventListener('click', generateKey);
   $('#install-settings')?.addEventListener('click', promptInstall);
 
   loadFirmwareVersion();
@@ -4249,26 +4008,6 @@ function bindSegmented(selector) {
     $$('button', segmented).forEach((b) => b.classList.remove('active'));
     button.classList.add('active');
   });
-}
-
-async function generateKey() {
-  const status = $('#key-status');
-  if (status) status.textContent = 'Запрашиваю ключ…';
-  try {
-    const response = await postJson('/api/config/generate-key');
-    if (!response.ok) throw new Error(String(response.status));
-    const data = await response.json();
-    if (!data.api_key) throw new Error('no key');
-    setApiKey(data.api_key);
-    const input = $('#api-key');
-    if (input) input.value = data.api_key;
-    onApiKeyChanged();
-    toast('Ключ создан и сохранён');
-  } catch (_) {
-    toast('Не удалось создать ключ: нужен setup AP или текущий ключ');
-  } finally {
-    if (status) status.textContent = '';
-  }
 }
 
 async function loadControlSettings() {
@@ -4423,12 +4162,6 @@ async function loadLog() {
   if (!list) return;
   list.innerHTML = '<div class="empty">Загрузка…</div>';
 
-  if (!apiKey()) {
-    logEvents = [];
-    list.innerHTML = '<div class="empty">Укажите API-ключ: Система → API-ключ.</div>';
-    return;
-  }
-
   try {
     const response = await api('/api/events?limit=50');
     if (!response.ok) {
@@ -4554,11 +4287,9 @@ async function init() {
     escapeHtml,
     volumeMl,
     stageName: (index) => STAGE_NAMES[index] || '—',
-    hasApiKey: () => !!apiKey(),
     runAction,
     showPage,
     pollState,
-    promptApiKey,
     ux
   });
   deviceSettings.init({
@@ -4595,8 +4326,7 @@ async function init() {
 
     const setupAction = event.target.closest('[data-setup-action]');
     if (setupAction) {
-      if (setupAction.dataset.setupAction === 'key') generateKey();
-      else if (setupAction.dataset.setupAction === 'wifi') showPage('network');
+      showPage('network');
       return;
     }
 

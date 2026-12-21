@@ -6,7 +6,7 @@ From unpacking to the first run. Details are in
 
 > The Russian version of this guide is the reference. If the two differ, follow
 > the Russian text. Button labels in the device interface are Russian by default
-> («Старт», «Стоп», «Система → API-ключ»); the English words here are translations.
+> («Старт», «Стоп»); the English words here are translations.
 
 > **iOS: there is no native app and none is planned.** Do not port the project
 > to iOS. On iPhone/iPad use the PWA in Safari (see
@@ -48,16 +48,9 @@ the device in setup mode in a crowded place longer than necessary.
 
 1. In a browser open `http://autopilot.local`
    (if mDNS does not work, use the device IP from your router's client list).
-2. Go to **System → API key**.
-3. Press **"Generate"**. The key is created and saved in this browser. This is a
-   one-time operation: until a key exists, the device accepts the bootstrap; after
-   that only the current key is accepted.
-4. Go back to **Work → Dashboard**. The status should become `Online`.
+2. Go to **Work → Dashboard**. The status should become `Online`.
 
-> The firmware has no default key. If someone created a key before you, reset the
-> settings (see SERVICE_MANUAL.md) and repeat.
-
-## 5. Install the PWA (optional)
+## 4. Install the PWA (optional)
 
 1. Open `https://autopilot.local`.
 2. Accept the self-signed certificate warning (or install `cert.pem` as a trusted
@@ -69,7 +62,7 @@ the device in setup mode in a crowded place longer than necessary.
 After installation the app opens without an address bar, works as an offline shell,
 and has shortcuts to "Dashboard", "Log" and "Settings".
 
-## 6. First run of a process
+## 5. First run of a process
 
 1. Check the readings: the still and column should be close to room temperature, and
    the cooling flow should be above 0.3 l/min.
@@ -79,9 +72,9 @@ and has shortcuts to "Dashboard", "Log" and "Settings".
 4. Start: press **"Start"**, then choose the mode tile (rectification, distillation,
    beer brewing, PVK, NBK, vacuum distillation, double distillation, Gabriel method,
    fermentation). Stop: **"Stop"**.
-5. Watch the log: the **"Log"** tab (needs the API key).
+5. Watch the log: the **"Log"** tab.
 
-## 7. If something goes wrong
+## 6. If something goes wrong
 
 - Does not heat — [TROUBLESHOOTING.md](../service/TROUBLESHOOTING.md), §2.1.
 - No Wi-Fi — §2.5.

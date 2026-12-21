@@ -127,9 +127,8 @@ function readinessRows(pre, hw) {
   const s = state();
   const rows = [];
   const checks = (pre && pre.checks) || {};
-  const keyMissing = !!(ctx && ctx.hasApiKey && !ctx.hasApiKey());
 
-  if (!s.httpOnline && !keyMissing) {
+  if (!s.httpOnline) {
     rows.push({ title: 'Нет связи', text: 'Показания устарели, команды не дойдут.', action: 'retry', label: 'Повторить связь' });
   }
   if (s.estop) {
@@ -170,11 +169,8 @@ function readinessRows(pre, hw) {
   if (s.actionsBlocked && s.actionsBlockReason && rows.length === 0) {
     rows.push({ title: 'Команды заблокированы', text: String(s.actionsBlockReason), action: 'recheck', label: 'Проверить снова' });
   }
-  if (!pre && !hw && !keyMissing) {
+  if (!pre && !hw) {
     rows.push({ title: 'Проверка недоступна', text: 'Не удалось получить /api/preflight.', action: 'recheck', label: 'Повторить' });
-  }
-  if (keyMissing) {
-    rows.push({ title: 'Нет ключа доступа', text: 'Плата не принимает команды без ключа.', action: 'key', label: 'Ввести ключ' });
   }
   return rows;
 }
@@ -208,10 +204,6 @@ function renderReadiness(rows) {
 export async function loadReadiness() {
   const root = document.getElementById('v3-readiness');
   if (!root || !ctx) return;
-  if (!ctx.hasApiKey || !ctx.hasApiKey()) {
-    renderReadiness(readinessRows(null, null));
-    return;
-  }
   root.innerHTML = '<div class="empty">Проверка…</div>';
 
   const [preR, hwR] = await Promise.allSettled([
@@ -551,7 +543,7 @@ function checkAllMarkup() {
       <div class="section-title">Проверить всё</div>
       <div class="card">
         <p class="hint">Последовательно проверяет E-STOP, датчики, клапаны,
-          нагрев, уровень, Wi-Fi, память и ключ доступа.</p>
+          нагрев, уровень, Wi-Fi и память.</p>
         <div class="btn-row mt-8">
           <button class="btn btn-primary btn-block" type="button"
                   data-v3-action="checkall">Проверить всё</button>
@@ -613,8 +605,6 @@ export async function runCheckAll() {
   const heap = Number(health && health.free_heap);
   rows.push(checkRow(!Number.isFinite(heap) || heap > 40000,
     'Память', Number.isFinite(heap) ? Math.round(heap / 1024) + ' КБ свободно' : 'Нет данных'));
-  rows.push(checkRow(!!(ctx.hasApiKey && ctx.hasApiKey()),
-    'Ключ доступа', ctx.hasApiKey && ctx.hasApiKey() ? 'Задан' : 'Не задан'));
 
   root.innerHTML = rows.join('');
   const bad = (root.querySelectorAll('.v3-check-row.bad') || []).length;
@@ -777,10 +767,6 @@ function diffText(value, unit) {
 export async function loadRuns() {
   const root = document.getElementById('v3-runs-compare');
   if (!root || !ctx) return;
-  if (!ctx.hasApiKey || !ctx.hasApiKey()) {
-    root.innerHTML = '<div class="empty">Задайте API-ключ, чтобы увидеть историю.</div>';
-    return;
-  }
   const data = await getJson('/api/history/processes?limit=12');
   const items = Array.isArray(data) ? data : ((data && (data.items || data.processes)) || []);
   runsCache = items;
@@ -932,9 +918,6 @@ async function handleAction(action) {
     ctx.showPage('sensors');
   } else if (action === 'hardware') {
     ctx.showPage('hardware');
-  } else if (action === 'key') {
-    await ctx.promptApiKey();
-    loadReadiness();
   } else if (action === 'start') {
     await ctx.runAction('start', { mode: state().mode });
     setTimeout(loadReadiness, 800);

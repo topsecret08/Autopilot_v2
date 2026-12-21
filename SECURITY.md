@@ -20,7 +20,7 @@ Include:
 - affected version/commit and build (`build-info.json` if available);
 - steps to reproduce;
 - impact (remote/local, auth required, physical access required);
-- logs without API keys, tokens, passwords or private keys.
+- logs without passwords, tokens or private keys.
 
 Best-effort response: initial triage within 7 days. There is no bug bounty.
 
@@ -30,15 +30,15 @@ In scope: controller firmware, HMI firmware, CAN/Wi-Fi protocols, web API/PWA,
 Android app, OTA/signature verification, authentication and secret handling.
 
 Out of scope: physical attacks on a running 220 V apparatus, unsafe DIY wiring,
-third-party forks, and issues that require the API key or physical access unless
+third-party forks, and issues that require physical access unless
 they bypass an intended security boundary.
 
 ## Secrets
 
-- Never commit API keys, OTA private keys, Android keystores or passwords.
+- Never commit secrets, OTA private keys, Android keystores or passwords.
 - `tools/keys/ota_sign_public.pem` is public by design; the private key lives
   only in the OTA_SIGNING_KEY GitHub Actions secret.
-- Pull requests touching `.github/`, `tools/keys/`, `ota/`, `api_auth`,
+- Pull requests touching `.github/`, `tools/keys/`, `ota/`,
   `estop_logic` or `safety_gate` need maintainer review.
 
 ## Safety

@@ -1,6 +1,5 @@
 #include "web_api.h"
 #include "hmi_data_caps.h"
-#include "api_auth.h"
 #include "actuator_test.h"
 #include "rate_limit.h"
 #include "ws_telemetry.h"
@@ -118,10 +117,10 @@ static const char *TAG = "WEBAPI";
 // helpers
 // ============================================================
 //
-// Все POST-обработчики обязаны начинать с api_check_auth(req).
+// Все POST-обработчики доступны в локальной сети.
 // Единственное документированное исключение — webhook Алисы и
 // Telegram (они работают по протоколу сервиса, см. web_alice.c и
-// api_check_telegram_secret()), для них защита — секрет/строгий парсинг.
+// отдельная проверка), для них защита — секрет/строгий парсинг.
 
 static int recv_body(httpd_req_t *r, char *buf, size_t max) {
     if (max == 0) return -1;
@@ -208,7 +207,6 @@ static const char* json_string(const cJSON *root, const char *key) {
 // state / control
 // ============================================================
 static esp_err_t h_state(httpd_req_t *r) {
-    if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     process_state_t snap;
     state_snapshot(&snap);
     process_state_t *s = &snap;
@@ -339,7 +337,6 @@ static const mode_map_t* find_mode(const char *id) {
 }
 
 static esp_err_t h_start(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     if (roles_is_enabled() && (int)roles_get_current() < (int)ROLE_OPERATOR)
         return send_err(r, "403 Forbidden", "{\"error\":\"role\"}");
 
@@ -402,7 +399,6 @@ static esp_err_t h_start(httpd_req_t *r) {
 }
 
 static esp_err_t h_stop(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     ctrl_heater_force_off();
     ctrl_dose_stop();
     if (mode_get() && mode_get()->stop) mode_get()->stop();
@@ -416,7 +412,6 @@ static esp_err_t h_stop(httpd_req_t *r) {
 
 // Конец работы: стоп, логи и выдержка охлаждения с насосом флегмы.
 static esp_err_t h_work_finish(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
     char body[96];
     int n = recv_body(r, body, sizeof(body));
@@ -451,7 +446,6 @@ static esp_err_t h_work_finish(httpd_req_t *r) {
 
 // Скачать последний журнал, который сохранила кнопка «Конец работы».
 static esp_err_t h_log_finish(httpd_req_t *r) {
-    if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
     const char *path = events_log_path();
     if (!path[0]) return send_err(r, "404 Not Found", "{\"error\":\"no saved log\"}");
@@ -481,7 +475,6 @@ static esp_err_t h_log_finish(httpd_req_t *r) {
 }
 
 static esp_err_t h_pause(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     state_lock();
     if (!state_get()->is_running) {
         state_unlock();
@@ -497,7 +490,6 @@ static esp_err_t h_pause(httpd_req_t *r) {
 // Снять паузу, не перезапуская процесс. Android-клиент зовёт этот маршрут
 // кнопкой «продолжить»; идемпотентен, когда процесс уже идёт.
 static esp_err_t h_resume(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     state_lock();
     process_state_t *s = state_get();
     if (!s->is_running) {
@@ -513,7 +505,6 @@ static esp_err_t h_resume(httpd_req_t *r) {
 }
 
 static esp_err_t h_power(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
     char body[64];
     int n = recv_body(r, body, sizeof(body));
@@ -585,7 +576,6 @@ static esp_err_t h_power(httpd_req_t *r) {
 
 // Разгон: старт/стоп и настройки мощности и порогов.
 static esp_err_t h_boost(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
     if (r->method == HTTP_POST) {
         char body[192];
@@ -638,7 +628,6 @@ static esp_err_t h_boost(httpd_req_t *r) {
 }
 
 static esp_err_t h_safety(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
     if (r->method == HTTP_POST && !ctrl_safety_ok()) {
         esp_err_t err = ctrl_safety_reset();
@@ -680,7 +669,6 @@ static esp_err_t h_safety(httpd_req_t *r) {
 
 // --- сброс защёлки переполнения --------------------------------------
 static esp_err_t h_overflow_reset(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     if (r->method != HTTP_POST) {
         char out[64];
         snprintf(out, sizeof(out), "{\"overflow_latched\":%d}",
@@ -698,7 +686,6 @@ static esp_err_t h_overflow_reset(httpd_req_t *r) {
 // --- установки управления (control_config) ----------------------------
 static esp_err_t h_control(httpd_req_t *r) {
     if (r->method == HTTP_GET) {
-        if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
         regulator_settings_t rs;
         control_config_get_regulator_settings(&rs);
         char json[896];
@@ -741,7 +728,6 @@ static esp_err_t h_control(httpd_req_t *r) {
         return send_json(r, json);
     }
 
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
     char body[512];
     if (recv_body(r, body, sizeof(body)) <= 0)
@@ -879,7 +865,6 @@ static esp_err_t h_control(httpd_req_t *r) {
 
 // --- отбор -----------------------------------------------------------
 static esp_err_t h_dose(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
     char body[128];
     if (recv_body(r, body, sizeof(body)) <= 0)
@@ -911,14 +896,11 @@ static esp_err_t h_dose(httpd_req_t *r) {
 // --- диагностика E-STOP -----------------------------------------------
 static esp_err_t h_stepper(httpd_req_t *r) {
     if (r->method == HTTP_GET) {
-        if (api_check_read_auth(r) != ESP_OK)
-            return api_reject_unauthorized(r);
         char json[768];
         ctrl_stepper_status_json(json, sizeof(json));
         return send_json(r, json);
     }
 
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
     char body[512];
     if (recv_body(r, body, sizeof(body)) <= 0)
@@ -1013,14 +995,11 @@ static esp_err_t h_stepper(httpd_req_t *r) {
 
 static esp_err_t h_hardware(httpd_req_t *r) {
     if (r->method == HTTP_GET) {
-        if (api_check_read_auth(r) != ESP_OK)
-            return api_reject_unauthorized(r);
         char json[4096];
         hw_profile_json(json, sizeof(json));
         return send_json(r, json);
     }
 
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
     char body[1024];
     if (recv_body(r, body, sizeof(body)) <= 0)
@@ -1101,7 +1080,6 @@ static esp_err_t h_hardware(httpd_req_t *r) {
 
 // GET /api/ntc: все 8 каналов NTC с напрямую прочитанными значениями.
 static esp_err_t h_ntc(httpd_req_t *r) {
-    if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
     char json[1024];
     int off = snprintf(json, sizeof(json),
@@ -1130,7 +1108,6 @@ static esp_err_t h_ntc(httpd_req_t *r) {
 // GET /api/ntc/calib, POST {"ch":0,"r25":10000,"beta":3950}
 static esp_err_t h_ntc_calib(httpd_req_t *r) {
     if (r->method == HTTP_GET) {
-        if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
         char json[768];
         int off = snprintf(json, sizeof(json), "{\"ch\":[");
         for (int i = 0; i < NTC_CHANNELS && off < (int)sizeof(json); i++) {
@@ -1145,7 +1122,6 @@ static esp_err_t h_ntc_calib(httpd_req_t *r) {
         return send_json(r, json);
     }
 
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
     char body[160];
     if (recv_body(r, body, sizeof(body)) <= 0)
@@ -1185,7 +1161,6 @@ static void calib_add_lin(cJSON *root, const char *key, const trim_lin_t *c,
 
 static esp_err_t h_calib_sensors(httpd_req_t *r) {
     if (r->method == HTTP_GET) {
-        if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
         cJSON *root = cJSON_CreateObject();
         if (!root) return send_err(r, "500 Internal Server Error", "{\"error\":\"memory\"}");
@@ -1247,7 +1222,6 @@ static esp_err_t h_calib_sensors(httpd_req_t *r) {
         return err;
     }
 
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
     char body[256];
     if (recv_body(r, body, sizeof(body)) <= 0)
@@ -1399,12 +1373,7 @@ static esp_err_t h_calib_sensors(httpd_req_t *r) {
     return send_json(r, "{\"ok\":true}");
 }
 
-static esp_err_t h_beer(httpd_req_t *r) {    if (r->method == HTTP_GET) {
-        if (api_check_read_auth(r) != ESP_OK)
-            return api_reject_unauthorized(r);
-    } else if (api_check_auth(r) != ESP_OK) {
-        return api_reject_unauthorized(r);
-    }
+static esp_err_t h_beer(httpd_req_t *r) {
 
     int count = beer_preset_count();
     if (r->method == HTTP_POST) {
@@ -1437,7 +1406,6 @@ static esp_err_t h_beer(httpd_req_t *r) {    if (r->method == HTTP_GET) {
 }
 
 static esp_err_t h_estop(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
     char body[64];
     int n = recv_body(r, body, sizeof(body));
@@ -1456,7 +1424,6 @@ static esp_err_t h_estop(httpd_req_t *r) {
 
 // --- Lua --------------------------------------------------------------
 static esp_err_t h_script_run(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
     char body[256];
     if (recv_body(r, body, sizeof(body)) <= 0)
@@ -1489,7 +1456,6 @@ static esp_err_t h_script_run(httpd_req_t *r) {
 }
 
 static esp_err_t h_script_state(httpd_req_t *r) {
-    if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     char json[320];
     snprintf(json, sizeof(json),
              "{\"ready\":%d,\"enabled\":%d,\"status\":\"%s\",\"error\":\"%s\"}",
@@ -1502,7 +1468,6 @@ static esp_err_t h_script_state(httpd_req_t *r) {
 // settings / integrations
 // ============================================================
 static esp_err_t h_settings(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
     char body[384];
     if (recv_body(r, body, sizeof(body)) <= 0)
@@ -1549,7 +1514,6 @@ static esp_err_t h_settings(httpd_req_t *r) {
 // POST /api/wifi/forget — стереть Wi-Fi и перезагрузить плату в режим настройки.
 // Только с ключом и не во время процесса: перезагрузка остановила бы нагрев.
 static esp_err_t h_wifi_forget(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     if (state_get()->is_running)
         return send_err(r, "409 Conflict", "{\"error\":\"process_running\"}");
     if (ota_guard_check() != ESP_OK)
@@ -1561,7 +1525,6 @@ static esp_err_t h_wifi_forget(httpd_req_t *r) {
 }
 
 static esp_err_t h_wifi(httpd_req_t *r) {
-    if (api_check_setup_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
     char body[192];
     if (recv_body(r, body, sizeof(body)) <= 0)
@@ -1615,17 +1578,14 @@ static esp_err_t h_wifi(httpd_req_t *r) {
 }
 
 static esp_err_t h_wifi_status(httpd_req_t *r) {
-    if (api_check_setup_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     return send_json(r, wifi_prov_status_json());
 }
 
 static esp_err_t h_wifi_scan_get(httpd_req_t *r) {
-    if (api_check_setup_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     return send_json(r, wifi_prov_scan_json());
 }
 
 static esp_err_t h_wifi_scan_post(httpd_req_t *r) {
-    if (api_check_setup_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     esp_err_t err = wifi_prov_scan_start();
     if (err == ESP_ERR_INVALID_STATE)
         return send_err(r, "409 Conflict", "{\"error\":\"scan_in_progress\"}");
@@ -1640,7 +1600,6 @@ static esp_err_t h_wifi_scan_post(httpd_req_t *r) {
 }
 
 static esp_err_t h_mqtt(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
     char body[384];
     if (recv_body(r, body, sizeof(body)) <= 0)
@@ -1659,7 +1618,6 @@ static esp_err_t h_mqtt(httpd_req_t *r) {
 }
 
 static esp_err_t h_telegram(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
     char body[384];
     if (recv_body(r, body, sizeof(body)) <= 0)
@@ -1678,7 +1636,6 @@ static esp_err_t h_telegram(httpd_req_t *r) {
 }
 
 static esp_err_t h_brewfather(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
     char body[384];
     if (recv_body(r, body, sizeof(body)) <= 0)
@@ -1695,7 +1652,6 @@ static esp_err_t h_brewfather(httpd_req_t *r) {
 }
 
 static esp_err_t h_calendar(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
     char body[768];
     if (recv_body(r, body, sizeof(body)) <= 0)
@@ -1737,7 +1693,6 @@ static void remote_status_json(char *json, size_t max) {
 }
 
 static esp_err_t h_remote(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
     if (r->method == HTTP_GET) {
         char json[512];
@@ -1797,7 +1752,6 @@ static esp_err_t h_remote(httpd_req_t *r) {
 // OTA
 // ============================================================
 static esp_err_t h_ota_post(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     if (!ota_guard_try_reserve()) {
         char out[128];
         snprintf(out, sizeof(out), "{\"error\":\"%s\"}", ota_guard_reason());
@@ -1901,7 +1855,6 @@ static esp_err_t h_ota_post(httpd_req_t *r) {
 
 // GET /api/trust — состояние доверия к датчикам.
 static esp_err_t h_trust(httpd_req_t *r) {
-    if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
     trust_entry_t ents[TRUST_MAX_SENSORS];
     size_t n = trust_dashboard_snapshot(ents, TRUST_MAX_SENSORS);
@@ -1922,22 +1875,13 @@ static esp_err_t h_trust(httpd_req_t *r) {
     return send_json(r, json);
 }
 
-// GET /api/health — БЕЗ ключа: мониторингу нужно проверять устройство
-// до провижининга ключа. Секретов в ответе нет.
+// GET /api/health — полная диагностика. Секретов в ответе нет.
 static esp_err_t h_health(httpd_req_t *r) {
-    // Без ключа — минимум для мониторинга; полная диагностика только
-    // авторизованному клиенту (heap/RSSI/reset/этап процесса).
-    // Наличие заголовка проверяем заранее, чтобы анонимный мониторинг не
-    // засорял журнал событиями "API 401: header missing".
-    if (httpd_req_get_hdr_value_len(r, API_KEY_HEADER) > 0 &&
-        api_check_auth(r) == ESP_OK)
-        return send_json(r, health_json());
-    return send_json(r, health_public_json());
+    return send_json(r, health_json());
 }
 
 // GET /api/events[?limit=N] — журнал событий в JSON.
 static esp_err_t h_events(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
     int limit = 64;
     size_t qlen = httpd_req_get_url_query_len(r);
@@ -1956,13 +1900,11 @@ static esp_err_t h_events(httpd_req_t *r) {
 
 // GET /api/ota — состояние (managed OTA), POST /api/ota — см. ниже.
 static esp_err_t h_ota_get(httpd_req_t *r) {
-    if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     return send_json(r, ota_manager_status_json());
 }
 
 // POST /api/config/export {"path":"/spiffs/cfg.json","secrets":false}
 static esp_err_t h_config_export(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
     char body[192];
     int n = recv_body(r, body, sizeof(body));
@@ -2007,7 +1949,6 @@ static esp_err_t h_config_export(httpd_req_t *r) {
 
 // POST /api/config/import {"path":"/spiffs/cfg.json"}
 static esp_err_t h_config_import(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
     char body[192];
     int n = recv_body(r, body, sizeof(body));
@@ -2046,11 +1987,10 @@ static esp_err_t h_config_import(httpd_req_t *r) {
     return send_json(r, json);
 }
 
-// POST /api/config {"steps_per_ml":N,"ctrl_mode":...,"out_dev":...,"api_key":"..."}
+// POST /api/config {"steps_per_ml":N,"ctrl_mode":...,"out_dev":...}
 // Единая точка изменения конфигурации (аналог SETUP.md-команд из задания).
 static esp_err_t h_config(httpd_req_t *r) {
     if (r->method == HTTP_GET) {
-        if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
         regulator_settings_t rs;
         control_config_get_regulator_settings(&rs);
         char hmi_ds[HMI_DATA_SERVICE_BASE_URL_MAX];
@@ -2060,7 +2000,7 @@ static esp_err_t h_config(httpd_req_t *r) {
         snprintf(json, sizeof(json),
                  "{\"schema\":%u,\"ctrl_mode\":%d,\"out_dev\":%d,\"hys\":%.2f,"
                  "\"rate_mlmin\":%.2f,\"flow_mlmin\":%.2f,\"steps_per_ml\":%u,"
-                 "\"service\":%d,\"api_key_set\":%d,\"lua\":%d,"
+                 "\"service\":%d,\"lua\":%d,"
                  "\"algo\":%d,\"regulator\":%d,\"reg_baud\":%u,"
                  "\"reg_gpio\":%d,\"reg_freq\":%lu,\"reg_resolution\":%u,"
                  "\"reg_inverted\":%d,\"analog_range\":%d,"
@@ -2078,7 +2018,6 @@ static esp_err_t h_config(httpd_req_t *r) {
                  control_config_get_flow_ml_min(),
                  (unsigned)control_config_get_steps_per_ml(),
                  control_config_service_enabled() ? 1 : 0,
-                 control_config_api_has_key() ? 1 : 0,
                  lua_engine_enabled() ? 1 : 0,
                  (int)fsel_get_algo(),
                  (int)rs.type,
@@ -2098,50 +2037,11 @@ static esp_err_t h_config(httpd_req_t *r) {
         return send_json(r, json);
     }
 
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     return h_control(r);
-}
-
-// POST /api/config/generate-key — сгенерировать новый X-API-Key (требует
-// текущий ключ или сервисный режим). Возвращает ключ ОДИН раз.
-static esp_err_t h_config_generate_key(httpd_req_t *r) {
-    bool service = control_config_service_enabled();
-    bool has_key = control_config_api_has_key();
-
-    if (has_key && !service) {
-        // Ключ уже есть: сменить его можно зная текущий или из setup AP —
-        // иначе потерянный ключ запирает устройство без физического доступа.
-        if (api_check_setup_auth(r) != ESP_OK) return api_reject_unauthorized(r);
-    } else if (!has_key) {
-        // Bootstrap первого ключа. Без этого свежепрошитое устройство
-        // недоступно для записи: ключа нет, а сервисный режим включается
-        // только запросом с ключом. Разрешаем ровно один раз — пока ключ
-        // не создан. Ключ возвращается в ответе, поэтому генерировать его
-        // нужно сразу после первого включения, до выхода в общую сеть.
-        events_log(EVENT_WARNING, "API key bootstrap: generated without auth");
-        ESP_LOGW(TAG, "generating first API key (no key provisioned)");
-    }
-
-    char key[API_KEY_LEN];
-    esp_err_t err = control_config_api_generate(key, sizeof(key));
-    if (err != ESP_OK) return send_err(r, "500 Internal Server Error", "{\"error\":\"nvs\"}");
-
-    char json[96];
-    snprintf(json, sizeof(json), "{\"api_key\":\"%s\"}", key);
-    return send_json(r, json);
-}
-
-// POST /api/config/clear-key — закрыть API полностью (ключ удаляется).
-static esp_err_t h_config_clear_key(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
-    esp_err_t err = control_config_api_clear();
-    if (err != ESP_OK) return send_err(r, "500 Internal Server Error", "{\"error\":\"nvs\"}");
-    return send_json(r, "{\"status\":\"ok\",\"api_key_set\":0}");
 }
 
 // POST /api/telegram/test — проверить уведомления.
 static esp_err_t h_telegram_test(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     bool queued = telegram_notify_alert("ИНФО", "Проверка уведомлений Autopilot");
     char json[128];
     snprintf(json, sizeof(json),
@@ -2153,7 +2053,6 @@ static esp_err_t h_telegram_test(httpd_req_t *r) {
 
 // POST /api/script/enable {"enabled":true}
 static esp_err_t h_script_enable(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
     char body[64];
     int n = recv_body(r, body, sizeof(body));
@@ -2171,7 +2070,6 @@ static esp_err_t h_script_enable(httpd_req_t *r) {
 
 // POST /api/ota/url {"url":"https://..."} — managed OTA с автоподтверждением.
 static esp_err_t h_ota_url(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
     char body[224];
     if (recv_body(r, body, sizeof(body)) <= 0)
@@ -2210,7 +2108,6 @@ static esp_err_t h_ota_url(httpd_req_t *r) {
 // POST /api/ota/secure {"url":"https://..."} — OTA только по HTTPS с
 // проверкой сертификата (esp_crt_bundle). Загрузка идёт в отдельной задаче.
 static esp_err_t h_ota_secure(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
     char body[224];
     if (recv_body(r, body, sizeof(body)) <= 0)
@@ -2247,7 +2144,6 @@ static esp_err_t h_ota_secure(httpd_req_t *r) {
 }
 
 static esp_err_t h_ota_confirm(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     esp_err_t err = ota_manager_confirm_running_app();
     if (err != ESP_OK) return send_err(r, "409 Conflict", "{\"error\":\"confirm\"}");
     return send_json(r, ota_manager_status_json());
@@ -2256,26 +2152,8 @@ static esp_err_t h_ota_confirm(httpd_req_t *r) {
 // ============================================================
 // WebSocket
 // ============================================================
-static esp_err_t h_ws_token(httpd_req_t *r) {
-    if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
-
-    char token[33];
-    esp_err_t err = api_auth_ws_token_issue(token, sizeof(token));
-    if (err != ESP_OK)
-        return send_err(r, "500 Internal Server Error", "{\"error\":\"token\"}");
-
-    char out[96];
-    snprintf(out, sizeof(out), "{\"token\":\"%s\",\"ttl_sec\":60}", token);
-    return send_json(r, out);
-}
-
 static esp_err_t h_ws(httpd_req_t *r) {
-    if (r->method == HTTP_GET) {
-        if (!api_auth_ws_handshake_ok(r))
-            return send_err(r, "401 Unauthorized",
-                            "{\"error\":\"ws unauthorized\"}");
-        return ESP_OK;
-    }
+    if (r->method == HTTP_GET) return ESP_OK;
 
     httpd_ws_frame_t in = { .type = HTTPD_WS_TYPE_TEXT };
     uint8_t inbuf[32];
@@ -2304,7 +2182,6 @@ static esp_err_t h_ws(httpd_req_t *r) {
 // profiles / autotune / session / i18n / backup / environment
 // ============================================================
 static esp_err_t h_profiles(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
     if (r->method == HTTP_GET) {
         char qs[96];
@@ -2376,7 +2253,6 @@ static esp_err_t h_profiles(httpd_req_t *r) {
 }
 
 static esp_err_t h_autotune(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
     if (r->method == HTTP_GET) {
         process_state_t snap;
@@ -2417,7 +2293,6 @@ static esp_err_t h_autotune(httpd_req_t *r) {
 }
 
 static esp_err_t h_session(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
     if (r->method == HTTP_GET) {
         session_snapshot_t s;
@@ -2475,7 +2350,6 @@ static esp_err_t h_session(httpd_req_t *r) {
 }
 
 static esp_err_t h_i18n(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
     if (r->method == HTTP_GET) {
         char json[48];
@@ -2503,7 +2377,6 @@ static esp_err_t h_i18n(httpd_req_t *r) {
 }
 
 static esp_err_t h_backup_telegram(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     if (!telegram_is_configured())
         return send_err(r, "409 Conflict", "{\"error\":\"telegram not configured\"}");
 
@@ -2532,7 +2405,6 @@ static void fsel_state_json(char *out, size_t out_len) {
 }
 
 static esp_err_t h_fsel_state(httpd_req_t *r) {
-    if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     char json[512];
     fsel_state_json(json, sizeof(json));
     return send_json(r, json);
@@ -2578,7 +2450,6 @@ static esp_err_t h_fsel_config(httpd_req_t *r) {
         return send_json(r, json);
     }
 
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
     char body[768];
     int n = recv_body(r, body, sizeof(body));
@@ -2685,7 +2556,6 @@ static esp_err_t h_fsel_config(httpd_req_t *r) {
 }
 
 static esp_err_t h_fsel_options(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
     char body[256];
     int n = recv_body(r, body, sizeof(body));
@@ -2732,7 +2602,6 @@ static esp_err_t h_fsel_options(httpd_req_t *r) {
 }
 
 static esp_err_t h_fsel_next(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     fsel_force_next_stage();
     char json[512];
     fsel_state_json(json, sizeof(json));
@@ -2742,7 +2611,6 @@ static esp_err_t h_fsel_next(httpd_req_t *r) {
 // Точечное редактирование параметра из PWA/LCD/Telegram:
 // {"name":"open_time_sec","value":1.5}
 static esp_err_t h_fsel_param(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
     char body[192];
     int n = recv_body(r, body, sizeof(body));
@@ -2792,7 +2660,6 @@ static esp_err_t h_alcohol(httpd_req_t *r) {
         return send_json(r, json);
     }
 
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
     char body[192];
     int n = recv_body(r, body, sizeof(body));
@@ -2842,14 +2709,12 @@ static void session_state_json(char *out, size_t out_len) {
 }
 
 static esp_err_t h_session_state(httpd_req_t *r) {
-    if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     char json[192];
     session_state_json(json, sizeof(json));
     return send_json(r, json);
 }
 
 static esp_err_t h_session_minimize(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     session_minimize();
     char json[192];
     session_state_json(json, sizeof(json));
@@ -2857,7 +2722,6 @@ static esp_err_t h_session_minimize(httpd_req_t *r) {
 }
 
 static esp_err_t h_session_restore(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     session_restore();
     char json[192];
     session_state_json(json, sizeof(json));
@@ -2865,7 +2729,6 @@ static esp_err_t h_session_restore(httpd_req_t *r) {
 }
 
 static esp_err_t h_session_stop(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
     char body[96];
     int n = recv_body(r, body, sizeof(body));
@@ -2890,7 +2753,6 @@ static esp_err_t h_session_stop(httpd_req_t *r) {
 }
 
 static esp_err_t h_history_processes(httpd_req_t *r) {
-    if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
     int limit = 20, offset = 0;
     size_t qlen = httpd_req_get_url_query_len(r);
@@ -2946,7 +2808,6 @@ static esp_err_t h_history_processes(httpd_req_t *r) {
 }
 
 static esp_err_t h_ai_status(httpd_req_t *r) {
-    if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
     cJSON *root = cJSON_CreateObject();
     if (!root) return send_err(r, "500 Internal Server Error", "{\"error\":\"memory\"}");
@@ -2976,7 +2837,6 @@ static esp_err_t h_ai_status(httpd_req_t *r) {
 }
 
 static esp_err_t h_maint_reset(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     if (!roles_check(ROLE_ENGINEER)) return send_err(r, "403 Forbidden", "{\"error\":\"role\"}");
 
     char body[96];
@@ -3006,7 +2866,6 @@ static esp_err_t h_maint_reset(httpd_req_t *r) {
 }
 
 static esp_err_t h_maint_db(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     if (!roles_check(ROLE_ENGINEER)) return send_err(r, "403 Forbidden", "{\"error\":\"role\"}");
 
     char body[96];
@@ -3071,7 +2930,6 @@ static esp_err_t h_maint_db(httpd_req_t *r) {
 }
 
 static esp_err_t h_calib_state(httpd_req_t *r) {
-    if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
     cJSON *root = cJSON_CreateObject();
     if (!root) return send_err(r, "500 Internal Server Error", "{\"error\":\"memory\"}");
@@ -3129,14 +2987,12 @@ static esp_err_t h_calib_state(httpd_req_t *r) {
 }
 
 static esp_err_t h_usb_status(httpd_req_t *r) {
-    if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     char json[48];
     snprintf(json, sizeof(json), "{\"mounted\":%d}", hal_usb_is_mounted() ? 1 : 0);
     return send_json(r, json);
 }
 
 static esp_err_t h_calib_scale_tare(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     if (!roles_check(ROLE_ENGINEER)) return send_err(r, "403 Forbidden", "{\"error\":\"role\"}");
     /* Тара сбрасывает накопленный объём отбора: во время процесса запрещена. */
     if (state_get()->is_running) return send_err(r, "409 Conflict", "{\"error\":\"process running\"}");
@@ -3145,7 +3001,6 @@ static esp_err_t h_calib_scale_tare(httpd_req_t *r) {
 }
 
 static esp_err_t h_calib_scale_start(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     if (!roles_check(ROLE_ENGINEER)) return send_err(r, "403 Forbidden", "{\"error\":\"role\"}");
     if (state_get()->is_running) return send_err(r, "409 Conflict", "{\"error\":\"process running\"}");
     char body[128];
@@ -3163,14 +3018,12 @@ static esp_err_t h_calib_scale_start(httpd_req_t *r) {
 }
 
 static esp_err_t h_calib_scale_points_get(httpd_req_t *r) {
-    if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     char buf[512];
     scale_calib_points_json(buf, sizeof(buf));
     return send_json(r, buf);
 }
 
 static esp_err_t h_calib_scale_points_add(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     if (!roles_check(ROLE_ENGINEER)) return send_err(r, "403 Forbidden", "{\"error\":\"role\"}");
     char body[128];
     if (recv_body(r, body, sizeof(body)) < 0) return send_err(r, "400 Bad Request", "{\"error\":\"body\"}");
@@ -3184,14 +3037,12 @@ static esp_err_t h_calib_scale_points_add(httpd_req_t *r) {
 }
 
 static esp_err_t h_calib_scale_points_clear(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     if (!roles_check(ROLE_ENGINEER)) return send_err(r, "403 Forbidden", "{\"error\":\"role\"}");
     scale_calib_points_clear();
     return send_json(r, "{\"ok\":true}");
 }
 
 static esp_err_t h_calib_scale_points_apply(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     if (!roles_check(ROLE_ENGINEER)) return send_err(r, "403 Forbidden", "{\"error\":\"role\"}");
     /* Смена масштаба на ходу ломает total_ml/volume_feedback. */
     if (state_get()->is_running) return send_err(r, "409 Conflict", "{\"error\":\"process running\"}");
@@ -3201,7 +3052,6 @@ static esp_err_t h_calib_scale_points_apply(httpd_req_t *r) {
 }
 
 static esp_err_t h_calib_pump_get(httpd_req_t *r) {
-    if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     const pump_cal_t *c = ctrl_dose_get_pump_cal();
     char buf[512];
     pump_cal_to_json(c, buf, sizeof(buf));
@@ -3209,7 +3059,6 @@ static esp_err_t h_calib_pump_get(httpd_req_t *r) {
 }
 
 static esp_err_t h_calib_pump_set(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     if (!roles_check(ROLE_ENGINEER)) return send_err(r, "403 Forbidden", "{\"error\":\"role\"}");
     char body[512];
     if (recv_body(r, body, sizeof(body)) < 0) return send_err(r, "400 Bad Request", "{\"error\":\"body\"}");
@@ -3238,20 +3087,17 @@ static esp_err_t h_calib_pump_set(httpd_req_t *r) {
 }
 
 static esp_err_t h_alerts(httpd_req_t *r) {
-    if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     char buf[2048];
     alerts_json(buf, sizeof(buf), 20);
     return send_json(r, buf);
 }
 
 static esp_err_t h_alerts_ack(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     alerts_ack_all();
     return send_json(r, "{\"ok\":true}");
 }
 
 static esp_err_t h_run_report(httpd_req_t *r) {
-    if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     process_state_t snap;
     state_snapshot(&snap);
     char buf[768];
@@ -3384,7 +3230,6 @@ static void hmi_data_service_probe(const char *base_url, const char *api_key, bo
  * клиента. Bulk-байты не идут через контроллер: PWA обращается к HMI напрямую
  * и держит ключ только в памяти (ответ не кэшируется). */
 static esp_err_t h_hmi_access(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     char base_url[HMI_DATA_SERVICE_BASE_URL_MAX] = {0};
     control_config_get_hmi_data_service_base_url(base_url, sizeof(base_url));
     if (!base_url[0]) {
@@ -3401,7 +3246,7 @@ static esp_err_t h_hmi_access(httpd_req_t *r) {
     cJSON_AddBoolToObject(out, "auth_required", api_key[0] != '\0');
     if (api_key[0]) cJSON_AddStringToObject(out, "api_key", api_key);
     cJSON_AddStringToObject(out, "storage_owner", "hmi_tf");
-    cJSON_AddStringToObject(out, "note", "Use X-API-Key against HMI; keep it in memory only");
+    cJSON_AddStringToObject(out, "note", "Use api_key against HMI; keep it in memory only");
     char *json = cJSON_PrintUnformatted(out);
     cJSON_Delete(out);
     if (!json) return send_err(r, "500 Internal Server Error", "{\"error\":\"memory\"}");
@@ -3412,7 +3257,6 @@ static esp_err_t h_hmi_access(httpd_req_t *r) {
 }
 
 static esp_err_t h_storage_status(httpd_req_t *r) {
-    if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     const bool controller_sd_ready = storage_sd_ready();
     const bool controller_db_ready = db_is_ready();
     const bool controller_verify_db_ready = verify_db_is_ready();
@@ -3529,7 +3373,6 @@ static esp_err_t h_storage_status(httpd_req_t *r) {
 }
 
 static esp_err_t h_preflight(httpd_req_t *r) {
-    if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     process_state_t snap;
     state_snapshot(&snap);
     bool cube_ok = hw_temp_available(HW_TEMP_CUBE);
@@ -3556,7 +3399,6 @@ static esp_err_t h_preflight(httpd_req_t *r) {
 }
 
 static esp_err_t h_planner_calc(httpd_req_t *r) {
-    if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     char body[256];
     if (recv_body(r, body, sizeof(body)) < 0) return send_err(r, "400 Bad Request", "{\"error\":\"body\"}");
     cJSON *root = cJSON_Parse(body);
@@ -3597,14 +3439,12 @@ static esp_err_t h_planner_calc(httpd_req_t *r) {
 }
 
 static esp_err_t h_calib_sensors_abort(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     if (!roles_check(ROLE_ENGINEER)) return send_err(r, "403 Forbidden", "{\"error\":\"role\"}");
     sensor_calib_abort();
     return send_json(r, "{\"ok\":true}");
 }
 
 static esp_err_t h_help_get(httpd_req_t *r) {
-    if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     char id[64] = "";
     size_t qlen = httpd_req_get_url_query_len(r);
     if (qlen == 0 || qlen >= 96) return send_err(r, "400 Bad Request", "{\"error\":\"id required\"}");
@@ -3654,7 +3494,6 @@ static esp_err_t h_help_get(httpd_req_t *r) {
 
 /* GET /api/diag/i2c — адреса, которые отвечают на шине. */
 static esp_err_t h_diag_i2c(httpd_req_t *r) {
-    if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     cJSON *arr = cJSON_CreateArray();
     if (!arr) return send_err(r, "500 Internal Server Error", "{\"error\":\"memory\"}");
     for (uint8_t a = 1; a < 127; a++) {
@@ -3676,7 +3515,6 @@ static esp_err_t h_diag_i2c(httpd_req_t *r) {
 }
 
 static esp_err_t h_diag_sensors(httpd_req_t *r) {
-    if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     int64_t now_us = esp_timer_get_time();
     cJSON *arr = cJSON_CreateArray();
     if (!arr) return send_err(r, "500 Internal Server Error", "{\"error\":\"memory\"}");
@@ -3700,7 +3538,6 @@ static esp_err_t h_diag_sensors(httpd_req_t *r) {
 }
 
 static esp_err_t h_diag_watchdog(httpd_req_t *r) {
-    if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     cJSON *arr = cJSON_CreateArray();
     if (!arr) return send_err(r, "500 Internal Server Error", "{\"error\":\"memory\"}");
     int n = wd_count();
@@ -3730,7 +3567,6 @@ static esp_err_t h_diag_watchdog(httpd_req_t *r) {
 }
 
 static esp_err_t h_recipes_list(httpd_req_t *r) {
-    if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     cJSON *arr = cJSON_CreateArray();
     if (!arr) return send_err(r, "500 Internal Server Error", "{\"error\":\"memory\"}");
     for (size_t i = 0; i < RECIPES_COUNT; i++) {
@@ -3752,7 +3588,6 @@ static esp_err_t h_recipes_list(httpd_req_t *r) {
 }
 
 static esp_err_t h_recipe_get(httpd_req_t *r) {
-    if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     char id[48] = "";
     size_t qlen = httpd_req_get_url_query_len(r);
     if (qlen == 0 || qlen >= 64) return send_err(r, "400 Bad Request", "{\"error\":\"id required\"}");
@@ -3781,7 +3616,6 @@ static esp_err_t h_recipe_get(httpd_req_t *r) {
 }
 
 static esp_err_t h_menu_toggles(httpd_req_t *r) {
-    if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
     const menu_item_t *items[64];
     int n = menu_engine_list_toggles(items, 64);
@@ -3808,7 +3642,6 @@ static esp_err_t h_menu_toggles(httpd_req_t *r) {
 }
 
 static esp_err_t h_menu_toggle(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
     char body[160];
     int n = recv_body(r, body, sizeof(body));
@@ -3842,7 +3675,6 @@ static esp_err_t h_menu_toggle(httpd_req_t *r) {
 }
 
 static esp_err_t h_param_get(httpd_req_t *r) {
-    if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     char json[4096];
     int off = snprintf(json, sizeof(json), "{\"running\":%d,\"params\":[",
                        session_is_running() ? 1 : 0);
@@ -3871,7 +3703,6 @@ static esp_err_t h_param_get(httpd_req_t *r) {
 }
 
 static esp_err_t h_param_post(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
     char body[192];
     int n = recv_body(r, body, sizeof(body));
@@ -3917,7 +3748,6 @@ static esp_err_t h_param_post(httpd_req_t *r) {
 }
 
 static esp_err_t h_fsel_algo(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
     char body[96];
     int n = recv_body(r, body, sizeof(body));
@@ -3943,7 +3773,6 @@ static esp_err_t h_fsel_algo(httpd_req_t *r) {
 }
 
 static esp_err_t h_verify_state(httpd_req_t *r) {
-    if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     char json[1536];
     int off = snprintf(json, sizeof(json),
         "{\"enabled\":%d,\"stage\":%d,\"stage_name\":\"%s\","
@@ -3974,7 +3803,6 @@ static esp_err_t h_verify_state(httpd_req_t *r) {
 }
 
 static esp_err_t h_verify_shadow(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
     char body[64];
     int n = recv_body(r, body, sizeof(body));
@@ -3998,7 +3826,6 @@ static esp_err_t h_verify_shadow(httpd_req_t *r) {
 }
 
 static esp_err_t h_verify_stage(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
     char body[64];
     int n = recv_body(r, body, sizeof(body));
@@ -4019,7 +3846,6 @@ static esp_err_t h_verify_stage(httpd_req_t *r) {
 }
 
 static esp_err_t h_verify_action(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
     char body[96];
     int n = recv_body(r, body, sizeof(body));
@@ -4046,7 +3872,6 @@ static esp_err_t h_verify_action(httpd_req_t *r) {
 }
 
 static esp_err_t h_verify_module(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
     char body[128];
     int n = recv_body(r, body, sizeof(body));
@@ -4075,7 +3900,6 @@ static esp_err_t h_verify_module(httpd_req_t *r) {
 }
 
 static esp_err_t h_verify_replay(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
     char body[96];
     int n = recv_body(r, body, sizeof(body));
@@ -4104,7 +3928,6 @@ static esp_err_t h_verify_replay(httpd_req_t *r) {
 }
 
 static esp_err_t h_verify_freeze(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     adaptive_pid_t *p = adaptive_pid_global();
     if (!p) return send_err(r, "400 Bad Request", "{\"error\":\"adaptive_pid\"}");
     adaptive_pid_freeze_current(p);
@@ -4112,7 +3935,6 @@ static esp_err_t h_verify_freeze(httpd_req_t *r) {
 }
 
 static esp_err_t h_verify_fuzz(httpd_req_t *r) {
-    if (api_check_auth(r) != ESP_OK) return api_reject_unauthorized(r);
 
     verify_fuzz_result_t res;
     esp_err_t err = verify_fuzz_anomaly(&res);
@@ -4124,7 +3946,6 @@ static esp_err_t h_verify_fuzz(httpd_req_t *r) {
 }
 
 static esp_err_t h_env(httpd_req_t *r) {
-    if (api_check_read_auth(r) != ESP_OK) return api_reject_unauthorized(r);
     float kpa = column_pressure_kpa();
     if (!isfinite(kpa)) kpa = -1.0f;   // NAN недопустим в JSON
     char json[384];
@@ -4194,7 +4015,7 @@ void web_api_register(httpd_handle_t srv) {
         }
     }
 
-    // Новые эндпоинты V0.9: health, журнал, managed OTA, бэкап, ключи,
+    // Новые эндпоинты V0.9: health, журнал, managed OTA, бэкап,
     // телеметрия (WS), конфигурация.
     httpd_uri_t extra[] = {
         { .uri="/api/health",              .method=HTTP_GET,  .handler=h_health },
@@ -4202,7 +4023,6 @@ void web_api_register(httpd_handle_t srv) {
         { .uri="/api/wifi/scan",          .method=HTTP_GET,  .handler=h_wifi_scan_get },
         { .uri="/api/wifi/scan",          .method=HTTP_POST, .handler=h_wifi_scan_post },
         { .uri="/api/trust",               .method=HTTP_GET,  .handler=h_trust },
-        { .uri="/api/ws-token",            .method=HTTP_GET,  .handler=h_ws_token },
         { .uri="/api/events",              .method=HTTP_GET,  .handler=h_events },
         { .uri="/api/ota",                 .method=HTTP_GET,  .handler=h_ota_get },
         { .uri="/api/ota/url",             .method=HTTP_POST, .handler=h_ota_url },
@@ -4212,8 +4032,6 @@ void web_api_register(httpd_handle_t srv) {
         { .uri="/api/config",              .method=HTTP_POST, .handler=h_config },
         { .uri="/api/config/export",       .method=HTTP_POST, .handler=h_config_export },
         { .uri="/api/config/import",       .method=HTTP_POST, .handler=h_config_import },
-        { .uri="/api/config/generate-key", .method=HTTP_POST, .handler=h_config_generate_key },
-        { .uri="/api/config/clear-key",    .method=HTTP_POST, .handler=h_config_clear_key },
         { .uri="/api/telegram/test",       .method=HTTP_POST, .handler=h_telegram_test },
         { .uri="/api/script/enable",       .method=HTTP_POST, .handler=h_script_enable },
         { .uri="/api/profiles",            .method=HTTP_GET,  .handler=h_profiles },

@@ -36,13 +36,6 @@ static void test_auth(void) {
     CHECK(!auth_token_eq("", ""));
     CHECK(!auth_token_eq(NULL, "x"));
     CHECK(!auth_token_eq("x", NULL));
-
-    CHECK(auth_ws_token_ok(NULL, "token", 100, 200, true));
-    CHECK(!auth_ws_token_ok(NULL, "token", 100, 200, false));
-    CHECK(auth_ws_token_ok("token", "token", 150, 200, false));
-    CHECK(!auth_ws_token_ok("token", "token", 201, 200, false));
-    CHECK(auth_ws_token_ok("token", "token", 200, 200, false));
-    CHECK(!auth_ws_token_ok("other", "token", 150, 200, false));
 }
 
 static void test_rate(void) {

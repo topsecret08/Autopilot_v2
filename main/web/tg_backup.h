@@ -12,7 +12,7 @@
 //
 // Входящий /backup в боте (приём файла и config_backup_import) выполняется
 // через POST /api/config/import: бот не является файловым шлюзом, поэтому
-// документ принимается штатным API с X-API-Key.
+// документ принимается штатным API.
 
 esp_err_t tg_backup_init(void);
 esp_err_t tg_backup_request(void);

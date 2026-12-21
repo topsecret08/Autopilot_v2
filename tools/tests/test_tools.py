@@ -79,11 +79,10 @@ class TestHttp(unittest.TestCase):
         cls.server.shutdown()
         cls.thread.join(timeout=5)
 
-    def test_get_with_key(self):
-        status, body = cli.api_request(f"127.0.0.1:{self.port}", "/api/state",
-                                       key="SECRET")
+    def test_get_without_key_header(self):
+        status, body = cli.api_request(f"127.0.0.1:{self.port}", "/api/state")
         self.assertEqual(status, 200)
-        self.assertEqual(_Handler.key, "SECRET")
+        self.assertEqual(_Handler.key, "")
         self.assertEqual(body["path"], "/api/state")
 
 

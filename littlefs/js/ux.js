@@ -35,8 +35,6 @@ const wizardSteps = [
    'Куб и колонна видны в разделе «Датчики», показания не −127 °C.'],
   ['Уровень жидкости в норме',
    'Приёмная ёмкость пуста, датчик уровня (если есть) работает.'],
-  ['API-ключ записан',
-   'Без ключа управление недоступно: Система → API-ключ.'],
   ['Аппарат не останется без присмотра',
    'Работающий нагрев нельзя оставлять без человека.']
 ];
@@ -390,7 +388,7 @@ function ensureFirstRun() {
   firstRunEl.setAttribute('role', 'status');
   firstRunEl.innerHTML = `
     <span class="ux-firstrun-text">Первый запуск? Пройдите короткий мастер:
-      E-STOP, датчики, уровень, API-ключ.</span>
+      E-STOP, датчики, уровень.</span>
     <span class="ux-firstrun-actions">
       <button class="btn btn-primary" type="button" id="ux-firstrun-open">Открыть мастер</button>
       <button class="btn btn-secondary" type="button" id="ux-firstrun-skip"

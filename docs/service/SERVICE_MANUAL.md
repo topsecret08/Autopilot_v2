@@ -81,14 +81,14 @@ V2.3.6 и соответствуют реальным обработчикам `
 ### 4.1. Включение и выключение
 
 ```bash
-# включить (нужен API-ключ)
+# включить
 curl -X POST http://autopilot.local/api/diag/service \
-  -H "X-API-Key: <ключ>" -H "Content-Type: application/json" \
+  -H "Content-Type: application/json" \
   -d '{"enabled":true}'
 
 # выключить
 curl -X POST http://autopilot.local/api/diag/service \
-  -H "X-API-Key: <ключ>" -H "Content-Type: application/json" \
+  -H "Content-Type: application/json" \
   -d '{"enabled":false}'
 ```
 
@@ -99,12 +99,12 @@ curl -X POST http://autopilot.local/api/diag/service \
 ```bash
 # 20 % на 5 секунд; после таймера прошивка сама выключает нагрев
 curl -X POST http://autopilot.local/api/diag/actuators \
-  -H "X-API-Key: <ключ>" -H "Content-Type: application/json" \
+  -H "Content-Type: application/json" \
   -d '{"actuator":"heater","action":"on","pct":20,"seconds":5}'
 
 # аварийно выключить
 curl -X POST http://autopilot.local/api/diag/actuators \
-  -H "X-API-Key: <ключ>" -H "Content-Type: application/json" \
+  -H "Content-Type: application/json" \
   -d '{"actuator":"heater","action":"off"}'
 ```
 
@@ -115,11 +115,11 @@ curl -X POST http://autopilot.local/api/diag/actuators \
 
 ```bash
 curl -X POST http://autopilot.local/api/diag/actuators \
-  -H "X-API-Key: <ключ>" -H "Content-Type: application/json" \
+  -H "Content-Type: application/json" \
   -d '{"actuator":"valve","action":"open"}'
 
 curl -X POST http://autopilot.local/api/diag/actuators \
-  -H "X-API-Key: <ключ>" -H "Content-Type: application/json" \
+  -H "Content-Type: application/json" \
   -d '{"actuator":"pump","action":"dose","ml":10,"rate":60}'
 ```
 
@@ -128,7 +128,7 @@ curl -X POST http://autopilot.local/api/diag/actuators \
 ```bash
 # канал 0 — охлаждение, 1 — вода, 2 — мешалка, 3 — резерв
 curl -X POST http://autopilot.local/api/diag/actuators \
-  -H "X-API-Key: <ключ>" -H "Content-Type: application/json" \
+  -H "Content-Type: application/json" \
   -d '{"actuator":"relay","action":"set","ch":0,"state":1}'
 ```
 
@@ -165,7 +165,7 @@ curl -X POST http://autopilot.local/api/diag/actuators \
 
 ```bash
 curl -X POST http://autopilot.local/api/ota/url \
-  -H "X-API-Key: <ключ>" -H "Content-Type: application/json" \
+  -H "Content-Type: application/json" \
   -d '{"url":"https://example.com/autopilot_v2.bin"}'
 ```
 
@@ -210,7 +210,7 @@ curl -X POST http://autopilot.local/api/ota/url \
 
 ```bash
 curl -X POST http://autopilot.local/api/config/import \
-  -H "X-API-Key: <ключ>" -H "Content-Type: application/json" \
+  -H "Content-Type: application/json" \
   -d '{"reset":true}'
 ```
 

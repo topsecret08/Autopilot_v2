@@ -19,7 +19,6 @@ static nvs_handle_t      s_nvs;
 static SemaphoreHandle_t s_mtx = NULL;
 static bool              s_ready = false;
 
-static char             s_api_key[API_KEY_LEN];
 static char             s_hmi_data_service_base_url[HMI_DATA_SERVICE_BASE_URL_MAX];
 static char             s_hmi_data_service_api_key[API_KEY_LEN];
 static control_mode_t   s_mode = CONTROL_MODE_PID;
@@ -65,13 +64,7 @@ static float clampf(float v, float lo, float hi) {
 // ---------------------------------------------------------------------
 
 static void load(void) {
-    size_t len = sizeof(s_api_key);
-    s_api_key[0] = '\0';
-    if (nvs_get_str(s_nvs, API_KEY_NVS_KEY, s_api_key, &len) != ESP_OK) {
-        s_api_key[0] = '\0';
-    }
-
-    len = sizeof(s_hmi_data_service_base_url);
+    size_t len = sizeof(s_hmi_data_service_base_url);
     s_hmi_data_service_base_url[0] = '\0';
     if (nvs_get_str(s_nvs, "hmi_ds_url", s_hmi_data_service_base_url, &len) != ESP_OK) {
         s_hmi_data_service_base_url[0] = '\0';
@@ -213,7 +206,6 @@ static void load(void) {
         s_ana_max = 100.0f;
     }
 
-    s_api_key[sizeof(s_api_key) - 1] = '\0';
 }
 
 esp_err_t control_config_init(void) {
@@ -233,10 +225,9 @@ esp_err_t control_config_init(void) {
     s_ready = true;
 
     ESP_LOGI(TAG, "ready: mode=%d out=%d hys=%.1f rate=%.1f flow=%.1f steps=%u "
-             "api_key=%s svc=%d",
+             "svc=%d",
              (int)s_mode, (int)s_out, s_hys, s_rate, s_flow,
-             (unsigned)s_steps_per_ml, s_api_key[0] ? "set" : "none",
-             s_service ? 1 : 0);
+             (unsigned)s_steps_per_ml, s_service ? 1 : 0);
     return ESP_OK;
 }
 
@@ -361,97 +352,6 @@ esp_err_t control_config_set_steps_per_ml(uint32_t steps) {
 }
 
 // ---------------------------------------------------------------------
-
-bool control_config_api_has_key(void) {
-    lock();
-    bool has = s_api_key[0] != '\0';
-    unlock();
-    return has;
-}
-
-static bool constant_time_eq(const char *a, const char *b) {
-    size_t la = strlen(a), lb = strlen(b);
-    uint8_t diff = (uint8_t)(la ^ lb);
-    size_t n = (la < lb) ? la : lb;
-    for (size_t i = 0; i < n; i++) diff |= (uint8_t)(a[i] ^ b[i]);
-    return diff == 0;
-}
-
-bool control_config_api_check(const char *key) {
-    if (!s_ready || !key) return false;
-
-    lock();
-    bool has = s_api_key[0] != '\0';
-    bool ok = has && constant_time_eq(key, s_api_key);
-    unlock();
-    return ok;
-}
-
-bool control_config_api_bootstrap_used(void) {
-    if (!s_ready || !s_nvs) return false;
-    uint8_t used = 0;
-    lock();
-    esp_err_t err = nvs_get_u8(s_nvs, API_KEY_BOOTSTRAP_MARK, &used);
-    unlock();
-    return err == ESP_OK && used != 0;
-}
-
-esp_err_t control_config_api_generate(char *out, size_t out_len) {
-    if (!s_ready || out_len < API_KEY_LEN) return ESP_ERR_INVALID_ARG;
-
-    static const char hex[] = "0123456789abcdef";
-    char key[API_KEY_LEN];
-    uint8_t rnd[16];
-    esp_fill_random(rnd, sizeof(rnd));
-    for (int i = 0; i < 16; i++) {
-        key[i * 2]     = hex[rnd[i] >> 4];
-        key[i * 2 + 1] = hex[rnd[i] & 0xF];
-    }
-    key[API_KEY_LEN - 1] = '\0';
-
-    lock();
-    strncpy(s_api_key, key, sizeof(s_api_key) - 1);
-    esp_err_t err = nvs_set_str(s_nvs, API_KEY_NVS_KEY, s_api_key);
-    if (err == ESP_OK) err = nvs_commit(s_nvs);
-    // Одноразовый маркер: после первой генерации анонимный bootstrap закрыт.
-    if (err == ESP_OK) {
-        esp_err_t mark = nvs_set_u8(s_nvs, API_KEY_BOOTSTRAP_MARK, 1);
-        if (mark == ESP_OK) mark = nvs_commit(s_nvs);
-        if (mark != ESP_OK) {
-            ESP_LOGW(TAG, "bootstrap marker failed: %s", esp_err_to_name(mark));
-        }
-    }
-    unlock();
-
-    if (err == ESP_OK) {
-        strncpy(out, key, out_len - 1);
-        out[out_len - 1] = '\0';
-        ESP_LOGI(TAG, "api key regenerated");
-    }
-    return err;
-}
-
-esp_err_t control_config_api_clear(void) {
-    if (!s_ready) return ESP_ERR_NOT_SUPPORTED;
-
-    lock();
-    s_api_key[0] = '\0';
-    esp_err_t err = nvs_erase_key(s_nvs, API_KEY_NVS_KEY);
-    if (err == ESP_ERR_NVS_NOT_FOUND) err = ESP_OK;
-    if (err == ESP_OK) err = nvs_commit(s_nvs);
-    unlock();
-
-    ESP_LOGW(TAG, "api key cleared: REST API is locked");
-    return err;
-}
-
-void control_config_api_copy(char *out, size_t out_len) {
-    if (!out || out_len == 0) return;
-    lock();
-    strncpy(out, s_api_key, out_len - 1);
-    out[out_len - 1] = '\0';
-    unlock();
-}
 
 // ---------------------------------------------------------------------
 

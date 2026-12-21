@@ -43,10 +43,10 @@ class NetworkErrorTest(unittest.TestCase):
 
 class ParseInfoTest(unittest.TestCase):
     def test_accepts_autopilot_reply(self):
-        line = b'{"name":"Autopilot","version":"V0.9","running":0,"api_key":"ab"}\n'
+        line = b'{"name":"Autopilot","version":"V0.9","running":0}\n'
         info = usb.parse_info(line)
         self.assertEqual(info["version"], "V0.9")
-        self.assertEqual(info["api_key"], "ab")
+        self.assertNotIn("api_key", info)
 
     def test_rejects_other_devices(self):
         self.assertIsNone(usb.parse_info(b"hello\n"))

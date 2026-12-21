@@ -121,43 +121,19 @@ HMI-панель. Для Lua положите скрипты в `sdcard/scripts/
    «QR → AP», https через QR). Сеть задаётся `POST /api/wifi`.
 4. Найдите IP в роутере (hostname `autopilot`), откройте `http://<IP>`.
 
-### 6.1. API-ключ (обязательно!)
+### 6.1. Доступ
 
-Начиная с первой публичной версии REST API закрыт. Пока `api_key` не задан, все
-`POST /api/*` отвечают 401 — это сделано намеренно.
-
-Порядок провижининга:
-
-1. Включите сервисный режим при первом запуске (флаг `svc` включён при
-   миграции в 0; включение — физически: прописать в NVS или через
-   сервисное меню).
-2. Сгенерируйте ключ:
-
-```bash
-curl -X POST http://<IP>/api/config/generate-key      # только в сервисном режиме
-# → {"api_key":"<32 hex>"}
-```
-
-3. Выключите сервисный режим и сохраните ключ:
-
-```bash
-curl -X POST -H "X-API-Key: <KEY>" -d '{"enabled":false}' \
-     http://<IP>/api/diag/service
-```
-
-4. Дальше все POST-запросы — с `-H "X-API-Key: <KEY>"`.
-
-> Ключ по умолчанию (`AutopilotSecret2026` из ранних черновиков) **не
-> используется**: он известен всем, кто читает исходники.
+REST API и веб-интерфейс открыты в локальной сети.
+Ограничьте доступ своей Wi-Fi-сетью и не открывайте устройство в интернет.
 
 ### 6.2. Настройка управления
 
 ```bash
 # Режим управления: 0 — PID, 1 — BANG-BANG (гистерезис hys, °C)
-curl -X POST -H "X-API-Key: $KEY" -d '{"ctrl_mode":0,"hys":1.0}' http://<IP>/api/config
+curl -X POST -d '{"ctrl_mode":0,"hys":1.0}' http://<IP>/api/config
 
 # Устройство отбора: 0 — клапан, 1 — шаговый насос
-curl -X POST -H "X-API-Key: $KEY" -d '{"out_dev":1}' http://<IP>/api/config
+curl -X POST -d '{"out_dev":1}' http://<IP>/api/config
 ```
 
 ### 6.3. Калибровка насоса
@@ -168,7 +144,7 @@ curl -X POST -H "X-API-Key: $KEY" -d '{"out_dev":1}' http://<IP>/api/config
 4. Пересчитайте: `steps_per_ml_new = steps_per_ml_old * 10 / fact_ml`.
 
 ```bash
-curl -X POST -H "X-API-Key: $KEY" -d '{"steps_per_ml":1120}' http://<IP>/api/config
+curl -X POST -d '{"steps_per_ml":1120}' http://<IP>/api/config
 ```
 
 ### 6.4. Подбор PID
@@ -184,9 +160,9 @@ curl -X POST -H "X-API-Key: $KEY" -d '{"steps_per_ml":1120}' http://<IP>/api/con
 3. Пропишите (секреты в код не попадают):
 
 ```bash
-curl -X POST -H "X-API-Key: $KEY" \
+curl -X POST \
      -d '{"token":"<TOKEN>","chat_id":"<CHAT>"}' http://<IP>/api/telegram
-curl -X POST -H "X-API-Key: $KEY" http://<IP>/api/telegram/test
+curl -X POST http://<IP>/api/telegram/test
 ```
 
 4. Для входящего webhook добавьте `webhook_secret`.
@@ -194,7 +170,7 @@ curl -X POST -H "X-API-Key: $KEY" http://<IP>/api/telegram/test
 ### 6.6. Обновление OTA (managed)
 
 ```bash
-curl -X POST -H "X-API-Key: $KEY" \
+curl -X POST \
      -d '{"url":"https://example.com/autopilot_v2.bin"}' http://<IP>/api/ota/url
 ```
 
@@ -207,7 +183,7 @@ OTA работает **только по HTTPS**: сертификат серв�
 эндпоинт с явной проверкой схемы:
 
 ```bash
-curl -X POST -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
+curl -X POST -H "Content-Type: application/json" \
      -d '{"url":"https://example.com/autopilot_v2.bin"}' \
      http://<IP>/api/ota/secure
 ```
@@ -221,11 +197,11 @@ curl -X POST -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
 
 ```bash
 # Экспорт (без секретов)
-curl -X POST -H "X-API-Key: $KEY" -d '{"path":"/spiffs/cfg.json"}' http://<IP>/api/config/export
-# Перенос на новую плату вместе с api_key (только для переноса!)
-curl -X POST -H "X-API-Key: $KEY" -d '{"path":"/spiffs/cfg.json","secrets":true}' http://<IP>/api/config/export
+curl -X POST -d '{"path":"/spiffs/cfg.json"}' http://<IP>/api/config/export
+# Полная копия вместе с секретами (только для переноса!)
+curl -X POST -d '{"path":"/spiffs/cfg.json","secrets":true}' http://<IP>/api/config/export
 # Импорт
-curl -X POST -H "X-API-Key: $KEY" -d '{"path":"/spiffs/cfg.json"}' http://<IP>/api/config/import
+curl -X POST -d '{"path":"/spiffs/cfg.json"}' http://<IP>/api/config/import
 ```
 
 Контроллер не использует `/sdcard` для конфигурации: пути HMI TF к `cfg.json`
@@ -234,9 +210,9 @@ curl -X POST -H "X-API-Key: $KEY" -d '{"path":"/spiffs/cfg.json"}' http://<IP>/a
 ### 6.8. Мониторинг
 
 ```bash
-curl http://<IP>/api/health            # без ключа
-curl -H "X-API-Key: $KEY" "http://<IP>/api/events?limit=50"
-curl -H "X-API-Key: $KEY" http://<IP>/api/env
+curl http://<IP>/api/health            
+curl "http://<IP>/api/events?limit=50"
+curl http://<IP>/api/env
 ```
 
 ### 6.9. Wi-Fi provisioning, время и mDNS
@@ -260,42 +236,42 @@ SSID/пароль домашней сети через ESP SoftAP Prov.
 | Охлаждающий клапан | `RELAY_WATER_VALVE` (индекс 1) | автоматически |
 
 Если расходомер **не установлен**, отключите его в карте оборудования:
-`POST /api/hardware` с заголовком `X-API-Key` и телом
+`POST /api/hardware` и телом
 через 15 с. Отдельной сервисной команды для флага `flow_present` в прошивке нет.
 Проверка состояния:
 
 ```bash
-curl -H "X-API-Key: $KEY" http://<IP>/api/env
+curl http://<IP>/api/env
 ```
 
 ### 6.11. Профили, автотюнинг, сессия, язык
 
 ```bash
 # профили (файлы /lfs/profiles/<name>.json)
-curl -H "X-API-Key: $KEY" http://<IP>/api/profiles
-curl -X POST -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
+curl http://<IP>/api/profiles
+curl -X POST -H "Content-Type: application/json" \
      -d '{"name":"rye","profile":{"target_cube_t":92}}' http://<IP>/api/profiles
-curl -X DELETE -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
+curl -X DELETE -H "Content-Type: application/json" \
      -d '{"name":"rye"}' http://<IP>/api/profiles
 
 # PID-автотюнинг (только CONTROL_MODE_PID, не при аварии)
-curl -X POST -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
+curl -X POST -H "Content-Type: application/json" \
      -d '{"target":78.5}' http://<IP>/api/autotune
 
 # снимок сессии после сбоя питания
-curl -H "X-API-Key: $KEY" http://<IP>/api/session
-curl -X POST -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
+curl http://<IP>/api/session
+curl -X POST -H "Content-Type: application/json" \
      -d '{"action":"restore"}' http://<IP>/api/session
 
 # язык интерфейса
-curl -X POST -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
+curl -X POST -H "Content-Type: application/json" \
      -d '{"lang":"en"}' http://<IP>/api/i18n
 ```
 
 ### 6.12. Бэкап в Telegram
 
 ```bash
-curl -X POST -H "X-API-Key: $KEY" http://<IP>/api/backup/telegram
+curl -X POST http://<IP>/api/backup/telegram
 ```
 
 Файл `autopilot_backup.json` (без секретов) отправляется в чат из

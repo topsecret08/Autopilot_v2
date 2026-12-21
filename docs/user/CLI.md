@@ -24,17 +24,16 @@ python tools/autopilot_cli.py discover
 
 ## Настройки
 
-Хост и ключ хранятся в `~/.autopilot.json`:
+Хост хранится в `~/.autopilot.json`:
 
 ```bash
-python tools/autopilot_cli.py config --set-host 192.168.1.50 --set-key KEY
+python tools/autopilot_cli.py config --set-host 192.168.1.50
 ```
 
 Переменные окружения имеют приоритет:
 
 ```bash
 export AUTOPILOT_HOST=autopilot.local
-export AUTOPILOT_API_KEY=...
 ```
 
 ## Команды
@@ -55,8 +54,6 @@ python tools/autopilot_cli.py stop
 python tools/autopilot_cli.py safety --reset
 ```
 
-`health` не требует ключа. Остальные команды отправляют `X-API-Key`, если
-он задан; без ключа устройство ответит `401`.
 
 ## Окно конфигуратора
 
@@ -64,7 +61,7 @@ python tools/autopilot_cli.py safety --reset
 python tools/autopilot_cli.py gui
 ```
 
-Доступны поля «Устройство» и «API-ключ», кнопки поиска, health, старт,
+Доступно поле «Устройство», кнопки поиска, health, старт,
 стоп и safety. Окно не блокирует сетевые запросы: они выполняются в фоне.
 
 ## Коды возврата

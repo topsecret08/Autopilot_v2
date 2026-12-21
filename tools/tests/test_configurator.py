@@ -12,7 +12,6 @@ from tools.configurator import core, storage, store
 
 class _OtaHandler(http.server.BaseHTTPRequestHandler):
     body = b""
-    key = ""
     running = 0
     health_version = "V1.0.1"
     health_calls = 0
@@ -55,7 +54,6 @@ class _OtaHandler(http.server.BaseHTTPRequestHandler):
     def do_POST(self):  # noqa: N802
         length = int(self.headers.get("Content-Length", "0"))
         _OtaHandler.body = self.rfile.read(length)
-        _OtaHandler.key = self.headers.get("X-API-Key", "")
         return self._json({"status": "ok", "reboot": True})
 
     def log_message(self, *_args):
@@ -80,7 +78,6 @@ class TestConfigurator(unittest.TestCase):
 
     def setUp(self):
         _OtaHandler.body = b""
-        _OtaHandler.key = ""
         _OtaHandler.running = 0
         _OtaHandler.health_calls = 0
         _OtaHandler.health_version = "V1.0.1"
@@ -90,13 +87,12 @@ class TestConfigurator(unittest.TestCase):
             path = Path(tmp) / "fw.bin"
             path.write_bytes(b"A" * (256 * 1024))
             progress = []
-            client = core.DeviceClient(self.host, api_key="KEY")
+            client = core.DeviceClient(self.host)
 
             result = client.upload_firmware(
                 path, progress=lambda sent, total: progress.append((sent, total)))
 
             self.assertEqual(result.size, path.stat().st_size)
-            self.assertEqual(_OtaHandler.key, "KEY")
             self.assertEqual(_OtaHandler.body, path.read_bytes())
             self.assertEqual(result.status, 200)
             self.assertEqual(progress[-1][0], progress[-1][1])
@@ -171,10 +167,10 @@ class TestConfigurator(unittest.TestCase):
             store.CONFIG_DIR = Path(tmp)
             store.CONFIG_PATH = Path(tmp) / "configurator.json"
             try:
-                store.remember("192.168.1.10", "SECRET")
+                store.remember("192.168.1.10")
                 data = store.load()
                 self.assertEqual(data["last"]["host"], "192.168.1.10")
-                self.assertEqual(data["devices"][0]["api_key"], "SECRET")
+                self.assertNotIn("api_key", data["devices"][0])
             finally:
                 store.CONFIG_DIR, store.CONFIG_PATH = old_dir, old_path
 

@@ -9,14 +9,11 @@
 - POST /api/ota — обновление
 - GET /ws — WebSocket
 
-## Авторизация
-Bearer-токен:
-Authorization: Bearer YOUR_TOKEN
-
-Токен в QR-коде: Меню → QR → API-токен.
+## Доступ
+REST API открыт в локальной сети.
 
 ## Пример
-curl -H "Authorization: Bearer TOKEN" http://192.168.1.100/api/state
+curl http://192.168.1.100/api/state
 
 ## Ответ
 {
@@ -34,6 +31,6 @@ curl -H "Authorization: Bearer TOKEN" http://192.168.1.100/api/state
 Полезно для графиков.
 
 ## Ошибки
-- 401 → токен
+- 403 → сервисный режим или доступ
 - 404 → неверный путь
 - 500 → внутренняя ошибка

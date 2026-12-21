@@ -424,8 +424,7 @@ void app_main(void) {
     }
     log_internal_ram("До запуска задач");
     ESP_LOGI(TAG, "Starting CORE 0 tasks (network/AI)...");
-    // HTTP-обработчики /api/* и /api/diag/* регистрируются здесь же и
-    // требуют X-API-Key (см. web/api_auth.h).
+    // HTTP-обработчики /api/* и /api/diag/* регистрируются здесь же.
     SPAWN(web_start,          "web",       STACK_WEB,         PRIO_HTTP,         CORE_NETWORK_AI);
     SPAWN(wifi_prov_task,     "wifi",      4096,              PRIO_WIFI,         CORE_NETWORK_AI);
     SPAWN(time_sync_task,     "time",      3072,              2,                 CORE_NETWORK_AI);
