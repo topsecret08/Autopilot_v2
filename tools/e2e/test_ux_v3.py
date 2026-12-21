@@ -127,11 +127,11 @@ def test_widget_renders_live_state(make_page, base_url):
     assert overflow <= 1, f"widget: overflow {overflow}px"
 
 
-def test_widget_without_key_explains_offline(make_page, base_url):
+def test_widget_explains_offline(make_page, base_url):
     page = make_page()
     page.goto(base_url + "/widget.html")
 
     page.wait_for_function(
-        "document.querySelector('#widget-note')?.textContent.includes('API-ключа')"
+        "document.querySelector('#widget-note')?.textContent.includes('Нет связи с платой')"
     )
     assert page.locator("#widget-status").get_attribute("data-state") == "off"
