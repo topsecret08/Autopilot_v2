@@ -266,13 +266,13 @@ idf.py -C firmware_hmi_project -p COMx flash monitor
 
 ### 2. HMI: Wi-Fi и хранилище
 
-1. Если HMI не подключён к сети, подключитесь к его AP `Autopilot-HMI-Setup`.
+1. Если HMI не подключён к сети, подключитесь к его AP `Autopilot-HMI-Setup` (WPA2; пароль показан на экране HMI «Система → Клиенты»).
 2. Откройте `GET /api/hmi-storage/wifi` — статус (configured, connected, ap_mode, ssid, ip) и `GET /api/hmi-storage/status`.
-3. Задайте STA-креденшелы через `POST /api/hmi-storage/wifi` (JSON `ssid`/`password`); они сохраняются в NVS. Endpoint защищён тем же ключом, что и data service.
+3. Задайте STA-креденшелы через `POST /api/hmi-storage/wifi` (JSON `ssid`/`password`); они сохраняются в NVS. Endpoint открыт в локальной сети без API-ключа; менять `write_enabled` можно только с клиента setup AP.
 4. После подключения HMI data service доступен по его IP; контроллер обнаруживает его через `/api/storage/status` (`data_service.base_url`).
 5. TF-карта HMI: `/sdcard/help`, `/sdcard/lessons`, `/sdcard/tests`, `/sdcard/recipes`, `/sdcard/logs/...`. Схема — [`docs/hardware/CONNECTIONS_ALL.md`](docs/hardware/CONNECTIONS_ALL.md).
 
-> Полноценного captive-портала для HMI пока нет: настройка идёт через HTTP endpoint. Не используйте AP `Autopilot-HMI-Setup` как постоянный режим — это только fallback.
+> Полноценного captive-портала для HMI пока нет: настройка идёт через HTTP endpoint. AP `Autopilot-HMI-Setup` работает 10 минут после запуска, затем Wi-Fi выключается; для повторного включения перезагрузите HMI.
 
 ### 3. Доступ
 

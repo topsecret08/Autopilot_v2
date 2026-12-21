@@ -208,9 +208,9 @@ esp_err_t control_config_init(void) {
     s_mtx = xSemaphoreCreateMutex();
     if (!s_mtx) return ESP_ERR_NO_MEM;
 
-    esp_err_t err = nvs_open(API_KEY_NVS_NS, NVS_READWRITE, &s_nvs);
+    esp_err_t err = nvs_open(AUTOPILOT_NVS_NS, NVS_READWRITE, &s_nvs);
     if (err != ESP_OK) {
-        ESP_LOGE(TAG, "nvs_open(%s): %s", API_KEY_NVS_NS,
+        ESP_LOGE(TAG, "nvs_open(%s): %s", AUTOPILOT_NVS_NS,
                  esp_err_to_name(err));
         return err;
     }

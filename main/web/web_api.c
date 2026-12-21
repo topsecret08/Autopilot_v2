@@ -3276,7 +3276,6 @@ static esp_err_t h_storage_status(httpd_req_t *r) {
     } else {
         snprintf(base_url_json, sizeof(base_url_json), "null");
     }
-    const char *auth_obj = "{\"type\":\"none\",\"required\":false}";
     /* Возможности сервиса HMI из последней пробы: клиенту достаточно
      * одного запроса к контроллеру, чтобы понять, что умеет HMI. */
     char caps_obj[512];
@@ -3313,7 +3312,6 @@ static esp_err_t h_storage_status(httpd_req_t *r) {
           "\"can_control_ready\":%s,"
           "\"can_last_cmd_age_ms\":%s,"
           "\"base_url\":%s,"
-          "\"auth\":%s,"
           "\"hmi_capabilities\":%s,"
           "\"version\":1"
         "},"
@@ -3335,7 +3333,6 @@ static esp_err_t h_storage_status(httpd_req_t *r) {
         hmi_can_ready ? "true" : "false",
         age_buf,
         base_url_json,
-        auth_obj,
         caps_obj);
     return send_json(r, json);
 }

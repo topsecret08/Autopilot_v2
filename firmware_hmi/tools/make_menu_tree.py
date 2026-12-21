@@ -228,7 +228,6 @@ for sid, t in [
 
 for sid, t in [
     ("sys_api_endpoints", "Endpoints"),
-    ("sys_api_token", "Токен"),
     ("sys_api_rate", "Rate limit"),
     ("sys_api_clients", "Активные клиенты"),
 ]:
@@ -236,7 +235,7 @@ for sid, t in [
 
 add("network", "Сеть и API", "system", [
     "diag_net_can", "diag_net_wifi", "diag_net_api", "diag_net_ping",
-    "sys_api_endpoints", "sys_api_token", "sys_api_rate", "sys_api_clients"
+    "sys_api_endpoints", "sys_api_rate", "sys_api_clients"
 ])
 
 add("sys_language", "Язык", "system",

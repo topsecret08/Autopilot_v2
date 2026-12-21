@@ -86,7 +86,6 @@ static const char *KEYBOARD_DIAGNOSE =
 static const char *KEYBOARD_SYSTEM =
     "{\"inline_keyboard\":["
     "[{\"text\":\"Обновление\",\"callback_data\":\"ota\"}],"
-    "[{\"text\":\"API-ключ\",\"callback_data\":\"api\"}],"
     "[{\"text\":\"Язык\",\"callback_data\":\"lang\"}],"
     "[{\"text\":\"О устройстве\",\"callback_data\":\"about\"}],"
     "[{\"text\":\"← Назад\",\"callback_data\":\"menu_main\"}]"
@@ -700,11 +699,6 @@ static void handle_callback(cJSON *callback) {
     } else if (strcmp(data, "ota") == 0) {
         tg_send(chat,
             "OTA: PWA → Система → Обновление. Нужен HTTPS-URL на .bin.",
-            KEYBOARD_SYSTEM);
-    } else if (strcmp(data, "api") == 0) {
-        tg_send(chat,
-            "API-ключ: PWA → Система → API-ключ. Бот использует chat_id, "
-            "но не хранит REST-ключ.",
             KEYBOARD_SYSTEM);
     } else if (strcmp(data, "lang") == 0) {
         tg_send(chat, "Язык: PWA → Система → Язык.", KEYBOARD_SYSTEM);

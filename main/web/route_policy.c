@@ -39,7 +39,6 @@ const char *route_policy_name(route_policy_t policy) {
 const char *rate_bucket_name(rate_bucket_t bucket) {
     switch (bucket) {
     case RL_BUCKET_API:    return "api";
-    case RL_BUCKET_AUTH:   return "auth";
     case RL_BUCKET_OTA:    return "ota";
     case RL_BUCKET_CONFIG: return "config";
     case RL_BUCKET_WS:     return "ws";

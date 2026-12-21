@@ -12,7 +12,7 @@ Markdown. Файл собирает `python tools/gen_screen_tree_html.py`; CI �
 Чтобы открыть страницу, скачайте файл и откройте его в браузере. Сеть не нужна.
 
 - Разрешение: **800x480**, LVGL: **8.3.x**
-- Всего экранов: **127** (меню: 31, листьев: 96)
+- Всего экранов: **126** (меню: 31, листьев: 95)
 - Максимальная глубина от `main`: **3**
 - Корневые разделы: `modes`, `preparation`, `diagnostics`, `system`
 - Глобальные оверлеи из шапки: `help`, `calculators`
@@ -113,7 +113,6 @@ main
 │   │   ├── API-клиенты (`diag_net_api`)
 │   │   ├── Ping / задержка (`diag_net_ping`)
 │   │   ├── Endpoints (`sys_api_endpoints`)
-│   │   ├── Токен (`sys_api_token`)
 │   │   ├── Rate limit (`sys_api_rate`)
 │   │   └── Активные клиенты (`sys_api_clients`)
 │   └── Экспорт отчёта (`diag_export`)
@@ -143,7 +142,6 @@ main
     │   ├── API-клиенты (`diag_net_api`)
     │   ├── Ping / задержка (`diag_net_ping`)
     │   ├── Endpoints (`sys_api_endpoints`)
-    │   ├── Токен (`sys_api_token`)
     │   ├── Rate limit (`sys_api_rate`)
     │   └── Активные клиенты (`sys_api_clients`)
     ├── Язык (`sys_language`)
@@ -164,8 +162,8 @@ main
 |---|---:|---:|---:|
 | `modes` · РЕЖИМЫ | 35 | 25 | 3 |
 | `preparation` · ПОДГОТОВКА | 23 | 18 | 3 |
-| `diagnostics` · ДИАГНОСТИКА | 29 | 23 | 3 |
-| `system` · СИСТЕМА | 39 | 31 | 3 |
+| `diagnostics` · ДИАГНОСТИКА | 28 | 22 | 3 |
+| `system` · СИСТЕМА | 38 | 30 | 3 |
 
 ## Все экраны
 
@@ -283,10 +281,9 @@ main
 | `sys_update_ctrl` | Обновить контроллер | `sys_update` | 0 |
 | `sys_update_rollback` | Откат / Rollback | `sys_update` | 0 |
 | `sys_api_endpoints` | Endpoints | `network` | 0 |
-| `sys_api_token` | Токен | `network` | 0 |
 | `sys_api_rate` | Rate limit | `network` | 0 |
 | `sys_api_clients` | Активные клиенты | `network` | 0 |
-| `network` | Сеть и API | `system` | 8 |
+| `network` | Сеть и API | `system` | 7 |
 | `sys_language` | Язык | `system` | 4 |
 | `sys_lang_ru` | Русский | `sys_language` | 0 |
 | `sys_lang_en` | English | `sys_language` | 0 |

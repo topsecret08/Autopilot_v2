@@ -1058,14 +1058,6 @@
       "kind": "leaf"
     },
     {
-      "id": "sys_api_token",
-      "title": "Токен",
-      "parent": "network",
-      "children": [],
-      "manual": null,
-      "kind": "leaf"
-    },
-    {
       "id": "sys_api_rate",
       "title": "Rate limit",
       "parent": "network",
@@ -1091,7 +1083,6 @@
         "diag_net_api",
         "diag_net_ping",
         "sys_api_endpoints",
-        "sys_api_token",
         "sys_api_rate",
         "sys_api_clients"
       ],

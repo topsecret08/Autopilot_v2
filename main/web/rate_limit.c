@@ -9,9 +9,11 @@
 #include "freertos/semphr.h"
 #include "lwip/sockets.h"
 
+#include <ctype.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 
 static SemaphoreHandle_t s_mtx = NULL;
 static int64_t s_last_us = 0;
@@ -175,10 +177,195 @@ uint32_t rate_limit_client_count(void) {
 static esp_err_t (*s_handlers[RL_MAX_HANDLERS])(httpd_req_t *);
 static int s_handler_count = 0;
 
+static bool ci_prefix(const char *s, const char *prefix) {
+    while (*prefix) {
+        if (tolower((unsigned char)*s) != tolower((unsigned char)*prefix)) return false;
+        ++s;
+        ++prefix;
+    }
+    return true;
+}
+
+static bool split_authority(const char *s, char *host, size_t host_len,
+                            bool *has_port, unsigned *port) {
+    if (!s || !s[0] || !host || host_len < 2) return false;
+    *has_port = false;
+    if (port) *port = 0;
+    const char *p = s;
+    size_t n = 0;
+    if (*p == '[') {
+        while (*p && *p != ']') {
+            if (*p != ':' && *p != '.' && !isxdigit((unsigned char)*p)) return false;
+            if (n + 1 >= host_len) return false;
+            host[n++] = *p++;
+        }
+        if (*p != ']') return false;
+        if (n + 1 >= host_len) return false;
+        host[n++] = *p++;
+    } else {
+        while (*p && *p != ':') {
+            unsigned char ch = (unsigned char)*p;
+            if (ch <= 0x20 || ch == '/' || ch == '?' || ch == '#' || ch == '@' || ch == '\\') return false;
+            if (n + 1 >= host_len) return false;
+            host[n++] = *p++;
+        }
+    }
+    host[n] = '\0';
+    if (n == 0) return false;
+    if (*p == ':') {
+        ++p;
+        if (!*p) return false;
+        unsigned v = 0;
+        while (*p) {
+            if (!isdigit((unsigned char)*p)) return false;
+            v = v * 10u + (unsigned)(*p - '0');
+            if (v > 65535u) return false;
+            ++p;
+        }
+        if (v == 0) return false;
+        *has_port = true;
+        if (port) *port = v;
+    } else if (*p) {
+        return false;
+    }
+    return true;
+}
+
+static bool is_ipv4_literal(const char *s) {
+    unsigned v = 0;
+    int parts = 0, digits = 0;
+    for (const char *p = s;; ++p) {
+        if (isdigit((unsigned char)*p)) {
+            v = v * 10u + (unsigned)(*p - '0');
+            if (v > 255u) return false;
+            digits = 1;
+        } else if (*p == '.') {
+            if (!digits) return false;
+            ++parts;
+            v = 0;
+            digits = 0;
+        } else if (*p == '\0') {
+            return digits && parts == 3;
+        } else {
+            return false;
+        }
+    }
+}
+
+static bool host_is_allowed(const char *host) {
+    if (!host || !host[0]) return false;
+    if (host[0] == '[') {
+        size_t n = strlen(host);
+        return n >= 4 && host[n - 1] == ']';
+    }
+    if (is_ipv4_literal(host)) return true;
+    return strcasecmp(host, "autopilot") == 0 || strcasecmp(host, "autopilot.local") == 0;
+}
+
+static bool host_header_allowed(httpd_req_t *r, char *out, size_t out_len) {
+    size_t len = httpd_req_get_hdr_value_len(r, "Host");
+    if (len == 0 || len >= 96 || len >= out_len) return false;
+    if (httpd_req_get_hdr_value_str(r, "Host", out, out_len) != ESP_OK) return false;
+    char name[80];
+    bool has_port = false;
+    unsigned port = 0;
+    if (!split_authority(out, name, sizeof(name), &has_port, &port)) return false;
+    (void)has_port;
+    (void)port;
+    return host_is_allowed(name);
+}
+
+static bool origin_header_allowed(httpd_req_t *r, const char *host_hdr) {
+    size_t len = httpd_req_get_hdr_value_len(r, "Origin");
+    if (len == 0) return true; /* curl/Android/Telegram без Origin */
+    if (len >= 160) return false;
+    char origin[160];
+    if (httpd_req_get_hdr_value_str(r, "Origin", origin, 160) != ESP_OK) return false;
+    const char *auth = NULL;
+    unsigned scheme_port = 0;
+    if (ci_prefix(origin, "http://")) {
+        auth = origin + 7;
+        scheme_port = 80;
+    } else if (ci_prefix(origin, "https://")) {
+        auth = origin + 8;
+        scheme_port = 443;
+    } else {
+        return false; /* origin null и прочие схемы запрещены */
+    }
+    if (!auth || !auth[0]) return false;
+    for (const char *p = auth; *p; ++p) {
+        unsigned char ch = (unsigned char)*p;
+        if (ch <= 0x20 || ch == '/' || ch == '?' || ch == '#' || ch == '@' || ch == '\\') return false;
+    }
+    char hh[80], oh[80];
+    bool h_port = false, o_port = false;
+    unsigned h_port_num = 0, o_port_num = 0;
+    if (!split_authority(host_hdr, hh, sizeof(hh), &h_port, &h_port_num)) return false;
+    if (!split_authority(auth, oh, sizeof(oh), &o_port, &o_port_num)) return false;
+    if (strcasecmp(hh, oh) != 0) return false;
+    if (o_port) return h_port ? (o_port_num == h_port_num) : (o_port_num == scheme_port);
+    if (!h_port) return true;
+    return h_port_num == scheme_port;
+}
+
+static bool media_type_is(httpd_req_t *r, const char *want) {
+    char ct[64];
+    if (httpd_req_get_hdr_value_len(r, "Content-Type") == 0) return false;
+    if (httpd_req_get_hdr_value_str(r, "Content-Type", ct, sizeof(ct)) != ESP_OK) return false;
+    if (!ci_prefix(ct, want)) return false;
+    char next = ct[strlen(want)];
+    return next == '\0' || next == ';' || next == ' ' || next == '\t';
+}
+
+static bool uri_is(httpd_req_t *r, const char *path) {
+    size_t n = strcspn(r->uri, "?");
+    return n == strlen(path) && strncmp(r->uri, path, n) == 0;
+}
+
+static esp_err_t rl_deny(httpd_req_t *r, const char *status, const char *code) {
+    char body[128];
+    snprintf(body, sizeof(body), "{\"error\":\"%s\",\"code\":\"%s\"}", code, code);
+    httpd_resp_set_status(r, status);
+    httpd_resp_set_type(r, "application/json");
+    httpd_resp_set_hdr(r, "Cache-Control", "no-store");
+    (void)httpd_resp_sendstr(r, body);
+    return ESP_FAIL;
+}
+
+static esp_err_t rl_guard_request(httpd_req_t *r) {
+    /* /alice — внешний webhook с X-Skill-Token; браузерных Origin у него нет. */
+    if (uri_is(r, "/alice")) return ESP_OK;
+    char host_hdr[96];
+    if (!host_header_allowed(r, host_hdr, sizeof(host_hdr))) {
+        return rl_deny(r, "403 Forbidden", "host_not_allowed");
+    }
+    if (!origin_header_allowed(r, host_hdr)) {
+        return rl_deny(r, "403 Forbidden", "origin_not_allowed");
+    }
+    if (r->method == HTTP_POST || r->method == HTTP_PUT || r->method == HTTP_DELETE) {
+        bool ok;
+        if (r->method == HTTP_POST && uri_is(r, "/api/ota")) {
+            ok = media_type_is(r, "application/json") ||
+                 media_type_is(r, "application/octet-stream");
+            if (!ok) return rl_deny(r, "415 Unsupported Media Type", "content_type_not_allowed");
+        } else {
+            ok = media_type_is(r, "application/json");
+            if (!ok) return rl_deny(r, "415 Unsupported Media Type", "json_content_type_required");
+        }
+    }
+    return ESP_OK;
+}
+
 static esp_err_t rl_dispatch(httpd_req_t *r) {
+    esp_err_t guard_err = rl_guard_request(r);
+    if (guard_err != ESP_OK) return guard_err;
+
+    const route_policy_entry_t *entry = route_policy_lookup(r->uri, r->method);
+    if (!entry) {
+        return rl_deny(r, "404 Not Found", "route_not_found");
+    }
     // Политика маршрута проверяется до списания квоты: отказ не должен
     // расходовать токены легитимного клиента.
-    const route_policy_entry_t *entry = route_policy_lookup(r->uri, r->method);
     esp_err_t policy_err = route_policy_check(r, entry);
     if (policy_err != ESP_OK) {
         httpd_resp_send_err(r, HTTPD_403_FORBIDDEN,
