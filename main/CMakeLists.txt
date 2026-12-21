@@ -155,10 +155,28 @@ if(NOT EXISTS "${LITTLEFS_PY}")
     execute_process(COMMAND ${PYTHON} -m venv "${LITTLEFS_PY_VENV}"
                     RESULT_VARIABLE _lfs_venv_rc)
     if(_lfs_venv_rc EQUAL 0)
-        execute_process(
-            COMMAND "${LITTLEFS_PYTHON}" -m pip install --only-binary=:all:
-                    "littlefs-python==0.19.0"
-            RESULT_VARIABLE _lfs_pip_rc)
+        # Сначала локальный wheel из репозитория: сборка не должна зависеть от
+        # доступности PyPI (без сети pip ждёт таймауты на каждой попытке).
+        set(_lfs_wheels "${CMAKE_CURRENT_LIST_DIR}/../tools/wheels")
+        set(_lfs_pip_rc 1)
+        if(EXISTS "${_lfs_wheels}")
+            execute_process(
+                COMMAND "${LITTLEFS_PYTHON}" -m pip install
+                        --disable-pip-version-check --no-input
+                        --no-index --find-links "${_lfs_wheels}" --no-deps
+                        --only-binary=:all: "littlefs-python==0.19.0"
+                RESULT_VARIABLE _lfs_pip_rc)
+        endif()
+        if(NOT _lfs_pip_rc EQUAL 0)
+            # Платформа или версия Python не совпала с локальным wheel —
+            # пробуем индекс, но с короткими таймаутами.
+            execute_process(
+                COMMAND "${LITTLEFS_PYTHON}" -m pip install
+                        --disable-pip-version-check --no-input
+                        --only-binary=:all: --retries 2 --timeout 15
+                        "littlefs-python==0.19.0"
+                RESULT_VARIABLE _lfs_pip_rc)
+        endif()
         if(NOT _lfs_pip_rc EQUAL 0)
             message(WARNING "littlefs-python install failed; image build may fail")
         endif()

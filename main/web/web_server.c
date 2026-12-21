@@ -590,7 +590,9 @@ void web_start(void *arg) {
     // Сокеты: 4 HTTP + 3 HTTPS + Telegram/MQTT оставляют запас в LWIP (10).
     cfg.max_uri_handlers = 192;
     cfg.max_open_sockets = 4;
-    cfg.stack_size = 8192;
+    // Обработчики JSON/API и статика в одной задаче httpd; 8 КБ было близко
+    // к пределу, оставляем запас.
+    cfg.stack_size = 12288;
     cfg.lru_purge_enable = true;
     // Браузер открывает несколько параллельных соединений: keep-alive
     // убирает повторные handshake/TCP-подключения при загрузке PWA.

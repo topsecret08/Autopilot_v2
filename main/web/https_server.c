@@ -236,13 +236,17 @@ esp_err_t https_server_start(httpd_handle_t *out) {
     cfg.transport_mode  = HTTPD_SSL_TRANSPORT_SECURE;
     cfg.port_secure     = WEB_HTTPS_PORT;
 
-    // TLS-сессия требует больше стека, чем обычный HTTP.
+    // TLS-сессия требует больше стека, чем обычный HTTP. 10 КБ не хватало:
+    // при первичной настройке телефон проверяет интернет по HTTPS и попадает
+    // на самоподписанный сертификат; рукопожатие mbedTLS переполняло стек
+    // задачи httpd, и устройство перезагружалось (точка Autopilot-Setup
+    // пропадала). 16 КБ с запасом на рукопожатие и обработчик.
     cfg.httpd.max_uri_handlers  = 192;
     // Браузер держит до 6 соединений на origin: при 3 слотах с
     // lru_purge_enable httpd закрывал активные соединения (reset -0x0050)
     // и PWA загружалась десятки секунд, повторяя TLS-handshake.
     cfg.httpd.max_open_sockets  = 8;
-    cfg.httpd.stack_size        = 10240;
+    cfg.httpd.stack_size        = 16384;
     cfg.httpd.lru_purge_enable  = true;
     cfg.httpd.recv_wait_timeout = 10;
     cfg.httpd.send_wait_timeout = 10;

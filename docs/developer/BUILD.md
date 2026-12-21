@@ -119,10 +119,15 @@ build/littlefs_py_venv/Scripts/littlefs-python.exe create littlefs build/assets.
 MSVC. Если MSVC нет, команда падает, а ninja, не записав успешный результат
 в `.ninja_log`, запускает её на каждой сборке.
 
-Поэтому проект ставит `littlefs-python==0.19.0` (есть готовый wheel
-`cp314-win_amd64`) и собирает образ собственной целью
-`autopilot_littlefs_image()`, повторяющей интеграцию с `idf.py flash`.
+Поэтому проект ставит `littlefs-python==0.19.0` и собирает образ собственной
+целью `autopilot_littlefs_image()`, повторяющей интеграцию с `idf.py flash`.
 CLI `create` совместим; образ получается ровно 1 МиБ.
+
+Wheel для Windows + Python 3.14 (`cp314-win_amd64`) лежит в
+`tools/wheels/` и ставится первым с `--no-index`: сборка не ждёт PyPI и не
+зависает на таймаутах, если интернета или зеркала нет. Если локальный wheel
+не подходит платформе, pip ставит пакет из индекса с `--retries 2
+--timeout 15`. Повреждённый venv удаляют: `build/littlefs_py_venv`.
 
 ## 5. Тестовая сборка
 
