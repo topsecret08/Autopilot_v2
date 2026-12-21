@@ -91,6 +91,13 @@ class WebFallbackTest(unittest.TestCase):
         m = re.search(r"(?m)^CONFIG_LWIP_MAX_SOCKETS=(\d+)$", defaults)
         self.assertTrue(m)
         self.assertGreaterEqual(int(m.group(1)), 20)
+        m = re.search(r"cfg\.httpd\.stack_size\s*=\s*(\d+);", https)
+        self.assertTrue(m)
+        self.assertGreaterEqual(int(m.group(1)), 16384,
+                                "TLS-рукопожатие mbedTLS переполняло 10 КБ стека")
+        m = re.search(r"cfg\.stack_size\s*=\s*(\d+);", http)
+        self.assertTrue(m)
+        self.assertGreaterEqual(int(m.group(1)), 12288)
 
 
 if __name__ == "__main__":
