@@ -1,6 +1,7 @@
 #pragma once
 #include "esp_err.h"
 #include "esp_http_server.h"
+#include "web/rate_logic.h"
 
 #include <stddef.h>
 
@@ -10,15 +11,6 @@ typedef enum {
     ROUTE_POLICY_SERVICE,        // только сервисный режим
     ROUTE_POLICY_COUNT
 } route_policy_t;
-
-typedef enum {
-    RL_BUCKET_API = 0,
-    RL_BUCKET_AUTH,
-    RL_BUCKET_OTA,
-    RL_BUCKET_CONFIG,
-    RL_BUCKET_WS,
-    RL_BUCKET_COUNT
-} rate_bucket_t;
 
 typedef struct {
     const char       *uri;

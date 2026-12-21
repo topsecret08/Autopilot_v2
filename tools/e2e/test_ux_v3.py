@@ -127,11 +127,14 @@ def test_widget_renders_live_state(make_page, base_url):
     assert overflow <= 1, f"widget: overflow {overflow}px"
 
 
-def test_widget_explains_offline(make_page, base_url):
+def test_widget_works_without_key(make_page, base_url, api_requests):
     page = make_page()
     page.goto(base_url + "/widget.html")
 
     page.wait_for_function(
-        "document.querySelector('#widget-note')?.textContent.includes('Нет связи с платой')"
+        "document.querySelector('#widget-note')?.textContent.includes('Процесс идёт')"
     )
-    assert page.locator("#widget-status").get_attribute("data-state") == "off"
+    assert page.locator("#widget-status").get_attribute("data-state") == "on"
+    calls = [r for r in api_requests if r["path"] == "/api/state"]
+    assert calls
+    assert all("x-api-key" not in r["headers"] for r in calls)
