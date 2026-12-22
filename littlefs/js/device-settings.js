@@ -299,7 +299,7 @@ function ntcSelectOptions(value) {
   for (let i = 0; i < 8; i++) {
     const raw = Array.isArray(ntcData?.c) ? ntcData.c[i] : null;
     const temp = raw !== null && raw !== undefined && Number.isFinite(Number(raw))
-      ? ' · ' + Number(raw).toFixed(1) + ' °C' : '';
+      ? ' · ' + Number(raw).toFixed(3) + ' °C' : '';
     html += '<option value="' + i + '"' + (i === value ? ' selected' : '') +
       '>NTC / ADS1115 · канал ' + (i + 1) + temp + '</option>';
   }
@@ -435,7 +435,7 @@ function ntcDiagnosticsMarkup() {
   return ntcData.c.map((raw, idx) => {
     const valid = raw !== null && raw !== undefined && Number.isFinite(Number(raw));
     const present = Array.isArray(ntcData.present) && ntcData.present[idx] === 1;
-    const value = valid ? Number(raw).toFixed(2) + ' °C' : 'нет данных';
+    const value = valid ? Number(raw).toFixed(3) + ' °C' : 'нет данных';
     return '<div class="ds-kv" data-ntc-channel="' + idx + '"><span>NTC · канал ' +
       (idx + 1) + ' · ' + (present || valid ? 'измерение доступно' : 'нет достоверного измерения') +
       '</span><b>' + value + '</b></div>';
