@@ -167,6 +167,8 @@ class TelemetryWindow(QMainWindow):
         self.history: dict[str, Any] | None = None
         self.available_keys: set[str] = set()
         self.selected_keys: list[str] = []
+        self._signal_choices_initialized = False
+        self._file_range_pending = False
         self.plot_widgets: list[pg.PlotWidget] = []
         self.plot_curves: dict[str, Any] = {}
         self.last_frame: dict[str, Any] = {}
@@ -215,7 +217,7 @@ class TelemetryWindow(QMainWindow):
         self.window_combo.addItem("24 часа", 24 * 60 * 60)
         self.window_combo.addItem("Весь файл", None)
         self.window_combo.setCurrentIndex(4)
-        self.window_combo.currentIndexChanged.connect(self._refresh_plots)
+        self.window_combo.currentIndexChanged.connect(self._window_changed)
         self.follow_check = QCheckBox("Следить за концом")
         self.follow_check.setChecked(True)
         self.follow_check.stateChanged.connect(self._refresh_plots)
@@ -346,10 +348,14 @@ class TelemetryWindow(QMainWindow):
                 numeric = float("nan")
             values.append(numeric)
 
-        self.available_keys = {
+        newly_seen = {
             key for key, values in self.live_series.items()
-            if values and any(math.isfinite(value) for value in list(values)[-3:])
+            if values and any(
+                math.isfinite(values[-offset])
+                for offset in range(1, min(3, len(values)) + 1)
+            )
         }
+        self.available_keys.update(newly_seen)
         if self.source == "live":
             self._update_signal_choices(self.available_keys, select_defaults=True)
         if self.recorder:
@@ -411,6 +417,8 @@ class TelemetryWindow(QMainWindow):
             return
         self.history = loaded
         self.source = "file"
+        self._file_range_pending = True
+        self._signal_choices_initialized = False
         available = {
             key for key, values in loaded["series"].items()
             if any(math.isfinite(value) for value in values)
@@ -443,6 +451,12 @@ class TelemetryWindow(QMainWindow):
         current = set(self.selected_keys)
         if not available:
             return
+        existing = {
+            self.signal_list.item(index).data(Qt.ItemDataRole.UserRole)
+            for index in range(self.signal_list.count())
+        }
+        if existing == available:
+            return
         self.signal_list.blockSignals(True)
         self.signal_list.clear()
         ordered = [key for key in SIGNAL_INFO if key in available]
@@ -453,7 +467,8 @@ class TelemetryWindow(QMainWindow):
             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
             if key in current:
                 checked = True
-            elif select_defaults and not current and key in DEFAULT_SIGNALS:
+            elif (select_defaults and not self._signal_choices_initialized
+                  and not current and key in DEFAULT_SIGNALS):
                 checked = True
             else:
                 checked = False
@@ -462,9 +477,12 @@ class TelemetryWindow(QMainWindow):
             )
             self.signal_list.addItem(item)
         self.signal_list.blockSignals(False)
+        self._signal_choices_initialized = True
         self._selection_changed()
 
     def _selection_changed(self, *_args: Any) -> None:
+        if self.source == "file":
+            self._file_range_pending = True
         self.selected_keys = []
         for index in range(self.signal_list.count()):
             item = self.signal_list.item(index)
@@ -537,6 +555,11 @@ class TelemetryWindow(QMainWindow):
             np.fromiter(self.live_series[key], dtype=float, count=len(self.live_series[key])),
         )
 
+    def _window_changed(self, *_args: Any) -> None:
+        if self.source == "file":
+            self._file_range_pending = True
+        self._refresh_plots()
+
     def _refresh_plots(self, *_args: Any) -> None:
         if not self.plot_curves:
             return
@@ -558,7 +581,7 @@ class TelemetryWindow(QMainWindow):
             self.plot_widgets[0].setXRange(
                 max(0.0, latest - float(seconds)), latest, padding=0.01
             )
-        elif self.source == "file":
+        elif self.source == "file" and self._file_range_pending:
             seconds = self.window_combo.currentData()
             if seconds is not None and latest > 0:
                 earliest = min(
@@ -569,6 +592,7 @@ class TelemetryWindow(QMainWindow):
                 self.plot_widgets[0].setXRange(
                     max(earliest, latest - float(seconds)), latest, padding=0.01
                 )
+            self._file_range_pending = False
 
     def _reset_zoom(self) -> None:
         for plot in self.plot_widgets:
