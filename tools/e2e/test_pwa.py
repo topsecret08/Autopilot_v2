@@ -553,7 +553,7 @@ def test_websocket_drives_live_dashboard(make_page, base_url):
     page.wait_for_function(
         "document.querySelector('#temp-cube')?.textContent === '80.10'"
     )
-    assert page.locator("#temp-steam").inner_text() == "56.3"
+    assert page.locator("#temp-steam").inner_text() == "56.30"
     assert page.locator("#power-value").inner_text() == "35"
     page.wait_for_function(
         "document.querySelector('#mode-overview')?.dataset.mode === 'rectify'"
