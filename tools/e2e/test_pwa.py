@@ -11,7 +11,7 @@ def test_dashboard_renders_telemetry(make_page, base_url):
     page.goto(base_url + "/?page=dashboard")
 
     page.wait_for_function(
-        "document.querySelector('#temp-cube')?.textContent === '78.5'"
+        "document.querySelector('#temp-cube')?.textContent === '78.50'"
     )
     assert page.locator("#power-value").inner_text() == "42"
     assert page.locator("#tab-bar a").count() == 4
@@ -35,7 +35,7 @@ def test_api_requests_have_no_key_header(make_page, base_url, api_requests):
     page.goto(base_url + "/?page=dashboard")
 
     page.wait_for_function(
-        "document.querySelector('#temp-cube')?.textContent === '78.5'"
+        "document.querySelector('#temp-cube')?.textContent === '78.50'"
     )
     state_calls = [r for r in api_requests if r["path"] == "/api/state"]
     assert state_calls, "PWA не запросила /api/state"
@@ -120,7 +120,7 @@ def test_mode_tiles_are_always_visible_and_highlight_active(make_page, base_url)
     page = make_page({"mode": "rectify"})
     page.goto(base_url + "/?page=dashboard")
     page.wait_for_function(
-        "document.querySelector('#temp-cube')?.textContent === '78.5'"
+        "document.querySelector('#temp-cube')?.textContent === '78.50'"
     )
 
     picker = page.locator("#mode-picker")
@@ -338,7 +338,7 @@ def test_temperature_chart_opens_log(make_page, base_url):
     page = make_page()
     page.goto(base_url + "/?page=dashboard")
     page.wait_for_function(
-        "document.querySelector('#temp-cube')?.textContent === '78.5'"
+        "document.querySelector('#temp-cube')?.textContent === '78.50'"
     )
 
     page.locator("#chart-card").click()
@@ -551,7 +551,7 @@ def test_websocket_drives_live_dashboard(make_page, base_url):
     }""")
 
     page.wait_for_function(
-        "document.querySelector('#temp-cube')?.textContent === '80.1'"
+        "document.querySelector('#temp-cube')?.textContent === '80.10'"
     )
     assert page.locator("#temp-steam").inner_text() == "56.3"
     assert page.locator("#power-value").inner_text() == "35"
