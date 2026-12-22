@@ -5,8 +5,7 @@
     "lvgl": "8.3.x",
     "header_clock": true,
     "global_overlay": [
-      "help",
-      "calculators"
+      "help"
     ],
     "navigation": {
       "enter": "short press",
@@ -111,9 +110,9 @@
       "parent": null,
       "children": [
         "modes",
+        "calculators",
         "preparation",
-        "diagnostics",
-        "system"
+        "diagnostics"
       ],
       "manual": "ui_screen_menu_create",
       "kind": "menu"
@@ -662,8 +661,8 @@
         "diag_test",
         "diag_journal",
         "diag_actuators",
-        "diag_ai",
-        "network",
+        "diag_net_can",
+        "diag_net_wifi",
         "diag_export"
       ],
       "manual": "ui_screen_diagnostics_create",
@@ -778,51 +777,6 @@
       "kind": "leaf"
     },
     {
-      "id": "diag_ai",
-      "title": "AI МОДУЛИ",
-      "parent": "diagnostics",
-      "children": [
-        "diag_ai_status",
-        "diag_ai_predict",
-        "diag_ai_log",
-        "diag_ai_update"
-      ],
-      "manual": null,
-      "kind": "menu"
-    },
-    {
-      "id": "diag_ai_status",
-      "title": "Статус моделей",
-      "parent": "diag_ai",
-      "children": [],
-      "manual": null,
-      "kind": "leaf"
-    },
-    {
-      "id": "diag_ai_predict",
-      "title": "Прогнозы / рекомендации",
-      "parent": "diag_ai",
-      "children": [],
-      "manual": null,
-      "kind": "leaf"
-    },
-    {
-      "id": "diag_ai_log",
-      "title": "Журнал прогнозов",
-      "parent": "diag_ai",
-      "children": [],
-      "manual": null,
-      "kind": "leaf"
-    },
-    {
-      "id": "diag_ai_update",
-      "title": "Обновление моделей",
-      "parent": "diag_ai",
-      "children": [],
-      "manual": null,
-      "kind": "leaf"
-    },
-    {
       "id": "diag_net_can",
       "title": "CAN",
       "parent": "network",
@@ -839,342 +793,9 @@
       "kind": "leaf"
     },
     {
-      "id": "diag_net_api",
-      "title": "API-клиенты",
-      "parent": "network",
-      "children": [],
-      "manual": null,
-      "kind": "leaf"
-    },
-    {
-      "id": "diag_net_ping",
-      "title": "Ping / задержка",
-      "parent": "network",
-      "children": [],
-      "manual": null,
-      "kind": "leaf"
-    },
-    {
       "id": "diag_export",
       "title": "Экспорт отчёта",
       "parent": "diagnostics",
-      "children": [],
-      "manual": null,
-      "kind": "leaf"
-    },
-    {
-      "id": "system",
-      "title": "СИСТЕМА",
-      "parent": "main",
-      "children": [
-        "sys_interface",
-        "sys_roles",
-        "sys_io",
-        "sys_update",
-        "network",
-        "sys_language",
-        "sys_service"
-      ],
-      "manual": "ui_screen_system_create",
-      "kind": "menu"
-    },
-    {
-      "id": "sys_interface",
-      "title": "Интерфейс",
-      "parent": "system",
-      "children": [
-        "sys_ui_theme",
-        "sys_ui_brightness",
-        "sys_ui_font",
-        "sys_ui_input"
-      ],
-      "manual": null,
-      "kind": "menu"
-    },
-    {
-      "id": "sys_ui_theme",
-      "title": "Тема",
-      "parent": "sys_interface",
-      "children": [],
-      "manual": null,
-      "kind": "leaf"
-    },
-    {
-      "id": "sys_ui_brightness",
-      "title": "Яркость",
-      "parent": "sys_interface",
-      "children": [],
-      "manual": null,
-      "kind": "leaf"
-    },
-    {
-      "id": "sys_ui_font",
-      "title": "Размер шрифтов",
-      "parent": "sys_interface",
-      "children": [],
-      "manual": null,
-      "kind": "leaf"
-    },
-    {
-      "id": "sys_ui_input",
-      "title": "Кнопки / энкодер",
-      "parent": "sys_interface",
-      "children": [],
-      "manual": null,
-      "kind": "leaf"
-    },
-    {
-      "id": "sys_roles",
-      "title": "Роли",
-      "parent": "system",
-      "children": [
-        "sys_roles_list",
-        "sys_roles_rights",
-        "sys_roles_pin",
-        "sys_roles_permanent"
-      ],
-      "manual": null,
-      "kind": "menu"
-    },
-    {
-      "id": "sys_roles_list",
-      "title": "Список ролей",
-      "parent": "sys_roles",
-      "children": [],
-      "manual": null,
-      "kind": "leaf"
-    },
-    {
-      "id": "sys_roles_rights",
-      "title": "Права доступа",
-      "parent": "sys_roles",
-      "children": [],
-      "manual": null,
-      "kind": "leaf"
-    },
-    {
-      "id": "sys_roles_pin",
-      "title": "PIN / вход",
-      "parent": "sys_roles",
-      "children": [],
-      "manual": null,
-      "kind": "leaf"
-    },
-    {
-      "id": "sys_roles_permanent",
-      "title": "Включить навсегда",
-      "parent": "sys_roles",
-      "children": [],
-      "manual": null,
-      "kind": "leaf"
-    },
-    {
-      "id": "sys_io",
-      "title": "Импорт и экспорт настроек",
-      "parent": "system",
-      "children": [
-        "sys_io_backup",
-        "sys_io_restore",
-        "sys_io_factory"
-      ],
-      "manual": null,
-      "kind": "menu"
-    },
-    {
-      "id": "sys_io_backup",
-      "title": "Backup",
-      "parent": "sys_io",
-      "children": [],
-      "manual": null,
-      "kind": "leaf"
-    },
-    {
-      "id": "sys_io_restore",
-      "title": "Restore",
-      "parent": "sys_io",
-      "children": [],
-      "manual": null,
-      "kind": "leaf"
-    },
-    {
-      "id": "sys_io_factory",
-      "title": "Factory reset",
-      "parent": "sys_io",
-      "children": [],
-      "manual": null,
-      "kind": "leaf"
-    },
-    {
-      "id": "sys_update",
-      "title": "Обновление",
-      "parent": "system",
-      "children": [
-        "sys_update_check",
-        "sys_update_hmi",
-        "sys_update_ctrl",
-        "sys_update_rollback"
-      ],
-      "manual": null,
-      "kind": "menu"
-    },
-    {
-      "id": "sys_update_check",
-      "title": "Проверить версии",
-      "parent": "sys_update",
-      "children": [],
-      "manual": null,
-      "kind": "leaf"
-    },
-    {
-      "id": "sys_update_hmi",
-      "title": "Обновить HMI",
-      "parent": "sys_update",
-      "children": [],
-      "manual": null,
-      "kind": "leaf"
-    },
-    {
-      "id": "sys_update_ctrl",
-      "title": "Обновить контроллер",
-      "parent": "sys_update",
-      "children": [],
-      "manual": null,
-      "kind": "leaf"
-    },
-    {
-      "id": "sys_update_rollback",
-      "title": "Откат / Rollback",
-      "parent": "sys_update",
-      "children": [],
-      "manual": null,
-      "kind": "leaf"
-    },
-    {
-      "id": "sys_api_endpoints",
-      "title": "Endpoints",
-      "parent": "network",
-      "children": [],
-      "manual": null,
-      "kind": "leaf"
-    },
-    {
-      "id": "sys_api_rate",
-      "title": "Rate limit",
-      "parent": "network",
-      "children": [],
-      "manual": null,
-      "kind": "leaf"
-    },
-    {
-      "id": "sys_api_clients",
-      "title": "Активные клиенты",
-      "parent": "network",
-      "children": [],
-      "manual": null,
-      "kind": "leaf"
-    },
-    {
-      "id": "network",
-      "title": "Сеть и API",
-      "parent": "system",
-      "children": [
-        "diag_net_can",
-        "diag_net_wifi",
-        "diag_net_api",
-        "diag_net_ping",
-        "sys_api_endpoints",
-        "sys_api_rate",
-        "sys_api_clients"
-      ],
-      "manual": null,
-      "kind": "menu"
-    },
-    {
-      "id": "sys_language",
-      "title": "Язык",
-      "parent": "system",
-      "children": [
-        "sys_lang_ru",
-        "sys_lang_en",
-        "sys_lang_date",
-        "sys_lang_units"
-      ],
-      "manual": null,
-      "kind": "menu"
-    },
-    {
-      "id": "sys_lang_ru",
-      "title": "Русский",
-      "parent": "sys_language",
-      "children": [],
-      "manual": null,
-      "kind": "leaf"
-    },
-    {
-      "id": "sys_lang_en",
-      "title": "English",
-      "parent": "sys_language",
-      "children": [],
-      "manual": null,
-      "kind": "leaf"
-    },
-    {
-      "id": "sys_lang_date",
-      "title": "Формат даты",
-      "parent": "sys_language",
-      "children": [],
-      "manual": null,
-      "kind": "leaf"
-    },
-    {
-      "id": "sys_lang_units",
-      "title": "Единицы измерения",
-      "parent": "sys_language",
-      "children": [],
-      "manual": null,
-      "kind": "leaf"
-    },
-    {
-      "id": "sys_service",
-      "title": "Сервис",
-      "parent": "system",
-      "children": [
-        "sys_srv_status",
-        "sys_srv_temp",
-        "sys_srv_logs",
-        "sys_srv_reboot"
-      ],
-      "manual": null,
-      "kind": "menu"
-    },
-    {
-      "id": "sys_srv_status",
-      "title": "Uptime / Heap / PSRAM",
-      "parent": "sys_service",
-      "children": [],
-      "manual": null,
-      "kind": "leaf"
-    },
-    {
-      "id": "sys_srv_temp",
-      "title": "Температура CPU",
-      "parent": "sys_service",
-      "children": [],
-      "manual": null,
-      "kind": "leaf"
-    },
-    {
-      "id": "sys_srv_logs",
-      "title": "Логи HMI",
-      "parent": "sys_service",
-      "children": [],
-      "manual": null,
-      "kind": "leaf"
-    },
-    {
-      "id": "sys_srv_reboot",
-      "title": "Перезагрузка",
-      "parent": "sys_service",
       "children": [],
       "manual": null,
       "kind": "leaf"
