@@ -603,6 +603,10 @@ static const char *screen_title(ui_gen_screen_t id)
     if (id == UI_GEN_SYS_UI_INPUT) return "Сенсорные жесты";
     if (id == UI_GEN_SYS_UI_FONT) return "Размер текста меню";
     if (id == UI_GEN_SYS_UI_BRIGHTNESS) return "Яркость и сон";
+    if (id == UI_GEN_CALC_STRENGTH) return "ABV по плотности";
+    if (id == UI_GEN_CALC_TEMP) return "Крепость по температуре";
+    if (id == UI_GEN_CALC_FLOW) return "Расчёт выхода";
+    if (id == UI_GEN_CALC_UNITS) return "Разбавление спирта";
     return ui_gen_title(id);
 }
 
