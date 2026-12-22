@@ -6,7 +6,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 
-from hardware_acceptance import finite_number, rssi_finding, sensor_sample_findings
+from hardware_acceptance import (
+    build_ssl_context,
+    finite_number,
+    rssi_finding,
+    sensor_sample_findings,
+)
 
 
 class HardwareAcceptanceTest(unittest.TestCase):
@@ -15,6 +20,17 @@ class HardwareAcceptanceTest(unittest.TestCase):
         self.assertFalse(finite_number(float("nan")))
         self.assertFalse(finite_number(float("inf")))
         self.assertFalse(finite_number(True))
+
+    def test_tls_context_requires_tls_1_2_or_newer(self):
+        verified = build_ssl_context(insecure=False)
+        self.assertEqual(verified.minimum_version, __import__("ssl").TLSVersion.TLSv1_2)
+        self.assertTrue(verified.check_hostname)
+        self.assertEqual(verified.verify_mode, __import__("ssl").CERT_REQUIRED)
+
+        local_test = build_ssl_context(insecure=True)
+        self.assertEqual(local_test.minimum_version, __import__("ssl").TLSVersion.TLSv1_2)
+        self.assertFalse(local_test.check_hostname)
+        self.assertEqual(local_test.verify_mode, __import__("ssl").CERT_NONE)
 
     def test_rssi_thresholds(self):
         self.assertEqual(rssi_finding(-60)[0], "PASS")

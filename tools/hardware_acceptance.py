@@ -49,6 +49,24 @@ def sensor_sample_findings(samples: object) -> list[tuple[str, str]]:
     return findings or [("PASS", f"{len(samples)} DS18B20 sample(s) are finite and fresh")]
 
 
+def build_ssl_context(insecure: bool = False) -> ssl.SSLContext:
+    """Create a TLS 1.2+ client context; optionally skip certificate checks.
+
+    --insecure is intended only for local devices using self-signed test
+    certificates. It never downgrades the negotiated TLS protocol.
+    """
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    if insecure:
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE
+    else:
+        context.load_default_certs()
+        context.check_hostname = True
+        context.verify_mode = ssl.CERT_REQUIRED
+    return context
+
+
 def rssi_finding(value: object) -> tuple[str, str]:
     if not finite_number(value) or int(value) == 0:
         return "FAIL", "controller has no associated Wi-Fi RSSI (0 or missing)"
@@ -192,7 +210,7 @@ def main() -> int:
     if parsed.scheme not in ("http", "https") or not parsed.hostname:
         parser.error("--url must be an http:// or https:// URL")
 
-    context = ssl._create_unverified_context() if args.insecure else ssl.create_default_context()
+    context = build_ssl_context(insecure=args.insecure)
     report = Report()
     base = args.url.rstrip("/")
 
