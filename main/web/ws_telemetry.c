@@ -12,6 +12,7 @@
 #include "control/ctrl_heater.h"
 #include "control/ctrl_safety.h"
 #include "hal/hal_1wire.h"
+#include "hal/ntc.h"
 #include "level/level_sensor.h"
 #include "modes/mode_base.h"
 
@@ -142,6 +143,45 @@ static float finite_or(float value, float fallback) {
     return isfinite(value) ? value : fallback;
 }
 
+/* Append cached temperature channels to a telemetry frame.
+ * This path deliberately uses only already sampled values: it never starts
+ * a 1-Wire conversion or an ADS1115 transaction from the WebSocket task. */
+static bool append_cached_temp_array(char *json, size_t json_size,
+                                     size_t *offset, const char *name,
+                                     int slots, bool ntc_source) {
+    if (!json || !offset || !name || *offset >= json_size) return false;
+
+    int written = snprintf(json + *offset, json_size - *offset,
+                           ",\"%s\":[", name);
+    if (written < 0 || (size_t)written >= json_size - *offset) return false;
+    *offset += (size_t)written;
+
+    const int onewire_count = ntc_source ? 0 : hal_1wire_count();
+    for (int i = 0; i < slots; i++) {
+        float value = NAN;
+        bool valid = false;
+        if (ntc_source) {
+            valid = ntc_read_cached(i, &value);
+        } else if (i < onewire_count) {
+            value = hal_1wire_read_fast(i);
+            valid = isfinite(value);
+        }
+
+        written = valid && isfinite(value)
+            ? snprintf(json + *offset, json_size - *offset,
+                       "%s%.3f", i ? "," : "", (double)value)
+            : snprintf(json + *offset, json_size - *offset,
+                       "%snull", i ? "," : "");
+        if (written < 0 || (size_t)written >= json_size - *offset) return false;
+        *offset += (size_t)written;
+    }
+
+    written = snprintf(json + *offset, json_size - *offset, "]");
+    if (written < 0 || (size_t)written >= json_size - *offset) return false;
+    *offset += (size_t)written;
+    return true;
+}
+
 void ws_telemetry_push_state(void) {
     process_state_t snap;
     state_snapshot(&snap);
@@ -171,7 +211,7 @@ void ws_telemetry_push_state(void) {
     float scale_ml = s->scale_ready ? finite_or(s->scale_collected_ml, -1.0f) : -1.0f;
     float scale_flow = s->scale_ready ? finite_or(s->scale_flow_ml_min, -1.0f) : -1.0f;
 
-    char json[768];
+    char json[1024];
     int json_len = snprintf(json, sizeof(json),
              "{\"tc\":%.2f,\"ts\":%.2f,\"p\":%.1f,\"p_auto\":%.1f,"
              "\"p_manual\":%d,\"m\":%.2f,\"sa\":%d,\"es\":%d,"
@@ -188,7 +228,7 @@ void ws_telemetry_push_state(void) {
              "\"finish_active\":%d,\"finish_left_s\":%d,"
              "\"boost_power\":%.0f,\"boost_stop_cube\":%.1f,"
              "\"boost_stop_col\":%.1f,\"mb_abv\":%.2f,"
-             "\"abv_est_valid\":%d}",
+             "\"abv_est_valid\":%d",
              tc, ts, power, power_auto, ctrl_heater_manual_active() ? 1 : 0,
              rate, ctrl_safety_ok() ? 1 : 0, estop_is_pressed() ? 1 : 0,
              lv, s->is_running ? 1 : 0, (int)s->stage,
@@ -207,11 +247,24 @@ void ws_telemetry_push_state(void) {
              finite_or(s->mass_balance_abv_pct, 0.0f),
              s->abv_estimate_valid ? 1 : 0);
 
-    if (json_len > 0 && (size_t)json_len < sizeof(json)) {
-        ws_telemetry_push(json);
-    } else {
+    if (json_len <= 0 || (size_t)json_len >= sizeof(json)) {
         ESP_LOGW(TAG, "telemetry frame truncated; dropping invalid JSON frame");
+        return;
     }
+
+    size_t offset = (size_t)json_len;
+    if (!append_cached_temp_array(json, sizeof(json), &offset,
+                                  "ds18b20", 8, false) ||
+        !append_cached_temp_array(json, sizeof(json), &offset,
+                                  "ntc", 8, true) ||
+        offset + 2 > sizeof(json)) {
+        ESP_LOGW(TAG, "telemetry sensor arrays truncated; dropping frame");
+        return;
+    }
+
+    json[offset++] = '}';
+    json[offset] = '\0';
+    ws_telemetry_push(json);
 }
 
 /* Задача телеметрии: ядро 1 (realtime), приоритет PRIO_TELEMETRY = 8.

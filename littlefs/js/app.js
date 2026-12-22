@@ -678,7 +678,7 @@ function setSimulator(enabled) {
 // Форматирование
 // ------------------------------------------------------------------
 function temp(value) {
-  return Number.isFinite(value) ? value.toFixed(1) : '--.-';
+  return Number.isFinite(value) ? value.toFixed(2) : '--.--';
 }
 
 function fractionFromStage(stage) {
@@ -1323,8 +1323,8 @@ function renderBoost() {
     btn.disabled = !state.running && !state.boostActive;
   }
   if (hint) {
-    const cube = state.boostStopCube > 0 ? `${state.boostStopCube.toFixed(1)} °C` : 'выкл.';
-    const col = state.boostStopCol > 0 ? `${state.boostStopCol.toFixed(1)} °C` : 'выкл.';
+    const cube = state.boostStopCube > 0 ? `${state.boostStopCube.toFixed(2)} °C` : 'выкл.';
+    const col = state.boostStopCol > 0 ? `${state.boostStopCol.toFixed(2)} °C` : 'выкл.';
     hint.textContent = `Разгон ${Math.round(state.boostPower)} % · стоп по кубу ${cube}, по колонне ${col}.`;
   }
 }
@@ -1443,10 +1443,10 @@ function renderParamValues() {
     hysteresis: ['#p-hyst', (v) => v.toFixed(2) + '°'],
     decrement: ['#p-decr', (v) => Math.round(v) + '%'],
     reflux: ['#p-reflux', (v) => v.toFixed(1) + ':1'],
-    setpoint: ['#p-setpoint', (v) => v.toFixed(1) + '°'],
+    setpoint: ['#p-setpoint', (v) => v.toFixed(2) + '°'],
     min_open: ['#p-min-open', (v) => v.toFixed(2) + ' с'],
     heads_timer: ['#p-heads-timer', (v) => Math.round(v / 60) + ' мин'],
-    tails_end: ['#p-tails-end', (v) => v.toFixed(1) + '°']
+    tails_end: ['#p-tails-end', (v) => v.toFixed(2) + '°']
   };
 
   for (const [name, [selector, format]] of Object.entries(rows)) {
@@ -1865,10 +1865,10 @@ function computeTempAnomalies(points) {
         const dc = point.tc - prev.tc;
         const ds = point.ts - prev.ts;
         if (Math.abs(dc) > 2.0) {
-          reason = `скачок куба ${dc > 0 ? '+' : ''}${dc.toFixed(1)} °C`;
+          reason = `скачок куба ${dc > 0 ? '+' : ''}${dc.toFixed(2)} °C`;
           level = 2;
         } else if (Math.abs(ds) > 4.0) {
-          reason = `скачок пара ${ds > 0 ? '+' : ''}${ds.toFixed(1)} °C`;
+          reason = `скачок пара ${ds > 0 ? '+' : ''}${ds.toFixed(2)} °C`;
           level = 2;
         }
         if (Math.abs(dc) < 0.02) flat++;
@@ -2064,8 +2064,8 @@ function renderTempLog() {
     summary.innerHTML = total
       ? `Записей: <b>${total}</b> · аномалий: <b>${alarms}</b> · ` +
         `предупреждений: <b>${warnings}</b><br>` +
-        `Куб: ${Number.isFinite(min) ? min.toFixed(1) : '—'}…` +
-        `${Number.isFinite(max) ? max.toFixed(1) : '—'} °C · ${from}–${to}`
+        `Куб: ${Number.isFinite(min) ? min.toFixed(2) : '—'}…` +
+        `${Number.isFinite(max) ? max.toFixed(2) : '—'} °C · ${from}–${to}`
       : 'Записей пока нет. График заполняется во время процесса.';
   }
   const sub = document.getElementById('temp-sub');
@@ -2087,8 +2087,8 @@ function renderTempLog() {
       : '<span class="temp-ok">норма</span>';
     rows.push(`<div class="temp-row ${cls}">
       <span>${formatTempTime(point.t)}</span>
-      <span>${Number.isFinite(point.tc) ? point.tc.toFixed(1) : '—'}</span>
-      <span>${Number.isFinite(point.ts) ? point.ts.toFixed(1) : '—'}</span>
+      <span>${Number.isFinite(point.tc) ? point.tc.toFixed(2) : '—'}</span>
+      <span>${Number.isFinite(point.ts) ? point.ts.toFixed(2) : '—'}</span>
       <span class="temp-note">${note}</span>
     </div>`);
   }
@@ -2302,7 +2302,7 @@ function modeOverviewMarkup() {
 
 function modeMetricValue(key) {
   const t = (value) => Number.isFinite(value) && value > -50 && value < 150
-    ? value.toFixed(1) : '—';
+    ? value.toFixed(2) : '—';
   const n = (value, digits = 1) => Number.isFinite(value) && value >= 0
     ? value.toFixed(digits) : '—';
   switch (key) {
@@ -3324,7 +3324,7 @@ async function renderSelectionParams() {
       if ($('#body-decr')) $('#body-decr').value = Math.round(Number(cfg.body_decrement_percent || 0));
       if ($('#body-min')) $('#body-min').value = Number(cfg.body_min_open_time_sec || 0).toFixed(1);
       if ($('#body-delay')) $('#body-delay').value = Math.round((cfg.body_temp_fix_delay_sec || 0) / 60);
-      if ($('#tails-end')) $('#tails-end').value = Number(cfg.tails_temperature_end || 0).toFixed(1);
+      if ($('#tails-end')) $('#tails-end').value = Number(cfg.tails_temperature_end || 0).toFixed(2);
       if ($('#tails-open')) $('#tails-open').value = Number(cfg.tails_open_time_sec || 0).toFixed(1);
       if ($('#tails-close')) $('#tails-close').value = Number(cfg.tails_close_time_sec || 0).toFixed(1);
     }
@@ -3507,7 +3507,7 @@ async function renderSensors() {
         dsList.innerHTML = sensors.map((s) => {
           const idx = Number(s.idx);
           const t = Number(s.temp);
-          const temp = Number.isFinite(t) && t > -100 ? `${t.toFixed(1)} °C` : 'нет данных';
+          const temp = Number.isFinite(t) && t > -100 ? `${t.toFixed(2)} °C` : 'нет данных';
           const age = Number(s.age_ms);
           const ageText = Number.isFinite(age) && age >= 0 ? ` · обновлён ${(age / 1000).toFixed(1)} с назад` : '';
           const roles = rolesOf(idx);
@@ -3524,10 +3524,10 @@ async function renderSensors() {
     }
 
     const rows = [
-      ['Куб', Number(st.cube || 0).toFixed(1) + ' °C'],
-      ['Пар / царга', Number(st.col || 0).toFixed(1) + ' °C'],
+      ['Куб', Number(st.cube || 0).toFixed(2) + ' °C'],
+      ['Пар / царга', Number(st.col || 0).toFixed(2) + ' °C'],
       ['Давление', Number(baro.hpa || 0).toFixed(1) + ' гПа'],
-      ['Кипение', Number(baro.boiling_c || 0).toFixed(1) + ' °C'],
+      ['Кипение', Number(baro.boiling_c || 0).toFixed(2) + ' °C'],
       ['Колонна', Number(column.kpa || 0).toFixed(2) + ' кПа'],
       ['Фракция', env.fraction || '—']
     ];
@@ -3554,7 +3554,7 @@ async function renderSensors() {
           const valid = value !== null && value !== undefined &&
                         Number.isFinite(Number(value));
           const label = `NTC ${i + 1}`;
-          const valueText = valid ? Number(value).toFixed(1) + ' °C'
+          const valueText = valid ? Number(value).toFixed(3) + ' °C'
                                   : (present[i] ? 'нет данных' : '—');
           ntcRows.push(`
             <div class="card-row">
@@ -3695,7 +3695,7 @@ function hwSelect(id, label, value, count, sensors = []) {
     const s = byIdx.get(i);
     const addr = s && s.address ? ` · ${s.address}` : '';
     const t = Number(s && s.temp);
-    const temp = Number.isFinite(t) && t > -100 ? ` · ${t.toFixed(1)} °C` : '';
+    const temp = Number.isFinite(t) && t > -100 ? ` · ${t.toFixed(2)} °C` : '';
     options.push(`<option value="${i}" ${i === value ? 'selected' : ''}>Датчик ${i + 1}${addr}${temp}</option>`);
   }
   return `<select class="input" id="${id}" aria-label="${label}">${options.join('')}</select>`;

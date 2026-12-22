@@ -1119,7 +1119,7 @@ static esp_err_t h_ntc(httpd_req_t *r) {
             off += snprintf(json + off, sizeof(json) - (size_t)off, "%snull",
                             i ? "," : "");
         else
-            off += snprintf(json + off, sizeof(json) - (size_t)off, "%s%.2f",
+            off += snprintf(json + off, sizeof(json) - (size_t)off, "%s%.3f",
                             i ? "," : "", (double)t);
     }
     snprintf(json + off, sizeof(json) - (size_t)off, "]}");

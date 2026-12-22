@@ -31,6 +31,30 @@ class LiveTelemetryContract(unittest.TestCase):
         self.assertNotIn("setInterval(loadParamDefs", source)
         self.assertIn("setInterval(pollState, 4000)", source)
 
+    def test_websocket_exports_cache_only_sensor_arrays(self):
+        websocket = (ROOT / "main/web/ws_telemetry.c").read_text(encoding="utf-8")
+        ntc = (ROOT / "main/hal/ntc.c").read_text(encoding="utf-8")
+        self.assertIn('"ds18b20", 8, false', websocket)
+        self.assertIn('"ntc", 8, true', websocket)
+        self.assertIn("hal_1wire_read_fast(i)", websocket)
+        self.assertIn("ntc_read_cached(i, &value)", websocket)
+        self.assertNotIn("ntc_read_c(i)", websocket)
+        cached = ntc.split("bool ntc_read_cached", 1)[1].split(
+            "bool ntc_channel_ok", 1
+        )[0]
+        self.assertNotIn("ntc_mutex(", cached)
+        self.assertIn("xSemaphoreTake(mutex, 0)", cached)
+        self.assertNotIn("hal_ads_voltage", cached)
+        self.assertNotIn("ntc_read(", cached)
+
+    def test_temperature_precision_in_web_and_ntc_diagnostics(self):
+        app = (ROOT / "littlefs/js/app.js").read_text(encoding="utf-8")
+        settings = (ROOT / "littlefs/js/device-settings.js").read_text(encoding="utf-8")
+        api = (ROOT / "main/web/web_api.c").read_text(encoding="utf-8")
+        self.assertIn("value.toFixed(2)", app)
+        self.assertIn("Number(raw).toFixed(3)", settings)
+        self.assertIn('"%s%.3f"', api)
+
     def test_api_json_is_not_cached(self):
         source = (ROOT / "main/web/web_api.c").read_text(encoding="utf-8")
         self.assertIn('"Cache-Control", "no-store, no-cache, must-revalidate"', source)

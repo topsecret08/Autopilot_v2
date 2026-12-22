@@ -287,7 +287,7 @@ function selectOptions(count, value, sensors = []) {
     const s = byIdx.get(i);
     const addr = s && s.address ? ` · ${s.address}` : '';
     const t = Number(s && s.temp);
-    const temp = Number.isFinite(t) && t > -100 ? ` · ${t.toFixed(1)} °C` : '';
+    const temp = Number.isFinite(t) && t > -100 ? ` · ${t.toFixed(2)} °C` : '';
     html += `<option value="${i}"${i === value ? ' selected' : ''}>Датчик ${i + 1}${addr}${temp}</option>`;
   }
   return html;
@@ -299,7 +299,7 @@ function ntcSelectOptions(value) {
   for (let i = 0; i < 8; i++) {
     const raw = Array.isArray(ntcData?.c) ? ntcData.c[i] : null;
     const temp = raw !== null && raw !== undefined && Number.isFinite(Number(raw))
-      ? ' · ' + Number(raw).toFixed(1) + ' °C' : '';
+      ? ' · ' + Number(raw).toFixed(3) + ' °C' : '';
     html += '<option value="' + i + '"' + (i === value ? ' selected' : '') +
       '>NTC / ADS1115 · канал ' + (i + 1) + temp + '</option>';
   }
@@ -435,7 +435,7 @@ function ntcDiagnosticsMarkup() {
   return ntcData.c.map((raw, idx) => {
     const valid = raw !== null && raw !== undefined && Number.isFinite(Number(raw));
     const present = Array.isArray(ntcData.present) && ntcData.present[idx] === 1;
-    const value = valid ? Number(raw).toFixed(2) + ' °C' : 'нет данных';
+    const value = valid ? Number(raw).toFixed(3) + ' °C' : 'нет данных';
     return '<div class="ds-kv" data-ntc-channel="' + idx + '"><span>NTC · канал ' +
       (idx + 1) + ' · ' + (present || valid ? 'измерение доступно' : 'нет достоверного измерения') +
       '</span><b>' + value + '</b></div>';
@@ -480,7 +480,7 @@ function renderSensors() {
     ? diagSensors.map((s) => {
         const idx = Number(s.idx);
         const t = Number(s.temp);
-        const temp = Number.isFinite(t) && t > -100 ? t.toFixed(1) + ' °C' : 'нет данных';
+        const temp = Number.isFinite(t) && t > -100 ? t.toFixed(2) + ' °C' : 'нет данных';
         return '<div class="ds-kv"><span>DS18B20 · датчик ' + (idx + 1) + ' · ' +
           esc(s.address || '—') + '</span><b>' + temp + '</b></div>';
       }).join('')
