@@ -128,8 +128,9 @@ bool ntc_read_cached(int channel, float *celsius) {
     if (!celsius || channel < 0 || channel >= NTC_CHANNELS) return false;
 
     ntc_ch_t *ch = &s_ch[channel];
-    SemaphoreHandle_t mutex = ntc_mutex(ch);
-    /* Telemetry is best-effort: never wait behind an ADS1115 conversion. */
+    /* Do not lazily create a mutex in the telemetry task. A cache entry can
+     * only be valid after ntc_read() initialized its mutex and sampled it. */
+    SemaphoreHandle_t mutex = ch->mtx;
     if (!mutex || xSemaphoreTake(mutex, 0) != pdTRUE) return false;
 
     bool ok = ch->valid &&
