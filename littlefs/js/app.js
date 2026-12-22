@@ -678,7 +678,7 @@ function setSimulator(enabled) {
 // Форматирование
 // ------------------------------------------------------------------
 function temp(value) {
-  return Number.isFinite(value) ? value.toFixed(1) : '--.-';
+  return Number.isFinite(value) ? value.toFixed(2) : '--.--';
 }
 
 function fractionFromStage(stage) {
@@ -2087,8 +2087,8 @@ function renderTempLog() {
       : '<span class="temp-ok">норма</span>';
     rows.push(`<div class="temp-row ${cls}">
       <span>${formatTempTime(point.t)}</span>
-      <span>${Number.isFinite(point.tc) ? point.tc.toFixed(1) : '—'}</span>
-      <span>${Number.isFinite(point.ts) ? point.ts.toFixed(1) : '—'}</span>
+      <span>${Number.isFinite(point.tc) ? point.tc.toFixed(2) : '—'}</span>
+      <span>${Number.isFinite(point.ts) ? point.ts.toFixed(2) : '—'}</span>
       <span class="temp-note">${note}</span>
     </div>`);
   }
