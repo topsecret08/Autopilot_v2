@@ -874,7 +874,7 @@ static const struct {
       "Профили · Калибровка" },
     { "diagnostics", LV_SYMBOL_WARNING,  "Диагностика",
       "Журнал · Приводы · Сеть" },
-    { "calculators", LV_SYMBOL_CHARGE, "Калькуляторы",
+    { "calculators", LV_SYMBOL_EDIT, "Калькуляторы",
       "Разбавление · Выход · Крепость" },
 };
 
