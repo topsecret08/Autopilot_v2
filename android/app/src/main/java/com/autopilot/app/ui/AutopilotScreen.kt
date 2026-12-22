@@ -431,11 +431,11 @@ private fun Dashboard(
                         sub = "За текущий процесс", modifier = Modifier.weight(1f))
                 }
                 if ((state?.abvStream ?: 0.0) > 0.0)
-                    HmiKeyValue("Крепость в струе", "\${fmt(state?.abvStream)} %",
+                    HmiKeyValue("Крепость в струе", "${fmt(state?.abvStream)} %",
                         MaterialTheme.colorScheme.primary)
                 if (state?.finishActive == true)
                     HmiKeyValue("Охлаждение и насос флегмы",
-                        "осталось \${state.finishLeftSec} с", MaterialTheme.colorScheme.primary)
+                        "осталось ${state.finishLeftSec} с", MaterialTheme.colorScheme.primary)
             }
 
             PowerCard(ui, vm, onBoostSetup)
@@ -477,7 +477,7 @@ private fun Dashboard(
         if (state?.finishActive == true) {
             HmiCard {
                 HmiKeyValue("Послепроцессное охлаждение",
-                    "осталось \${state.finishLeftSec} с", MaterialTheme.colorScheme.primary)
+                    "осталось ${state.finishLeftSec} с", MaterialTheme.colorScheme.primary)
             }
         }
 
