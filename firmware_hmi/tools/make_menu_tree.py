@@ -31,10 +31,10 @@ add("calculators", "КАЛЬКУЛЯТОРЫ", "main", [
     "calc_strength", "calc_temp", "calc_flow", "calc_units"
 ])
 for sid, t in [
-    ("calc_strength", "Крепость по плотности (ABV)"),
-    ("calc_temp", "Крепость по температуре"),
-    ("calc_flow", "Расчёт выхода"),
-    ("calc_units", "Разбавление спирта"),
+    ("calc_strength", "Крепость / объём / спирт"),
+    ("calc_temp", "Температура / давление"),
+    ("calc_flow", "Расход / время отбора"),
+    ("calc_units", "Конвертация единиц"),
 ]:
     add(sid, t, "calculators")
 
