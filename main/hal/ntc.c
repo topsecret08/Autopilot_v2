@@ -124,6 +124,17 @@ float ntc_read_c(int channel) {
     return ntc_read(channel, &t) ? t : NAN;
 }
 
+bool ntc_read_cached(int channel, float *celsius) {
+    if (!celsius || channel < 0 || channel >= NTC_CHANNELS) return false;
+
+    ntc_ch_t *ch = &s_ch[channel];
+    ntc_lock(ch);
+    bool ok = ch->valid &&
+              esp_timer_get_time() - ch->ts_us < 3000000LL;
+    if (ok) *celsius = ch->celsius;
+    ntc_unlock(ch);
+    return ok;
+}
 bool ntc_channel_ok(int channel) {
     if (channel < 0 || channel >= NTC_CHANNELS) return false;
     ntc_ch_t *ch = &s_ch[channel];
@@ -198,6 +209,11 @@ bool ntc_read(int channel, float *celsius) {
 }
 float ntc_read_c(int channel) { (void)channel; return NAN; }
 bool ntc_channel_ok(int channel) { (void)channel; return false; }
+bool ntc_read_cached(int channel, float *celsius) {
+    (void)channel;
+    if (celsius) *celsius = NAN;
+    return false;
+}
 int64_t ntc_last_update_us(int channel) { (void)channel; return 0; }
 int ntc_online_channels(void) { return 0; }
 int ntc_devices_present(void) { return 0; }
