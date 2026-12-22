@@ -280,6 +280,8 @@ bool wd_register(const char *name, uint32_t ms, bool critical) {
 }
 void wd_feed(const char *name) { last=ticks; }
 static void vTaskDelay(uint32_t ms);
+typedef struct { float predec_distance, predec_step, body_rate_ml_min, tail_stop_temp; } process_state_t;
+process_state_t *state_get(void);
 #include "ctrl_autolearn.c"
 process_state_t *state_get(void) { static process_state_t state; return &state; }
 static void vTaskDelay(uint32_t ms) {
