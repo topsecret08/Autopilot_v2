@@ -1065,9 +1065,14 @@ static lv_obj_t *create_menu(ui_gen_screen_t id)
                     if (i >= n) break;
                     ui_gen_screen_t ch = ui_gen_child(id, i);
                     const char *child_name = ui_gen_id_name(ch);
-                    if (id == UI_GEN_DIAGNOSTICS &&
-                        child_name && (!strcmp(child_name, "diag_ai") ||
-                                       !strcmp(child_name, "network"))) continue;
+                    if (id == UI_GEN_DIAGNOSTICS && child_name &&
+                        !strcmp(child_name, "diag_ai")) continue;
+                    if (id == UI_GEN_NETWORK && child_name &&
+                        (!strcmp(child_name, "diag_net_api") ||
+                         !strcmp(child_name, "diag_net_ping") ||
+                         !strcmp(child_name, "sys_api_endpoints") ||
+                         !strcmp(child_name, "sys_api_rate") ||
+                         !strcmp(child_name, "sys_api_clients"))) continue;
                     lv_obj_t *t = ui_fut_tile(row, section_icon(ch),
                                           screen_title(ch), NULL, false,
                                           nav_cb, (void *)(intptr_t)ch);
