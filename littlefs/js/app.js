@@ -2302,7 +2302,7 @@ function modeOverviewMarkup() {
 
 function modeMetricValue(key) {
   const t = (value) => Number.isFinite(value) && value > -50 && value < 150
-    ? value.toFixed(1) : '—';
+    ? value.toFixed(2) : '—';
   const n = (value, digits = 1) => Number.isFinite(value) && value >= 0
     ? value.toFixed(digits) : '—';
   switch (key) {
