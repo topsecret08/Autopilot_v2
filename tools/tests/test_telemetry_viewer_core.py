@@ -62,6 +62,19 @@ class TelemetryViewerCoreTests(unittest.TestCase):
         self.assertAlmostEqual(history["series"]["ds18b20_2"][0], 21.5)
         self.assertAlmostEqual(history["series"]["ntc_1"][0], 23.456)
 
+    def test_temperature_ts_column_is_not_mistaken_for_timestamp(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "legacy.csv"
+            with path.open("w", encoding="utf-8", newline="") as stream:
+                writer = csv.DictWriter(stream, fieldnames=["tc", "ts", "p"])
+                writer.writeheader()
+                writer.writerow({"tc": 70.0, "ts": 66.0, "p": 20})
+                writer.writerow({"tc": 71.0, "ts": 67.0, "p": 25})
+            history = read_history_csv(path)
+
+        self.assertEqual(history["times"], [0.0, 1.0])
+        self.assertEqual(history["series"]["ts"], [66.0, 67.0])
+
     def test_analysis_reports_gaps_and_temperature_jumps(self):
         history = {
             "times": [100.0, 101.0, 105.0],
