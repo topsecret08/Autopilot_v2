@@ -521,3 +521,41 @@ def test_sensor_settings_can_configure_mixed_type_redundancy(
     assert payload["temp_ntc"]["cube"] == 0
     assert payload["temp_ntc_backup"]["cube"] == 1
     assert payload["temp"]["cube"] == 0
+
+
+
+def test_websocket_drives_live_dashboard(make_page, base_url):
+    page = make_page({"running": 0, "mode": "distill"})
+    page.goto(base_url + "/?page=dashboard")
+    page.wait_for_function(
+        "window.__autopilotMockWs?.readyState === window.WebSocket.OPEN"
+    )
+    page.wait_for_function("window.__autopilotMockWs?.lastSent === 'get'")
+
+    page.evaluate("""() => {
+      const frame = {
+        tc: 80.1, ts: 56.3, p: 35, p_auto: 50, p_manual: 0, m: 2.5,
+        sa: 1, es: 0, lv: -1, r: 1, stg: 4, paused: 1, mode: "rectify",
+        pressure: -1, vacuum: -1, heads: 100, body: 500, tails: 0,
+        jacket: -1, tank: -1, elapsed: 120, estop_healthy: 1,
+        level_required_fault: 0, actions_blocked: 0, overflow_latched: 0,
+        scale_g: -1, scale_ml: -1, scale_flow: -1, fl: 0, eq: 0,
+        vg: 0, nf: 0, vo: 0, ph: 0, qs: 85, boost_active: 0,
+        cool_guard: 0, finish_active: 0, finish_left_s: 0,
+        boost_power: 50, boost_stop_cube: 70, boost_stop_col: 80,
+        mb_abv: 0, abv_est_valid: 1
+      };
+      window.__autopilotMockWs.onmessage({
+        data: JSON.stringify(frame)
+      });
+    }""")
+
+    page.wait_for_function(
+        "document.querySelector('#temp-cube')?.textContent === '80.1'"
+    )
+    assert page.locator("#temp-steam").inner_text() == "56.3"
+    assert page.locator("#power-value").inner_text() == "35"
+    page.wait_for_function(
+        "document.querySelector('#mode-overview')?.dataset.mode === 'rectify'"
+    )
+    assert page.locator("#connection-label").inner_text() == "Online"

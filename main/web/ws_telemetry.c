@@ -6,6 +6,7 @@
 #include "core/health.h"
 #include "core/state.h"
 #include "core/hw_profile.h"
+#include "core/control_config.h"
 #include "core/watchdog.h"
 #include "control/ctrl_dose.h"
 #include "control/ctrl_heater.h"
@@ -133,39 +134,84 @@ void ws_telemetry_push(const char *json) {
     xSemaphoreGive(s_mtx);
 }
 
-/* Формат кадра совпадает с примером из задания, плюс safety-поля:
- * {"tc":..,"ts":..,"p":..,"m":..,"sa":..,"es":..,"lv":..,"r":..} */
+/* WebSocket contract for the PWA: temperatures, process state, controls and
+ * protective latches are sent together so the dashboard can render from one
+ * low-latency stream. Every floating-point value is normalized before JSON
+ * formatting: NaN/Inf are not valid JSON tokens. */
+static float finite_or(float value, float fallback) {
+    return isfinite(value) ? value : fallback;
+}
+
 void ws_telemetry_push_state(void) {
     process_state_t snap;
     state_snapshot(&snap);
     process_state_t *s = &snap;
+    const process_mode_t *mode = mode_get();
 
-    // Температуры берём по ролям профиля, а не по жёстким индексам: куб и
-    // колонна могут быть назначены на любые датчики 1-Wire. Невалидное
-    // значение (нет датчика/обрыв) отдаём как -127, а не подменяем соседним
-    // каналом — HMI должен видеть отказ, а не «правдоподобное» число.
-    float tc = hw_temp_read_fast(HW_TEMP_CUBE);
-    float ts = hw_temp_read_fast(HW_TEMP_COLUMN);
-    if (!isfinite(tc)) tc = -127.0f;
-    if (!isfinite(ts)) ts = -127.0f;
+    // Read role-based sensors. Missing/failed sensors use the established
+    // sentinel values understood by the REST API and PWA.
+    float tc = finite_or(hw_temp_read_fast(HW_TEMP_CUBE), -127.0f);
+    float ts = finite_or(hw_temp_read_fast(HW_TEMP_COLUMN), -127.0f);
+    float jacket = finite_or(hw_temp_read_fast(HW_TEMP_JACKET), -1.0f);
+    float tank = finite_or(hw_temp_read_fast(HW_TEMP_TANK), -1.0f);
+    float lv = finite_or(level_get_percent(), -1.0f);
+    float pressure = finite_or(s->pressure_bar, -1.0f);
+    float vacuum = finite_or(s->vacuum_mbar, -1.0f);
+    float power = finite_or(ctrl_heater_get_percent(), 0.0f);
+    float power_auto = finite_or(ctrl_heater_get_auto_percent(), 0.0f);
+    float rate = finite_or(s->body_rate_ml_min, 0.0f);
+    float heads = finite_or(s->heads_collected_ml, 0.0f);
+    float body = finite_or(s->body_collected_ml, 0.0f);
+    float tails = finite_or(s->tails_collected_ml, 0.0f);
+    float quality = finite_or(s->quality_score, 0.0f);
+    float boost_power = finite_or(control_config_get_boost_power_pct(), 0.0f);
+    float boost_stop_cube = finite_or(control_config_get_boost_stop_cube_c(), -1.0f);
+    float boost_stop_col = finite_or(control_config_get_boost_stop_column_c(), -1.0f);
+    float scale_g = s->scale_ready ? finite_or(s->scale_weight_g, -1.0f) : -1.0f;
+    float scale_ml = s->scale_ready ? finite_or(s->scale_collected_ml, -1.0f) : -1.0f;
+    float scale_flow = s->scale_ready ? finite_or(s->scale_flow_ml_min, -1.0f) : -1.0f;
 
-    float lv = level_get_percent();
-
-    char json[384];
-    snprintf(json, sizeof(json),
-             "{\"tc\":%.2f,\"ts\":%.2f,\"p\":%.1f,\"m\":%.2f,"
-             "\"sa\":%d,\"es\":%d,\"lv\":%.0f,\"r\":%d,\"stg\":%d,"
-             "\"fl\":%d,\"eq\":%d,\"vg\":%d,\"nf\":%d,\"vo\":%d,"
-             "\"ph\":%d,\"qs\":%.0f}",
-             tc, ts, ctrl_heater_get_percent(), s->body_rate_ml_min,
-             ctrl_safety_ok() ? 1 : 0, estop_is_pressed() ? 1 : 0,
+    char json[768];
+    int json_len = snprintf(json, sizeof(json),
+             "{\"tc\":%.2f,\"ts\":%.2f,\"p\":%.1f,\"p_auto\":%.1f,"
+             "\"p_manual\":%d,\"m\":%.2f,\"sa\":%d,\"es\":%d,"
+             "\"lv\":%.0f,\"r\":%d,\"stg\":%d,\"paused\":%d,"
+             "\"mode\":\"%s\",\"pressure\":%.2f,\"vacuum\":%.0f,"
+             "\"heads\":%.0f,\"body\":%.0f,\"tails\":%.0f,"
+             "\"jacket\":%.1f,\"tank\":%.1f,\"elapsed\":%lu,"
+             "\"estop_healthy\":%d,\"level_required_fault\":%d,"
+             "\"actions_blocked\":%d,\"overflow_latched\":%d,"
+             "\"scale_g\":%.1f,\"scale_ml\":%.0f,\"scale_flow\":%.2f,"
+             "\"fl\":%d,\"eq\":%d,\"vg\":%d,\"nf\":%d,"
+             "\"vo\":%d,\"ph\":%d,\"qs\":%.0f,"
+             "\"boost_active\":%d,\"cool_guard\":%d,"
+             "\"finish_active\":%d,\"finish_left_s\":%d,"
+             "\"boost_power\":%.0f,\"boost_stop_cube\":%.1f,"
+             "\"boost_stop_col\":%.1f,\"mb_abv\":%.2f,"
+             "\"abv_est_valid\":%d}",
+             tc, ts, power, power_auto, ctrl_heater_manual_active() ? 1 : 0,
+             rate, ctrl_safety_ok() ? 1 : 0, estop_is_pressed() ? 1 : 0,
              lv, s->is_running ? 1 : 0, (int)s->stage,
+             s->is_paused ? 1 : 0, (mode && mode->id) ? mode->id : "none",
+             pressure, vacuum, heads, body, tails, jacket, tank,
+             (unsigned long)s->elapsed_sec,
+             estop_is_healthy() ? 1 : 0, level_is_required_fault() ? 1 : 0,
+             s->actions_blocked ? 1 : 0, s->overflow_latched ? 1 : 0,
+             scale_g, scale_ml, scale_flow,
              s->flood_active ? 1 : 0, s->eq_lock_active ? 1 : 0,
              s->volume_guard_active ? 1 : 0, s->volume_no_flow ? 1 : 0,
              s->volume_overflow ? 1 : 0, s->predictive_heat_active ? 1 : 0,
-             (double)s->quality_score);
+             quality, s->boost_active ? 1 : 0, s->cool_guard_active ? 1 : 0,
+             s->finish_active ? 1 : 0, (int)s->finish_left_s,
+             (double)boost_power, (double)boost_stop_cube, (double)boost_stop_col,
+             finite_or(s->mass_balance_abv_pct, 0.0f),
+             s->abv_estimate_valid ? 1 : 0);
 
-    ws_telemetry_push(json);
+    if (json_len > 0 && (size_t)json_len < sizeof(json)) {
+        ws_telemetry_push(json);
+    } else {
+        ESP_LOGW(TAG, "telemetry frame truncated; dropping invalid JSON frame");
+    }
 }
 
 /* Задача телеметрии: ядро 1 (realtime), приоритет PRIO_TELEMETRY = 8.

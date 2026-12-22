@@ -103,6 +103,11 @@ const state = {
 
 let ws = null;
 let wsRetry = null;
+let wsLastMessageAt = 0;
+let wsOpenedAt = 0;
+let statePollBusy = false;
+let lastFullStateAt = 0;
+const FULL_STATE_RECONCILE_MS = 30000;
 let chart = null;
 let chartData = [];
 let chartAnomalies = [];
@@ -407,28 +412,38 @@ async function connectWS() {
   if (ux.getSettings().sim) return;
   if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
 
+  let socket;
   try {
-    ws = new WebSocket(wsUrl());
+    socket = new WebSocket(wsUrl());
+    ws = socket;
   } catch (_) {
     scheduleWS();
     return;
   }
 
-  ws.onopen = () => {
+  socket.onopen = () => {
+    if (ws !== socket) return;
+    wsOpenedAt = Date.now();
     if (wsRetry) { clearTimeout(wsRetry); wsRetry = null; }
-    setStatus(true);
+    // Request a snapshot immediately; the server also streams once per second.
+    try { socket.send('get'); } catch (_) {}
   };
 
-  ws.onmessage = (event) => {
+  socket.onmessage = (event) => {
+    if (ws !== socket) return;
     let frame;
     try { frame = JSON.parse(event.data); } catch (_) { return; }
+    if (!frame || typeof frame !== 'object' || Array.isArray(frame)) return;
+    wsLastMessageAt = Date.now();
     applyTelemetry(frame);
   };
 
-  ws.onerror = () => { try { ws.close(); } catch (_) {} };
-  ws.onclose = () => {
+  socket.onerror = () => { try { socket.close(); } catch (_) {} };
+  socket.onclose = () => {
+    if (ws !== socket) return;
+    ws = null;
     if (ux.getSettings().sim) return;
-    setStatus(false);
+    if (!state.httpOnline) setStatus(false);
     scheduleWS();
   };
 }
@@ -436,6 +451,27 @@ async function connectWS() {
 function scheduleWS() {
   if (wsRetry) return;
   wsRetry = setTimeout(() => { wsRetry = null; connectWS(); }, 3000);
+}
+
+function monitorWS() {
+  if (document.hidden || ux.getSettings().sim) return;
+  if (!ws) {
+    if (!wsRetry) connectWS();
+    return;
+  }
+  if (ws.readyState === WebSocket.OPEN) {
+    const activityAt = Math.max(wsOpenedAt, wsLastMessageAt);
+    if (activityAt > 0 && Date.now() - activityAt > 7000) {
+      try { ws.close(); } catch (_) {}
+    }
+  } else if (ws.readyState === WebSocket.CLOSED && !wsRetry) {
+    connectWS();
+  }
+}
+
+function hasFreshTelemetry() {
+  return !!(ws && ws.readyState === WebSocket.OPEN &&
+    wsLastMessageAt > 0 && Date.now() - wsLastMessageAt < 5000);
 }
 
 // Смена состояния процесса меняет, какие параметры можно править:
@@ -451,23 +487,73 @@ function applyTelemetry(frame) {
   if (typeof frame.tc === 'number') state.tc = frame.tc;
   if (typeof frame.ts === 'number') state.ts = frame.ts;
   if (typeof frame.p === 'number') state.power = frame.p;
+  if (typeof frame.p_auto === 'number') state.powerAuto = frame.p_auto;
+  if (typeof frame.p_manual === 'number') state.powerManual = !!frame.p_manual;
   if (typeof frame.m === 'number') state.rate = frame.m;
   if (typeof frame.lv === 'number') state.level = frame.lv;
   if (typeof frame.stg === 'number') state.stage = frame.stg;
   if (typeof frame.r === 'number') setRunning(frame.r);
+  if (typeof frame.paused === 'number') state.paused = frame.paused;
+  if (typeof frame.mode === 'string') state.mode = frame.mode;
   if (typeof frame.sa === 'number') state.safety = frame.sa;
   if (typeof frame.es === 'number') state.estop = frame.es;
+  if (typeof frame.estop_healthy === 'number') state.estopHealthy = !!frame.estop_healthy;
+  if (typeof frame.level_required_fault === 'number') state.levelRequiredFault = !!frame.level_required_fault;
+  if (typeof frame.actions_blocked === 'number') state.actionsBlocked = !!frame.actions_blocked;
+  if (typeof frame.pressure === 'number') state.pressure = frame.pressure;
+  if (typeof frame.vacuum === 'number') state.vacuum = frame.vacuum;
+  if (typeof frame.heads === 'number') state.heads = frame.heads;
+  if (typeof frame.body === 'number') state.body = frame.body;
+  if (typeof frame.tails === 'number') state.tails = frame.tails;
+  if (typeof frame.jacket === 'number') state.jacket = frame.jacket;
+  if (typeof frame.tank === 'number') state.tank = frame.tank;
+  if (typeof frame.elapsed === 'number') state.elapsed = frame.elapsed;
+  if (typeof frame.scale_g === 'number') state.scaleG = frame.scale_g;
+  if (typeof frame.scale_ml === 'number') state.scaleMl = frame.scale_ml;
+  if (typeof frame.scale_flow === 'number') state.flow = frame.scale_flow;
+  if (typeof frame.overflow_latched === 'number') state.overflow = !!frame.overflow_latched;
+  if (typeof frame.fl === 'number') state.flood = !!frame.fl;
+  if (typeof frame.eq === 'number') state.eqLock = !!frame.eq;
+  if (typeof frame.vg === 'number') state.volumeGuard = !!frame.vg;
+  if (typeof frame.nf === 'number') state.volumeNoFlow = !!frame.nf;
+  if (typeof frame.vo === 'number') state.volumeOverflow = !!frame.vo;
+  if (typeof frame.ph === 'number') state.predictiveHeat = !!frame.ph;
+  if (typeof frame.qs === 'number') state.quality = frame.qs;
+  if (typeof frame.boost_active === 'number') state.boostActive = !!frame.boost_active;
+  if (typeof frame.cool_guard === 'number') state.coolGuard = !!frame.cool_guard;
+  if (typeof frame.finish_active === 'number') state.finishActive = !!frame.finish_active;
+  if (typeof frame.finish_left_s === 'number') state.finishLeft = frame.finish_left_s;
+  if (typeof frame.boost_power === 'number') state.boostPower = frame.boost_power;
+  if (typeof frame.boost_stop_cube === 'number') state.boostStopCube = frame.boost_stop_cube;
+  if (typeof frame.boost_stop_col === 'number') state.boostStopCol = frame.boost_stop_col;
+  if (typeof frame.mb_abv === 'number') state.abv = frame.mb_abv;
+  if (typeof frame.abv_est_valid === 'number') state.abvValid = !!frame.abv_est_valid;
 
+  state.httpOnline = true;
+  setStatus(true);
   ux.track(uxSnapshot());
+  updateSession({
+    running: !!state.running,
+    visible: currentPage === 'dashboard',
+    stage: STAGE_NAMES[state.stage] || '—',
+    tSteam: Number(state.ts),
+    countdown: selectionState.countdown
+  });
+  updateMinimizeState(currentPage === 'dashboard' ? 'dashboard' : 'group',
+                      state.running);
+  updateModeTiles();
   renderLiveValues();
+  uxV3.onState();
   pushChartPoint();
 }
 
 async function pollState() {
-  if (document.hidden || ux.getSettings().sim) return;
+  if (document.hidden || ux.getSettings().sim || statePollBusy ||
+      (hasFreshTelemetry() && Date.now() - lastFullStateAt < FULL_STATE_RECONCILE_MS)) return;
+  statePollBusy = true;
   try {
     const response = await api('/api/state');
-    if (!response.ok) return;
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = await response.json();
     state.httpOnline = true;
     if (typeof data.cube !== 'undefined') state.tc = data.cube;
@@ -521,6 +607,8 @@ async function pollState() {
     if (typeof data.overflow_latched !== 'undefined') {
       state.overflow = !!data.overflow_latched;
     }
+    lastFullStateAt = Date.now();
+    setStatus(true);
     ux.track(uxSnapshot());
     updateSession({
       running: !!state.running,
@@ -536,8 +624,12 @@ async function pollState() {
     uxV3.onState();
     pushChartPoint();
   } catch (_) {
-    state.httpOnline = false;
-    setStatus(false);
+    if (!hasFreshTelemetry()) {
+      state.httpOnline = false;
+      setStatus(false);
+    }
+  } finally {
+    statePollBusy = false;
   }
 }
 
@@ -1548,8 +1640,9 @@ document.addEventListener('keydown', (event) => {
 });
 
 async function pollSelection() {
+  if (document.hidden || !['dashboard', 'fraction', 'selection'].includes(currentPage)) return;
   try {
-    const response = await fetch('/api/selection/state');
+    const response = await fetch('/api/selection/state', { cache: 'no-store' });
     if (!response.ok) return;
     const data = await response.json();
     selectionState.stage = Number(data.stage ?? 3);
@@ -4601,9 +4694,11 @@ async function init() {
   pollSelection();
   loadParamDefs();
   loadStorageStatus();
+  // WebSocket delivers 1 Hz live state. REST only reconciles state when the
+  // stream is unavailable; parameter definitions reload on process changes.
   setInterval(pollState, 4000);
+  setInterval(monitorWS, 2000);
   setInterval(pollSelection, 1000);
-  setInterval(loadParamDefs, 4000);
   setInterval(loadStorageStatus, 60000);
 
   window.addEventListener('session-restore', () => showPage('dashboard'));
