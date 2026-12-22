@@ -480,7 +480,7 @@ function renderSensors() {
     ? diagSensors.map((s) => {
         const idx = Number(s.idx);
         const t = Number(s.temp);
-        const temp = Number.isFinite(t) && t > -100 ? t.toFixed(1) + ' °C' : 'нет данных';
+        const temp = Number.isFinite(t) && t > -100 ? t.toFixed(2) + ' °C' : 'нет данных';
         return '<div class="ds-kv"><span>DS18B20 · датчик ' + (idx + 1) + ' · ' +
           esc(s.address || '—') + '</span><b>' + temp + '</b></div>';
       }).join('')
