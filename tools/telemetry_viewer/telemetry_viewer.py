@@ -63,6 +63,7 @@ class WheelZoomViewBox(pg.ViewBox):
         self.setMouseEnabled(x=True, y=True)
         self.setMenuEnabled(False)
         self.setAspectLocked(False)
+        self.secondary_view_box: pg.ViewBox | None = None
 
     def wheelEvent(self, event: Any, axis: Any = None) -> None:
         modifiers = event.modifiers()
@@ -91,6 +92,10 @@ class WheelZoomViewBox(pg.ViewBox):
         else:
             center = self.mapToView(event.pos())
         self.scaleBy(scale, center=center)
+        if (modifiers & Qt.KeyboardModifier.ShiftModifier
+                and self.secondary_view_box is not None):
+            peer_center = self.secondary_view_box.mapSceneToView(event.scenePos())
+            self.secondary_view_box.scaleBy((1.0, factor), center=peer_center)
         event.accept()
 
 
@@ -183,6 +188,7 @@ class TelemetryWindow(QMainWindow):
         self._file_range_pending = False
         self.plot_widgets: list[pg.PlotWidget] = []
         self.plot_curves: dict[str, Any] = {}
+        self.secondary_view_boxes: list[pg.ViewBox] = []
         self.last_frame: dict[str, Any] = {}
         self.last_update_epoch = 0.0
 
@@ -507,12 +513,87 @@ class TelemetryWindow(QMainWindow):
     def _clear_chart_layout(self) -> None:
         self.plot_widgets.clear()
         self.plot_curves.clear()
+        self.secondary_view_boxes.clear()
         while self.chart_layout.count():
             item = self.chart_layout.takeAt(0)
             widget = item.widget()
             if widget:
                 widget.deleteLater()
         self.chart_layout.addStretch(1)
+
+    def _new_plot(
+        self, first_plot: pg.PlotWidget | None, left_unit: str
+    ) -> tuple[pg.PlotWidget, WheelZoomViewBox, pg.PlotWidget]:
+        view_box = WheelZoomViewBox()
+        plot = pg.PlotWidget(
+            viewBox=view_box,
+            axisItems={"bottom": pg.DateAxisItem(orientation="bottom")},
+        )
+        plot.setMinimumHeight(220)
+        plot.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        plot.showGrid(x=True, y=True, alpha=0.25)
+        plot.setLabel("left", units=left_unit)
+        plot.setLabel("bottom", "Время")
+        plot.addLegend(offset=(8, 6))
+        plot.setMenuEnabled(False)
+        plot.getPlotItem().setClipToView(True)
+        plot.getPlotItem().setDownsampling(auto=True, mode="peak")
+        if first_plot:
+            plot.getPlotItem().setXLink(first_plot.getPlotItem())
+        else:
+            first_plot = plot
+        self.plot_widgets.append(plot)
+        self.chart_layout.insertWidget(self.chart_layout.count() - 1, plot)
+        return plot, view_box, first_plot
+
+    def _add_dual_axis_plot(
+        self,
+        temperature_keys: list[str],
+        power_keys: list[str],
+        curve_index: int,
+        first_plot: pg.PlotWidget | None,
+    ) -> tuple[pg.PlotWidget, int]:
+        plot, main_view, first_plot = self._new_plot(first_plot, "°C")
+        plot.setTitle("Температуры и мощность")
+        plot.getPlotItem().showAxis("right")
+        right_axis = plot.getPlotItem().getAxis("right")
+        right_axis.setLabel("Мощность", units="%")
+
+        power_view = pg.ViewBox()
+        power_view.setMouseEnabled(x=False, y=False)
+        power_view.setMenuEnabled(False)
+        power_view.setZValue(-10000)
+        plot.getPlotItem().scene().addItem(power_view)
+        right_axis.linkToView(power_view)
+        power_view.setXLink(main_view)
+        main_view.secondary_view_box = power_view
+        self.secondary_view_boxes.append(power_view)
+
+        def sync_power_view() -> None:
+            power_view.setGeometry(main_view.sceneBoundingRect())
+            power_view.linkedViewChanged(main_view, power_view.XAxis)
+
+        main_view.sigResized.connect(sync_power_view)
+        sync_power_view()
+        power_view.enableAutoRange(axis=pg.ViewBox.YAxis, enable=True)
+
+        hues = max(12, len(self.selected_keys))
+        legend = plot.getPlotItem().legend
+        for key in temperature_keys:
+            label, _unit = SIGNAL_INFO[key]
+            pen = pg.mkPen(pg.intColor(curve_index, hues=hues), width=1.6)
+            self.plot_curves[key] = plot.plot([], [], pen=pen, name=label)
+            curve_index += 1
+        for key in power_keys:
+            label, _unit = SIGNAL_INFO[key]
+            pen = pg.mkPen(pg.intColor(curve_index, hues=hues), width=1.6)
+            curve = pg.PlotCurveItem(pen=pen)
+            power_view.addItem(curve)
+            self.plot_curves[key] = curve
+            if legend:
+                legend.addItem(curve, label)
+            curve_index += 1
+        return plot, curve_index
 
     def _rebuild_plots(self) -> None:
         self._clear_chart_layout()
@@ -522,38 +603,35 @@ class TelemetryWindow(QMainWindow):
             if info:
                 groups[info[1]].append(key)
 
-        ordered_units = [unit for unit in UNIT_ORDER if unit in groups]
-        ordered_units.extend(unit for unit in groups if unit not in ordered_units)
         curve_index = 0
         first_plot: pg.PlotWidget | None = None
-
-        for unit in ordered_units:
-            view_box = WheelZoomViewBox()
-            plot = pg.PlotWidget(
-                viewBox=view_box,
-                axisItems={"bottom": pg.DateAxisItem(orientation="bottom")},
+        power_keys = [
+            key for key in groups.get("%", [])
+            if key in ("p", "p_auto", "boost_power")
+        ]
+        temperature_keys = groups.get("°C", [])
+        if temperature_keys and power_keys:
+            plot, curve_index = self._add_dual_axis_plot(
+                temperature_keys, power_keys, curve_index, first_plot
             )
-            plot.setMinimumHeight(210)
-            plot.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-            plot.showGrid(x=True, y=True, alpha=0.25)
-            plot.setLabel("left", units=unit)
-            plot.setLabel("bottom", "Время")
-            plot.addLegend(offset=(8, 6))
-            plot.setMenuEnabled(False)
-            plot.getPlotItem().setClipToView(True)
-            plot.getPlotItem().setDownsampling(auto=True, mode="peak")
-            if first_plot:
-                plot.getPlotItem().setXLink(first_plot.getPlotItem())
-            else:
-                first_plot = plot
-            self.plot_widgets.append(plot)
+            first_plot = plot
+            groups.pop("°C", None)
+            groups["%"] = [
+                key for key in groups.get("%", []) if key not in power_keys
+            ]
+            if not groups["%"]:
+                groups.pop("%", None)
 
+        ordered_units = [unit for unit in UNIT_ORDER if unit in groups]
+        ordered_units.extend(unit for unit in groups if unit not in ordered_units)
+        hues = max(12, len(self.selected_keys))
+        for unit in ordered_units:
+            plot, _view_box, first_plot = self._new_plot(first_plot, unit)
             for key in groups[unit]:
                 label, _unit = SIGNAL_INFO[key]
-                pen = pg.mkPen(pg.intColor(curve_index, hues=max(12, len(self.selected_keys))), width=1.6)
+                pen = pg.mkPen(pg.intColor(curve_index, hues=hues), width=1.6)
                 self.plot_curves[key] = plot.plot([], [], pen=pen, name=label)
                 curve_index += 1
-            self.chart_layout.insertWidget(self.chart_layout.count() - 1, plot)
 
         self._refresh_plots()
 
@@ -609,6 +687,8 @@ class TelemetryWindow(QMainWindow):
     def _reset_zoom(self) -> None:
         for plot in self.plot_widgets:
             plot.getViewBox().autoRange()
+        for view_box in self.secondary_view_boxes:
+            view_box.autoRange()
         if self.source == "live":
             self.follow_check.setChecked(True)
             self._refresh_plots()
