@@ -94,6 +94,7 @@ object MenuActions {
         "cb_alc_temp" to CalcKind.TEMP,
         "cb_calc_prs" to CalcKind.PRESSURE,
         "cb_calc_gab" to CalcKind.GABRIEL,
+        "app_calc_units" to CalcKind.UNITS,
     )
 
     private val maintByCallback = mapOf(
