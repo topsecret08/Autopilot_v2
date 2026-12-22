@@ -40,6 +40,8 @@ void ntc_init(void);
 bool ntc_read(int channel, float *celsius);
 float ntc_read_c(int channel);          // NAN при ошибке
 bool ntc_channel_ok(int channel);       // последнее чтение валидно и свежее
+// Только чтение свежего кэша; никогда не запускает преобразование ADS1115.
+bool ntc_read_cached(int channel, float *celsius);
 int64_t ntc_last_update_us(int channel);
 int ntc_online_channels(void);          // каналы с валидным чтением
 int ntc_devices_present(void);          // 0..2 микросхемы на шине
