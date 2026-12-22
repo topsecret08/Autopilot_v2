@@ -159,10 +159,13 @@ static bool append_cached_temp_array(char *json, size_t json_size,
     const int onewire_count = ntc_source ? 0 : hal_1wire_count();
     for (int i = 0; i < slots; i++) {
         float value = NAN;
-        bool valid = ntc_source
-            ? ntc_read_cached(i, &value)
-            : (i < onewire_count &&
-               (value = hal_1wire_read_fast(i), isfinite(value)));
+        bool valid = false;
+        if (ntc_source) {
+            valid = ntc_read_cached(i, &value);
+        } else if (i < onewire_count) {
+            value = hal_1wire_read_fast(i);
+            valid = isfinite(value);
+        }
 
         written = valid && isfinite(value)
             ? snprintf(json + *offset, json_size - *offset,
