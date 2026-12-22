@@ -23,7 +23,11 @@ class LiveTelemetryContract(unittest.TestCase):
     def test_rest_state_is_only_a_fallback_and_not_repolled_for_params(self):
         source = (ROOT / "littlefs/js/app.js").read_text(encoding="utf-8")
         self.assertIn("function hasFreshTelemetry()", source)
-        self.assertIn("hasFreshTelemetry() || statePollBusy", source)
+        self.assertIn("statePollBusy ||", source)
+        self.assertIn(
+            "hasFreshTelemetry() && Date.now() - lastFullStateAt < FULL_STATE_RECONCILE_MS",
+            source,
+        )
         self.assertNotIn("setInterval(loadParamDefs", source)
         self.assertIn("setInterval(pollState, 4000)", source)
 
