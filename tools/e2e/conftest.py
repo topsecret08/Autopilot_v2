@@ -199,6 +199,32 @@ def make_page(browser, base_url, api_requests):
 
         context = browser.new_context(service_workers="block")
         page = context.new_page()
+        page.add_init_script("""
+            (() => {
+              class MockWebSocket {
+                static CONNECTING = 0;
+                static OPEN = 1;
+                static CLOSING = 2;
+                static CLOSED = 3;
+                constructor(url) {
+                  this.url = url;
+                  this.readyState = MockWebSocket.CONNECTING;
+                  window.__autopilotMockWs = this;
+                  Promise.resolve().then(() => {
+                    if (this.readyState !== MockWebSocket.CONNECTING) return;
+                    this.readyState = MockWebSocket.OPEN;
+                    if (typeof this.onopen === "function") this.onopen({ type: "open" });
+                  });
+                }
+                send() {}
+                close() {
+                  this.readyState = MockWebSocket.CLOSED;
+                  if (typeof this.onclose === "function") this.onclose({ type: "close" });
+                }
+              }
+              window.WebSocket = MockWebSocket;
+            })();
+        """)
 
         def handle(route, request):
             path = request.url.split("://", 1)[1].split("/", 1)[1]

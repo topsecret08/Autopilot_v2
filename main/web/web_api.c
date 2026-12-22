@@ -143,6 +143,8 @@ static int recv_body(httpd_req_t *r, char *buf, size_t max) {
 
 static esp_err_t send_json(httpd_req_t *r, const char *json) {
     httpd_resp_set_type(r, "application/json");
+    httpd_resp_set_hdr(r, "Cache-Control", "no-store, no-cache, must-revalidate");
+    httpd_resp_set_hdr(r, "Pragma", "no-cache");
     return httpd_resp_sendstr(r, json);
 }
 
@@ -344,7 +346,17 @@ static esp_err_t h_start(httpd_req_t *r) {
     int n = recv_body(r, body, sizeof(body));
     if (n < 0) return send_err(r, "400 Bad Request", "{\"error\":\"body too large\"}");
 
-    process_type_t type = state_get()->type;
+    // Do not allow a second start to reset an active mode or clear its
+    // overflow latch. Re-read state atomically instead of dereferencing the
+    // live state pointer from the HTTP task.
+    process_state_t current;
+    state_snapshot(&current);
+    if (current.is_running) {
+        return send_err(r, "409 Conflict",
+                        "{\"error\":\"already_running\"}");
+    }
+
+    process_type_t type = current.type;
     char mode_id[32] = "";
 
     if (n > 0) {
@@ -478,8 +490,7 @@ static esp_err_t h_pause(httpd_req_t *r) {
     state_lock();
     if (!state_get()->is_running) {
         state_unlock();
-        httpd_resp_send_err(r, HTTPD_400_BAD_REQUEST, "{\"error\":\"not running\"}");
-        return ESP_FAIL;
+        return send_err(r, "409 Conflict", "{\"error\":\"not_running\"}");
     }
     state_get()->is_paused = true;
     state_unlock();
@@ -494,8 +505,7 @@ static esp_err_t h_resume(httpd_req_t *r) {
     process_state_t *s = state_get();
     if (!s->is_running) {
         state_unlock();
-        httpd_resp_send_err(r, HTTPD_400_BAD_REQUEST, "{\"error\":\"not running\"}");
-        return ESP_FAIL;
+        return send_err(r, "409 Conflict", "{\"error\":\"not_running\"}");
     }
     bool was_paused = s->is_paused;
     s->is_paused = false;
