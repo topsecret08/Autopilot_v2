@@ -1599,8 +1599,17 @@ class App(tk.Tk):
         self.idf_status_var.set(t("Загрузка установщика ESP-IDF 5.3.2..."))
 
         def work():
-            installer = idf_installer.download_installer(log=self._blog_async)
-            return idf_installer.run_installer(installer, log=self._blog_async)
+            try:
+                installer = idf_installer.download_installer(log=self._blog_async)
+                return idf_installer.run_installer(installer, log=self._blog_async)
+            except Exception as exc:
+                self.after(
+                    0,
+                    lambda error=exc: self.idf_status_var.set(
+                        t("Ошибка установки ESP-IDF: {error}", error=error)
+                    ),
+                )
+                raise
 
         def done(_result):
             try:
