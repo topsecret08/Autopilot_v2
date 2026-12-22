@@ -154,6 +154,8 @@ _EN: dict[str, str] = {
     "Установить ESP-IDF 5.3.2": "Install ESP-IDF 5.3.2",
     "Официальный установщик Espressif. Установка версии 5.3.2 требует интернета.":
         "Official Espressif installer. Installing version 5.3.2 requires internet access.",
+    "Сначала дождитесь завершения текущей операции.":
+        "Wait for the current operation to finish first.",
     "Установка ESP-IDF через это приложение доступна только в Windows.":
         "ESP-IDF installation from this app is available on Windows only.",
     "IDF 5.3.2 уже установлен: {profile}": "IDF 5.3.2 is already installed: {profile}",
