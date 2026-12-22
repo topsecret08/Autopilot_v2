@@ -32,7 +32,7 @@ jobs:
 
       - name: Build standalone executable
         shell: pwsh
-        run: .\\tools\\telemetry_viewer\\build_exe.ps1
+        run: ./tools/telemetry_viewer/build_exe.ps1
 
       - name: Name artifact and calculate SHA256
         shell: pwsh
