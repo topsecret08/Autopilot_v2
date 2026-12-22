@@ -83,19 +83,21 @@ class WheelZoomViewBox(pg.ViewBox):
             event.ignore()
             return
         factor = 0.88 if delta > 0 else 1.0 / 0.88
-        if modifiers & Qt.KeyboardModifier.ControlModifier:
-            scale = (factor, 1.0)
-        else:
-            scale = (1.0, factor)
-        if hasattr(event, "scenePos"):
-            center = self.mapSceneToView(event.scenePos())
-        else:
-            center = self.mapToView(event.pos())
-        self.scaleBy(scale, center=center)
-        if (modifiers & Qt.KeyboardModifier.ShiftModifier
-                and self.secondary_view_box is not None):
-            peer_center = self.secondary_view_box.mapSceneToView(event.scenePos())
+        has_control = bool(modifiers & Qt.KeyboardModifier.ControlModifier)
+        has_shift = bool(modifiers & Qt.KeyboardModifier.ShiftModifier)
+        if has_control and has_shift and self.secondary_view_box is not None:
+            if hasattr(event, "scenePos"):
+                peer_center = self.secondary_view_box.mapSceneToView(event.scenePos())
+            else:
+                peer_center = self.secondary_view_box.mapToView(event.pos())
             self.secondary_view_box.scaleBy((1.0, factor), center=peer_center)
+        else:
+            scale = (factor, 1.0) if has_control else (1.0, factor)
+            if hasattr(event, "scenePos"):
+                center = self.mapSceneToView(event.scenePos())
+            else:
+                center = self.mapToView(event.pos())
+            self.scaleBy(scale, center=center)
         event.accept()
 
 
@@ -292,7 +294,8 @@ class TelemetryWindow(QMainWindow):
 
         help_line = QLabel(
             "ЛКМ — выделить область X/Y · ПКМ — перемещение · "
-            "колёсико — X+Y · Ctrl+колёсико — X · Shift+колёсико — Y"
+            "колёсико — X+Y · Ctrl+колёсико — X · Shift+колёсико — Y · "
+            "Ctrl+Shift+колёсико — Y правой оси мощности"
         )
         help_line.setWordWrap(True)
         root.addWidget(help_line)
