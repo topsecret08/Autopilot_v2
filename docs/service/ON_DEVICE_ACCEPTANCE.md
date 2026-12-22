@@ -135,7 +135,34 @@ python3 tools/hardware_acceptance.py --url http://autopilot.local --require-hmi 
 - проверьте, что E-STOP и аппаратное защитное реле подключены по схеме;
 - не перемыкайте защитные контакты и не обходите программные блокировки.
 
-Проверяйте каждый канал отдельно, строго по карте установленного оборудования:
+Проверяйте каждый канал отдельно, строго по карте установленного оборудования.
+Маршрут сервисной диагностики в прошивке:
+
+~~~bash
+curl -s -X POST http://autopilot.local/api/diag/service \
+  -H 'Content-Type: application/json' -d '{"enabled":true}'
+
+# Только после физического отключения силовых нагрузок:
+curl -s -X POST http://autopilot.local/api/diag/actuators \
+  -H 'Content-Type: application/json' -d '{"actuator":"valve","action":"open"}'
+curl -s -X POST http://autopilot.local/api/diag/actuators \
+  -H 'Content-Type: application/json' -d '{"actuator":"valve","action":"close"}'
+
+# Для реле — только каналы, объявленные в аппаратном профиле:
+curl -s -X POST http://autopilot.local/api/diag/actuators \
+  -H 'Content-Type: application/json' -d '{"actuator":"relay","ch":0,"state":1}'
+curl -s -X POST http://autopilot.local/api/diag/actuators \
+  -H 'Content-Type: application/json' -d '{"actuator":"relay","ch":0,"state":0}'
+
+# Завершить диагностику:
+curl -s -X POST http://autopilot.local/api/diag/service \
+  -H 'Content-Type: application/json' -d '{"enabled":false}'
+~~~
+
+Значения channel 0..3 не означают, что все каналы установлены: контроллер
+отклонит канал, если соответствующее устройство не включено в аппаратном
+профиле. Не используйте команду heater/on в этом протоколе. Сервисный
+режим — не обход E-STOP и не разрешение подключать силовую нагрузку.
 
 1. В сервисном режиме проверьте команду и фактическое состояние низковольтного выхода.
 2. Для реле проверьте оба состояния и соответствие физического канала его назначению.
