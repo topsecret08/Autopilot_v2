@@ -14,8 +14,8 @@ import webbrowser
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from . import (appupdate, embed, i18n, release, settings_file, source_build,
-               storage, store, usb)
+from . import (appupdate, embed, i18n, idf_installer, release, settings_file,
+               source_build, storage, store, usb)
 from .i18n import t
 from .version import APP_VERSION
 from .param_step import adjust_text
@@ -885,7 +885,14 @@ class App(tk.Tk):
                  font=_font(9), wraplength=620, justify="left").pack(side="left",
                                                                      fill="x", expand=True)
         self._btn(idf_row, "Проверить IDF", self.check_idf).pack(side="left", padx=(6, 0))
+        self._btn(idf_row, "Установить ESP-IDF 5.3.2", self.install_idf,
+                  icon="download").pack(side="left", padx=(6, 0))
         self._btn(idf_row, "Выбрать папку", self.pick_source_dir).pack(side="left", padx=(6, 0))
+        tk.Label(
+            body,
+            text=t("Официальный установщик Espressif. Установка версии 5.3.2 требует интернета."),
+            bg=CARD, fg=MUTED, font=_font(9), wraplength=760, justify="left",
+        ).pack(anchor="w", pady=(5, 0))
 
         port_row = tk.Frame(body, bg=CARD)
         port_row.pack(fill="x", pady=(8, 0))
@@ -1550,6 +1557,81 @@ class App(tk.Tk):
         self.idf_status_var.set(t("IDF 5.3.2: {profile}", profile=env.profile))
         self.blog(t("IDF найден: ярлык {shortcut}, профиль {profile}",
                     shortcut=env.shortcut, profile=env.profile))
+
+    def install_idf(self) -> None:
+        """Download the official, signed Espressif installer and run its wizard."""
+        if os.name != "nt":
+            messagebox.showerror(
+                "Autopilot",
+                t("Установка ESP-IDF через это приложение доступна только в Windows."),
+                parent=self,
+            )
+            return
+
+        try:
+            current = self._source_idf()
+        except DeviceError:
+            current = None
+        if current is not None:
+            self.idf_status_var.set(t("IDF 5.3.2 уже установлен: {profile}",
+                                      profile=current.profile))
+            messagebox.showinfo(
+                "Autopilot",
+                t("ESP-IDF 5.3.2 уже найден. Переустановка не требуется."),
+                parent=self,
+            )
+            return
+
+        confirmed = messagebox.askyesno(
+            "Autopilot",
+            t(
+                "Будет скачан официальный онлайн-установщик Espressif. "
+                "Он установит ESP-IDF 5.3.2 и инструменты сборки. "
+                "Потребуется интернет и несколько гигабайт свободного места. "
+                "В мастере оставьте включённым создание ярлыка "
+                "IDF_v5.3.2_Powershell. Продолжить?"
+            ),
+            parent=self,
+        )
+        if not confirmed:
+            return
+
+        self.idf_status_var.set(t("Загрузка установщика ESP-IDF 5.3.2..."))
+
+        def work():
+            installer = idf_installer.download_installer(log=self._blog_async)
+            return idf_installer.run_installer(installer, log=self._blog_async)
+
+        def done(_result):
+            try:
+                env = self._source_idf()
+            except DeviceError as exc:
+                self.idf_status_var.set(t("ESP-IDF 5.3.2 пока не найден"))
+                self.blog(t("Мастер завершился, но окружение не найдено: {error}",
+                            error=exc))
+                messagebox.showwarning(
+                    "Autopilot",
+                    t(
+                        "Мастер установки завершился, но конфигуратор не нашёл "
+                        "ярлык IDF_v5.3.2_Powershell и профиль PowerShell. "
+                        "Проверьте, что в мастере выбран ESP-IDF v5.3.2 и создание "
+                        "ярлыка PowerShell, затем нажмите «Проверить IDF»."
+                    ),
+                    parent=self,
+                )
+                return
+
+            self.idf_shortcut_var.set(str(env.shortcut))
+            self._save_source_settings()
+            self.idf_status_var.set(t("IDF 5.3.2: {profile}", profile=env.profile))
+            self.blog(t("ESP-IDF 5.3.2 установлен: {profile}", profile=env.profile))
+            messagebox.showinfo(
+                "Autopilot",
+                t("ESP-IDF 5.3.2 установлен и готов к сборке прошивки."),
+                parent=self,
+            )
+
+        self._async(work, done)
 
     def pick_source_dir(self) -> None:
         path = filedialog.askdirectory(title=t("Папка для исходников autopilot_v2"))
