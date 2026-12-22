@@ -287,7 +287,7 @@ function selectOptions(count, value, sensors = []) {
     const s = byIdx.get(i);
     const addr = s && s.address ? ` · ${s.address}` : '';
     const t = Number(s && s.temp);
-    const temp = Number.isFinite(t) && t > -100 ? ` · ${t.toFixed(1)} °C` : '';
+    const temp = Number.isFinite(t) && t > -100 ? ` · ${t.toFixed(2)} °C` : '';
     html += `<option value="${i}"${i === value ? ' selected' : ''}>Датчик ${i + 1}${addr}${temp}</option>`;
   }
   return html;
