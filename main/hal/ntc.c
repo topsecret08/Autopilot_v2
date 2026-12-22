@@ -128,11 +128,14 @@ bool ntc_read_cached(int channel, float *celsius) {
     if (!celsius || channel < 0 || channel >= NTC_CHANNELS) return false;
 
     ntc_ch_t *ch = &s_ch[channel];
-    ntc_lock(ch);
+    SemaphoreHandle_t mutex = ntc_mutex(ch);
+    /* Telemetry is best-effort: never wait behind an ADS1115 conversion. */
+    if (!mutex || xSemaphoreTake(mutex, 0) != pdTRUE) return false;
+
     bool ok = ch->valid &&
               esp_timer_get_time() - ch->ts_us < 3000000LL;
     if (ok) *celsius = ch->celsius;
-    ntc_unlock(ch);
+    xSemaphoreGive(mutex);
     return ok;
 }
 bool ntc_channel_ok(int channel) {
