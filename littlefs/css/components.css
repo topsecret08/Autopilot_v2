@@ -1502,3 +1502,125 @@ select:focus-visible, textarea:focus-visible {
   color: var(--text-secondary);
 }
 .ds-mode-select { margin-bottom: var(--space-8); }
+
+
+/* Режимные панели: акцент на главных параметрах выбранного процесса. */
+.mode-overview {
+  padding: clamp(14px, 3vw, 22px);
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-card);
+  background: var(--bg-card-solid);
+  overflow: hidden;
+}
+.mode-overview-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  min-width: 0;
+}
+.mode-overview-icon {
+  width: 52px;
+  height: 52px;
+  flex: 0 0 52px;
+  display: grid;
+  place-items: center;
+  border-radius: 15px;
+  color: var(--accent);
+  background: var(--bg-primary);
+}
+.mode-overview-icon svg { width: 44px; height: 44px; }
+.mode-overview-copy { flex: 1 1 auto; min-width: 0; }
+.mode-overview-kicker {
+  color: var(--text-secondary);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .1em;
+}
+.mode-overview-copy h2 {
+  margin: 2px 0 3px;
+  font-size: clamp(19px, 4vw, 25px);
+  line-height: 1.15;
+  letter-spacing: -.025em;
+}
+.mode-overview-copy p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.mode-overview-head > .badge { flex: 0 0 auto; }
+.mode-sequence {
+  margin: var(--space-16) 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-btn);
+  background: var(--bg-primary);
+}
+.mode-sequence span {
+  display: block;
+  color: var(--text-secondary);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.mode-sequence p {
+  margin: 3px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.mode-overview-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-8);
+}
+.mode-metric {
+  min-width: 0;
+  min-height: 88px;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-btn);
+  background: var(--bg-primary);
+}
+.mode-metric-primary {
+  grid-column: span 2;
+  min-height: 112px;
+  border-color: var(--accent);
+}
+.mode-metric .kpi-label { font-size: 11px; }
+.mode-metric-value {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  margin-top: 5px;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.mode-metric-value strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: clamp(23px, 6vw, 34px);
+  line-height: 1.1;
+}
+.mode-metric-primary .mode-metric-value strong {
+  font-size: clamp(34px, 9vw, 52px);
+}
+.mode-metric-value span {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.mode-overview [data-mode-stage].badge-active {
+  background: var(--green);
+  color: #04120a;
+}
+@media (min-width: 620px) {
+  .mode-overview-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .mode-metric-primary { grid-column: span 1; }
+  .mode-metric-primary .mode-metric-value strong { font-size: 34px; }
+}
+@media (max-width: 360px) {
+  .mode-overview-head { gap: 8px; align-items: flex-start; }
+  .mode-overview-icon { width: 42px; height: 42px; flex-basis: 42px; }
+  .mode-overview-icon svg { width: 36px; height: 36px; }
+  .mode-overview-head > .badge { font-size: 10px; padding: 4px 7px; }
+}

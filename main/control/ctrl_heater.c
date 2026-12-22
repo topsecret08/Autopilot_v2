@@ -209,8 +209,21 @@ static esp_err_t heater_apply(float pct) {
         return err;
     }
 
-    hal_dac_set_percent(apply_pct);
-    hal_lsa_pwm_set_duty_pct(apply_pct);
+    // DAC и PWM — альтернативные физические выходы в разных сборках.
+    // Достаточно подтверждения хотя бы одного драйвера; если отказали оба,
+    // нельзя оставлять запрошенную мощность в телеметрии.
+    esp_err_t dac_err = hal_dac_set_percent(apply_pct);
+    esp_err_t pwm_err = hal_lsa_pwm_set_duty_pct(apply_pct);
+    if (apply_pct > 0.0f && dac_err != ESP_OK && pwm_err != ESP_OK) {
+        (void)hal_dac_set_percent(0.0f);
+        hal_lsa_pwm_force_off();
+        s_pct = 0.0f;
+        state_get()->power_percent = 0.0f;
+        shadow_tick_heater(0.0f);
+        events_log(EVENT_WARNING, "Heater output failure: DAC=%s PWM=%s",
+                   esp_err_to_name(dac_err), esp_err_to_name(pwm_err));
+        return ESP_ERR_INVALID_STATE;
+    }
     shadow_tick_heater(apply_pct);
     return ESP_OK;
 }
@@ -247,8 +260,9 @@ void ctrl_heater_set_percent(float pct) {
     lock();
     s_auto_pct = pct;
     // Режим продолжает вычисления, но не затирает ручную уставку.
-    (void)heater_apply(heater_effective_pct(s_manual, s_manual_pct, pct));
+    esp_err_t err = heater_apply(heater_effective_pct(s_manual, s_manual_pct, pct));
     unlock();
+    if (err != ESP_OK) ctrl_safety_trigger("HEATER_OUTPUT_IO");
 }
 
 esp_err_t ctrl_heater_manual_set(float pct) {
@@ -266,17 +280,19 @@ esp_err_t ctrl_heater_manual_set(float pct) {
     if (err != ESP_OK) {
         s_manual = false;
         s_manual_pct = 0.0f;
-        (void)heater_apply(s_auto_pct);
+        (void)heater_apply(0.0f);
     }
     unlock();
+    if (err != ESP_OK) ctrl_safety_trigger("HEATER_OUTPUT_IO");
     return err;
 }
 
 void ctrl_heater_set_auto(void) {
     lock();
     s_manual = false;
-    (void)heater_apply(s_auto_pct);
+    esp_err_t err = heater_apply(s_auto_pct);
     unlock();
+    if (err != ESP_OK) ctrl_safety_trigger("HEATER_OUTPUT_IO");
 }
 
 void ctrl_heater_force_off(void) {
@@ -300,10 +316,10 @@ void ctrl_heater_overflow_hold(bool hold) {
     s_overflow_hold = hold;
     // Ограничение должно вступить в силу сразу, не ожидая следующего
     // пересчёта режима: переприменяем текущую уставку.
-    if (hold) {
-        (void)heater_apply(s_manual ? s_manual_pct : s_auto_pct);
-    }
+    esp_err_t err = ESP_OK;
+    if (hold) err = heater_apply(s_manual ? s_manual_pct : s_auto_pct);
     unlock();
+    if (err != ESP_OK) ctrl_safety_trigger("HEATER_OUTPUT_IO");
 }
 
 bool ctrl_heater_overflow_hold_active(void) { return s_overflow_hold; }
@@ -317,9 +333,10 @@ void ctrl_heater_boost_hold(bool hold, float pct) {
     lock();
     s_boost = hold;
     s_boost_pct = hold ? clamp_power(pct) : 0.0f;
-    (void)heater_apply(hold ? s_boost_pct
-                            : (s_manual ? s_manual_pct : s_auto_pct));
+    esp_err_t err = heater_apply(hold ? s_boost_pct
+                                      : (s_manual ? s_manual_pct : s_auto_pct));
     unlock();
+    if (err != ESP_OK) ctrl_safety_trigger("HEATER_OUTPUT_IO");
 }
 
 bool ctrl_heater_boost_active(void) { return s_boost; }
@@ -328,6 +345,7 @@ bool ctrl_heater_service_set(float pct) {
     lock();
     esp_err_t err = heater_apply(clamp_power(pct));
     unlock();
+    if (err != ESP_OK) ctrl_safety_trigger("HEATER_OUTPUT_IO");
     return err == ESP_OK;
 }
 

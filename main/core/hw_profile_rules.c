@@ -7,23 +7,30 @@
 // карт без temp_src (src == NONE) источник выводится из индексов.
 static bool temp_valid(const hw_profile_t *p, hw_temp_role_t role,
                        uint8_t count) {
-    uint8_t src = p->temp_src[role];
-    if (src == HW_TEMP_SRC_NTC) {
-        int idx = p->temp_ntc[role];
-        int bidx = p->temp_ntc_backup[role];
-        return (idx >= 0 && idx < NTC_CHANNELS) ||
-               (bidx >= 0 && bidx < NTC_CHANNELS);
+    const uint8_t src = p->temp_src[role];
+    const int ow = p->temp[role];
+    const int ow_backup = p->temp_backup[role];
+    const int ntc = p->temp_ntc[role];
+    const int ntc_backup = p->temp_ntc_backup[role];
+
+    const bool onewire_configured =
+        (ow >= 0 && ow < (int)count) ||
+        (ow_backup >= 0 && ow_backup < (int)count);
+    const bool ntc_configured =
+        (ntc >= 0 && ntc < NTC_CHANNELS) ||
+        (ntc_backup >= 0 && ntc_backup < NTC_CHANNELS);
+
+    if (src == HW_TEMP_SRC_NONE) {
+        // Старые карты без temp_src остаются строго 1-Wire.
+        return onewire_configured;
     }
-    if (src == HW_TEMP_SRC_ONEWIRE) {
-        int idx = p->temp[role];
-        int bidx = p->temp_backup[role];
-        return (idx >= 0 && idx < (int)count) ||
-               (bidx >= 0 && bidx < (int)count);
-    }
-    // src == NONE: старая карта без поля источника — только 1-Wire.
-    int idx = p->temp[role];
-    int bidx = p->temp_backup[role];
-    return (idx >= 0 && idx < (int)count) || (bidx >= 0 && bidx < (int)count);
+    if (src != HW_TEMP_SRC_ONEWIRE && src != HW_TEMP_SRC_NTC)
+        return false;
+
+    // Резервный канал может быть другого типа: DS18B20 ↔ NTC.
+    // Достаточно любого настроенного кандидата, чтобы роль считалась
+    // сконфигурированной; фактическая доступность проверяется в runtime.
+    return onewire_configured || ntc_configured;
 }
 
 void hw_profile_check(const hw_profile_t *p, uint8_t onewire_count,

@@ -18,7 +18,7 @@ class ControllerFaults(unittest.TestCase):
         for name in ("esp_err.h", "esp_log.h", "esp_timer.h", "esp_task_wdt.h",
                      "freertos/FreeRTOS.h", "freertos/semphr.h", "freertos/task.h",
                      "driver/i2c_master.h", "core/events.h", "events.h",
-                     "core/estop.h", "control/ctrl_safety.h", "hal/hal_adc.h",
+                     "core/state.h", "core/estop.h", "control/ctrl_safety.h", "hal/hal_adc.h",
                      "esp_partition.h", "nvs.h"):
             path = self.d / name
             path.parent.mkdir(exist_ok=True)
@@ -37,7 +37,8 @@ class ControllerFaults(unittest.TestCase):
 #include <string.h>
 typedef int esp_err_t;
 enum { ESP_OK, ESP_FAIL, ESP_ERR_INVALID_ARG, ESP_ERR_INVALID_STATE, ESP_ERR_NO_MEM,
-       ESP_ERR_NOT_FOUND, ESP_ERR_INVALID_SIZE, ESP_ERR_INVALID_RESPONSE };
+       ESP_ERR_NOT_FOUND, ESP_ERR_INVALID_SIZE, ESP_ERR_INVALID_RESPONSE,
+       ESP_ERR_TIMEOUT };
 #define ESP_LOGI(...)
 #define ESP_LOGW(...)
 #define ESP_LOGE(...)
@@ -57,6 +58,100 @@ typedef void *SemaphoreHandle_t;
                         "-Werror=incompatible-pointer-types", "-I.", "-I", str(MAIN),
                         "test.c", *extra, "-o", str(exe)], cwd=self.d, check=True)
         subprocess.run([str(exe)], cwd=self.d, check=True, timeout=15)
+
+
+
+    def test_temperature_mode_readiness_accepts_cross_type_backup(self):
+        self.run_c(["core/hw_profile_rules.c", "core/hw_profile_rules.h",
+                    "core/hw_profile.h"], r"""
+typedef enum {
+    PROCESS_IDLE, PROCESS_DISTILL, PROCESS_RECTIFY, PROCESS_BEER,
+    PROCESS_NBK, PROCESS_PVK, PROCESS_VACUUM, PROCESS_DOUBLE,
+    PROCESS_GABRIEL, PROCESS_FERMENT
+} process_type_t;
+#include "hw_profile_rules.c"
+int main(void) {
+    hw_profile_t p = {0};
+    hw_mode_status_t out;
+    for (int i = 0; i < HW_TEMP_ROLE_COUNT; ++i) {
+        p.temp[i] = -1;
+        p.temp_backup[i] = -1;
+        p.temp_ntc[i] = -1;
+        p.temp_ntc_backup[i] = -1;
+    }
+
+    /* NTC выбран основным типом, но как резерв назначен DS18B20. */
+    p.temp_src[HW_TEMP_CUBE] = HW_TEMP_SRC_NTC;
+    p.temp[HW_TEMP_CUBE] = 0;
+    hw_profile_check(&p, 1, PROCESS_DISTILL, &out);
+    assert(out.ready);
+
+    /* И обратная схема: OneWire primary с резервным NTC. */
+    p.temp[HW_TEMP_CUBE] = -1;
+    p.temp_src[HW_TEMP_CUBE] = HW_TEMP_SRC_ONEWIRE;
+    p.temp_ntc_backup[HW_TEMP_CUBE] = 0;
+    hw_profile_check(&p, 1, PROCESS_DISTILL, &out);
+    assert(out.ready);
+
+    /* Ни одного кандидата — запуск режима не разрешается. */
+    p.temp_ntc_backup[HW_TEMP_CUBE] = -1;
+    hw_profile_check(&p, 1, PROCESS_DISTILL, &out);
+    assert(!out.ready);
+}
+""");
+
+    def test_grove_relay_reports_i2c_write_failures(self):
+        self.run_c(["hal/hal_relay.c", "hal/hal_relay.h", "hal/hal_i2c.h"], r"""
+#define pdTRUE 1
+#undef xSemaphoreTake
+#define xSemaphoreTake(...) (pdTRUE)
+typedef void *i2c_master_bus_handle_t, *i2c_master_dev_handle_t;
+typedef struct { int dev_addr_length, device_address, scl_speed_hz; } i2c_device_config_t;
+#define I2C_ADDR_BIT_LEN_7 0
+static bool nack;
+static uint8_t hardware_state = 0;
+i2c_master_bus_handle_t hal_i2c_bus(void);
+esp_err_t i2c_master_bus_add_device(i2c_master_bus_handle_t,
+                                     const i2c_device_config_t *,
+                                     i2c_master_dev_handle_t *);
+esp_err_t i2c_master_transmit(i2c_master_dev_handle_t, const uint8_t *,
+                              size_t, int);
+#include "hal_relay.c"
+i2c_master_bus_handle_t hal_i2c_bus(void) { return (void *)1; }
+esp_err_t i2c_master_bus_add_device(i2c_master_bus_handle_t bus,
+                                     const i2c_device_config_t *cfg,
+                                     i2c_master_dev_handle_t *out) {
+    (void)bus; (void)cfg;
+    *out = (void *)1;
+    return ESP_OK;
+}
+esp_err_t i2c_master_transmit(i2c_master_dev_handle_t dev, const uint8_t *buf,
+                              size_t len, int timeout_ms) {
+    (void)dev; (void)len; (void)timeout_ms;
+    if (nack) return ESP_FAIL;
+    hardware_state = buf[1];
+    return ESP_OK;
+}
+
+int main(void) {
+    hal_relay_init();
+    assert(hal_relay_set(0, true) == ESP_OK);
+    assert(hal_relay_get(0) && hardware_state == 1);
+    nack = true;
+    assert(hal_relay_set(1, true) == ESP_FAIL);
+    assert(!hal_relay_get(1));
+    assert(hal_relay_get(0));
+    assert(hardware_state == 1);
+    assert(hal_relay_faulted());
+    assert(hal_relay_all_off() == ESP_FAIL);
+    assert(hal_relay_get(0));
+    nack = false;
+    assert(hal_relay_all_off() == ESP_OK);
+    assert(!hal_relay_get(0) && hardware_state == 0);
+    assert(hal_relay_fault_clear());
+    assert(!hal_relay_faulted());
+}
+""")
 
     def test_expander_loss_and_recovery(self):
         self.run_c(["hal/hal_mcp23017.c", "hal/hal_mcp23017.h", "hal/hal_i2c.h",

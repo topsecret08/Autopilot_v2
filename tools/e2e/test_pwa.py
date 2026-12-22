@@ -453,3 +453,71 @@ def test_dashboard_gear_saves_sensor_roles(make_page, base_url, api_requests):
     assert body["temp"]["tank"] == 2
     # Приводы с вкладки «Исполнители» этим сохранением не трогаются.
     assert "reflux" not in body["devices"]
+
+
+def test_each_process_mode_has_a_distinct_dashboard(make_page, base_url):
+    cases = {
+        "distill": ("Дистилляция", "tc", True),
+        "rectify": ("Ректификация", "ts", True),
+        "nbk": ("Непрерывная бражная колонна", "tc", False),
+        "vacuum": ("Вакуумная перегонка", "vacuum", False),
+        "double": ("Двойная / дробная перегонка", "tc", True),
+        "beer": ("Пивоварение", "tc", False),
+        "pvk": ("ПВК", "jacket", False),
+        "ferment": ("Брожение", "tank", False),
+    }
+    metric_signatures = set()
+
+    for mode, (title, primary_metric, uses_fraction_controls) in cases.items():
+        page = make_page({"mode": mode})
+        page.goto(base_url + "/?page=dashboard")
+        page.wait_for_function(
+            "document.querySelector('#mode-overview')?.dataset.mode === " +
+            json.dumps(mode)
+        )
+        panel = page.locator("#mode-overview")
+        assert panel.locator("h2").inner_text() == title
+        assert page.locator(
+            f'#mode-overview [data-mode-value="{primary_metric}"]'
+        ).count() == 1
+        assert panel.locator(".mode-sequence").is_visible()
+        assert page.locator("#legacy-temp-kpis").is_hidden()
+        assert page.locator("#legacy-rate-kpis").is_hidden()
+        assert page.locator("#fraction-control-card").is_visible() == uses_fraction_controls
+
+        signature = tuple(
+            page.locator("#mode-overview [data-mode-value]").evaluate_all(
+                "(nodes) => nodes.map((node) => node.dataset.modeValue)"
+            )
+        )
+        metric_signatures.add(signature)
+
+    assert len(metric_signatures) == len(cases), (
+        "у каждого режима должен быть собственный набор показателей"
+    )
+
+
+def test_sensor_settings_can_configure_mixed_type_redundancy(
+        make_page, base_url, api_requests):
+    page = make_page({"running": 0})
+    page.goto(base_url + "/?page=dashboard")
+    page.locator('[data-settings="actuators"]').click()
+    page.wait_for_selector("#device-settings.open")
+    page.locator('[data-ds-tab="sensors"]').click()
+    page.wait_for_selector('[data-ntc-channel="0"]')
+    assert any(request["path"] == "/api/ntc" for request in api_requests)
+
+    page.locator('[data-ds-temp-src="cube"]').select_option("2")
+    page.locator('[data-ds-temp-ntc="cube"]').select_option("0")
+    page.locator('[data-ds-temp-ntc-backup="cube"]').select_option("1")
+    page.locator('[data-ds-temp="cube"]').select_option("0")
+
+    with page.expect_request(
+            lambda request: request.url.endswith("/api/hardware")
+            and request.method == "POST") as request_info:
+        page.locator("#ds-save").click()
+    payload = json.loads(request_info.value.post_data or "{}")
+    assert payload["temp_src"]["cube"] == 2
+    assert payload["temp_ntc"]["cube"] == 0
+    assert payload["temp_ntc_backup"]["cube"] == 1
+    assert payload["temp"]["cube"] == 0

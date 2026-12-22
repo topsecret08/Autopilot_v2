@@ -267,6 +267,20 @@ def make_page(browser, base_url, api_requests):
                 payload = {
                     "onewire_count": 4,
                     "temp": {"cube": 0, "column": 1, "jacket": 2, "tank": 3},
+                    "temp_backup": {"cube": -1, "column": -1, "jacket": -1,
+                                    "tank": -1, "tsa": -1},
+                    "temp_ntc": {"cube": -1, "column": -1, "jacket": -1,
+                                 "tank": -1, "tsa": -1},
+                    "temp_ntc_backup": {"cube": -1, "column": -1, "jacket": -1,
+                                        "tank": -1, "tsa": -1},
+                    "temp_src": {"cube": 1, "column": 1, "jacket": 1,
+                                 "tank": 1, "tsa": 1},
+                    "ntc_devices": 2,
+                    "ntc_online": 1,
+                    "temp_redundancy": {
+                        "cube": {"active": "primary", "active_source": "none",
+                                 "active_index": -1, "bias": 0, "bias_valid": False}
+                    },
                     "devices": {"pressure": 1, "vacuum": 0, "flow": 1,
                                 "level": 0, "scale": 0, "reflux": 1,
                                 "cooling": 1, "water_valve": 1,
@@ -277,6 +291,12 @@ def make_page(browser, base_url, api_requests):
                         {"id": "rectify", "ready": 1, "reason": ""},
                         {"id": "vacuum", "ready": 0, "reason": "нужен датчик вакуума"},
                     ],
+                }
+            elif path == "/api/ntc":
+                payload = {
+                    "channels": 8, "devices": 2, "r25": 10000, "beta": 3950,
+                    "present": [1, 0, 0, 0, 0, 0, 0, 0],
+                    "c": [24.5, None, None, None, None, None, None, None],
                 }
             elif path == "/api/preflight":
                 payload = {
