@@ -151,6 +151,39 @@ _EN: dict[str, str] = {
     "Папка исходников": "Source folder",
     "Ярлык IDF (пусто = авто)": "IDF shortcut (empty = auto)",
     "Проверить IDF": "Check IDF",
+    "Установить ESP-IDF 5.3.2": "Install ESP-IDF 5.3.2",
+    "Официальный установщик Espressif. Установка версии 5.3.2 требует интернета.":
+        "Official Espressif installer. Installing version 5.3.2 requires internet access.",
+    "Установка ESP-IDF через это приложение доступна только в Windows.":
+        "ESP-IDF installation from this app is available on Windows only.",
+    "IDF 5.3.2 уже установлен: {profile}": "IDF 5.3.2 is already installed: {profile}",
+    "ESP-IDF 5.3.2 уже найден. Переустановка не требуется.":
+        "ESP-IDF 5.3.2 is already installed. No reinstall is needed.",
+    "Будет скачан официальный онлайн-установщик Espressif. "
+    "Он установит ESP-IDF 5.3.2 и инструменты сборки. "
+    "Потребуется интернет и несколько гигабайт свободного места. "
+    "В мастере оставьте включённым создание ярлыка "
+    "IDF_v5.3.2_Powershell. Продолжить?":
+        "The official Espressif online installer will be downloaded. "
+        "It will install ESP-IDF 5.3.2 and build tools. "
+        "Internet access and several gigabytes of free disk space are required. "
+        "Keep creation of the IDF_v5.3.2_Powershell shortcut enabled in the wizard. Continue?",
+    "Загрузка установщика ESP-IDF 5.3.2...":
+        "Downloading the ESP-IDF 5.3.2 installer...",
+    "ESP-IDF 5.3.2 пока не найден": "ESP-IDF 5.3.2 was not detected yet",
+    "Мастер завершился, но окружение не найдено: {error}":
+        "The installer wizard finished, but the environment was not found: {error}",
+    "Мастер установки завершился, но конфигуратор не нашёл "
+    "ярлык IDF_v5.3.2_Powershell и профиль PowerShell. "
+    "Проверьте, что в мастере выбран ESP-IDF v5.3.2 и создание "
+    "ярлыка PowerShell, затем нажмите «Проверить IDF».":
+        "The installer wizard finished, but the configurator could not find "
+        "the IDF_v5.3.2_Powershell shortcut and PowerShell profile. "
+        "Check that ESP-IDF v5.3.2 and the PowerShell shortcut were selected "
+        "in the wizard, then click Check IDF.",
+    "ESP-IDF 5.3.2 установлен: {profile}": "ESP-IDF 5.3.2 installed: {profile}",
+    "ESP-IDF 5.3.2 установлен и готов к сборке прошивки.":
+        "ESP-IDF 5.3.2 is installed and ready to build firmware.",
     "Выбрать папку": "Choose folder",
     "Авто или из списка": "Auto or from list",
     "Скачать репозиторий": "Clone repository",
@@ -373,6 +406,39 @@ _EN: dict[str, str] = {
         "the firmware. Choose a folder without Cyrillic letters, for "
         "example C:\\projects\\autopilot_v2",
     "профиль IDF не найден: {path}": "IDF profile not found: {path}",
+    "проверка подписи установщика доступна только в Windows":
+        "Installer signature verification is available on Windows only",
+    "файл установщика не найден: {path}": "installer file not found: {path}",
+    "не удалось проверить подпись установщика: {error}":
+        "could not verify installer signature: {error}",
+    "подпись установщика Espressif не прошла проверку: {details}":
+        "Espressif installer signature verification failed: {details}",
+    "издатель установщика не подтверждён: {subject}":
+        "installer publisher is not verified: {subject}",
+    "Использую проверенный установщик: {path}":
+        "Using verified installer: {path}",
+    "Скачиваю официальный установщик Espressif ({version})...":
+        "Downloading the official Espressif installer ({version})...",
+    "размер установщика неожиданно велик: {size} байт":
+        "installer file is unexpectedly large: {size} bytes",
+    "загрузка превысила допустимый размер":
+        "download exceeded the allowed file size",
+    "Загрузка установщика: {percent}%": "Installer download: {percent}%",
+    "загрузка установщика неполная: {received} из {expected} байт":
+        "incomplete installer download: {received} of {expected} bytes",
+    "скачанный файл не похож на Windows EXE":
+        "downloaded file does not look like a Windows EXE",
+    "Подпись проверена: {signer}": "Signature verified: {signer}",
+    "не удалось скачать установщик ESP-IDF: {error}":
+        "could not download ESP-IDF installer: {error}",
+    "Запускаю установщик ESP-IDF v{version}. Выберите компоненты и завершите мастер.":
+        "Starting ESP-IDF v{version} installer. Choose components and finish the wizard.",
+    "не удалось запустить установщик ESP-IDF: {error}":
+        "could not launch ESP-IDF installer: {error}",
+    "установщик ESP-IDF завершился с кодом {code}":
+        "ESP-IDF installer exited with code {code}",
+    "Мастер установки ESP-IDF завершён. Проверяю окружение...":
+        "ESP-IDF installation wizard finished. Checking the environment...",
     "не найдена программа {program}: {error}":
         "program {program} is not found: {error}",
     "не удалось запустить {program}: {error}":
