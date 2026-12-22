@@ -163,6 +163,8 @@ for sid, t in [
     add(sid, t, "diag_actuators")
 
 
+add("diag_net_can", "Связь CAN", "diagnostics")
+add("diag_net_wifi", "Wi-Fi / сеть", "diagnostics")
 add("diag_export", "Экспорт отчёта", "diagnostics")
 
 # Служебные экраны API endpoints/rate limits удалены из операторского дерева:
@@ -174,7 +176,7 @@ out = {
         "resolution": "800x480",
         "lvgl": "8.3.x",
         "header_clock": True,
-        "global_overlay": ["help", "calculators"],
+        "global_overlay": ["help"],
         "navigation": {
             "enter": "short press",
             "back": "hold 2s",
