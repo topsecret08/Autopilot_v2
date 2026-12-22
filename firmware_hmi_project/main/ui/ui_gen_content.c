@@ -49,6 +49,7 @@
 #include "ui_metrics.h"
 #include "ui_nav.h"
 #include "ui_gestures.h"
+#include "ui_docs.h"
 #include <stdatomic.h>
 #include "waveshare_rgb_lcd_port.h"
 
