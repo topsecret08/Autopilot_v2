@@ -39,6 +39,8 @@ class LiveTelemetryContract(unittest.TestCase):
         self.assertIn("hal_1wire_read_fast(i)", websocket)
         self.assertIn("ntc_read_cached(i, &value)", websocket)
         self.assertNotIn("ntc_read_c(i)", websocket)
+        self.assertNotIn("ntc_mutex(", cached)
+        self.assertIn("xSemaphoreTake(mutex, 0)", cached)
         cached = ntc.split("bool ntc_read_cached", 1)[1].split(
             "bool ntc_channel_ok", 1
         )[0]
