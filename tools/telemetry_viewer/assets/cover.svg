@@ -2,28 +2,12 @@
   <title id="title">Autopilot Telemetry Studio</title>
   <desc id="desc">Строгая технологичная обложка: панель телеметрии на тёмном графитовом фоне с бирюзовыми и янтарными акцентами.</desc>
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#111c25"/>
-      <stop offset="1" stop-color="#1b2b36"/>
-    </linearGradient>
-    <linearGradient id="panel" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#263a47"/>
-      <stop offset="1" stop-color="#1c2c37"/>
-    </linearGradient>
-    <linearGradient id="teal" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#39c6c1"/>
-      <stop offset="1" stop-color="#76ddd0"/>
-    </linearGradient>
-    <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%">
-      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#000000" flood-opacity=".28"/>
-    </filter>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#111c25"/><stop offset="1" stop-color="#1b2b36"/></linearGradient>
+    <linearGradient id="panel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#263a47"/><stop offset="1" stop-color="#1c2c37"/></linearGradient>
+    <linearGradient id="teal" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#39c6c1"/><stop offset="1" stop-color="#76ddd0"/></linearGradient>
   </defs>
-
   <rect width="1200" height="360" rx="22" fill="url(#bg)"/>
-  <path d="M0 292H1200" stroke="#30434e" stroke-width="1"/>
-  <path d="M620 0L770 360" stroke="#31444f" stroke-width="1" opacity=".55"/>
-  <path d="M650 0L800 360" stroke="#31444f" stroke-width="1" opacity=".25"/>
-
+  <path d="M0 292H1200" stroke="#30434e" stroke-width="1"/><path d="M620 0L770 360" stroke="#31444f" stroke-width="1" opacity=".55"/><path d="M650 0L800 360" stroke="#31444f" stroke-width="1" opacity=".25"/>
   <g transform="translate(68 82)">
     <rect x="0" y="0" width="5" height="188" rx="2.5" fill="#42c7c0"/>
     <text x="28" y="18" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="15" font-weight="700" letter-spacing="3.2" fill="#83a6b1">AUTOPILOT / DESKTOP TOOLS</text>
@@ -31,49 +15,25 @@
     <text x="28" y="151" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="57" font-weight="750" fill="#f3f7f8">Studio</text>
     <text x="30" y="190" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="19" fill="#a9bdc6">Профессиональный мониторинг. Понятная картина процесса.</text>
     <g transform="translate(28 220)" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="11" font-weight="700" letter-spacing="1.1">
-      <rect x="0" y="0" width="132" height="30" rx="5" fill="#27444b" stroke="#3b7779"/>
-      <circle cx="15" cy="15" r="4" fill="#54d3c7"/>
-      <text x="27" y="19" fill="#c6efeb">LIVE DATA</text>
-      <rect x="144" y="0" width="124" height="30" rx="5" fill="#34404b" stroke="#53616a"/>
-      <text x="206" y="19" text-anchor="middle" fill="#d3dde1">CSV HISTORY</text>
-      <rect x="280" y="0" width="112" height="30" rx="5" fill="#3c3a31" stroke="#756a49"/>
-      <text x="336" y="19" text-anchor="middle" fill="#ecd7a4">READ ONLY</text>
+      <rect x="0" y="0" width="132" height="30" rx="5" fill="#27444b" stroke="#3b7779"/><circle cx="15" cy="15" r="4" fill="#54d3c7"/><text x="27" y="19" fill="#c6efeb">LIVE DATA</text>
+      <rect x="144" y="0" width="124" height="30" rx="5" fill="#34404b" stroke="#53616a"/><text x="206" y="19" text-anchor="middle" fill="#d3dde1">CSV HISTORY</text>
+      <rect x="280" y="0" width="112" height="30" rx="5" fill="#3c3a31" stroke="#756a49"/><text x="336" y="19" text-anchor="middle" fill="#ecd7a4">READ ONLY</text>
     </g>
   </g>
-
-  <g transform="translate(690 46)" filter="url(#shadow)">
+  <g transform="translate(690 46)">
     <rect x="0" y="0" width="450" height="268" rx="12" fill="url(#panel)" stroke="#405663"/>
-    <rect x="0" y="0" width="450" height="42" rx="12" fill="#263a46"/>
-    <path d="M0 42H450" stroke="#405663"/>
-    <circle cx="22" cy="21" r="4" fill="#4fc9bd"/>
-    <text x="38" y="25" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="11" font-weight="700" letter-spacing="1.5" fill="#b5c8cf">PROCESS OVERVIEW</text>
-    <text x="420" y="25" text-anchor="end" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="10" fill="#86a1ab">LIVE · 1 Hz</text>
-
+    <rect x="0" y="0" width="450" height="42" rx="12" fill="#263a46"/><path d="M0 42H450" stroke="#405663"/>
+    <circle cx="22" cy="21" r="4" fill="#4fc9bd"/><text x="38" y="25" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="11" font-weight="700" letter-spacing="1.5" fill="#b5c8cf">PROCESS OVERVIEW</text><text x="420" y="25" text-anchor="end" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="10" fill="#86a1ab">LIVE · 1 Hz</text>
     <g transform="translate(18 58)" font-family="Inter,Segoe UI,Arial,sans-serif">
-      <rect x="0" y="0" width="126" height="56" rx="7" fill="#1b2c36" stroke="#344b57"/>
-      <text x="12" y="18" font-size="9" font-weight="700" letter-spacing="1" fill="#8ca7b1">TEMPERATURE</text>
-      <text x="12" y="43" font-size="23" font-weight="700" fill="#f1f6f7">78.4<tspan font-size="12" fill="#a9bdc6"> °C</tspan></text>
-      <rect x="136" y="0" width="126" height="56" rx="7" fill="#1b2c36" stroke="#344b57"/>
-      <text x="148" y="18" font-size="9" font-weight="700" letter-spacing="1" fill="#8ca7b1">POWER</text>
-      <text x="148" y="43" font-size="23" font-weight="700" fill="#f1f6f7">2.4<tspan font-size="12" fill="#a9bdc6"> kW</tspan></text>
-      <rect x="272" y="0" width="142" height="56" rx="7" fill="#1b2c36" stroke="#344b57"/>
-      <text x="284" y="18" font-size="9" font-weight="700" letter-spacing="1" fill="#8ca7b1">CONNECTION</text>
-      <circle cx="292" cy="39" r="4" fill="#55d0a6"/>
-      <text x="304" y="43" font-size="13" font-weight="700" fill="#bcebd9">CONNECTED</text>
+      <rect x="0" y="0" width="126" height="56" rx="7" fill="#1b2c36" stroke="#344b57"/><text x="12" y="18" font-size="9" font-weight="700" letter-spacing="1" fill="#8ca7b1">TEMPERATURE</text><text x="12" y="43" font-size="23" font-weight="700" fill="#f1f6f7">78.4<tspan font-size="12" fill="#a9bdc6"> °C</tspan></text>
+      <rect x="136" y="0" width="126" height="56" rx="7" fill="#1b2c36" stroke="#344b57"/><text x="148" y="18" font-size="9" font-weight="700" letter-spacing="1" fill="#8ca7b1">POWER</text><text x="148" y="43" font-size="23" font-weight="700" fill="#f1f6f7">2.4<tspan font-size="12" fill="#a9bdc6"> kW</tspan></text>
+      <rect x="272" y="0" width="142" height="56" rx="7" fill="#1b2c36" stroke="#344b57"/><text x="284" y="18" font-size="9" font-weight="700" letter-spacing="1" fill="#8ca7b1">CONNECTION</text><circle cx="292" cy="39" r="4" fill="#55d0a6"/><text x="304" y="43" font-size="13" font-weight="700" fill="#bcebd9">CONNECTED</text>
     </g>
-
     <g transform="translate(22 135)">
-      <text x="0" y="0" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="10" font-weight="700" letter-spacing="1.1" fill="#8ca7b1">TEMPERATURE TREND</text>
-      <path d="M0 30H406M0 63H406M0 96H406" stroke="#3a505b" stroke-width="1" stroke-dasharray="3 5"/>
+      <text x="0" y="0" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="10" font-weight="700" letter-spacing="1.1" fill="#8ca7b1">TEMPERATURE TREND</text><path d="M0 30H406M0 63H406M0 96H406" stroke="#3a505b" stroke-width="1" stroke-dasharray="3 5"/>
       <path d="M0 91 C28 89 43 79 66 82 S107 54 132 58 S168 62 195 44 S234 46 259 28 S300 34 326 20 S374 25 406 9" fill="none" stroke="url(#teal)" stroke-width="3.5" stroke-linecap="round"/>
-      <path d="M0 102 C31 100 48 94 72 97 S112 84 139 88 S177 76 202 80 S244 66 267 70 S304 56 332 61 S379 46 406 51" fill="none" stroke="#e8ad58" stroke-width="2.5" stroke-linecap="round"/>
-      <circle cx="406" cy="9" r="4" fill="#5ed5ca"/>
-      <circle cx="406" cy="51" r="4" fill="#e8ad58"/>
+      <path d="M0 102 C31 100 48 94 72 97 S112 84 139 88 S177 76 202 80 S244 66 267 70 S304 56 332 61 S379 46 406 51" fill="none" stroke="#e8ad58" stroke-width="2.5" stroke-linecap="round"/><circle cx="406" cy="9" r="4" fill="#5ed5ca"/><circle cx="406" cy="51" r="4" fill="#e8ad58"/>
     </g>
-    <g transform="translate(24 253)" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="9" font-weight="700" letter-spacing=".8">
-      <circle cx="4" cy="0" r="3.5" fill="#55d0c4"/><text x="14" y="3" fill="#a9bdc6">TEMPERATURE</text>
-      <circle cx="145" cy="0" r="3.5" fill="#e8ad58"/><text x="155" y="3" fill="#a9bdc6">POWER</text>
-      <text x="405" y="3" text-anchor="end" fill="#78929c">HISTORY / LIVE</text>
-    </g>
+    <g transform="translate(24 253)" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="9" font-weight="700" letter-spacing=".8"><circle cx="4" cy="0" r="3.5" fill="#55d0c4"/><text x="14" y="3" fill="#a9bdc6">TEMPERATURE</text><circle cx="145" cy="0" r="3.5" fill="#e8ad58"/><text x="155" y="3" fill="#a9bdc6">POWER</text><text x="405" y="3" text-anchor="end" fill="#78929c">HISTORY / LIVE</text></g>
   </g>
 </svg>
