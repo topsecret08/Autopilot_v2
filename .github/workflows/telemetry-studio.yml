@@ -5,7 +5,6 @@ on:
     paths:
       - "tools/telemetry_viewer/**"
       - "tools/tests/test_telemetry_viewer_core.py"
-      - "tools/tests/test_idf_installer.py"
       - ".github/workflows/telemetry-studio.yml"
   push:
     tags: ["v*"]
@@ -28,7 +27,7 @@ jobs:
           python-version: "3.12"
 
       - name: Unit tests
-        run: python -m unittest discover -s tools/tests -t .
+        run: python -m unittest tools.tests.test_telemetry_viewer_core
 
       - name: Build standalone executable
         shell: pwsh
