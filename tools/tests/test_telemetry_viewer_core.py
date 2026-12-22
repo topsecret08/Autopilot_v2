@@ -1,4 +1,5 @@
 """Unit tests for the standalone telemetry viewer's CSV contract."""
+import ast
 import csv
 import math
 import sys
@@ -18,6 +19,10 @@ from telemetry_core import (  # noqa: E402
 
 
 class TelemetryViewerCoreTests(unittest.TestCase):
+    def test_desktop_gui_source_parses_without_importing_gui_dependencies(self):
+        source = (VIEWER_DIR / "telemetry_viewer.py").read_text(encoding="utf-8")
+        ast.parse(source, filename="telemetry_viewer.py")
+
     def test_flatten_frame_keeps_sensor_channels_and_missing_values(self):
         row = flatten_frame({
             "tc": 78.125,
