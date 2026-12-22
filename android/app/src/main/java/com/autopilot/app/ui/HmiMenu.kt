@@ -57,6 +57,17 @@ object HmiMenu {
             item.copy(children = pruneOperatorMenu(item.children))
         }
 
+    // Убираем незавершённые псевдоэкраны, не подменяя их фиктивными действиями.
+    private val hiddenOperatorNodes = setOf(
+        "system", "diag_ai", "sys_api_endpoints", "sys_api_rate", "sys_api_clients",
+        "diag_net_api", "diag_net_ping",
+    )
+
+    private fun pruneOperatorMenu(items: List<MenuItem>): List<MenuItem> =
+        items.filterNot { it.id in hiddenOperatorNodes }.map { item ->
+            item.copy(children = pruneOperatorMenu(item.children))
+        }
+
     private fun augmentWithLocalContent(context: Context, items: List<MenuItem>): List<MenuItem> {
         return items.map { item ->
             when (item.id) {
