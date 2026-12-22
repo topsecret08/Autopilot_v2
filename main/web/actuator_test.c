@@ -8,6 +8,7 @@
 #include "control/ctrl_valve_control.h"
 #include "control/regulator_driver.h"
 #include "core/control_config.h"
+#include "core/hw_profile.h"
 #include "core/estop.h"
 #include "core/events.h"
 #include "config.h"
@@ -37,6 +38,16 @@ static void heater_off_delay(void *arg) {
     ctrl_heater_service_set(0.0f);
     events_log(EVENT_INFO, "Service: heater test off after %us", (unsigned)sec);
     vTaskDelete(NULL);
+}
+
+static bool relay_device_configured(int ch) {
+    switch (ch) {
+    case RELAY_COOLING_PUMP: return hw_has_device(HW_DEV_COOLING_PUMP);
+    case RELAY_WATER_VALVE:  return hw_has_device(HW_DEV_WATER_VALVE);
+    case RELAY_STIRRER:      return hw_has_device(HW_DEV_STIRRER);
+    case RELAY_EXTRA:        return hw_has_device(HW_DEV_VACUUM_PUMP);
+    default:                 return false;
+    }
 }
 
 static const char *json_str(const cJSON *root, const char *key) {
@@ -116,10 +127,23 @@ static esp_err_t h_diag_actuators(httpd_req_t *req) {
             if (cJSON_IsNumber(j)) secs = j->valuedouble;
             if (secs < 1.0) secs = 1.0;
             if (secs > 60.0) secs = 60.0;
-            ok = ctrl_heater_service_set((float)pct);
-            if (ok) {
-                xTaskCreate(heater_off_delay, "svc_hoff", 2048,
-                            (void *)(uintptr_t)secs, 3, NULL);
+            if (!isfinite(pct) || pct < 0.0 || pct > 100.0) {
+                prehandled = true;
+                httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST,
+                                    "{\"error\":\"pct must be 0..100\"}");
+            } else {
+                ok = ctrl_heater_service_set((float)pct);
+                if (ok && xTaskCreate(heater_off_delay, "svc_hoff", 2048,
+                                      (void *)(uintptr_t)secs, 3, NULL) != pdPASS) {
+                    // Без таймера автоматического отключения тестовый нагрев
+                    // не должен оставаться включённым.
+                    (void)ctrl_heater_service_set(0.0f);
+                    ctrl_heater_force_off();
+                    ok = false;
+                    prehandled = true;
+                    httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR,
+                                        "{\"error\":\"heater timer unavailable; output switched off\"}");
+                }
             }
         } else if (strcmp(action, "off") == 0) {
             ctrl_heater_service_set(0.0f);
@@ -128,9 +152,24 @@ static esp_err_t h_diag_actuators(httpd_req_t *req) {
     } else if (strcmp(actuator, "relay") == 0) {
         const cJSON *ch = cJSON_GetObjectItemCaseSensitive(root, "ch");
         const cJSON *st = cJSON_GetObjectItemCaseSensitive(root, "state");
-        if (cJSON_IsNumber(ch) && cJSON_IsNumber(st)) {
-            hal_relay_set(ch->valueint, st->valueint != 0);
-            ok = true;
+        if (cJSON_IsNumber(ch) && cJSON_IsNumber(st) &&
+            ch->valueint >= 0 && ch->valueint <= 3 &&
+            (st->valueint == 0 || st->valueint == 1)) {
+            const int channel = ch->valueint;
+            if (!relay_device_configured(channel)) {
+                prehandled = true;
+                httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST,
+                                    "{\"error\":\"relay device not configured\"}");
+            } else {
+                const esp_err_t err = hal_relay_set(channel, st->valueint != 0);
+                if (err != ESP_OK) {
+                    prehandled = true;
+                    httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR,
+                                        "{\"error\":\"relay I2C write failed\"}");
+                } else {
+                    ok = true;
+                }
+            }
         }
     }
 

@@ -155,6 +155,21 @@ esp_err_t ctrl_safety_reset(void) {
         if (hal_mcp23017_init() != ESP_OK || ctrl_phlegm_pump_init() != ESP_OK)
             return reset_refused("MCP23017: нет подтверждения отключения выходов");
     }
+    const bool relay_configured =
+        hw_has_device(HW_DEV_COOLING_PUMP) ||
+        hw_has_device(HW_DEV_WATER_VALVE) ||
+        hw_has_device(HW_DEV_STIRRER) ||
+        hw_has_device(HW_DEV_VACUUM_PUMP);
+    if (relay_configured && hal_relay_all_off() != ESP_OK)
+        return reset_refused("Grove SSR: нет подтверждения отключения выходов");
+    if (relay_configured && !hal_relay_fault_clear())
+        return reset_refused("Grove SSR: ошибка реле не сброшена");
+    if (!relay_configured) (void)hal_relay_fault_clear();
+    if (hw_has_device(HW_DEV_VALVES)) {
+        ctrl_valves_init();
+        if (ctrl_valves_close_all() != ESP_OK)
+            return reset_refused("Клапаны: нет подтверждения команды закрытия");
+    }
     if (!estop_acknowledge())
         return reset_refused("E-STOP latch is not cleared / forced");
     if (level_is_available() && level_is_too_low() &&
@@ -194,6 +209,16 @@ void ctrl_safety_task(void *arg) {
             if (ctrl_safety_ok()) ctrl_safety_trigger("MCP23017_IO");
             hal_mcp23017_retry_off();
         }
+        const bool relay_configured =
+            hw_has_device(HW_DEV_COOLING_PUMP) ||
+            hw_has_device(HW_DEV_WATER_VALVE) ||
+            hw_has_device(HW_DEV_STIRRER) ||
+            hw_has_device(HW_DEV_VACUUM_PUMP);
+        if (relay_configured && hal_relay_faulted() && ctrl_safety_ok())
+            ctrl_safety_trigger("GROVE_RELAY_IO");
+        if (hw_has_device(HW_DEV_VALVES) && ctrl_valves_faulted() &&
+            ctrl_safety_ok())
+            ctrl_safety_trigger("PCA9685_IO");
         hal_ext_watchdog_kick();
 #if !defined(CONFIG_SAFETY_RELAY_ENABLE) || CONFIG_SAFETY_RELAY_ENABLE
         if (ctrl_safety_ok() && !estop_is_pressed())

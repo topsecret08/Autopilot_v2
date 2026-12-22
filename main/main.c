@@ -202,6 +202,7 @@ static void expansion_sensors_task(void *arg) {
     (void)arg;
     wd_register("exp_sens", 5000, true);
     uint32_t last_xgzp = 0;
+    uint32_t last_ntc = 0;
     while (1) {
         WD_FEED("exp_sens");
         // PT-506 и ZMPT делят ADS1115 #2 и опрашиваются по очереди:
@@ -209,6 +210,10 @@ static void expansion_sensors_task(void *arg) {
         pt506_poll();
         if (ZMPT_ENABLED) zmpt_rms_poll();
         uint32_t now = (uint32_t)(esp_timer_get_time() / 1000);
+        if (now - last_ntc >= 100) {
+            hw_temp_poll_ntc();
+            last_ntc = now;
+        }
         if (XGZP6897D_ENABLED && (now - last_xgzp >= XGZP6897D_POLL_MS)) {
             pressure_xgzp6897d_poll();
             last_xgzp = now;

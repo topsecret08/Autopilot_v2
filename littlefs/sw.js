@@ -3,7 +3,7 @@
 // Версия кэша привязана к прошивке: при любом обновлении статики меняйте
 // CACHE_NAME (даже если FW_VERSION не менялся), иначе браузер продолжит
 // отдавать старый app shell. API и WebSocket не кэшируются принципиально.
-const CACHE_NAME = 'autopilot-2.3.7-2';
+const CACHE_NAME = 'autopilot-2.3.7-3';
 // В precache только оболочка. Тяжёлые и редкие файлы (uPlot, иконки 512,
 // widget) кэшируются по мере обращения — первая загрузка быстрее.
 const STATIC_ASSETS = [
@@ -50,17 +50,21 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
-  // Навигация: сначала сеть (свежий index.html), при офлайне — кэш,
-  // затем страница-заглушка.
+  // Навигация: мгновенно отдаём сохранённую оболочку, а свежую версию
+  // загружаем в фоне. При первом открытии сети ещё нет кэшированного ответа.
   if (e.request.mode === 'navigate') {
+    const cached = caches.match('/').then((r) => r || caches.match('/index.html'));
+    const network = fetch(e.request).then((resp) => {
+      if (!resp.ok) return resp;
+      const clone = resp.clone();
+      return caches.open(CACHE_NAME)
+        .then((cache) => cache.put('/', clone))
+        .then(() => resp);
+    });
+    e.waitUntil(network.catch(() => undefined));
     e.respondWith(
-      fetch(e.request)
-        .then((resp) => {
-          const clone = resp.clone();
-          caches.open(CACHE_NAME).then((c) => c.put('/', clone));
-          return resp;
-        })
-        .catch(() => caches.match('/index.html').then((r) => r || caches.match('/offline.html')))
+      cached.then((response) => response || network)
+        .catch(() => caches.match('/offline.html'))
     );
     return;
   }
@@ -69,18 +73,20 @@ self.addEventListener('fetch', (e) => {
   // браузер перепроверить файл по ETag, поэтому после OTA оболочка обновится
   // без ручной очистки данных сайта.
   if (e.request.method !== 'GET') return;
-  e.respondWith(
-    caches.match(e.request).then((cached) => {
-      const network = fetch(e.request, { cache: 'no-cache' }).then((resp) => {
-        if (resp.ok) {
-          const clone = resp.clone();
-          caches.open(CACHE_NAME).then((c) => c.put(e.request, clone));
-        }
-        return resp;
-      }).catch(() => cached || caches.match('/offline.html'));
-      return cached || network;
-    })
-  );
+  const cached = caches.match(e.request);
+  const network = fetch(e.request, { cache: 'no-cache' }).then((resp) => {
+    if (!resp.ok) return resp;
+    const clone = resp.clone();
+    return caches.open(CACHE_NAME)
+      .then((cache) => cache.put(e.request, clone))
+      .then(() => resp);
+  }).catch(() => cached.then((response) =>
+    response || caches.match('/offline.html')
+  ));
+  // waitUntil вызывается синхронно в обработчике fetch: фоновое обновление
+  // должно завершить запись в кэш, даже если ответ уже отдан из кэша.
+  e.waitUntil(network.then(() => undefined));
+  e.respondWith(cached.then((response) => response || network));
 });
 
 // Push-уведомления (например, от Telegram-моста или внешнего сервиса).

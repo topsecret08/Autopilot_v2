@@ -79,6 +79,7 @@ bool hw_temp_is_redundant(hw_temp_role_t role);
 float hw_temp_read(hw_temp_role_t role);              // NAN, если роль не подключена; с fallback+коррекцией
 float hw_temp_read_fast(hw_temp_role_t role);         // быстрое чтение с fallback+коррекцией
 float hw_temp_read_compensated(hw_temp_role_t role, float pressure_hpa); // с компенсацией давления
+void  hw_temp_poll_ntc(void);  // один настроенный NTC за вызов, из задачи датчиков
 int   hw_temp_active_index(hw_temp_role_t role);
 bool  hw_temp_rising(hw_temp_role_t role);
 float hw_temp_slope(hw_temp_role_t role);

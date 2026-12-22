@@ -614,14 +614,17 @@ function uxSnapshot() {
 }
 
 function modeTitle(id) {
-  return MODE_TILES.find((mode) => mode.id === id)?.title || (id ? String(id) : '—');
+  const normalized = id === 'gabriel' ? 'double' : id;
+  return MODE_TILES.find((mode) => mode.id === normalized)?.title ||
+    (id ? String(id) : '—');
 }
 
 function updateModeTiles() {
   const tiles = $$('#mode-picker [data-mode]');
   if (!tiles.length) return;
   tiles.forEach((tile) => {
-    const active = tile.dataset.mode === String(state.mode);
+    const activeMode = state.mode === 'gabriel' ? 'double' : String(state.mode);
+    const active = tile.dataset.mode === activeMode;
     tile.classList.toggle('active', active);
     tile.setAttribute('aria-pressed', active ? 'true' : 'false');
   });
@@ -736,13 +739,14 @@ function renderDashboard() {
     </div>
     <div id="setup-banner" class="banner banner-info hidden" role="status"></div>
     ${uxV3.hintMarkup()}
+    ${modeOverviewMarkup()}
 
-    <section class="section">
+    <section class="section" id="legacy-temp-kpis">
       <div class="kpi-grid temp-grid">
         <div class="kpi temp-card">
           <div class="kpi-label">Пар</div>
           <div class="kpi-value"><span id="temp-steam">--.-</span><span class="kpi-unit">°</span></div>
-          <div class="kpi-sub">Температура пара</div>
+          <div class="kpi-sub">Температура верхней зоны</div>
         </div>
         <div class="kpi temp-card">
           <div class="kpi-label">Куб</div>
@@ -756,7 +760,7 @@ function renderDashboard() {
       </div>
     </section>
 
-    <section class="section">
+    <section class="section" id="legacy-rate-kpis">
       <div class="kpi-grid">
         <div class="kpi">
           <div class="kpi-label">Отбор</div>
@@ -803,7 +807,7 @@ function renderDashboard() {
       </div>
     </section>
 
-    <section class="section">
+    <section class="section" id="fraction-control-card">
       <div class="card">
         <div class="card-row">
           <span class="card-row-title">ОТБОР · Периодический отбор</span>
@@ -1085,6 +1089,7 @@ function renderLiveValues() {
   const steam = $('#temp-steam');
   if (!steam) return;
 
+  updateModeOverview();
   steam.textContent = temp(state.ts);
   const cube = $('#temp-cube');
   if (cube) cube.textContent = temp(state.tc);
@@ -2073,6 +2078,194 @@ function drawChart() {
 // Плитки строим из каталога режимов листа настроек (device-settings.js):
 // один список на дашборд и на лист, совпадающий с /api/hardware.
 const MODE_TILES = deviceSettings.MODE_DATA.map(({ id, title, svg }) => ({ id, title, svg }));
+
+const MODE_OVERVIEWS = {
+  distill: {
+    title: 'Дистилляция',
+    summary: 'Контроль куба, пара и скорости отбора.',
+    sequence: 'Разгон → рабочий режим → отбор → завершение и охлаждение',
+    showFraction: true,
+    metrics: [
+      { key: 'tc', label: 'Температура куба', unit: '°C', primary: true },
+      { key: 'ts', label: 'Температура верхней зоны', unit: '°C' },
+      { key: 'rate', label: 'Скорость отбора', unit: 'мл/мин' },
+      { key: 'volume', label: 'Собрано', unit: 'мл' }
+    ]
+  },
+  rectify: {
+    title: 'Ректификация',
+    summary: 'Стабилизация колонны и контроль отбора фракций.',
+    sequence: 'Разгон → работа на себя → стабилизация → головы → тело → хвосты',
+    showFraction: true,
+    metrics: [
+      { key: 'ts', label: 'Температура колонны', unit: '°C', primary: true },
+      { key: 'tc', label: 'Температура куба', unit: '°C' },
+      { key: 'pressure', label: 'Давление', unit: 'бар' },
+      { key: 'rate', label: 'Скорость отбора', unit: 'мл/мин' }
+    ]
+  },
+  nbk: {
+    title: 'Непрерывная бражная колонна',
+    summary: 'Контроль температур зон, давления и текущего отбора.',
+    sequence: 'Прогрев → стабилизация → подача сырья → промывка → завершение',
+    showFraction: false,
+    metrics: [
+      { key: 'tc', label: 'Нижняя температурная зона', unit: '°C', primary: true },
+      { key: 'ts', label: 'Верхняя температурная зона', unit: '°C' },
+      { key: 'pressure', label: 'Давление', unit: 'бар' },
+      { key: 'level', label: 'Уровень', unit: '%' }
+    ]
+  },
+  vacuum: {
+    title: 'Вакуумная перегонка',
+    summary: 'Вакуум — основной параметр процесса; нагрев отображается отдельно.',
+    sequence: 'Создание вакуума → стабилизация → перегонка → контролируемый сброс',
+    showFraction: false,
+    metrics: [
+      { key: 'vacuum', label: 'Вакуум', unit: 'мбар', primary: true },
+      { key: 'tc', label: 'Температура куба', unit: '°C' },
+      { key: 'rate', label: 'Скорость отбора', unit: 'мл/мин' },
+      { key: 'scaleMl', label: 'По весам', unit: 'мл' }
+    ]
+  },
+  double: {
+    title: 'Двойная / дробная перегонка',
+    summary: 'Контроль температур и раздельного объёма фракций.',
+    sequence: 'Первый проход → подготовка → второй проход → финальное охлаждение',
+    showFraction: true,
+    metrics: [
+      { key: 'tc', label: 'Температура куба', unit: '°C', primary: true },
+      { key: 'ts', label: 'Температура верхней зоны', unit: '°C' },
+      { key: 'heads', label: 'Головы', unit: 'мл' },
+      { key: 'body', label: 'Тело', unit: 'мл' },
+      { key: 'tails', label: 'Хвосты', unit: 'мл' }
+    ]
+  },
+  beer: {
+    title: 'Пивоварение',
+    summary: 'Температурные паузы и переходы рецепта вместо показателей отбора.',
+    sequence: 'Затирание → mash-out → кипячение → охлаждение',
+    showFraction: false,
+    metrics: [
+      { key: 'tc', label: 'Температура затора / котла', unit: '°C', primary: true },
+      { key: 'tank', label: 'Температура бака', unit: '°C' },
+      { key: 'stage', label: 'Этап рецепта', unit: '' },
+      { key: 'power', label: 'Мощность нагрева', unit: '%' }
+    ]
+  },
+  pvk: {
+    title: 'ПВК',
+    summary: 'Главная величина — температура рубашки; отдельно показана температура бака.',
+    sequence: 'Нагрев рубашки → выдержка → перемешивание / подпитка → охлаждение',
+    showFraction: false,
+    metrics: [
+      { key: 'jacket', label: 'Температура рубашки', unit: '°C', primary: true },
+      { key: 'tank', label: 'Температура продукта', unit: '°C' },
+      { key: 'level', label: 'Уровень', unit: '%' },
+      { key: 'power', label: 'Мощность нагрева', unit: '%' }
+    ]
+  },
+  ferment: {
+    title: 'Брожение',
+    summary: 'Температурный профиль ёмкости и стадия ферментации.',
+    sequence: 'Основное брожение → диацетиловая пауза → cold crash → хранение',
+    showFraction: false,
+    metrics: [
+      { key: 'tank', label: 'Температура ёмкости', unit: '°C', primary: true },
+      { key: 'tc', label: 'Дополнительная температура', unit: '°C' },
+      { key: 'pressure', label: 'Давление', unit: 'бар' },
+      { key: 'stage', label: 'Стадия процесса', unit: '' }
+    ]
+  }
+};
+
+function dashboardModeId() {
+  const id = state.mode === 'gabriel' ? 'double' : String(state.mode || 'distill');
+  return MODE_OVERVIEWS[id] ? id : 'distill';
+}
+
+function modeOverviewMarkup() {
+  const modeId = dashboardModeId();
+  const view = MODE_OVERVIEWS[modeId];
+  const tile = MODE_TILES.find((item) => item.id === modeId);
+  const icon = tile
+    ? '<span class="mode-overview-icon"><svg viewBox="0 0 96 96" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + tile.svg + '</svg></span>'
+    : '';
+  const metrics = view.metrics.map((metric) =>
+    '<article class="kpi mode-metric' + (metric.primary ? ' mode-metric-primary' : '') + '">' +
+      '<div class="kpi-label">' + metric.label + '</div>' +
+      '<div class="mode-metric-value"><strong data-mode-value="' + metric.key + '">—</strong>' +
+      '<span data-mode-unit="' + metric.key + '">' + metric.unit + '</span></div>' +
+    '</article>'
+  ).join('');
+  return '<section id="mode-overview" class="section mode-overview mode-overview-' + modeId + '" data-mode="' + modeId + '" aria-label="Рабочая панель режима">' +
+    '<div class="mode-overview-head">' + icon +
+      '<div class="mode-overview-copy"><div class="mode-overview-kicker">РАБОЧИЙ РЕЖИМ</div>' +
+      '<h2>' + view.title + '</h2><p>' + view.summary + '</p></div>' +
+      '<span class="badge badge-idle" data-mode-stage>Ожидание</span></div>' +
+    '<div class="mode-sequence"><span>Логика цикла</span><p>' + view.sequence + '</p></div>' +
+    '<div class="mode-overview-grid">' + metrics + '</div></section>';
+}
+
+function modeMetricValue(key) {
+  const t = (value) => Number.isFinite(value) && value > -50 && value < 150
+    ? value.toFixed(1) : '—';
+  const n = (value, digits = 1) => Number.isFinite(value) && value >= 0
+    ? value.toFixed(digits) : '—';
+  switch (key) {
+    case 'tc': return t(state.tc);
+    case 'ts': return t(state.ts);
+    case 'jacket': return state.jacket === -1 ? '—' : t(state.jacket);
+    case 'tank': return state.tank === -1 ? '—' : t(state.tank);
+    case 'pressure': return Number.isFinite(state.pressure) && state.pressure > 0
+      ? state.pressure.toFixed(2) : '—';
+    case 'vacuum': return Number.isFinite(state.vacuum) && state.vacuum > 0
+      ? String(Math.round(state.vacuum)) : '—';
+    case 'rate': return Number.isFinite(state.rate) && state.rate > 0
+      ? state.rate.toFixed(1) : '—';
+    case 'volume': return String(Math.round(volumeMl()));
+    case 'scaleMl': return state.scaleMl >= 0 ? n(state.scaleMl, 0) : '—';
+    case 'heads': return n(Number(state.heads), 0);
+    case 'body': return n(Number(state.body), 0);
+    case 'tails': return n(Number(state.tails), 0);
+    case 'level': return n(Number(state.level), 0);
+    case 'power': return n(Number(state.power), 0);
+    case 'stage': return STAGE_NAMES[state.stage] || '—';
+    default: return '—';
+  }
+}
+
+function updateModeOverview() {
+  let panel = $('#mode-overview');
+  if (!panel) return;
+  const modeId = dashboardModeId();
+  if (panel.dataset.mode !== modeId) {
+    panel.outerHTML = modeOverviewMarkup();
+    panel = $('#mode-overview');
+  }
+  if (!panel) return;
+  const view = MODE_OVERVIEWS[modeId];
+  for (const metric of view.metrics) {
+    const value = panel.querySelector('[data-mode-value="' + metric.key + '"]');
+    const unit = panel.querySelector('[data-mode-unit="' + metric.key + '"]');
+    if (value) value.textContent = modeMetricValue(metric.key);
+    if (unit) unit.textContent = metric.unit;
+  }
+  const stage = panel.querySelector('[data-mode-stage]');
+  if (stage) {
+    stage.textContent = state.running
+      ? (state.paused ? 'Пауза' : (STAGE_NAMES[state.stage] || 'Работа'))
+      : 'Ожидание';
+    stage.className = 'badge ' + (state.estop || !state.safety
+      ? 'badge-warn' : (state.running ? 'badge-active' : 'badge-idle'));
+  }
+  const legacyTemp = $('#legacy-temp-kpis');
+  const legacyRate = $('#legacy-rate-kpis');
+  const fraction = $('#fraction-control-card');
+  if (legacyTemp) legacyTemp.hidden = true;
+  if (legacyRate) legacyRate.hidden = true;
+  if (fraction) fraction.hidden = !view.showFraction;
+}
 
 async function runAction(action, payload = {}) {
   const endpoints = {

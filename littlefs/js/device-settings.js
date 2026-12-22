@@ -164,6 +164,8 @@ let hw = null;
 let cfg = null;
 let paramData = null;
 let diagSensors = [];
+let ntcData = null;
+let ntcLoading = false;
 let activeTab = 'mode';
 let modeId = null;
 let bound = false;
@@ -182,7 +184,14 @@ function labelOf(key) {
 }
 
 function hasTemp(role) {
-  return num(hw?.temp?.[role], -1) >= 0 || num(hw?.temp_backup?.[role], -1) >= 0;
+  const source = num(hw?.temp_src?.[role], 0);
+  const onewire = num(hw?.temp?.[role], -1) >= 0 ||
+    num(hw?.temp_backup?.[role], -1) >= 0;
+  const ntc = num(hw?.temp_ntc?.[role], -1) >= 0 ||
+    num(hw?.temp_ntc_backup?.[role], -1) >= 0;
+  if (source === 0) return onewire;
+  if (source === 1 || source === 2) return onewire || ntc;
+  return false;
 }
 
 function deviceOn(key) {
@@ -284,33 +293,65 @@ function selectOptions(count, value, sensors = []) {
   return html;
 }
 
+
+function ntcSelectOptions(value) {
+  let html = '<option value="-1"' + (value < 0 ? ' selected' : '') + '>—</option>';
+  for (let i = 0; i < 8; i++) {
+    const raw = Array.isArray(ntcData?.c) ? ntcData.c[i] : null;
+    const temp = raw !== null && raw !== undefined && Number.isFinite(Number(raw))
+      ? ' · ' + Number(raw).toFixed(1) + ' °C' : '';
+    html += '<option value="' + i + '"' + (i === value ? ' selected' : '') +
+      '>NTC / ADS1115 · канал ' + (i + 1) + temp + '</option>';
+  }
+  return html;
+}
+
 function tempRow(role, label, count) {
   const primary = num(hw?.temp?.[role], -1);
   const backup = num(hw?.temp_backup?.[role], -1);
+  const ntc = num(hw?.temp_ntc?.[role], -1);
+  const ntcBackup = num(hw?.temp_ntc_backup?.[role], -1);
+  const configuredSource = num(hw?.temp_src?.[role], 0);
+  const source = configuredSource === 1 || configuredSource === 2
+    ? configuredSource : 0;
   const red = hw?.temp_redundancy?.[role] || {};
-  const note = backup < 0
-    ? ''
-    : `<div class="ds-note">Резерв: ${red.active === 'backup' ? 'активен (основной отказал)' : 'готов'}${
-      red.bias_valid ? `, поправка ${Number(red.bias).toFixed(2)} °C` : ''}</div>`;
-  return `
-    <div class="ds-row">
-      <div class="ds-row-title">${esc(label)}</div>
-      <div class="ds-selects">
-        <label class="ds-field">
-          <span>Основной</span>
-          <select class="input" data-ds-temp="${role}" aria-label="${esc(label)}: основной датчик">
-            ${selectOptions(count, primary, diagSensors)}
-          </select>
-        </label>
-        <label class="ds-field">
-          <span>Резерв</span>
-          <select class="input" data-ds-temp-backup="${role}" aria-label="${esc(label)}: резервный датчик">
-            ${selectOptions(count, backup, diagSensors)}
-          </select>
-        </label>
-      </div>
-      ${note}
-    </div>`;
+  const activeIdx = num(red.active_index, -1);
+  const activeSource = red.active_source === 'ntc'
+    ? (activeIdx >= 0 ? 'NTC · канал ' + (activeIdx + 1) : 'NTC')
+    : red.active_source === 'onewire'
+      ? (activeIdx >= 0 ? 'DS18B20 · датчик ' + (activeIdx + 1) : 'DS18B20')
+      : 'ожидание первого достоверного измерения';
+  const fallbackState = red.active_source === 'none'
+    ? 'нет подтверждённого источника'
+    : (red.active === 'backup'
+      ? 'резервный источник используется'
+      : 'основной источник');
+
+  return '<div class="ds-row ds-temp-role">' +
+    '<div class="ds-row-title">' + esc(label) + '</div>' +
+    '<label class="ds-field"><span>Приоритетный тип датчика</span>' +
+      '<select class="input" data-ds-temp-src="' + role + '" aria-label="' + esc(label) + ': приоритетный тип">' +
+        '<option value="0"' + (source === 0 ? ' selected' : '') + '>Не выбран · legacy</option>' +
+        '<option value="1"' + (source === 1 ? ' selected' : '') + '>DS18B20 · 1-Wire</option>' +
+        '<option value="2"' + (source === 2 ? ' selected' : '') + '>NTC · ADS1115</option>' +
+      '</select></label>' +
+    '<div class="ds-selects">' +
+      '<label class="ds-field"><span>DS18B20 · канал</span>' +
+        '<select class="input" data-ds-temp="' + role + '" aria-label="' + esc(label) + ': DS18B20">' +
+          selectOptions(count, primary, diagSensors) + '</select></label>' +
+      '<label class="ds-field"><span>DS18B20 · резерв</span>' +
+        '<select class="input" data-ds-temp-backup="' + role + '" aria-label="' + esc(label) + ': резерв DS18B20">' +
+          selectOptions(count, backup, diagSensors) + '</select></label>' +
+      '<label class="ds-field"><span>NTC · канал</span>' +
+        '<select class="input" data-ds-temp-ntc="' + role + '" aria-label="' + esc(label) + ': NTC">' +
+          ntcSelectOptions(ntc) + '</select></label>' +
+      '<label class="ds-field"><span>NTC · резерв</span>' +
+        '<select class="input" data-ds-temp-ntc-backup="' + role + '" aria-label="' + esc(label) + ': резерв NTC">' +
+          ntcSelectOptions(ntcBackup) + '</select></label>' +
+    '</div>' +
+    '<div class="ds-note">Активный датчик: ' + esc(activeSource) + ' · ' + esc(fallbackState) +
+      (red.bias_valid ? ' · поправка резерва ' + Number(red.bias).toFixed(2) + ' °C' : '') +
+    '</div></div>';
 }
 
 function checkRow(key, label, on) {
@@ -375,43 +416,104 @@ function renderMode() {
     <p class="hint">Полная матрица данных по режимам — docs/design/MODES_DATA_MATRIX.md.</p>`;
 }
 
+
+
+function ntcFreshCount(fallback = hw?.ntc_online) {
+  if (ntcData && Array.isArray(ntcData.c)) {
+    return ntcData.c.filter((value) =>
+      value !== null && value !== undefined && Number.isFinite(Number(value))
+    ).length;
+  }
+  return Math.max(0, num(fallback, 0));
+}
+
+function ntcDiagnosticsMarkup() {
+  if (!ntcData || !Array.isArray(ntcData.c))
+    return '<div class="ds-note" data-ntc-loading>' +
+      (ntcLoading ? 'Проверка каналов NTC…' : 'Диагностика NTC недоступна') + '</div>';
+
+  return ntcData.c.map((raw, idx) => {
+    const valid = raw !== null && raw !== undefined && Number.isFinite(Number(raw));
+    const present = Array.isArray(ntcData.present) && ntcData.present[idx] === 1;
+    const value = valid ? Number(raw).toFixed(2) + ' °C' : 'нет данных';
+    return '<div class="ds-kv" data-ntc-channel="' + idx + '"><span>NTC · канал ' +
+      (idx + 1) + ' · ' + (present || valid ? 'измерение доступно' : 'нет достоверного измерения') +
+      '</span><b>' + value + '</b></div>';
+  }).join('');
+}
+
+function loadNtcDiagnostics() {
+  if (!ctx || ntcLoading || ntcData !== null) return;
+  ntcLoading = true;
+  ctx.api('/api/ntc').then(async (response) => {
+    if (!response.ok) return null;
+    return response.json().catch(() => null);
+  }).then((data) => {
+    ntcData = data || {};
+  }).catch(() => {
+    ntcData = {};
+  }).finally(() => {
+    ntcLoading = false;
+    if (activeTab === 'sensors' && modal?.classList.contains('open')) {
+      const diag = modal.querySelector('#ds-ntc-diagnostics');
+      if (diag) diag.innerHTML = ntcDiagnosticsMarkup();
+      const count = modal.querySelector('[data-ntc-fresh-count]');
+      if (count) count.textContent = String(ntcFreshCount());
+      modal.querySelectorAll('[data-ds-temp-ntc], [data-ds-temp-ntc-backup]')
+        .forEach((select) => {
+          const selected = Number(select.value);
+          select.innerHTML = ntcSelectOptions(selected);
+          select.value = String(selected);
+        });
+    }
+  });
+}
+
 function renderSensors() {
   const count = Math.max(0, num(hw?.onewire_count, 0));
+  const ntcDevices = Math.max(0, num(hw?.ntc_devices, 0));
+  const ntcOnline = Math.max(0, num(hw?.ntc_online, 0));
+  const ntcFresh = ntcFreshCount(ntcOnline);
   const tsa = Number(cfg?.tsa_threshold_c ?? 55);
+  if (ntcData === null) loadNtcDiagnostics();
   const found = Array.isArray(diagSensors) && diagSensors.length
     ? diagSensors.map((s) => {
         const idx = Number(s.idx);
         const t = Number(s.temp);
-        const temp = Number.isFinite(t) && t > -100 ? `${t.toFixed(1)} °C` : 'нет данных';
-        return `<div class="ds-kv"><span>Датчик ${idx + 1} · ${esc(s.address || '—')}</span><b>${temp}</b></div>`;
+        const temp = Number.isFinite(t) && t > -100 ? t.toFixed(1) + ' °C' : 'нет данных';
+        return '<div class="ds-kv"><span>DS18B20 · датчик ' + (idx + 1) + ' · ' +
+          esc(s.address || '—') + '</span><b>' + temp + '</b></div>';
       }).join('')
-    : '<div class="ds-note">DS18B20 не найдены: проверьте шину 1-Wire (GPIO4) и подтяжку 4,7 кОм.</div>';
+    : '<div class="ds-note">DS18B20 не найдены. Проверьте шину 1-Wire и подтяжку 4,7 кОм.</div>';
+  const ntcRows = ntcDiagnosticsMarkup();
 
-  return `
-    <div class="ds-block">
-      <div class="ds-block-title">Найденные DS18B20</div>
-      ${found}
-    </div>
-    <div class="ds-block">
-      <div class="ds-block-title">Датчики температуры (1-Wire)</div>
-      ${count > 0
-        ? TEMP_ROLES.map(([role, label]) => tempRow(role, label, count)).join('')
-        : '<div class="ds-note">На шине нет датчиков: проверьте подключение.</div>'}
-      <p class="hint">Основной и резервный не могут быть одним датчиком. Резерв включается при отказе основного.</p>
-    </div>
-    <div class="ds-block">
-      <div class="ds-block-title">Датчики процесса</div>
-      <div class="ds-checks">${checkRows(SENSOR_DEVS)}</div>
-    </div>
-    <div class="ds-block">
-      <div class="ds-block-title">ТСА — защита от отсутствия охлаждения</div>
-      <label class="ds-field">
-        <span>Порог отключения нагрева, °C</span>
-        <input class="input" id="ds-tsa" type="number" min="30" max="120" step="0.5" value="${tsa}">
-      </label>
-      <p class="hint">Если ТСА включена и её температура ≥ порога, нагрев отключается.</p>
-    </div>`;
+  return '<div class="ds-block">' +
+      '<div class="ds-block-title">Состояние измерительных модулей</div>' +
+      '<div class="ds-kv"><span>DS18B20 · устройств</span><b>' + count + '</b></div>' +
+      '<div class="ds-kv"><span>ADS1115 · модулей NTC</span><b>' +
+        (ntcData && Number.isFinite(Number(ntcData.devices)) ? ntcData.devices : ntcDevices) +
+        ' / 2</b></div>' +
+      '<div class="ds-kv"><span>NTC · свежих каналов</span><b data-ntc-fresh-count>' + ntcFresh + '</b></div>' +
+      '<p class="ds-note">Канал считается доступным только при получении корректного температурного значения. Наличие ADS1115 само по себе не подтверждает исправность терморезистора.</p>' +
+    '</div>' +
+    '<div class="ds-block"><div class="ds-block-title">Проверка 8 каналов NTC</div>' +
+      '<div id="ds-ntc-diagnostics">' + ntcRows + '</div>' +
+    '</div>' +
+    '<div class="ds-block"><div class="ds-block-title">Найденные DS18B20</div>' + found + '</div>' +
+    '<div class="ds-block">' +
+      '<div class="ds-block-title">Температурные роли и резервирование</div>' +
+      TEMP_ROLES.map(([role, label]) => tempRow(role, label, count)).join('') +
+      '<p class="hint">Для каждой роли задайте приоритетный тип и каналы DS18B20/NTC. При отказе основного источника контроллер использует доступный резерв и фиксирует переключение в журнале.</p>' +
+    '</div>' +
+    '<div class="ds-block"><div class="ds-block-title">Датчики процесса</div>' +
+      '<div class="ds-checks">' + checkRows(SENSOR_DEVS) + '</div></div>' +
+    '<div class="ds-block"><div class="ds-block-title">ТСА — защита от отсутствия охлаждения</div>' +
+      '<label class="ds-field"><span>Порог отключения нагрева, °C</span>' +
+        '<input class="input" id="ds-tsa" type="number" min="30" max="120" step="0.5" value="' + tsa + '">' +
+      '</label>' +
+      '<p class="hint">Если ТСА включена и её температура ≥ порога, нагрев отключается.</p></div>';
 }
+
 
 function renderActuators() {
   const outDev = Number(cfg?.out_dev ?? -1);
@@ -505,6 +607,8 @@ async function loadData() {
   cfg = null;
   paramData = null;
   diagSensors = [];
+  ntcData = null;
+  ntcLoading = false;
 
   const [hwResp, cfgResp, paramResp, diagResp] = await Promise.allSettled([
     ctx.api('/api/hardware'),
@@ -539,15 +643,30 @@ function checkedValue(key) {
 // ключи, поэтому сохранение приводов не должно затирать карту датчиков.
 function collectPayload() {
   if (activeTab === 'sensors') {
-    const payload = { temp: {}, temp_backup: {}, devices: {} };
+    const payload = {
+      temp: {}, temp_backup: {}, temp_ntc: {}, temp_ntc_backup: {},
+      temp_src: {}, devices: {}
+    };
     for (const [role, label] of TEMP_ROLES) {
-      const primary = selectedValue(`[data-ds-temp="${role}"]`);
-      const backup = selectedValue(`[data-ds-temp-backup="${role}"]`);
+      const primary = selectedValue('[data-ds-temp="' + role + '"]');
+      const backup = selectedValue('[data-ds-temp-backup="' + role + '"]');
+      const ntc = selectedValue('[data-ds-temp-ntc="' + role + '"]');
+      const ntcBackup = selectedValue('[data-ds-temp-ntc-backup="' + role + '"]');
+      const source = selectedValue('[data-ds-temp-src="' + role + '"]');
       if (primary >= 0 && primary === backup) {
-        return { error: `Роль «${label}»: основной и резервный — один датчик` };
+        return { error: 'Роль «' + label + '»: DS18B20 основной и резервный совпадают' };
+      }
+      if (ntc >= 0 && ntc === ntcBackup) {
+        return { error: 'Роль «' + label + '»: NTC основной и резервный совпадают' };
+      }
+      if (source !== 0 && source !== 1 && source !== 2) {
+        return { error: 'Роль «' + label + '»: недопустимый тип датчика' };
       }
       payload.temp[role] = primary;
       payload.temp_backup[role] = backup;
+      payload.temp_ntc[role] = ntc;
+      payload.temp_ntc_backup[role] = ntcBackup;
+      payload.temp_src[role] = source;
     }
     for (const [key] of SENSOR_DEVS) payload.devices[key] = checkedValue(key);
     return { payload };
@@ -587,6 +706,7 @@ async function save() {
     }
 
     hw = await response.json().catch(() => hw);
+    ntcData = null;
     ctx.toast('Оборудование сохранено');
     renderBody();
     ctx.onSaved?.();
