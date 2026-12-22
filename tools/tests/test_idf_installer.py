@@ -72,7 +72,11 @@ class IdfInstallerTests(unittest.TestCase):
 
     def test_download_rejects_oversized_content_before_writing(self):
         class LargeResponse(FakeResponse):
-            headers = {"Content-Length": str(idf_installer.MAX_INSTALLER_BYTES + 1)}
+            def __init__(self, data: bytes):
+                super().__init__(data)
+                self.headers = {
+                    "Content-Length": str(idf_installer.MAX_INSTALLER_BYTES + 1)
+                }
 
         with tempfile.TemporaryDirectory() as tmp:
             with mock.patch.object(idf_installer.urllib.request, "urlopen",
@@ -83,21 +87,31 @@ class IdfInstallerTests(unittest.TestCase):
     def test_authenticode_requires_espressif_publisher(self):
         completed = subprocess.CompletedProcess(args=[], returncode=0,
                                                 stdout="CN=Espressif Systems", stderr="")
-        with mock.patch.object(idf_installer.os, "name", "nt"):
-            with mock.patch.object(idf_installer.subprocess, "run",
-                                   return_value=completed) as run:
-                subject = idf_installer.verify_authenticode("C:/tmp/installer.exe")
+        with tempfile.TemporaryDirectory() as tmp:
+            executable = Path(tmp) / "installer.exe"
+            executable.write_bytes(b"MZinstaller")
+            with mock.patch.object(idf_installer, "Path",
+                                   side_effect=lambda _path: executable):
+                with mock.patch.object(idf_installer.os, "name", "nt"):
+                    with mock.patch.object(idf_installer.subprocess, "run",
+                                           return_value=completed) as run:
+                        subject = idf_installer.verify_authenticode(executable)
         self.assertEqual(subject, "CN=Espressif Systems")
         self.assertIn("Get-AuthenticodeSignature", run.call_args.args[0][-1])
 
     def test_authenticode_rejects_non_espressif_publisher(self):
         completed = subprocess.CompletedProcess(args=[], returncode=0,
                                                 stdout="CN=Unknown Publisher", stderr="")
-        with mock.patch.object(idf_installer.os, "name", "nt"):
-            with mock.patch.object(idf_installer.subprocess, "run",
-                                   return_value=completed):
-                with self.assertRaises(DeviceError):
-                    idf_installer.verify_authenticode("C:/tmp/installer.exe")
+        with tempfile.TemporaryDirectory() as tmp:
+            executable = Path(tmp) / "installer.exe"
+            executable.write_bytes(b"MZinstaller")
+            with mock.patch.object(idf_installer, "Path",
+                                   side_effect=lambda _path: executable):
+                with mock.patch.object(idf_installer.os, "name", "nt"):
+                    with mock.patch.object(idf_installer.subprocess, "run",
+                                           return_value=completed):
+                        with self.assertRaises(DeviceError):
+                            idf_installer.verify_authenticode(executable)
 
     def test_run_installer_verifies_signature_and_waits(self):
         with tempfile.TemporaryDirectory() as tmp:
