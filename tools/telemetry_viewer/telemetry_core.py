@@ -113,7 +113,7 @@ def flatten_frame(frame: dict[str, Any], epoch: float | None = None) -> dict[str
 
 
 def _parse_timestamp(row: dict[str, str], fallback_index: int) -> float:
-    for key in ("timestamp_epoch", "timestamp", "ts", "t", "time"):
+    for key in ("timestamp_epoch", "timestamp", "t", "time"):
         raw = row.get(key)
         if raw is None or raw == "":
             continue
