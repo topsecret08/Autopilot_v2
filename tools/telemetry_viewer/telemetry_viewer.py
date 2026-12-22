@@ -65,19 +65,31 @@ class WheelZoomViewBox(pg.ViewBox):
         self.setAspectLocked(False)
 
     def wheelEvent(self, event: Any, axis: Any = None) -> None:
-        delta = event.angleDelta().y()
+        modifiers = event.modifiers()
+        axis_only = (
+            modifiers & Qt.KeyboardModifier.ControlModifier
+            or modifiers & Qt.KeyboardModifier.ShiftModifier
+        )
+        if not axis_only:
+            super().wheelEvent(event, axis=axis)
+            return
+
+        if hasattr(event, "angleDelta"):
+            delta = event.angleDelta().y()
+        else:
+            delta = event.delta()
         if not delta:
             event.ignore()
             return
         factor = 0.88 if delta > 0 else 1.0 / 0.88
-        modifiers = event.modifiers()
         if modifiers & Qt.KeyboardModifier.ControlModifier:
             scale = (factor, 1.0)
-        elif modifiers & Qt.KeyboardModifier.ShiftModifier:
-            scale = (1.0, factor)
         else:
-            scale = (factor, factor)
-        center = self.mapSceneToView(event.scenePos())
+            scale = (1.0, factor)
+        if hasattr(event, "scenePos"):
+            center = self.mapSceneToView(event.scenePos())
+        else:
+            center = self.mapToView(event.pos())
         self.scaleBy(scale, center=center)
         event.accept()
 
@@ -448,7 +460,7 @@ class TelemetryWindow(QMainWindow):
     def _update_signal_choices(
         self, available: set[str], select_defaults: bool
     ) -> None:
-        current = set(self.selected_keys)
+        current = set(self.selected_keys) & available
         if not available:
             return
         existing = {
