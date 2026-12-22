@@ -155,10 +155,17 @@ object HmiMenu {
             else -> hmiLeafType(id)
         }
         val action = hmiAction(id)
+        val displayTitle = when (id) {
+            "calc_strength" -> "ABV по плотности"
+            "calc_temp" -> "Крепость по температуре"
+            "calc_flow" -> "Расчёт выхода"
+            "calc_units" -> "Разбавление спирта"
+            else -> title
+        }
         return MenuItem(
             id = id,
             icon = hmiIcon(id),
-            title = title,
+            title = displayTitle,
             type = type,
             children = childItems,
             action = action,
