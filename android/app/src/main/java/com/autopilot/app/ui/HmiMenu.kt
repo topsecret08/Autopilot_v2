@@ -198,7 +198,7 @@ object HmiMenu {
         "calc_strength" -> "cb_calc_abv"
         "calc_temp" -> "cb_calc_tmp"
         "calc_flow" -> "cb_calc_out"
-        "calc_units" -> "cb_calc_dil"
+        "calc_units" -> "app_calc_units"
         "help_current", "help_glossary", "help_about" -> "cb_help_basics"
         "help_safety" -> "cb_help_safety"
         "diag_journal_events", "diag_journal_alarms" -> "cb_graph_history"
