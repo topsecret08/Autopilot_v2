@@ -1560,6 +1560,13 @@ class App(tk.Tk):
 
     def install_idf(self) -> None:
         """Download the official, signed Espressif installer and run its wizard."""
+        if self.busy:
+            messagebox.showwarning(
+                "Autopilot",
+                t("Сначала дождитесь завершения текущей операции."),
+                parent=self,
+            )
+            return
         if os.name != "nt":
             messagebox.showerror(
                 "Autopilot",
@@ -1571,8 +1578,13 @@ class App(tk.Tk):
         try:
             current = self._source_idf()
         except DeviceError:
-            current = None
+            try:
+                current = source_build.find_idf()
+            except DeviceError:
+                current = None
         if current is not None:
+            self.idf_shortcut_var.set(str(current.shortcut))
+            self._save_source_settings()
             self.idf_status_var.set(t("IDF 5.3.2 уже установлен: {profile}",
                                       profile=current.profile))
             messagebox.showinfo(
@@ -1612,9 +1624,12 @@ class App(tk.Tk):
                 raise
 
         def done(_result):
+            previous_shortcut = self.idf_shortcut_var.get()
+            self.idf_shortcut_var.set("")
             try:
                 env = self._source_idf()
             except DeviceError as exc:
+                self.idf_shortcut_var.set(previous_shortcut)
                 self.idf_status_var.set(t("ESP-IDF 5.3.2 пока не найден"))
                 self.blog(t("Мастер завершился, но окружение не найдено: {error}",
                             error=exc))
