@@ -398,123 +398,100 @@ private fun Dashboard(
     val running = state?.running == true
     val alarm = state != null && (!state.safetyOk || state.estop)
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        HmiSection("Процесс")
-        HmiCard {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        processTitle(state),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        processSubtitle(state),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (state?.finishActive == true) {
-                        HmiBadge("Охлаждение ${state.finishLeftSec} с", MaterialTheme.colorScheme.primary)
+        if (running) {
+            HmiSection("Активный процесс")
+            HmiCard {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(processTitle(state), style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold)
+                        Text(processSubtitle(state), style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    if (state?.paused == true) HmiBadge("Пауза", MaterialTheme.colorScheme.tertiary)
+                    Column(horizontalAlignment = Alignment.End,
+                           verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        HmiBadge("В РАБОТЕ", MaterialTheme.colorScheme.primary)
+                        if (state?.paused == true)
+                            HmiBadge("ПАУЗА", MaterialTheme.colorScheme.tertiary)
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HmiTile(label = if (state?.mode == "pvk") "Рубашка" else "Куб",
+                        value = fmt(state?.cube), unit = "°C", sub = cubeHint(state),
+                        modifier = Modifier.weight(1f))
+                    HmiTile(label = "Колонна", value = fmt(state?.column), unit = "°C",
+                        sub = columnHint(state),
+                        accent = if (state?.coolGuard == true) MaterialTheme.colorScheme.tertiary else null,
+                        modifier = Modifier.weight(1f))
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HmiTile(label = "Отбор", value = fmt(state?.rateMlMin), unit = "мл/мин",
+                        sub = "По весам", modifier = Modifier.weight(1f))
+                    HmiTile(label = "Собрано", value = fmt0(state?.collectedMl), unit = "мл",
+                        sub = "За текущий процесс", modifier = Modifier.weight(1f))
+                }
+                if ((state?.abvStream ?: 0.0) > 0.0)
+                    HmiKeyValue("Крепость в струе", "\${fmt(state?.abvStream)} %",
+                        MaterialTheme.colorScheme.primary)
+                if (state?.finishActive == true)
+                    HmiKeyValue("Охлаждение и насос флегмы",
+                        "осталось \${state.finishLeftSec} с", MaterialTheme.colorScheme.primary)
+            }
+
+            PowerCard(ui, vm, onBoostSetup)
+            NtcCard(ui)
+
+            HmiSection("Управление процессом")
+            HmiCard {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (state?.paused == true) {
+                        OutlinedButton(onClick = { vm.resume() }, enabled = !ui.busy,
+                            modifier = Modifier.weight(1f)) { Text("ПРОДОЛЖИТЬ") }
+                    } else {
+                        OutlinedButton(onClick = { vm.pause() }, enabled = !ui.busy,
+                            modifier = Modifier.weight(1f)) { Text("ПАУЗА") }
+                    }
+                    Button(onClick = { vm.stop() }, enabled = !ui.busy,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError),
+                        modifier = Modifier.weight(1f)) { Text("СТОП") }
+                }
+                if (state?.finishActive != true) {
+                    OutlinedButton(onClick = onFinish, modifier = Modifier.fillMaxWidth()) {
+                        Text("Конец работы")
+                    }
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                HmiTile(
-                    label = "Куб",
-                    value = fmt(state?.cube),
-                    unit = "°C",
-                    sub = cubeHint(state),
-                    modifier = Modifier.weight(1f),
-                )
-                HmiTile(
-                    label = "Колонна",
-                    value = fmt(state?.column),
-                    unit = "°C",
-                    sub = columnHint(state),
-                    accent = if (state?.coolGuard == true) MaterialTheme.colorScheme.tertiary else null,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                HmiTile(
-                    label = "Отбор",
-                    value = fmt(state?.rateMlMin),
-                    unit = "мл/мин",
-                    sub = "По весам",
-                    modifier = Modifier.weight(1f),
-                )
-                HmiTile(
-                    label = "Собрано",
-                    value = fmt0(state?.collectedMl),
-                    unit = "мл",
-                    sub = "Всего за процесс",
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            if ((state?.abvStream ?: 0.0) > 0.0) {
-                HmiKeyValue("Крепость в струе", "${fmt(state?.abvStream)} %", MaterialTheme.colorScheme.primary)
-            }
-            if (state?.finishActive == true) {
-                HmiKeyValue(
-                    "Охлаждение и насос флегмы",
-                    "осталось ${state.finishLeftSec} с",
-                    MaterialTheme.colorScheme.primary,
-                )
+        } else {
+            HmiSection("Выберите режим")
+            HmiCard {
+                Text("Рабочая панель появится автоматически после запуска процесса. " +
+                    "Пока процесс не запущен, здесь только выбор режима.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                ModeGrid(active = null, onStart = onStart)
             }
         }
 
-        PowerCard(ui, vm, onBoostSetup)
-
-        NtcCard(ui)
-
-        HmiSection("Режим работы")
-        // Активный режим показываем только у работающего процесса: после «Конца работы» он уже не активен.
-        ModeGrid(active = if (running) state?.mode else null, onStart = onStart)
-
-        HmiSection("Управление")
-        HmiCard {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (state?.paused == true) {
-                    OutlinedButton(
-                        onClick = { vm.resume() },
-                        enabled = !ui.busy && running,
-                        modifier = Modifier.weight(1f),
-                    ) { Text("ПРОДОЛЖИТЬ") }
-                }
-                OutlinedButton(
-                    onClick = { vm.pause() },
-                    enabled = !ui.busy && running && state?.paused != true,
-                    modifier = Modifier.weight(1f),
-                ) { Text("ПАУЗА") }
-                Button(
-                    onClick = { vm.stop() },
-                    enabled = !ui.busy && running,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError,
-                    ),
-                    modifier = Modifier.weight(1f),
-                ) { Text("СТОП") }
-            }
-            if (state?.finishActive != true) {
-                OutlinedButton(onClick = onFinish, modifier = Modifier.fillMaxWidth()) {
-                    Text("Конец работы")
-                }
-            }
-            HmiKeyValue(
-                "Защита",
-                if (alarm) "АВАРИЯ" else "В норме",
-                if (alarm) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-            )
-            if (alarm) {
-                OutlinedButton(onClick = onReset, modifier = Modifier.fillMaxWidth()) {
-                    Text("Сброс аварии")
-                }
+        if (state?.finishActive == true) {
+            HmiCard {
+                HmiKeyValue("Послепроцессное охлаждение",
+                    "осталось \${state.finishLeftSec} с", MaterialTheme.colorScheme.primary)
             }
         }
 
+        if (alarm || !running) {
+            HmiCard {
+                HmiKeyValue("Защита", if (alarm) "АВАРИЯ" else "В норме",
+                    if (alarm) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                if (alarm) {
+                    OutlinedButton(onClick = onReset, modifier = Modifier.fillMaxWidth()) {
+                        Text("Сброс аварии")
+                    }
+                }
+            }
+        }
         QuickReference(onOpen = onReference)
     }
 }
