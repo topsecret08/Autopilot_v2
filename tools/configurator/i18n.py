@@ -171,6 +171,7 @@ _EN: dict[str, str] = {
     "Загрузка установщика ESP-IDF 5.3.2...":
         "Downloading the ESP-IDF 5.3.2 installer...",
     "ESP-IDF 5.3.2 пока не найден": "ESP-IDF 5.3.2 was not detected yet",
+    "Ошибка установки ESP-IDF: {error}": "ESP-IDF installation error: {error}",
     "Мастер завершился, но окружение не найдено: {error}":
         "The installer wizard finished, but the environment was not found: {error}",
     "Мастер установки завершился, но конфигуратор не нашёл "
