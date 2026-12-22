@@ -225,7 +225,7 @@ void ws_telemetry_push_state(void) {
              "\"finish_active\":%d,\"finish_left_s\":%d,"
              "\"boost_power\":%.0f,\"boost_stop_cube\":%.1f,"
              "\"boost_stop_col\":%.1f,\"mb_abv\":%.2f,"
-             "\"abv_est_valid\":%d}",
+             "\"abv_est_valid\":%d",
              tc, ts, power, power_auto, ctrl_heater_manual_active() ? 1 : 0,
              rate, ctrl_safety_ok() ? 1 : 0, estop_is_pressed() ? 1 : 0,
              lv, s->is_running ? 1 : 0, (int)s->stage,
