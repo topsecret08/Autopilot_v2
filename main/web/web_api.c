@@ -205,6 +205,10 @@ static const char* json_string(const cJSON *root, const char *key) {
     return cJSON_IsString(v) ? v->valuestring : NULL;
 }
 
+static float json_finite(float value, float fallback) {
+    return isfinite(value) ? value : fallback;
+}
+
 // ============================================================
 // state / control
 // ============================================================
@@ -230,7 +234,8 @@ static esp_err_t h_state(httpd_req_t *r) {
     float pressure = isfinite(s->pressure_bar) ? s->pressure_bar : -1.0f;
     float vacuum = isfinite(s->vacuum_mbar) ? s->vacuum_mbar : -1.0f;
     int cube_idx = hw_temp_index(HW_TEMP_CUBE);
-    float slope = cube_idx >= 0 ? hal_1wire_slope(cube_idx) : 0.0f;
+    float slope = cube_idx >= 0
+                      ? json_finite(hal_1wire_slope(cube_idx), 0.0f) : 0.0f;
     int rising = cube_idx >= 0 ? (hal_1wire_rising(cube_idx) ? 1 : 0) : 0;
     time_prediction_t *tp = time_predict_get();
 
@@ -268,16 +273,22 @@ static esp_err_t h_state(httpd_req_t *r) {
         "\"quality\":%.1f,\"quality_warn\":%u,"
         "\"eta_sec\":%u,\"eta\":\"%s\",\"progress\":%.1f,"
         "\"sd_ready\":%s,\"storage_owner\":\"hmi_tf\",\"storage_migrated_to_hmi\":true}",
-        (int)s->type, (int)s->stage, s->cube_temp, s->column_temp,
-        ctrl_heater_get_percent(), ctrl_heater_get_auto_percent(),
+        (int)s->type, (int)s->stage,
+        (double)json_finite(s->cube_temp, -127.0f),
+        (double)json_finite(s->column_temp, -127.0f),
+        (double)json_finite(ctrl_heater_get_percent(), 0.0f),
+        (double)json_finite(ctrl_heater_get_auto_percent(), 0.0f),
         ctrl_heater_manual_active() ? 1 : 0,
-        s->heads_collected_ml, s->body_collected_ml,
-        s->tails_collected_ml, (double)pressure, (double)vacuum,
+        (double)json_finite(s->heads_collected_ml, 0.0f),
+        (double)json_finite(s->body_collected_ml, 0.0f),
+        (double)json_finite(s->tails_collected_ml, 0.0f),
+        (double)pressure, (double)vacuum,
         s->is_running ? 1 : 0,
         (double)level, (double)scale_ml,
         s->scale_ready ? 1 : 0, s->scale_indicator_active ? 1 : 0,
-        (double)s->scale_weight_g, (double)s->scale_flow_ml_min,
-        (double)s->scale_collected_ml,
+        (double)(s->scale_ready ? json_finite(s->scale_weight_g, -1.0f) : -1.0f),
+        (double)(s->scale_ready ? json_finite(s->scale_flow_ml_min, -1.0f) : -1.0f),
+        (double)(s->scale_ready ? json_finite(s->scale_collected_ml, -1.0f) : -1.0f),
         (double)jacket, (double)tank,
         s->is_paused ? 1 : 0, (unsigned)s->elapsed_sec,
         ctrl_safety_ok() ? 1 : 0, estop_is_pressed() ? 1 : 0,
@@ -295,8 +306,8 @@ static esp_err_t h_state(httpd_req_t *r) {
         regulator_get_gpio(), regulator_get_pwm_freq(),
         regulator_get_pwm_resolution(), regulator_get_pwm_inverted() ? 1 : 0,
         regulator_get_analog_range(),
-        (double)regulator_get_analog_min_pct(),
-        (double)regulator_get_analog_max_pct(),
+        (double)json_finite(regulator_get_analog_min_pct(), 0.0f),
+        (double)json_finite(regulator_get_analog_max_pct(), 100.0f),
         regulator_get_ssvr_power_sqrt() ? 1 : 0,
         regulator_last_error(),
         s->flood_active ? 1 : 0, s->eq_lock_active ? 1 : 0, (unsigned)s->eq_lock_phase,
@@ -305,18 +316,23 @@ static esp_err_t h_state(httpd_req_t *r) {
         s->energy_anomaly_active ? 1 : 0, s->predictive_heat_active ? 1 : 0,
         s->boost_active ? 1 : 0, s->cool_guard_active ? 1 : 0,
         s->finish_active ? 1 : 0, (int)s->finish_left_s,
-        (double)control_config_get_boost_power_pct(),
-        (double)control_config_get_boost_stop_cube_c(),
-        (double)control_config_get_boost_stop_column_c(),
-        (double)s->mpc_target_c, (double)s->mpc_predicted_c, (double)s->mpc_power_pct,
-        (double)s->fusion_cube_conf, (double)s->fusion_column_conf,
-        (double)s->fusion_pressure_conf, (double)s->fusion_scale_conf,
-        (double)s->mass_balance_abv_pct, (double)s->mass_balance_alcohol_ml,
-        (double)s->mass_balance_loss_pct,
+        (double)json_finite(control_config_get_boost_power_pct(), 0.0f),
+        (double)json_finite(control_config_get_boost_stop_cube_c(), -1.0f),
+        (double)json_finite(control_config_get_boost_stop_column_c(), -1.0f),
+        (double)json_finite(s->mpc_target_c, -1.0f),
+        (double)json_finite(s->mpc_predicted_c, -1.0f),
+        (double)json_finite(s->mpc_power_pct, 0.0f),
+        (double)json_finite(s->fusion_cube_conf, 0.0f),
+        (double)json_finite(s->fusion_column_conf, 0.0f),
+        (double)json_finite(s->fusion_pressure_conf, 0.0f),
+        (double)json_finite(s->fusion_scale_conf, 0.0f),
+        (double)json_finite(s->mass_balance_abv_pct, 0.0f),
+        (double)json_finite(s->mass_balance_alcohol_ml, 0.0f),
+        (double)json_finite(s->mass_balance_loss_pct, 0.0f),
         s->abv_estimate_valid ? 1 : 0,
-        (double)s->quality_score, (unsigned)s->quality_warnings,
-        tp ? (unsigned)tp->remaining_sec : 0u, tp ? tp->eta_str : "—",
-        tp ? tp->progress_pct : 0.0f,
+        (double)json_finite(s->quality_score, 0.0f), (unsigned)s->quality_warnings,
+        tp ? (unsigned)tp->remaining_sec : 0u, (tp && tp->eta_str) ? tp->eta_str : "—",
+        (double)json_finite(tp ? tp->progress_pct : 0.0f, 0.0f),
         storage_sd_ready() ? "true" : "false");
     return send_json(r, json);
 }

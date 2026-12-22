@@ -530,6 +530,7 @@ def test_websocket_drives_live_dashboard(make_page, base_url):
     page.wait_for_function(
         "window.__autopilotMockWs?.readyState === window.WebSocket.OPEN"
     )
+    page.wait_for_function("window.__autopilotMockWs?.lastSent === 'get'")
 
     page.evaluate("""() => {
       const frame = {

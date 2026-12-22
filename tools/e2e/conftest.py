@@ -216,7 +216,7 @@ def make_page(browser, base_url, api_requests):
                     if (typeof this.onopen === "function") this.onopen({ type: "open" });
                   });
                 }
-                send() {}
+                send(data) { this.lastSent = data; }
                 close() {
                   this.readyState = MockWebSocket.CLOSED;
                   if (typeof this.onclose === "function") this.onclose({ type: "close" });

@@ -31,6 +31,12 @@ class LiveTelemetryContract(unittest.TestCase):
         source = (ROOT / "main/web/web_api.c").read_text(encoding="utf-8")
         self.assertIn('"Cache-Control", "no-store, no-cache, must-revalidate"', source)
 
+    def test_rest_state_sanitizes_inactive_mpc_nan(self):
+        source = (ROOT / "main/web/web_api.c").read_text(encoding="utf-8")
+        self.assertIn("json_finite(s->mpc_predicted_c, -1.0f)", source)
+        self.assertIn("json_finite(s->cube_temp, -127.0f)", source)
+        self.assertIn("json_finite(s->scale_weight_g, -1.0f)", source)
+
     def test_start_rejects_duplicate_process_start(self):
         source = (ROOT / "main/web/web_api.c").read_text(encoding="utf-8")
         guard = source.index("if (current.is_running)")

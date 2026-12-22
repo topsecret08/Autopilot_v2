@@ -164,12 +164,15 @@ void ws_telemetry_push_state(void) {
     float body = finite_or(s->body_collected_ml, 0.0f);
     float tails = finite_or(s->tails_collected_ml, 0.0f);
     float quality = finite_or(s->quality_score, 0.0f);
+    float boost_power = finite_or(control_config_get_boost_power_pct(), 0.0f);
+    float boost_stop_cube = finite_or(control_config_get_boost_stop_cube_c(), -1.0f);
+    float boost_stop_col = finite_or(control_config_get_boost_stop_column_c(), -1.0f);
     float scale_g = s->scale_ready ? finite_or(s->scale_weight_g, -1.0f) : -1.0f;
     float scale_ml = s->scale_ready ? finite_or(s->scale_collected_ml, -1.0f) : -1.0f;
     float scale_flow = s->scale_ready ? finite_or(s->scale_flow_ml_min, -1.0f) : -1.0f;
 
     char json[768];
-    snprintf(json, sizeof(json),
+    int json_len = snprintf(json, sizeof(json),
              "{\"tc\":%.2f,\"ts\":%.2f,\"p\":%.1f,\"p_auto\":%.1f,"
              "\"p_manual\":%d,\"m\":%.2f,\"sa\":%d,\"es\":%d,"
              "\"lv\":%.0f,\"r\":%d,\"stg\":%d,\"paused\":%d,"
@@ -200,13 +203,15 @@ void ws_telemetry_push_state(void) {
              s->volume_overflow ? 1 : 0, s->predictive_heat_active ? 1 : 0,
              quality, s->boost_active ? 1 : 0, s->cool_guard_active ? 1 : 0,
              s->finish_active ? 1 : 0, (int)s->finish_left_s,
-             (double)control_config_get_boost_power_pct(),
-             (double)control_config_get_boost_stop_cube_c(),
-             (double)control_config_get_boost_stop_column_c(),
+             (double)boost_power, (double)boost_stop_cube, (double)boost_stop_col,
              finite_or(s->mass_balance_abv_pct, 0.0f),
              s->abv_estimate_valid ? 1 : 0);
 
-    ws_telemetry_push(json);
+    if (json_len > 0 && (size_t)json_len < sizeof(json)) {
+        ws_telemetry_push(json);
+    } else {
+        ESP_LOGW(TAG, "telemetry frame truncated; dropping invalid JSON frame");
+    }
 }
 
 /* Задача телеметрии: ядро 1 (realtime), приоритет PRIO_TELEMETRY = 8.

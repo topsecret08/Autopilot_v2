@@ -104,7 +104,10 @@ const state = {
 let ws = null;
 let wsRetry = null;
 let wsLastMessageAt = 0;
+let wsOpenedAt = 0;
 let statePollBusy = false;
+let lastFullStateAt = 0;
+const FULL_STATE_RECONCILE_MS = 30000;
 let chart = null;
 let chartData = [];
 let chartAnomalies = [];
@@ -409,19 +412,25 @@ async function connectWS() {
   if (ux.getSettings().sim) return;
   if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
 
+  let socket;
   try {
-    ws = new WebSocket(wsUrl());
+    socket = new WebSocket(wsUrl());
+    ws = socket;
   } catch (_) {
     scheduleWS();
     return;
   }
 
-  ws.onopen = () => {
+  socket.onopen = () => {
+    if (ws !== socket) return;
+    wsOpenedAt = Date.now();
     if (wsRetry) { clearTimeout(wsRetry); wsRetry = null; }
-    // A successful handshake is not proof of live telemetry; wait for a frame.
+    // Request a snapshot immediately; the server also streams once per second.
+    try { socket.send('get'); } catch (_) {}
   };
 
-  ws.onmessage = (event) => {
+  socket.onmessage = (event) => {
+    if (ws !== socket) return;
     let frame;
     try { frame = JSON.parse(event.data); } catch (_) { return; }
     if (!frame || typeof frame !== 'object' || Array.isArray(frame)) return;
@@ -429,10 +438,12 @@ async function connectWS() {
     applyTelemetry(frame);
   };
 
-  ws.onerror = () => { try { ws.close(); } catch (_) {} };
-  ws.onclose = () => {
+  socket.onerror = () => { try { socket.close(); } catch (_) {} };
+  socket.onclose = () => {
+    if (ws !== socket) return;
+    ws = null;
     if (ux.getSettings().sim) return;
-    setStatus(false);
+    if (!state.httpOnline) setStatus(false);
     scheduleWS();
   };
 }
@@ -440,6 +451,22 @@ async function connectWS() {
 function scheduleWS() {
   if (wsRetry) return;
   wsRetry = setTimeout(() => { wsRetry = null; connectWS(); }, 3000);
+}
+
+function monitorWS() {
+  if (document.hidden || ux.getSettings().sim) return;
+  if (!ws) {
+    if (!wsRetry) connectWS();
+    return;
+  }
+  if (ws.readyState === WebSocket.OPEN) {
+    const activityAt = Math.max(wsOpenedAt, wsLastMessageAt);
+    if (activityAt > 0 && Date.now() - activityAt > 7000) {
+      try { ws.close(); } catch (_) {}
+    }
+  } else if (ws.readyState === WebSocket.CLOSED && !wsRetry) {
+    connectWS();
+  }
 }
 
 function hasFreshTelemetry() {
@@ -521,14 +548,14 @@ function applyTelemetry(frame) {
 }
 
 async function pollState() {
-  if (document.hidden || ux.getSettings().sim || hasFreshTelemetry() || statePollBusy) return;
+  if (document.hidden || ux.getSettings().sim || statePollBusy ||
+      (hasFreshTelemetry() && Date.now() - lastFullStateAt < FULL_STATE_RECONCILE_MS)) return;
   statePollBusy = true;
   try {
     const response = await api('/api/state');
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = await response.json();
     state.httpOnline = true;
-    setStatus(true);
     if (typeof data.cube !== 'undefined') state.tc = data.cube;
     if (typeof data.col !== 'undefined') state.ts = data.col;
     if (typeof data.power !== 'undefined') state.power = data.power;
@@ -580,6 +607,8 @@ async function pollState() {
     if (typeof data.overflow_latched !== 'undefined') {
       state.overflow = !!data.overflow_latched;
     }
+    lastFullStateAt = Date.now();
+    setStatus(true);
     ux.track(uxSnapshot());
     updateSession({
       running: !!state.running,
@@ -4668,6 +4697,7 @@ async function init() {
   // WebSocket delivers 1 Hz live state. REST only reconciles state when the
   // stream is unavailable; parameter definitions reload on process changes.
   setInterval(pollState, 4000);
+  setInterval(monitorWS, 2000);
   setInterval(pollSelection, 1000);
   setInterval(loadStorageStatus, 60000);
 
