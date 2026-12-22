@@ -38,14 +38,25 @@
 
 ## Быстрый запуск
 
-### Windows
+### Готовая программа для Windows
 
-1. Откройте папку tools/telemetry_viewer.
-2. Запустите run_windows.bat.
-3. При первом запуске подготовятся необходимые библиотеки.
-4. Дождитесь открытия Telemetry Studio и подключите Autopilot.
+Для обычной работы скачайте **`TelemetryStudio-<версия>.exe`** из раздела Assets соответствующего [релиза Autopilot](https://github.com/topsecret08/Autopilot_v2/releases). Это самостоятельное приложение: Python, терминал и установка библиотек на компьютере не нужны. Запустите файл двойным щелчком.
 
-Для обычной работы не нужно открывать исходный код или вводить команды в терминал.
+### Запуск из исходников
+
+Разработчикам доступен запуск из папки `tools/telemetry_viewer`:
+
+1. Запустите `run_windows.bat`.
+2. При первом запуске установятся необходимые библиотеки в локальное окружение `.venv`.
+3. Откроется Telemetry Studio — можно подключать Autopilot.
+
+Для сборки собственного EXE из исходников используйте PowerShell:
+
+~~~powershell
+powershell -ExecutionPolicy Bypass -File tools\\telemetry_viewer\\build_exe.ps1
+~~~
+
+Результат сборки: `tools/telemetry_viewer/dist/TelemetryStudio.exe`.
 
 ### Ручная установка
 
