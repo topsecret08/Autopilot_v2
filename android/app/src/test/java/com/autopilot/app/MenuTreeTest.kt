@@ -127,7 +127,7 @@ class MenuTreeTest {
         do {
             changed = false
             allScreens.values.forEach { screen ->
-                if (screen.parent in excluded && excluded.add(screen.id)) changed = true
+                if (screen.parent != null && screen.parent in excluded && excluded.add(screen.id)) changed = true
             }
         } while (changed)
         val hmiIds = allScreens.keys.filter { it != "main" && it !in excluded }.toSet()
