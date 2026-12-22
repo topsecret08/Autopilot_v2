@@ -276,19 +276,14 @@ class App(tk.Tk):
         nav.pack(fill="x", padx=10)
         items = [
             (t("Работа"), [
-                ("quick", "Обзор", "play"),
-                ("monitor", "Мониторинг", "monitor"),
+                ("quick", "Обзор", "layout-dashboard"),
+                ("monitor", "Мониторинг", "activity"),
                 ("events", "События", "scroll-text"),
             ]),
             (t("Устройство"), [
                 ("device", "Устройство", "cpu"),
                 ("setup", "Настройки", "settings"),
                 ("firmware", "Прошивка", "upload"),
-                ("source", "Сборка", "refresh-cw"),
-            ]),
-            (t("Инструменты"), [
-                ("lua", "Lua-скрипты", "scroll-text"),
-                ("designer", "Экраны HMI", "monitor"),
             ]),
         ]
         for title, rows in items:
@@ -361,15 +356,12 @@ class App(tk.Tk):
                  font=_font(10)).pack(anchor="w", pady=(2, 0))
 
     PAGE_META = {
-        "quick": ("Обзор", "Состояние подключения, обновление прошивки и журнал."),
-        "monitor": ("Мониторинг", "Телеметрия и команды в реальном времени."),
-        "events": ("События", "Журнал устройства: фильтры, поиск и экспорт."),
+        "quick": ("Обзор", "Подключение, состояние процесса и быстрые действия."),
+        "monitor": ("Мониторинг", "Телеметрия и ручное управление."),
+        "events": ("События", "Аварии и журнал устройства."),
         "device": ("Устройство", "Связь, процесс, безопасность и хранилище."),
-        "setup": ("Настройки", "Wi-Fi, MQTT, Telegram, карта и файл настроек."),
-        "firmware": ("Прошивка", "Обновление по Wi-Fi (OTA)."),
-        "source": ("Сборка", "Исходники, сборка контроллера и HMI-панели."),
-        "lua": ("Lua-скрипты", "Конструктор блоков и файлы .lua."),
-        "designer": ("Экраны HMI", "Конструктор экранов и аппарата внутри приложения."),
+        "setup": ("Настройки", "Сеть, интеграции и конфигурация."),
+        "firmware": ("Прошивка", "Обновление контроллера по USB или Wi-Fi."),
     }
 
     def _build_pages(self) -> None:
@@ -378,15 +370,12 @@ class App(tk.Tk):
         container.grid_rowconfigure(0, weight=1)
         container.grid_columnconfigure(0, weight=1)
         for name, builder in [
+            ("device", self._build_device_page),
             ("quick", self._build_quick_page),
             ("monitor", self._build_monitor_page),
-            ("device", self._build_device_page),
+            ("events", self._build_events_page),
             ("setup", self._build_setup_page),
             ("firmware", self._build_firmware_page),
-            ("source", self._build_source_page),
-            ("events", self._build_events_page),
-            ("lua", self._build_lua_page),
-            ("designer", self._build_designer_page),
         ]:
             page = tk.Frame(container, bg=BG)
             page.grid(row=0, column=0, sticky="nsew")
@@ -419,8 +408,8 @@ class App(tk.Tk):
         if name != "device" and self.device_after:
             self.after_cancel(self.device_after)
             self.device_after = None
-        if name in ("lua", "designer"):
-            self._open_tool_page(name)
+        if name == "quick":
+            self.refresh_device(silent=True)
         if name == "monitor" and self.monitor_enabled.get():
             self.refresh_monitor()
         if name == "events" and self.events_auto.get():
@@ -606,6 +595,17 @@ class App(tk.Tk):
     # ------------------------------------------------------------------
     def _build_quick_page(self, parent) -> None:
         page = self._scroll_page(parent)
+        _, overview = self._card(page, "Контроллер",
+                                 "Ключевые показатели устройства в одном месте.")
+        self.overview_vars = self._stat_grid(overview, [
+            ("state", "Связь"), ("running", "Процесс"),
+            ("stage", "Этап"), ("power", "Мощность"),
+            ("cube", "Куб"), ("column", "Колонна"),
+            ("safety", "Защита"), ("estop", "E-STOP"),
+        ], columns=4)
+        self._btn(overview, "Открыть мониторинг", lambda: self.show_page("monitor"),
+                  accent=True, icon="activity").pack(anchor="e", pady=(8, 0))
+
         _, body = self._card(page, "Обновление прошивки",
                              "Порт, последний релиз и запись по USB.")
         row = tk.Frame(body, bg=CARD)
@@ -1347,6 +1347,14 @@ class App(tk.Tk):
             self.process_vars["cube"].set("%s °C" % state.get("cube", "—"))
             self.process_vars["column"].set("%s °C" % state.get("col", "—"))
 
+            if hasattr(self, "overview_vars"):
+                self.overview_vars["state"].set("Подключено")
+                self.overview_vars["running"].set("Запущен" if running else "Остановлен")
+                self.overview_vars["stage"].set(str(stage) if running else "—")
+                self.overview_vars["power"].set("%s %%" % state.get("power", 0) if running else "0 %")
+                self.overview_vars["cube"].set("%s °C" % state.get("cube", "—") if running else "—")
+                self.overview_vars["column"].set("%s °C" % state.get("col", "—") if running else "—")
+
             estop = bool(safety.get("estop"))
             self.safety_vars["safety"].set(t("OK") if safety.get("safety", 1) else t("Авария"))
             self.safety_vars["estop"].set(t("Нажат") if estop else t("Отпущен"))
@@ -1354,6 +1362,9 @@ class App(tk.Tk):
             if alarms is None:
                 alarms = state.get("alarm_count", 0)
             self.safety_vars["alarms"].set(str(alarms))
+            if hasattr(self, "overview_vars"):
+                self.overview_vars["safety"].set("Авария" if not safety.get("safety", 1) else "OK")
+                self.overview_vars["estop"].set("Нажат" if estop else "Отпущен")
 
             if info:
                 self.storage_vars["owner"].set(info["owner"])

@@ -94,6 +94,7 @@ object MenuActions {
         "cb_alc_temp" to CalcKind.TEMP,
         "cb_calc_prs" to CalcKind.PRESSURE,
         "cb_calc_gab" to CalcKind.GABRIEL,
+        "app_calc_units" to CalcKind.UNITS,
     )
 
     private val maintByCallback = mapOf(
@@ -199,8 +200,7 @@ private val MENU_SECTIONS: List<Pair<String, List<String>>> = listOf(
     "Режимы" to listOf("menu.m", "menu.f", "menu.rec", "menu.c", "menu.ab", "menu.tp", "modes"),
     "Подготовка" to listOf("menu.mon", "preparation"),
     "Диагностика" to listOf("menu.v", "menu.sc", "menu.d", "menu.wd", "menu.usb", "diagnostics"),
-    "Система" to listOf("menu.s", "menu.ui", "menu.r", "system"),
-    "Инструменты" to listOf("menu.db", "menu.ex", "menu.qr", "menu.ai", "menu.al", "menu.tm", "calculators"),
+    "Инструменты" to listOf("calculators", "menu.db", "menu.ex", "menu.qr", "menu.ai", "menu.al", "menu.tm"),
     "Справка" to listOf("app.reference", "menu.h", "menu.l", "menu.dm", "help"),
     "Приложение" to listOf("menu.fo", "app.page"),
 )

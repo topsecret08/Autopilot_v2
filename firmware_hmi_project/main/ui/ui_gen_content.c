@@ -49,6 +49,7 @@
 #include "ui_metrics.h"
 #include "ui_nav.h"
 #include "ui_gestures.h"
+#include "ui_docs.h"
 #include <stdatomic.h>
 #include "waveshare_rgb_lcd_port.h"
 
@@ -602,6 +603,10 @@ static const char *screen_title(ui_gen_screen_t id)
     if (id == UI_GEN_SYS_UI_INPUT) return "Сенсорные жесты";
     if (id == UI_GEN_SYS_UI_FONT) return "Размер текста меню";
     if (id == UI_GEN_SYS_UI_BRIGHTNESS) return "Яркость и сон";
+    if (id == UI_GEN_CALC_STRENGTH) return "ABV по плотности";
+    if (id == UI_GEN_CALC_TEMP) return "Крепость по температуре";
+    if (id == UI_GEN_CALC_FLOW) return "Расчёт выхода";
+    if (id == UI_GEN_CALC_UNITS) return "Разбавление спирта";
     return ui_gen_title(id);
 }
 
@@ -874,8 +879,8 @@ static const struct {
       "Профили · Калибровка" },
     { "diagnostics", LV_SYMBOL_WARNING,  "Диагностика",
       "Журнал · Приводы · Сеть" },
-    { "system",      LV_SYMBOL_SETTINGS, "Система",
-      "Панель и обновления" },
+    { "calculators", LV_SYMBOL_EDIT, "Калькуляторы",
+      "Разбавление · Выход · Крепость" },
 };
 
 /* Строка сетки: дети растягиваются по высоте строки. */
@@ -1020,11 +1025,17 @@ static lv_obj_t *create_menu(ui_gen_screen_t id)
     lv_obj_set_style_pad_gap(grid, 12, 0);
 
     if (id == UI_GEN_MAIN) {
-        int running = running_mode(hmi_telemetry_get());
-        int m = running >= 0 && running != 7 ? running : ui_mode_load();
-        menu_card(grid_row(grid), mode_target("dash", m), LV_SYMBOL_EYE_OPEN,
-                  mode_name(m), m == running ? "Текущий процесс · Открыть рабочий экран" :
-                  "Последний выбор · Открыть рабочий экран", true);
+        const hmi_telemetry_t *tm = hmi_telemetry_get();
+        const int running = running_mode(tm);
+        if (running >= 0 && running != 7) {
+            menu_card(grid_row(grid), mode_target("dash", running), LV_SYMBOL_EYE_OPEN,
+                      mode_name(running), "Активный процесс · Открыть управление", true);
+        } else {
+            int target = ui_gen_find("modes");
+            menu_card(grid_row(grid), target >= 0 ? target : UI_GEN_MODES,
+                      LV_SYMBOL_PLAY, "Выбрать режим",
+                      "Процесс не запущен · Начать работу", true);
+        }
         for (int r = 0; r < 2; r++) {
             lv_obj_t *row = grid_row(grid);
             for (int cidx = 0; cidx < 2; cidx++) {
@@ -1057,6 +1068,15 @@ static lv_obj_t *create_menu(ui_gen_screen_t id)
                     int i = r * cols + cidx;
                     if (i >= n) break;
                     ui_gen_screen_t ch = ui_gen_child(id, i);
+                    const char *child_name = ui_gen_id_name(ch);
+                    if (id == UI_GEN_DIAGNOSTICS && child_name &&
+                        !strcmp(child_name, "diag_ai")) continue;
+                    if (id == UI_GEN_NETWORK && child_name &&
+                        (!strcmp(child_name, "diag_net_api") ||
+                         !strcmp(child_name, "diag_net_ping") ||
+                         !strcmp(child_name, "sys_api_endpoints") ||
+                         !strcmp(child_name, "sys_api_rate") ||
+                         !strcmp(child_name, "sys_api_clients"))) continue;
                     lv_obj_t *t = ui_fut_tile(row, section_icon(ch),
                                           screen_title(ch), NULL, false,
                                           nav_cb, (void *)(intptr_t)ch);
@@ -5597,6 +5617,9 @@ lv_obj_t *ui_gen_content_create(ui_gen_screen_t id)
     if (ui_gen_child_count(id) > 0) return create_menu(id);
 
     /* B1: глобальные экраны (режим берётся из состояния). */
+    if (id == UI_GEN_CALC_STRENGTH || id == UI_GEN_CALC_TEMP ||
+        id == UI_GEN_CALC_FLOW || id == UI_GEN_CALC_UNITS)
+        return ui_docs_calc_create(id);
     if (strcmp(n, "params") == 0)       return create_params(id);
     if (strcmp(n, "equipment") == 0)    return create_equipment(id);
     if (strcmp(n, "limits") == 0)       return create_limits(id);

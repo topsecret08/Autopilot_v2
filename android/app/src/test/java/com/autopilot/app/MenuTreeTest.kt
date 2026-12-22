@@ -9,6 +9,7 @@ import com.autopilot.app.ui.MenuItem
 import com.autopilot.app.ui.MenuOutcome
 import com.autopilot.app.ui.MenuType
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -48,9 +49,9 @@ class MenuTreeTest {
         assertTrue(ids.contains("modes"))
         assertTrue(ids.contains("preparation"))
         assertTrue(ids.contains("diagnostics"))
-        assertTrue(ids.contains("system"))
         assertTrue(ids.contains("help"))
         assertTrue(ids.contains("calculators"))
+        assertFalse(ids.contains("system"))
     }
 
     @Test
@@ -104,10 +105,14 @@ class MenuTreeTest {
         )
         // equipment общий для настройки и диагностики
         assertNotNull(byId("equipment"))
-        // preparation/diagnostics/system branches
+        // preparation/diagnostics and useful calculator branch
         assertTrue((byId("preparation")?.children?.size ?: 0) >= 1)
         assertTrue((byId("diagnostics")?.children?.size ?: 0) >= 1)
-        assertTrue((byId("system")?.children?.size ?: 0) >= 1)
+        assertNotNull(byId("calculators"))
+        assertTrue(byId("system") == null)
+        assertTrue(byId("diag_ai") == null)
+        assertTrue(byId("sys_api_endpoints") == null)
+        assertTrue(byId("sys_api_rate") == null)
     }
 
     @Test
@@ -115,9 +120,19 @@ class MenuTreeTest {
         val all = allItems()
         val ids = all.map { it.id }.toSet()
         // every screen from HMI JSON except main should be in the tree
-        val hmiIds = HmiMenu.allScreens().map { it.id }.filter { it != "main" }.toSet()
+        val allScreens = HmiMenu.allScreens().associateBy { it.id }
+        val excluded = mutableSetOf("system", "diag_ai", "sys_api_endpoints",
+            "sys_api_rate", "sys_api_clients", "diag_net_api", "diag_net_ping")
+        var changed: Boolean
+        do {
+            changed = false
+            allScreens.values.forEach { screen ->
+                if (screen.parent != null && screen.parent in excluded && excluded.add(screen.id)) changed = true
+            }
+        } while (changed)
+        val hmiIds = allScreens.keys.filter { it != "main" && it !in excluded }.toSet()
         val missing = hmiIds - ids
-        assertTrue("Missing HMI screens in APK tree: $missing", missing.isEmpty())
+        assertTrue("Missing supported HMI screens in APK tree: $missing", missing.isEmpty())
     }
 
     @Test

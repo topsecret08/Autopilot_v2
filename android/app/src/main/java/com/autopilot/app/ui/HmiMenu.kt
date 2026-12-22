@@ -39,9 +39,23 @@ object HmiMenu {
             if (s.parent == "main" && id !in childIds) childIds.add(id)
         }
         val items = childIds.mapNotNull { map[it]?.toMenuItem(map) }
-        rootChildren = items
-        return items
+        val visible = pruneOperatorMenu(items)
+        rootChildren = visible
+        return visible
     }
+
+    // Убираем неподдерживаемые псевдоэкраны из операторского дерева.
+    // Реальные системные настройки остаются в веб-интерфейсе и на HMI-страницах,
+    // но API endpoints/rate limits и незавершённый AI-раздел не маскируются под действия.
+    private val hiddenOperatorNodes = setOf(
+        "system", "diag_ai", "sys_api_endpoints", "sys_api_rate", "sys_api_clients",
+        "diag_net_api", "diag_net_ping",
+    )
+
+    private fun pruneOperatorMenu(items: List<MenuItem>): List<MenuItem> =
+        items.filterNot { it.id in hiddenOperatorNodes }.map { item ->
+            item.copy(children = pruneOperatorMenu(item.children))
+        }
 
     private fun augmentWithLocalContent(context: Context, items: List<MenuItem>): List<MenuItem> {
         return items.map { item ->
@@ -141,10 +155,17 @@ object HmiMenu {
             else -> hmiLeafType(id)
         }
         val action = hmiAction(id)
+        val displayTitle = when (id) {
+            "calc_strength" -> "ABV по плотности"
+            "calc_temp" -> "Крепость по температуре"
+            "calc_flow" -> "Расчёт выхода"
+            "calc_units" -> "Разбавление спирта"
+            else -> title
+        }
         return MenuItem(
             id = id,
             icon = hmiIcon(id),
-            title = title,
+            title = displayTitle,
             type = type,
             children = childItems,
             action = action,
@@ -184,7 +205,7 @@ object HmiMenu {
         "calc_strength" -> "cb_calc_abv"
         "calc_temp" -> "cb_calc_tmp"
         "calc_flow" -> "cb_calc_out"
-        "calc_units" -> "cb_calc_dil"
+        "calc_units" -> "app_calc_units"
         "help_current", "help_glossary", "help_about" -> "cb_help_basics"
         "help_safety" -> "cb_help_safety"
         "diag_journal_events", "diag_journal_alarms" -> "cb_graph_history"

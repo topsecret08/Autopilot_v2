@@ -233,6 +233,18 @@ enum class CalcKind(
             )
         },
     ),
+    UNITS(
+        "Конвертация объёма",
+        listOf(CalcSlider("Объём", 0.01, 1000.0, 0.01, " л", 1.0)),
+        { v ->
+            val litres = v[0]
+            listOf(
+                "Миллилитры: ${formatNumber(litres * 1000.0, 0)} мл",
+                "Кубические метры: ${formatNumber(litres / 1000.0, 4)} м³",
+                "Американские галлоны: ${formatNumber(litres / 3.785411784, 3)} gal",
+            )
+        },
+    ),
 }
 
 /** Короткое пояснение для списка калькуляторов: что считает и когда применять. */
@@ -248,5 +260,6 @@ val CalcKind.summary: String
         CalcKind.GABRIEL -> "Фракции и разбавление по методу Габриэля"
         CalcKind.BLEND -> "Крепость смеси двух спиртов"
         CalcKind.SUGAR_ALCOHOL -> "Выход спирта из сахара"
+        CalcKind.UNITS -> "Литры, миллилитры, кубометры и галлоны"
         CalcKind.HEADS -> "Сколько голов отобрать из браги (5–10 % от спирта)"
     }

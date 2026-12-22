@@ -34,7 +34,7 @@ class MenuGroupingTest {
         assertTrue(titles.contains("Режимы"))
         assertTrue(titles.contains("Подготовка"))
         assertTrue(titles.contains("Диагностика"))
-        assertTrue(titles.contains("Система"))
+        assertTrue(titles.contains("Инструменты"))
         assertTrue(titles.contains("Справка"))
     }
 }
