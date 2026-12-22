@@ -15,7 +15,7 @@ try {
         "--windowed",
         "--name", "TelemetryStudio",
         "--icon", "..\autopilot.ico",
-        "--distpath", "dist",
+        (Join-Path $ScriptDir "..\autopilot.ico"),
         "--workpath", "build",
         "--specpath", "build",
         "--collect-all", "PySide6",
