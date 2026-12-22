@@ -1,0 +1,68 @@
+name: telemetry-studio-windows
+
+on:
+  pull_request:
+    paths:
+      - "tools/telemetry_viewer/**"
+      - "tools/tests/test_telemetry_viewer_core.py"
+      - "tools/tests/test_idf_installer.py"
+      - ".github/workflows/telemetry-studio.yml"
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: TelemetryStudio.exe (Windows)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Unit tests
+        run: python -m unittest discover -s tools/tests -t .
+
+      - name: Build standalone executable
+        shell: pwsh
+        run: .\\tools\\telemetry_viewer\\build_exe.ps1
+
+      - name: Name artifact and calculate SHA256
+        shell: pwsh
+        run: |
+          $release = ""
+          if ($env:GITHUB_REF_TYPE -eq "tag") { $release = $env:GITHUB_REF_NAME }
+          if ($release) {
+            $name = "TelemetryStudio-$release.exe"
+          } else {
+            $name = "TelemetryStudio-$($env:GITHUB_SHA.Substring(0,7)).exe"
+          }
+          Copy-Item tools/telemetry_viewer/dist/TelemetryStudio.exe $name
+          $hash = (Get-FileHash $name -Algorithm SHA256).Hash.ToLower()
+          "$hash  $name" | Set-Content -Encoding ascii SHA256SUMS-telemetry-studio.txt
+          "STUDIO_EXE=$name" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: telemetry-studio-${{ github.sha }}
+          path: |
+            ${{ env.STUDIO_EXE }}
+            SHA256SUMS-telemetry-studio.txt
+          if-no-files-found: error
+
+      - name: Attach to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        with:
+          files: |
+            ${{ env.STUDIO_EXE }}
+            SHA256SUMS-telemetry-studio.txt
+          generate_release_notes: false
