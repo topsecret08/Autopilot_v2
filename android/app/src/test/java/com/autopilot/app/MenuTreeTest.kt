@@ -48,7 +48,6 @@ class MenuTreeTest {
         assertTrue(ids.contains("modes"))
         assertTrue(ids.contains("preparation"))
         assertTrue(ids.contains("diagnostics"))
-        assertTrue(ids.contains("system"))
         assertTrue(ids.contains("help"))
         assertTrue(ids.contains("calculators"))
     }
@@ -104,10 +103,14 @@ class MenuTreeTest {
         )
         // equipment общий для настройки и диагностики
         assertNotNull(byId("equipment"))
-        // preparation/diagnostics/system branches
+        // preparation/diagnostics and useful calculator branch
         assertTrue((byId("preparation")?.children?.size ?: 0) >= 1)
         assertTrue((byId("diagnostics")?.children?.size ?: 0) >= 1)
-        assertTrue((byId("system")?.children?.size ?: 0) >= 1)
+        assertNotNull(byId("calculators"))
+        assertTrue(byId("system") == null)
+        assertTrue(byId("diag_ai") == null)
+        assertTrue(byId("sys_api_endpoints") == null)
+        assertTrue(byId("sys_api_rate") == null)
     }
 
     @Test
