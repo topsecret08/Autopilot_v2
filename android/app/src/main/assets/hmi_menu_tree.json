@@ -75,7 +75,7 @@
     },
     {
       "id": "calc_strength",
-      "title": "Крепость по плотности (ABV)",
+      "title": "Крепость / объём / спирт",
       "parent": "calculators",
       "children": [],
       "manual": null,
@@ -83,7 +83,7 @@
     },
     {
       "id": "calc_temp",
-      "title": "Крепость по температуре",
+      "title": "Температура / давление",
       "parent": "calculators",
       "children": [],
       "manual": null,
@@ -91,7 +91,7 @@
     },
     {
       "id": "calc_flow",
-      "title": "Расчёт выхода",
+      "title": "Расход / время отбора",
       "parent": "calculators",
       "children": [],
       "manual": null,
@@ -99,7 +99,7 @@
     },
     {
       "id": "calc_units",
-      "title": "Разбавление спирта",
+      "title": "Конвертация единиц",
       "parent": "calculators",
       "children": [],
       "manual": null,
