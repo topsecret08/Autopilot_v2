@@ -988,9 +988,9 @@ static lv_obj_t *units_screen(void)
 static const char *calc_file_for(ui_gen_screen_t id)
 {
     switch (id) {
-    case UI_GEN_CALC_STRENGTH: return "dilution.json";
-    case UI_GEN_CALC_TEMP:     return "pressure.json";
-    case UI_GEN_CALC_FLOW:     return "gabriel.json";
+    case UI_GEN_CALC_STRENGTH: return "abv.json";
+    case UI_GEN_CALC_TEMP:     return "temp.json";
+    case UI_GEN_CALC_FLOW:     return "yield.json";
     default:                   return NULL;
     }
 }
