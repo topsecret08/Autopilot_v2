@@ -40,7 +40,7 @@ for sid, t in [
 
 # ---------- Корень ----------
 add("main", "ГЛАВНОЕ МЕНЮ", None,
-    ["modes", "calculators", "preparation", "diagnostics"],
+    ["modes", "preparation", "diagnostics", "system"],
     manual="ui_screen_menu_create")
 
 # ---------- Режимы ----------
@@ -132,7 +132,7 @@ add("prep_export", "Экспорт настроек", "preparation")
 # ---------- Диагностика ----------
 add("diagnostics", "ДИАГНОСТИКА", "main", [
     "equipment", "diag_test", "diag_journal", "diag_actuators",
-    "diag_net_can", "diag_net_wifi", "diag_export"
+    "diag_ai", "network", "diag_export"
 ], manual="ui_screen_diagnostics_create")
 
 add("diag_test", "Тест датчиков и исполнителей", "diagnostics",
@@ -162,13 +162,101 @@ for sid, t in [
 ]:
     add(sid, t, "diag_actuators")
 
+add("diag_ai", "AI МОДУЛИ", "diagnostics",
+    ["diag_ai_status", "diag_ai_predict", "diag_ai_log", "diag_ai_update"])
+for sid, t in [
+    ("diag_ai_status", "Статус моделей"),
+    ("diag_ai_predict", "Прогнозы / рекомендации"),
+    ("diag_ai_log", "Журнал прогнозов"),
+    ("diag_ai_update", "Обновление моделей"),
+]:
+    add(sid, t, "diag_ai")
 
-add("diag_net_can", "Связь CAN", "diagnostics")
-add("diag_net_wifi", "Wi-Fi / сеть", "diagnostics")
+for sid, t in [
+    ("diag_net_can", "CAN"),
+    ("diag_net_wifi", "Wi-Fi / Ethernet"),
+    ("diag_net_api", "API-клиенты"),
+    ("diag_net_ping", "Ping / задержка"),
+]:
+    add(sid, t, "network")
 add("diag_export", "Экспорт отчёта", "diagnostics")
 
-# Служебные экраны API endpoints/rate limits удалены из операторского дерева:
-# их назначение — документация разработчика, а не повседневная панель.
+# ---------- Система ----------
+add("system", "СИСТЕМА", "main", [
+    "sys_interface", "sys_roles", "sys_io", "sys_update",
+    "network", "sys_language", "sys_service"
+], manual="ui_screen_system_create")
+
+add("sys_interface", "Интерфейс", "system",
+    ["sys_ui_theme", "sys_ui_brightness", "sys_ui_font", "sys_ui_input"])
+for sid, t in [
+    ("sys_ui_theme", "Тема"),
+    ("sys_ui_brightness", "Яркость"),
+    ("sys_ui_font", "Размер шрифтов"),
+    ("sys_ui_input", "Кнопки / энкодер"),
+]:
+    add(sid, t, "sys_interface")
+
+add("sys_roles", "Роли", "system",
+    ["sys_roles_list", "sys_roles_rights", "sys_roles_pin", "sys_roles_permanent"])
+for sid, t in [
+    ("sys_roles_list", "Список ролей"),
+    ("sys_roles_rights", "Права доступа"),
+    ("sys_roles_pin", "PIN / вход"),
+    ("sys_roles_permanent", "Включить навсегда"),
+]:
+    add(sid, t, "sys_roles")
+
+add("sys_io", "Импорт и экспорт настроек", "system",
+    ["sys_io_backup", "sys_io_restore", "sys_io_factory"])
+for sid, t in [
+    ("sys_io_backup", "Backup"),
+    ("sys_io_restore", "Restore"),
+    ("sys_io_factory", "Factory reset"),
+]:
+    add(sid, t, "sys_io")
+
+add("sys_update", "Обновление", "system",
+    ["sys_update_check", "sys_update_hmi", "sys_update_ctrl", "sys_update_rollback"])
+for sid, t in [
+    ("sys_update_check", "Проверить версии"),
+    ("sys_update_hmi", "Обновить HMI"),
+    ("sys_update_ctrl", "Обновить контроллер"),
+    ("sys_update_rollback", "Откат / Rollback"),
+]:
+    add(sid, t, "sys_update")
+
+for sid, t in [
+    ("sys_api_endpoints", "Endpoints"),
+    ("sys_api_rate", "Rate limit"),
+    ("sys_api_clients", "Активные клиенты"),
+]:
+    add(sid, t, "network")
+
+add("network", "Сеть и API", "system", [
+    "diag_net_can", "diag_net_wifi", "diag_net_api", "diag_net_ping",
+    "sys_api_endpoints", "sys_api_rate", "sys_api_clients"
+])
+
+add("sys_language", "Язык", "system",
+    ["sys_lang_ru", "sys_lang_en", "sys_lang_date", "sys_lang_units"])
+for sid, t in [
+    ("sys_lang_ru", "Русский"),
+    ("sys_lang_en", "English"),
+    ("sys_lang_date", "Формат даты"),
+    ("sys_lang_units", "Единицы измерения"),
+]:
+    add(sid, t, "sys_language")
+
+add("sys_service", "Сервис", "system",
+    ["sys_srv_status", "sys_srv_temp", "sys_srv_logs", "sys_srv_reboot"])
+for sid, t in [
+    ("sys_srv_status", "Uptime / Heap / PSRAM"),
+    ("sys_srv_temp", "Температура CPU"),
+    ("sys_srv_logs", "Логи HMI"),
+    ("sys_srv_reboot", "Перезагрузка"),
+]:
+    add(sid, t, "sys_service")
 
 out = {
     "meta": {
@@ -176,7 +264,7 @@ out = {
         "resolution": "800x480",
         "lvgl": "8.3.x",
         "header_clock": True,
-        "global_overlay": ["help"],
+        "global_overlay": ["help", "calculators"],
         "navigation": {
             "enter": "short press",
             "back": "hold 2s",
