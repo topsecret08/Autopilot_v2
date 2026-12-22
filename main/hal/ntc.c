@@ -129,7 +129,7 @@ bool ntc_read_cached(int channel, float *celsius) {
 
     ntc_ch_t *ch = &s_ch[channel];
     /* Do not lazily create a mutex in the telemetry task. A cache entry can
-     * only be valid after ntc_read() initialized its mutex and sampled it. */
+     * only be valid after the regular sensor sampler initialized and refreshed it. */
     SemaphoreHandle_t mutex = ch->mtx;
     if (!mutex || xSemaphoreTake(mutex, 0) != pdTRUE) return false;
 
