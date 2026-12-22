@@ -331,7 +331,7 @@ static esp_err_t h_state(httpd_req_t *r) {
         (double)json_finite(s->mass_balance_loss_pct, 0.0f),
         s->abv_estimate_valid ? 1 : 0,
         (double)json_finite(s->quality_score, 0.0f), (unsigned)s->quality_warnings,
-        tp ? (unsigned)tp->remaining_sec : 0u, (tp && tp->eta_str) ? tp->eta_str : "—",
+        tp ? (unsigned)tp->remaining_sec : 0u, tp ? tp->eta_str : "—",
         (double)json_finite(tp ? tp->progress_pct : 0.0f, 0.0f),
         storage_sd_ready() ? "true" : "false");
     return send_json(r, json);
