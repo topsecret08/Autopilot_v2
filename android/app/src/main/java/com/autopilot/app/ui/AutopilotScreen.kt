@@ -142,6 +142,23 @@ fun AutopilotScreen(vm: AutopilotViewModel) {
         pending = dialogItem("Сброс аварии") to MenuOutcome.ResetAlarm
     }
 
+    fun returnToHome() {
+        stack.clear()
+        editor = null
+        view = null
+        calc = null
+        graph = false
+        historyOpen = false
+        aiOpen = false
+        maint = null
+        recipes = null
+        help = null
+        diag = null
+        appPage = false
+        reference = null
+        doc = null
+    }
+
     fun choose(item: MenuItem) {
         notice = ""
         if (item.id == APP_TILE.id) {
@@ -289,7 +306,10 @@ fun AutopilotScreen(vm: AutopilotViewModel) {
             confirmButton = {
                 Button(onClick = {
                     when (outcome) {
-                        is MenuOutcome.Start -> vm.start(outcome.mode.id)
+                        is MenuOutcome.Start -> {
+                            vm.start(outcome.mode.id)
+                            returnToHome()
+                        }
                         MenuOutcome.ResetAlarm -> vm.resetSafety()
                         else -> Unit
                     }
