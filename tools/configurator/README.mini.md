@@ -14,6 +14,7 @@
 | `embed.py` | Встроенные редакторы: локальные серверы и панель WebView2 (Lua, схемы HMI). |
 | `generated_theme_tokens.py` | Генератор файлов/данных. |
 | `gui.py` | Tkinter-интерфейс конфигуратора Autopilot. |
+| `idf_installer.py` | Скачивание и проверка цифровой подписи официального установщика ESP-IDF 5.3.2. |
 | `param_step.py` | Параметры. |
 | `release.py` | Загрузка последнего релиза прошивки с GitHub и проверка SHA256SUMS. |
 | `requirements.txt` | Зависимости Python. |
