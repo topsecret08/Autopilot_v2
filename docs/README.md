@@ -2,57 +2,30 @@
   <img src="../littlefs/icons/icon-192.png" width="96" height="96" alt="Autopilot">
 </p>
 
-# Документация «Autopilot»
+# Документация Autopilot
 
-Документация разделена на три уровня. Начинайте с того, который совпадает
-с вашей ролью; каждый раздел самодостаточен.
+Выберите маршрут по своей задаче:
 
-| Уровень | Для кого | Что внутри |
+| Роль | Начните здесь | Следующий шаг |
 |---|---|---|
-| [Пользователь](user/QUICK_START.md) | Владелец аппарата | быстрый старт, PWA на телефон, FAQ, видео |
-| [Сервис](service/SERVICE_MANUAL.md) | Монтажник, ремонтник | разборка, замена узлов, тесты, дерево поиска неисправностей |
-| [Разработчик](developer/ARCHITECTURE.md) | Программист | архитектура, API, сборка, тесты |
-| [Железо](hardware/CONNECTIONS_ALL.md) | Инженер-схемотехник | сводная схема всех модулей, распиновка, BOM, питание, CAN/TF |
+| Владелец установки | [Быстрый старт](user/QUICK_START.md) | [Руководство пользователя](user/USER_GUIDE.md) |
+| Установка PWA | [PWA на телефон и ПК](user/PWA_INSTALL.md) | [FAQ](user/FAQ.md) |
+| Монтажник | [Схема подключений](hardware/CONNECTIONS_ALL.md) | [Датчики и актуаторы](hardware/SENSORS_ACTUATORS.md) |
+| Приёмка устройства | [Проверка на реальном контроллере](service/ON_DEVICE_ACCEPTANCE.md) | [Проверка безопасности](service/SAFETY_VERIFICATION.md) |
+| Сервис | [Сервис-мануал](service/SERVICE_MANUAL.md) | [Поиск неисправностей](service/TROUBLESHOOTING.md) |
+| Разработчик | [Архитектура](developer/ARCHITECTURE.md) | [Сборка и тесты](developer/BUILD.md) |
 
-## Быстрые ссылки
+## Важные документы
 
-- [QUICK_START.md](user/QUICK_START.md) — от распаковки до первого запуска.
-- [PWA_INSTALL.md](user/PWA_INSTALL.md) — установка веб-интерфейса как приложения.
-- [FAQ.md](user/FAQ.md) — частые вопросы.
-- [developer/OTA_SIGNING.md](developer/OTA_SIGNING.md) - подпись образа прошивки для OTA, ключи, первая прошивка по USB.
-- [RELEASES.md](RELEASES.md) - какой коммит и какие артефакты входят в каждый релиз.
-- [README_TECHNICAL.md](../README_TECHNICAL.md) — прежний технический обзор проекта (архитектура, API, BOM, CI, ограничения).
-- [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) - что не включено в управление, что значит degraded.
-- [TROUBLESHOOTING.md](service/TROUBLESHOOTING.md) — дерево диагностики.
-- [API.md](developer/API.md) — реальные эндпоинты прошивки.
-- [BUILD.md](developer/BUILD.md) — `idf.py build`, тесты, littlefs-образ.
-- [HMI_INTERFACE_RULES.md](design/HMI_INTERFACE_RULES.md) — правила интерфейса
-  HMI 800×480 и [наброски экранов](design/hmi_sketches.html).
-- [LVGL9_MIGRATION.md](developer/LVGL9_MIGRATION.md) — проверенные версии
-  LVGL/esp_lvgl_port и план перехода с LVGL 8.
-- [CONNECTIONS_ALL.md](hardware/CONNECTIONS_ALL.md) — полная сводная схема подключения всех модулей.
-- [MODULES_WIRING.md](hardware/MODULES_WIRING.md) — сборка из готовых модулей
-  (Arduino-стиль): две схемы PNG и таблицы подключений.
-- [wiring_diagram.svg](hardware/wiring_diagram.svg) — прежняя SVG-схема подключения.
-- [bom.csv](hardware/bom.csv) — спецификация компонентов.
-- [HMI_DATA_SERVICE_CONTRACT.md](developer/HMI_DATA_SERVICE_CONTRACT.md) — контракт HMI TF data service по Wi-Fi HTTP.
-- [HMI_SD_VALIDATION.md](developer/HMI_SD_VALIDATION.md) — чеклист валидации миграции SD → HMI TF на железе.
-- [PRODUCTION_MODULES.md](PRODUCTION_MODULES.md) — обзор production-модулей
-  прошивки и отличий от исходного ТЗ.
-- [MODES_FLOWCHARTS.md](developer/MODES_FLOWCHARTS.md) — подробные блок-схемы
-  всех режимов процесса: дистилляция, ректификация, пивоварня, ПВК, НБК,
-  вакуум, двойная перегонка и брожение.
-- [INDEPENDENT_WATCHDOG.md](hardware/INDEPENDENT_WATCHDOG.md) — аппаратная
-  защита нагрева от зависания МК (эталонная схема, испытания).
-- [THIRD_PARTY_NOTICES.md](legal/THIRD_PARTY_NOTICES.md) — сторонние компоненты
-  и их лицензии.
-- [LEGAL_REVIEW.md](legal/LEGAL_REVIEW.md) — материалы для юридической проверки.
-- [CODE_STRUCTURE.md](developer/CODE_STRUCTURE.md) — структура кода и план
-  упорядочивания.
-- Приложения: [APP.md](user/APP.md) (Windows), [AUTOPILOT_APP.md](user/AUTOPILOT_APP.md)
-  (Android), [CONFIGURATOR.md](user/CONFIGURATOR.md) (конфигуратор).
+- [ON_DEVICE_ACCEPTANCE.md](service/ON_DEVICE_ACCEPTANCE.md) — пошаговая приёмка Wi-Fi, PWA, HMI/CAN, датчиков, исполнительных выходов и E-STOP.
+- [TEST_PROCEDURES.md](service/TEST_PROCEDURES.md) — карта процедур и автоматических проверок.
+- [API.md](developer/API.md) и [API_ROUTES.md](developer/API_ROUTES.md) — HTTP API контроллера и HMI.
+- [HMI_DATA_SERVICE_CONTRACT.md](developer/HMI_DATA_SERVICE_CONTRACT.md) — обмен данными с HMI TF по Wi-Fi HTTP.
+- [MODES_FLOWCHARTS.md](developer/MODES_FLOWCHARTS.md) — схемы стадий режимов.
+- [COMPATIBILITY.md](COMPATIBILITY.md) и [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) — поддерживаемые конфигурации и ограничения.
+- [SECURITY.md](SECURITY.md) — модель безопасности.
+- [RELEASES.md](RELEASES.md) — история версий.
 
-> **Статус документации.** Схема и BOM описывают референсную сборку на
-> модулях, которые поддержаны кодом. Видео-туториалы пока не записаны —
-> см. [video_links.md](user/video_links.md), там перечислены темы и
-> требования к записи, без фиктивных ссылок.
+## Примечание о проверках
+
+Сборка и CI проверяют программную часть. Они не могут подтвердить качество радиоканала в корпусе, правильность монтажа, калибровку датчиков или реальное размыкание силовой цепи. Для этого нужен стенд и [протокол испытаний на устройстве](service/ON_DEVICE_ACCEPTANCE.md).
