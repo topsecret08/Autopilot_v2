@@ -1347,6 +1347,14 @@ class App(tk.Tk):
             self.process_vars["cube"].set("%s °C" % state.get("cube", "—"))
             self.process_vars["column"].set("%s °C" % state.get("col", "—"))
 
+            if hasattr(self, "overview_vars"):
+                self.overview_vars["state"].set("Подключено")
+                self.overview_vars["running"].set("Запущен" if running else "Остановлен")
+                self.overview_vars["stage"].set(str(stage) if running else "—")
+                self.overview_vars["power"].set("%s %%" % state.get("power", 0) if running else "0 %")
+                self.overview_vars["cube"].set("%s °C" % state.get("cube", "—") if running else "—")
+                self.overview_vars["column"].set("%s °C" % state.get("col", "—") if running else "—")
+
             estop = bool(safety.get("estop"))
             self.safety_vars["safety"].set(t("OK") if safety.get("safety", 1) else t("Авария"))
             self.safety_vars["estop"].set(t("Нажат") if estop else t("Отпущен"))
@@ -1354,6 +1362,9 @@ class App(tk.Tk):
             if alarms is None:
                 alarms = state.get("alarm_count", 0)
             self.safety_vars["alarms"].set(str(alarms))
+            if hasattr(self, "overview_vars"):
+                self.overview_vars["safety"].set("Авария" if not safety.get("safety", 1) else "OK")
+                self.overview_vars["estop"].set("Нажат" if estop else "Отпущен")
 
             if info:
                 self.storage_vars["owner"].set(info["owner"])
