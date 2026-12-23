@@ -475,19 +475,21 @@ static void handle_command(const char *chat, const char *text) {
         return;
     }
     if (strcmp(command, "pause") == 0) {
+        state_lock();
         process_state_t *s = state_get();
-        if (!s->is_running) {
-            tg_send(chat, "Процесс не запущен.", NULL);
-        } else {
-            s->is_paused = true;
-            tg_send(chat, "Пауза.", NULL);
-        }
+        bool running = s->is_running;
+        if (running) s->is_paused = true;
+        state_unlock();
+        tg_send(chat, running ? "Пауза." : "Процесс не запущен.", NULL);
         return;
     }
     if (strcmp(command, "resume") == 0) {
+        state_lock();
         process_state_t *s = state_get();
         s->is_paused = false;
-        tg_send(chat, s->is_running ? "Продолжаю." : "Процесс не запущен.", NULL);
+        bool running = s->is_running;
+        state_unlock();
+        tg_send(chat, running ? "Продолжаю." : "Процесс не запущен.", NULL);
         return;
     }
     if (strcmp(command, "power") == 0) {
@@ -533,7 +535,9 @@ static void handle_command(const char *chat, const char *text) {
             tg_send(chat, "Недопустимая уставка.", NULL);
             return;
         }
+        state_lock();
         state_get()->target_cube_t = value;
+        state_unlock();
         char buf[96];
         snprintf(buf, sizeof(buf), "Порог куба: %.1f °C.", value);
         tg_send(chat, buf, NULL);
