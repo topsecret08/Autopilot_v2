@@ -210,7 +210,7 @@ void ctrl_safety_task(void *arg) {
     while (1) {
         WD_FEED("safety");
         if (hal_mcp23017_faulted()) {
-            if (ctrl_safety_ok()) ctrl_safety_trigger("MCP23017_IO");
+            if (s_ok) ctrl_safety_trigger("MCP23017_IO");
             hal_mcp23017_retry_off();
         }
         const bool relay_configured =
@@ -218,10 +218,9 @@ void ctrl_safety_task(void *arg) {
             hw_has_device(HW_DEV_WATER_VALVE) ||
             hw_has_device(HW_DEV_STIRRER) ||
             hw_has_device(HW_DEV_VACUUM_PUMP);
-        if (relay_configured && hal_relay_faulted() && ctrl_safety_ok())
+        if (relay_configured && hal_relay_faulted() && s_ok)
             ctrl_safety_trigger("GROVE_RELAY_IO");
-        if (hw_has_device(HW_DEV_VALVES) && ctrl_valves_faulted() &&
-            ctrl_safety_ok())
+        if (hw_has_device(HW_DEV_VALVES) && ctrl_valves_faulted() && s_ok)
             ctrl_safety_trigger("PCA9685_IO");
         hal_ext_watchdog_kick();
 #if !defined(CONFIG_SAFETY_RELAY_ENABLE) || CONFIG_SAFETY_RELAY_ENABLE
