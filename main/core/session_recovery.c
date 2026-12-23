@@ -103,8 +103,8 @@ void session_recovery_task(void *arg) {
         WD_FEED("session");
 
         process_state_t snapshot;
-    state_snapshot(&snapshot);
-    const process_state_t *st = &snapshot;
+        state_snapshot(&snapshot);
+        const process_state_t *st = &snapshot;
 
         if (st->is_running) {
             session_save_now();
