@@ -114,6 +114,22 @@ class StateWatchdogSafetyTests(unittest.TestCase):
         self.assertIn("level_sensor_poll()", task_body[:first_ready])
         self.assertIn("estop_is_pressed()", task_body[:first_ready])
 
+    def test_manual_heater_command_uses_closed_safety_gate(self):
+        gate = read("main/control/safety_gate.c")
+        start = gate.index("esp_err_t safety_gate_apply(")
+        end = gate.index("\\nesp_err_t safety_gate_submit(", start)
+        body = gate[start:end]
+        guard = body.index("if (!ctrl_safety_ok() || estop_actions_blocked())")
+        heater = body.index("ctrl_heater_set_percent(value)")
+        self.assertLess(guard, heater)
+
+        can = read("main/can_hmi.c")
+        start = can.index("static void handle_cmd(")
+        power = can.index("case CAN_HMI_CMD_POWER:", start)
+        stop = can.index("case CAN_HMI_CMD_SAFETY_RESET:", power)
+        power_body = can[power:stop]
+        self.assertIn("safety_gate_submit(", power_body)
+
     def test_external_process_start_uses_safety_readiness_guard(self):
         source = read("main/core/process_control.c")
         start = source.index("esp_err_t process_control_start(")
