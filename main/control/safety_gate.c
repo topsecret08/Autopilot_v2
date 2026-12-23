@@ -136,8 +136,10 @@ esp_err_t safety_gate_submit_flags(uint32_t aggregate, uint32_t detail) {
     if (aggregate >= SAFETY_FLAG_CRITICAL) {
         // ctrl_safety_trigger() сначала обесточивает исполнители и только
         // затем пишет аварийное событие/уведомляет внешние системы.
-        (void)detail;
         ctrl_safety_trigger("LOOP_VERIFY");
+        // Сохраняем исходную маску после аварийного отключения, не задерживая его.
+        events_log(EVENT_EMERGENCY, "LOOP_VERIFY critical flags=0x%lx",
+                   (unsigned long)detail);
         return ESP_ERR_INVALID_STATE;
     }
     if (aggregate >= SAFETY_FLAG_DEGRADE) {
