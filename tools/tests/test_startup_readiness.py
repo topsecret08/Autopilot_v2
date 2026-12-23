@@ -49,16 +49,16 @@ class StartupReadinessTests(unittest.TestCase):
         self.assertIn("static volatile bool s_monitor_ready = false;", source)
 
         init_start = source.index("void ctrl_safety_init(")
-        init_end = source.index("\\nstatic bool s_startup_failed", init_start)
+        init_end = source.index("\nstatic bool s_startup_failed", init_start)
         self.assertIn("s_monitor_ready = false", source[init_start:init_end])
 
         ok_start = source.index("bool ctrl_safety_ok(")
-        ok_end = source.index("\\nvoid ctrl_safety_trigger(", ok_start)
+        ok_end = source.index("\nvoid ctrl_safety_trigger(", ok_start)
         self.assertIn("s_ok && s_monitor_ready && !s_startup_failed",
                       source[ok_start:ok_end])
 
         reset_start = source.index("esp_err_t ctrl_safety_reset(")
-        reset_end = source.index("\\n// Кнопка E-STOP", reset_start)
+        reset_end = source.index("\n// Кнопка E-STOP", reset_start)
         reset_body = source[reset_start:reset_end]
         self.assertIn("if (!s_monitor_ready)", reset_body)
         self.assertLess(reset_body.index("if (!s_monitor_ready)"),
