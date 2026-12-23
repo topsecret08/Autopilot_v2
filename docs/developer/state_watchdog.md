@@ -15,9 +15,12 @@ state_get() сохраняет совместимость с существую�
 
 В этом изменении к snapshot-чтению переведены DB logger, OTA guard,
 anomaly detector, session recovery, remote/MQTT publication, BrewFather export,
-Alice readiness, status LED, USB discovery и Lua state API.
+Alice readiness, Telegram diagnostics, CAN HMI actuator-test guard, status LED,
+USB discovery и Lua state API.
 Это снижает риск чтения структуры посреди обновления другим ядром, не добавляя
 mutex в периодические управляющие вычисления.
+Пауза/возобновление из Telegram дополнительно группируются под state_lock(),
+чтобы проверка is_running и запись is_paused были одним коротким переходом.
 
 Важная граница согласованности: mutex защищает только те записи, которые
 сами выполняются под тем же state_lock(). В проекте такие короткие секции
