@@ -75,6 +75,18 @@ class StartupReadinessTests(unittest.TestCase):
         self.assertLess(task_body.index("abv_update(cube, p_hpa)"), ready)
         self.assertLess(ready, first_wait)
 
+        # First-pass fault detection must not depend on the readiness gate,
+        # otherwise the gate itself would suppress those fault checks.
+        fault_checks = task_body[
+            task_body.index("if (hal_mcp23017_faulted())"):
+            task_body.index("hal_ext_watchdog_kick();")
+        ]
+        self.assertIn("if (s_ok) ctrl_safety_trigger(\\"MCP23017_IO\\")",
+                      fault_checks)
+        self.assertIn("hal_relay_faulted() && s_ok", fault_checks)
+        self.assertIn("ctrl_valves_faulted() && s_ok", fault_checks)
+        self.assertNotIn("ctrl_safety_ok()", fault_checks)
+
 
 if __name__ == "__main__":
     unittest.main()
