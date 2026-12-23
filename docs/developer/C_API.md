@@ -1247,7 +1247,6 @@ uint32_t shadow_queue_dropped(void);
 
 Число диагностических записей, отброшенных из-за переполнения очереди.
 
-
 ```c
 float shadow_compute(const char *channel, float setpoint, float sensor, float real_out, shadow_fn_t complex_fn);
 ```
