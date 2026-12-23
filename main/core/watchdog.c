@@ -141,7 +141,8 @@ void wd_task(void *arg) {
                 task->restarts++;
 
                 wd_diag_t *diag = &s_diag[diag_count++];
-                snprintf(diag->name, sizeof(diag->name), "%s", task->name);
+                memcpy(diag->name, task->name, sizeof(diag->name));
+                diag->name[sizeof(diag->name) - 1] = '\0';
                 diag->stale_ms = stale;
                 diag->timeout_ms = task->timeout_ms;
                 diag->restarts = task->restarts;
