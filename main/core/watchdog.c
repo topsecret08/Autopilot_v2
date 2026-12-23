@@ -141,6 +141,7 @@ void wd_task(void *arg) {
                 task->restarts++;
 
                 wd_diag_t *diag = &s_diag[diag_count++];
+                /* Both diagnostic and registry names have the same fixed bound. */
                 memcpy(diag->name, task->name, sizeof(diag->name));
                 diag->name[sizeof(diag->name) - 1] = '\0';
                 diag->stale_ms = stale;
