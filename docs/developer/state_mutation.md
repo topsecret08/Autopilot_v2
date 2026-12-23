@@ -20,6 +20,10 @@ operations.
 - Telegram pause/resume and cube setpoint updates use short lock sections.
 - The parameter registry reads the cube setpoint from a snapshot and serializes
   its scalar setter with other lock-participating readers.
+- PID autotune publishes its four presentation fields (`pid_kp`, `pid_ki`,
+  `pid_kd`, `pid_tuned`) under a short lock both when loading gains and when
+  the autotune task completes. The gains are consumed by status/reporting
+  paths, not by the realtime PID calculation.
 
 ## Deliberate exclusions
 
