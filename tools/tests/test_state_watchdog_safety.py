@@ -41,7 +41,6 @@ class StateWatchdogSafetyTests(unittest.TestCase):
             "main/db/db_logger.c",
             "main/ota/ota_guard.c",
             "main/web/brewfather.c",
-            "main/web/web_alice.c",
             "main/hal/hal_status_io.c",
             "main/hal/hal_usb.c",
             "main/script/lua_engine.c",
@@ -51,6 +50,14 @@ class StateWatchdogSafetyTests(unittest.TestCase):
                 source = read(path)
                 self.assertIn("state_snapshot(", source)
                 self.assertNotIn("state_get()", source)
+
+    def test_alice_readiness_check_uses_snapshot(self):
+        source = read("main/web/web_alice.c")
+        start = source.index("static bool alice_hw_ready(")
+        end = source.index("\\n}", start)
+        body = source[start:end]
+        self.assertIn("state_snapshot(&snapshot)", body)
+        self.assertNotIn("state_get()", body)
 
     def test_state_snapshot_copies_under_state_mutex(self):
         source = read("main/core/state.c")
