@@ -397,7 +397,8 @@ void remote_task(void *arg) {
 
             if (st->emergency && !last_emergency) {
                 char msg[128];
-                snprintf(msg, sizeof(msg), "EMERGENCY:%s",
+                snprintf(msg, sizeof(msg), "EMERGENCY:%.*s",
+                         (int)sizeof(st->emergency_reason) - 1,
                          st->emergency_reason);
                 remote_mqtt_log(msg);
             }
