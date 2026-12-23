@@ -81,7 +81,7 @@ class StartupReadinessTests(unittest.TestCase):
             task_body.index("if (hal_mcp23017_faulted())"):
             task_body.index("hal_ext_watchdog_kick();")
         ]
-        self.assertIn("if (s_ok) ctrl_safety_trigger(\\"MCP23017_IO\\")",
+        self.assertIn('if (s_ok) ctrl_safety_trigger("MCP23017_IO")',
                       fault_checks)
         self.assertIn("hal_relay_faulted() && s_ok", fault_checks)
         self.assertIn("ctrl_valves_faulted() && s_ok", fault_checks)
