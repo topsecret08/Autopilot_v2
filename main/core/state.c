@@ -1,4 +1,5 @@
 #include "state.h"
+#include "esp_err.h"
 #include "nvs.h"
 #include "events.h"
 #include "esp_log.h"
