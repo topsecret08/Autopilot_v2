@@ -17,7 +17,6 @@ typedef struct {
     uint32_t stale_ms;
     uint32_t timeout_ms;
     uint32_t restarts;
-    bool critical;
 } wd_notice_t;
 static wd_task_t s_tasks[WD_MAX_TASKS];
 static int s_count = 0;
@@ -146,7 +145,6 @@ void wd_task(void *arg) {
             notice->stale_ms = stale;
             notice->timeout_ms = task->timeout_ms;
             notice->restarts = task->restarts;
-            notice->critical = task->critical;
 
             // Preserve the previous first-critical behavior: once a critical
             // task expires, no lower-priority registry entries are processed.
