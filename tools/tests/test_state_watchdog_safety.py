@@ -39,6 +39,8 @@ class StateWatchdogSafetyTests(unittest.TestCase):
     def test_background_readers_use_consistent_state_snapshots(self):
         readers = (
             "main/db/db_logger.c",
+            "main/ai/anomaly.c",
+            "main/core/session_recovery.c",
             "main/ota/ota_guard.c",
             "main/web/brewfather.c",
             "main/hal/hal_status_io.c",
@@ -50,6 +52,21 @@ class StateWatchdogSafetyTests(unittest.TestCase):
                 source = read(path)
                 self.assertIn("state_snapshot(", source)
                 self.assertNotIn("state_get()", source)
+
+    def test_remote_and_mqtt_publishers_use_snapshots(self):
+        remote = read("main/web/remote.c")
+        start = remote.index("void remote_task(")
+        end = remote.index("\\n}", start)
+        remote_body = remote[start:end]
+        self.assertIn("state_snapshot(&snapshot)", remote_body)
+        self.assertNotIn("state_get()", remote_body)
+
+        mqtt = read("main/web/mqtt_client.c")
+        start = mqtt.index("void mqtt_publish_state(")
+        end = mqtt.index("bool mqtt_is_connected(", start)
+        mqtt_body = mqtt[start:end]
+        self.assertIn("state_snapshot(&snapshot)", mqtt_body)
+        self.assertNotIn("state_get()", mqtt_body)
 
     def test_alice_readiness_check_uses_snapshot(self):
         source = read("main/web/web_alice.c")
