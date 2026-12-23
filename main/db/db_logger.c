@@ -25,7 +25,9 @@ void db_logger_task(void *arg) {
     while (1) {
         WD_FEED("dblog");
         if (g_current_process_id && db_is_ready()) {
-            process_state_t *s = state_get();
+            process_state_t snapshot;
+            state_snapshot(&snapshot);
+            const process_state_t *s = &snapshot;
             if (s->is_running) {
                 db_measurement_t m = {
                     .process_id = g_current_process_id,
