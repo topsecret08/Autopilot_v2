@@ -11,6 +11,14 @@
 // V0.9: добавлены sensors/baro/flow/autotune/sd_safe/reflux/ui_phys/
 // session/mdns/wifi_mgr/time — увеличиваем ёмкость реестра.
 #define WD_MAX_TASKS 48
+
+typedef struct {
+    char name[24];
+    uint32_t stale_ms;
+    uint32_t timeout_ms;
+    uint32_t restarts;
+    bool critical;
+} wd_notice_t;
 static wd_task_t s_tasks[WD_MAX_TASKS];
 static int s_count = 0;
 static SemaphoreHandle_t s_mtx;
@@ -46,7 +54,7 @@ void wd_init(void) {
 }
 
 bool wd_register(const char *name, uint32_t timeout_ms, bool critical) {
-    if (!s_mtx) return false;
+    if (!s_mtx || !name || !name[0]) return false;
 
     xSemaphoreTake(s_mtx, portMAX_DELAY);
     for (int i = 0; i < s_count; i++) {
@@ -84,6 +92,7 @@ bool wd_register(const char *name, uint32_t timeout_ms, bool critical) {
 }
 
 void wd_feed(const char *name) {
+    if (!s_mtx || !name) return;
     xSemaphoreTake(s_mtx, portMAX_DELAY);
     for (int i = 0; i < s_count; i++) {
         if (strcmp(s_tasks[i].name, name) == 0) {
@@ -110,7 +119,13 @@ void wd_remove(const char *name) {
 
 void wd_task(void *arg) {
     (void)arg;
+    wd_notice_t notices[WD_MAX_TASKS];
+
     while (1) {
+        int notice_count = 0;
+        bool restart = false;
+        char restart_name[24] = {0};
+
         xSemaphoreTake(s_mtx, portMAX_DELAY);
         uint32_t t = now_ms();
         s_monitor_running = true;
@@ -118,23 +133,47 @@ void wd_task(void *arg) {
         for (int i = 0; i < s_count; i++) {
             wd_task_t *task = &s_tasks[i];
             if (!task->enabled) continue;
+
             uint32_t stale = t - task->last_feed_ms;
             if (stale > task->max_stale_ms) task->max_stale_ms = stale;
-            if (stale > task->timeout_ms && !task->overdue) {
-                task->overdue = true;
-                task->restarts++;
-                events_log(EVENT_ERROR,
-                    "WD: %s задержка %u мс (>%u), пропуск №%u",
-                    task->name, stale, task->timeout_ms, task->restarts);
-                if (task->critical) {
-                    events_log(EVENT_EMERGENCY,
-                        "WD: critical %s hung → REBOOT", task->name);
-                    vTaskDelay(pdMS_TO_TICKS(100));
-                    esp_restart();
-                }
+            if (stale <= task->timeout_ms || task->overdue) continue;
+
+            task->overdue = true;
+            task->restarts++;
+
+            wd_notice_t *notice = &notices[notice_count++];
+            snprintf(notice->name, sizeof(notice->name), "%s", task->name);
+            notice->stale_ms = stale;
+            notice->timeout_ms = task->timeout_ms;
+            notice->restarts = task->restarts;
+            notice->critical = task->critical;
+
+            // Preserve the previous first-critical behavior: once a critical
+            // task expires, no lower-priority registry entries are processed.
+            if (task->critical) {
+                restart = true;
+                snprintf(restart_name, sizeof(restart_name), "%s", task->name);
+                break;
             }
         }
         xSemaphoreGive(s_mtx);
+
+        // Diagnostics and the reboot delay must never hold the registry mutex.
+        for (int i = 0; i < notice_count; i++) {
+            const wd_notice_t *notice = &notices[i];
+            events_log(EVENT_ERROR,
+                "WD: %s задержка %u мс (>%u), пропуск №%u",
+                notice->name, notice->stale_ms, notice->timeout_ms,
+                notice->restarts);
+        }
+
+        if (restart) {
+            events_log(EVENT_EMERGENCY,
+                "WD: critical %s hung → REBOOT", restart_name);
+            vTaskDelay(pdMS_TO_TICKS(100));
+            esp_restart();
+        }
+
         vTaskDelay(pdMS_TO_TICKS(1000));
     }
 }
