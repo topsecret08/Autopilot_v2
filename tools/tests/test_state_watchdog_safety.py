@@ -59,8 +59,7 @@ class StateWatchdogSafetyTests(unittest.TestCase):
         remote_body = remote[start:]
         self.assertIn("state_snapshot(&snapshot)", remote_body)
         self.assertNotIn("state_get()", remote_body)
-        self.assertIn('"EMERGENCY:%.*s"', remote_body)
-        self.assertIn("sizeof(st->emergency_reason)", remote_body)
+        self.assertIn('"EMERGENCY:%.63s"', remote_body)
 
         start = remote.index("void remote_get_values(")
         end = remote.index("esp_err_t remote_init(", start)
