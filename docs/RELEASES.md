@@ -2,10 +2,11 @@
 
 В репозитории публикуется текущий релиз; старые релизы остаются в архиве
 GitHub. `VERSION.json` — единственный источник версий: контроллер, панель HMI
-и протокол CAN HMI выпускаются одной версией, поэтому текущий тег — `v2.3.7`.
+и протокол CAN HMI выпускаются одной версией, поэтому текущий тег — `v2.3.8`.
 
 | Тег | Артефакты релиза | Версия в прошивке |
 |---|---|---|
+| `v2.3.8` | `autopilot-v2.3.8.zip`, `Autopilot-v2.3.8.apk`, `Autopilot-v2.3.8.exe`, `hmi_panel.bin`, `licenses-app.zip`, `build-info.json`, `sbom.spdx.json`, `SHA256SUMS*.txt` | V2.3.8 (HMI 2.3.8, протокол 2.3.8) |
 | `v2.3.7` | `autopilot-v2.3.7.zip`, `Autopilot-v2.3.7.apk`, `Autopilot-v2.3.7.exe`, `hmi_panel.bin`, `licenses-app.zip`, `build-info.json`, `sbom.spdx.json`, `SHA256SUMS*.txt` | V2.3.7 (HMI 2.3.7, протокол 2.3.7) |
 | `v2.3.6` | `autopilot-v2.3.6.zip`, `Autopilot-v2.3.6.apk`, `Autopilot-v2.3.6.exe`, `hmi_panel.bin`, `licenses-app.zip`, `build-info.json`, `sbom.spdx.json`, `SHA256SUMS*.txt` | V2.3.6 (HMI 2.3.6, протокол 2.3.6) |
 | `v2.3.5` | `autopilot-v2.3.5.zip`, `Autopilot-v2.3.5.apk`, `Autopilot-v2.3.5.exe`, `hmi_panel.bin`, `licenses-app.zip`, `build-info.json`, `sbom.spdx.json`, `SHA256SUMS*.txt` | V2.3.5 (HMI 2.3.5, протокол 2.3.5) |
@@ -19,6 +20,12 @@ GitHub. `VERSION.json` — единственный источник верси�
 `Autopilot-<тег>.exe` (`app.yml`), `Autopilot-<тег>.apk` (`android.yml`).
 В релиз также входит образ панели `hmi_panel.bin`: `release.yml` собирает
 `firmware_hmi_project` и кладёт его в zip и отдельным файлом.
+
+## Что нового в V2.3.8
+
+- WebSocket передаёт кэшированные температуры DS18B20 и NTC без новых измерений, дополнительного опроса I²C и записи во flash.
+- Telemetry Studio: настольные графики, выбор каналов, масштабирование, запись CSV и анализ истории; Windows portable EXE собирается PyInstaller.
+- Уточнено отображение температур в PWA и диагностике NTC; добавлены тесты телеметрии, CSV и PWA.
 
 ## Что нового в V2.3.7
 
@@ -107,10 +114,10 @@ GitHub. `VERSION.json` — единственный источник верси�
 
 Правила:
 
-1. Версия фиксируется тегом `v2.3.6`; фактические коммиты сборки указаны
+1. Версия фиксируется тегом `v2.3.8`; фактические коммиты сборки указаны
    в `build-info.json`. Артефакты при необходимости пересобираются из `main`
    с той же версией (например, после правок приложения).
-2. Текущий релиз — `v2.3.6`; старые релизы остаются в архиве GitHub и не
+2. Текущий релиз — `v2.3.8`; старые релизы остаются в архиве GitHub и не
    поддерживаются.
 3. Версия контроллера, HMI и протокола берётся из `VERSION.json` и совпадает.
 4. Проверка артефактов: `SHA256SUMS*.txt` из того же релиза.
