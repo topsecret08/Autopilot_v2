@@ -33,6 +33,7 @@ without a full call-graph review.
 - MQTT and remote telemetry, Telegram status messages, and Alice webhook reads.
 - BrewFather export and USB discovery response.
 - Lua `autopilot.state()` reports running/paused/emergency from one snapshot.
+- Session-manager status and OTA guard process checks use local snapshots before acquiring their own mutexes.
 
 The source regression test checks these read-only boundaries. ESP32-S3
 runtime timing and concurrency still require on-device validation.
@@ -41,3 +42,17 @@ runtime timing and concurrency still require on-device validation.
 The regression suite intentionally separates read-only consumers from command
 writers: it checks snapshot copies for telemetry/reporting paths while keeping
 command mutations out of this read-side migration.
+
+
+## Management lock ordering
+
+The session manager obtains a process snapshot before its session mutex; its
+locked helper consumes that copy and does not acquire the state mutex. The OTA
+guard resolves process/session status before taking the reservation mutex, so
+its policy evaluator does not nest state/session locks under the OTA lock.
+Callers must not introduce a path that holds the state mutex while invoking
+session-manager or OTA-guard APIs.
+
+These snapshots do not create a single cross-module transaction between
+process start and OTA reservation. The existing start/OTA admission policy
+still depends on the guard checks performed by the calling entry points.

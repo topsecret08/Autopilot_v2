@@ -24,6 +24,7 @@
 | `test_state_read_snapshots.py` | Проверка локальных снимков в фоновых читателях состояния. |
 | `test_state_command_locks.py` | Проверка коротких блокировок для command-side и PID gain переходов состояния. |
 | `test_lua_state_snapshot.py` | Проверка снимка состояния в Lua API. |
+| `test_state_management_snapshots.py` | Проверка снимков и порядка блокировок session/OTA. |
 | `test_usb.py` | Тесты. |
 
 > Описания составлены по именам файлов и первым комментариям.
