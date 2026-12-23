@@ -90,6 +90,37 @@ class StateWatchdogSafetyTests(unittest.TestCase):
         self.assertIn("memcpy(out, &s", body)
         self.assertIn("state_unlock()", body)
 
+    def test_safety_is_not_permissive_before_first_monitor_pass(self):
+        source = read("main/control/ctrl_safety.c")
+        init_start = source.index("void ctrl_safety_init(")
+        init_end = source.index("\\nstatic bool s_startup_failed", init_start)
+        init_body = source[init_start:init_end]
+        self.assertIn("s_monitor_ready = false", init_body)
+
+        ok_start = source.index("bool ctrl_safety_ok(")
+        ok_end = source.index("\\nvoid ctrl_safety_trigger(", ok_start)
+        self.assertIn("s_monitor_ready", source[ok_start:ok_end])
+
+        reset_start = source.index("esp_err_t ctrl_safety_reset(")
+        reset_end = source.index("\\n// Кнопка E-STOP", reset_start)
+        reset_body = source[reset_start:reset_end]
+        self.assertIn("if (!s_monitor_ready)", reset_body)
+
+        task_start = source.index("void ctrl_safety_task(")
+        task_body = source[task_start:]
+        first_ready = task_body.index("s_monitor_ready = true")
+        first_wait = task_body.index("vTaskDelay(pdMS_TO_TICKS(SAFETY_PERIOD_MS))")
+        self.assertLess(first_ready, first_wait)
+        self.assertIn("level_sensor_poll()", task_body[:first_ready])
+        self.assertIn("estop_is_pressed()", task_body[:first_ready])
+
+    def test_external_process_start_uses_safety_readiness_guard(self):
+        source = read("main/core/process_control.c")
+        start = source.index("esp_err_t process_control_start(")
+        guard = source.index("if (!ctrl_safety_ok() || estop_actions_blocked())", start)
+        mode = source.index("mode_set(m)", start)
+        self.assertLess(guard, mode)
+
     def test_watchdog_monitor_stack_has_room_for_deferred_notices(self):
         core = read("main/main.c")
         self.assertIn('SPAWN(wd_task,            "wd",        4096,', core)
