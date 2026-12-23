@@ -166,7 +166,7 @@ class TestConfigurator(unittest.TestCase):
                   "configurator" / "gui.py").read_text(encoding="utf-8")
 
         meta_start = source.index("PAGE_META = {")
-        meta_end = source.index("\\n    }", meta_start)
+        meta_end = source.index("\n    }", meta_start)
         meta = source[meta_start:meta_end]
         self.assertIn('"lua":', meta)
         self.assertIn('"designer":', meta)
