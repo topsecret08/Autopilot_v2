@@ -381,7 +381,9 @@ void remote_task(void *arg) {
             remote_blynk_publish(&v);
             remote_mqtt_publish_values(&v);
 
-            process_state_t *st = state_get();
+            process_state_t snapshot;
+            state_snapshot(&snapshot);
+            const process_state_t *st = &snapshot;
             if ((int)st->stage != last_stage) {
                 last_stage = (int)st->stage;
                 if (st->is_running) {
