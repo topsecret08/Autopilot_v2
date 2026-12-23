@@ -1,11 +1,20 @@
 #pragma once
 
+#include <stdbool.h>
+#include <stdint.h>
 #include "esp_err.h"
 #include "verify_config.h"
 
 typedef float (*shadow_fn_t)(float setpoint, float sensor);
 
 esp_err_t shadow_init(void);
+
+// Эти функции только копируют данные в ограниченную очередь shadow_wr.
+// Они никогда не выполняют SQLite и не ждут освобождения очереди.
+bool shadow_log_event(const char *type, uint8_t priority, int64_t ts_us);
+bool shadow_log_loop(int64_t ts_ms, uint32_t aggregate, uint32_t flags,
+                     uint32_t latency_us);
+uint32_t shadow_queue_dropped(void);
 
 // Универсальная точка: возвращает только real_out, shadow пишется в лог.
 float shadow_compute(const char *channel, float setpoint, float sensor,
@@ -28,6 +37,8 @@ void shadow_request_run(void);
 void shadow_request_step(void);
 void shadow_cancel(void);
 
+// Lifecycle API. Вызывать из обработчиков команд, не из периодического
+// control loop: создание/завершение записи сеанса обращается к SQLite.
 int64_t shadow_start_run(const char *mode);
 esp_err_t shadow_finish_run(const char *metrics_json);
 int64_t shadow_current_run(void);
