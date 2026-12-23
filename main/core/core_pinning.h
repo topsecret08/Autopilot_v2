@@ -39,4 +39,4 @@
 #define STACK_WEB           8192
 #define STACK_VALVE_CALIB   3072
 #define STACK_FPS           3072
-#define STACK_EVENTS        3072
+#define STACK_EVENTS        4096
