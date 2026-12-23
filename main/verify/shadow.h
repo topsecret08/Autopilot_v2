@@ -9,11 +9,14 @@ typedef float (*shadow_fn_t)(float setpoint, float sensor);
 
 esp_err_t shadow_init(void);
 
-// Эти функции только копируют данные в ограниченную очередь shadow_wr.
-// Они никогда не выполняют SQLite и не ждут освобождения очереди.
+// Неблокирующая передача события Event Bus в очередь shadow_wr.
 bool shadow_log_event(const char *type, uint8_t priority, int64_t ts_us);
+
+// Неблокирующая передача результата loop_verify в очередь shadow_wr.
 bool shadow_log_loop(int64_t ts_ms, uint32_t aggregate, uint32_t flags,
                      uint32_t latency_us);
+
+// Число диагностических записей, отброшенных из-за переполнения очереди.
 uint32_t shadow_queue_dropped(void);
 
 // Универсальная точка: возвращает только real_out, shadow пишется в лог.
