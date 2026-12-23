@@ -141,7 +141,8 @@ void wd_task(void *arg) {
             task->restarts++;
 
             wd_notice_t *notice = &notices[notice_count++];
-            snprintf(notice->name, sizeof(notice->name), "%s", task->name);
+            memcpy(notice->name, task->name, sizeof(notice->name));
+            notice->name[sizeof(notice->name) - 1] = 0;
             notice->stale_ms = stale;
             notice->timeout_ms = task->timeout_ms;
             notice->restarts = task->restarts;
@@ -150,7 +151,8 @@ void wd_task(void *arg) {
             // task expires, no lower-priority registry entries are processed.
             if (task->critical) {
                 restart = true;
-                snprintf(restart_name, sizeof(restart_name), "%s", task->name);
+                memcpy(restart_name, task->name, sizeof(restart_name));
+                restart_name[sizeof(restart_name) - 1] = 0;
                 break;
             }
         }
