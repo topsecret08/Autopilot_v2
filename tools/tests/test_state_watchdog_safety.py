@@ -1,0 +1,72 @@
+"""Regression checks for state snapshots and watchdog lock boundaries."""
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def read(path: str) -> str:
+    return (ROOT / path).read_text(encoding="utf-8")
+
+
+class StateWatchdogSafetyTests(unittest.TestCase):
+    def test_watchdog_emits_notifications_after_registry_unlock(self):
+        source = read("main/core/watchdog.c")
+        start = source.index("void wd_task(")
+        end = source.index("\nvoid wd_stats_dump(", start)
+        body = source[start:end]
+
+        unlock = body.index("xSemaphoreGive(s_mtx)")
+        first_log = body.index("events_log(EVENT_ERROR")
+        self.assertLess(unlock, first_log)
+        self.assertLess(first_log, body.index("events_log(EVENT_EMERGENCY"))
+        self.assertLess(body.index("events_log(EVENT_EMERGENCY"),
+                        body.index("vTaskDelay(pdMS_TO_TICKS(100))"))
+        self.assertLess(body.index("vTaskDelay(pdMS_TO_TICKS(100))"),
+                        body.index("esp_restart()"))
+
+    def test_watchdog_public_calls_validate_name_and_initialization(self):
+        source = read("main/core/watchdog.c")
+        register = source[source.index("bool wd_register("):
+                           source.index("\nvoid wd_feed(", source.index("bool wd_register("))]
+        feed = source[source.index("void wd_feed("):
+                       source.index("\nvoid wd_remove(", source.index("void wd_feed("))]
+        self.assertIn("!s_mtx || !name || !name[0]", register)
+        self.assertLess(register.index("!name"), register.index("strcmp"))
+        self.assertIn("if (!s_mtx || !name) return;", feed)
+        self.assertLess(feed.index("if (!s_mtx"), feed.index("xSemaphoreTake"))
+
+    def test_background_readers_use_consistent_state_snapshots(self):
+        readers = (
+            "main/db/db_logger.c",
+            "main/ota/ota_guard.c",
+            "main/web/brewfather.c",
+            "main/web/web_alice.c",
+            "main/hal/hal_status_io.c",
+            "main/hal/hal_usb.c",
+            "main/script/lua_engine.c",
+        )
+        for path in readers:
+            with self.subTest(path=path):
+                source = read(path)
+                self.assertIn("state_snapshot(", source)
+                self.assertNotIn("state_get()", source)
+
+    def test_state_snapshot_copies_under_state_mutex(self):
+        source = read("main/core/state.c")
+        start = source.index("void state_snapshot(")
+        end = source.index("\nbool state_load(", start)
+        body = source[start:end]
+        self.assertIn("state_lock()", body)
+        self.assertIn("memcpy(out, &s", body)
+        self.assertIn("state_unlock()", body)
+
+    def test_watchdog_monitor_stack_has_room_for_deferred_notices(self):
+        core = read("main/main.c")
+        pinning = read("main/core/core_pinning.h")
+        self.assertIn('SPAWN(wd_task,            "wd",        4096,', core)
+        self.assertIn("#define STACK_EVENTS", pinning)
+
+
+if __name__ == "__main__":
+    unittest.main()
