@@ -276,7 +276,9 @@ bool remote_command(const char *cmd, const char *source) {
 void remote_get_values(remote_values_t *out) {
     if (!out) return;
 
-    process_state_t *st = state_get();
+    process_state_t snapshot;
+    state_snapshot(&snapshot);
+    const process_state_t *st = &snapshot;
     remote_cfg_t c;
     remote_get_config(&c);
 
