@@ -35,3 +35,8 @@ without a full call-graph review.
 
 The source regression test checks these read-only boundaries. ESP32-S3
 runtime timing and concurrency still require on-device validation.
+
+
+The regression suite intentionally separates read-only consumers from command
+writers: it checks snapshot copies for telemetry/reporting paths while keeping
+command mutations out of this read-side migration.
