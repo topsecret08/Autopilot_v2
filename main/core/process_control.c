@@ -79,13 +79,14 @@ esp_err_t process_control_start(const char *mode_id) {
         events_log(EVENT_WARNING, "Start rejected: safety/estop");
         return ESP_ERR_INVALID_STATE;
     }
-    if (state_get()->is_running) {
+    process_state_t current;
+    state_snapshot(&current);
+    if (current.is_running) {
         events_log(EVENT_WARNING, "Start rejected: already running");
         return ESP_ERR_INVALID_STATE;
     }
 
-    process_state_t *s = state_get();
-    process_type_t type = s->type;
+    process_type_t type = current.type;
     const process_mode_t *m = NULL;
 
     if (mode_id && mode_id[0]) {
@@ -117,10 +118,13 @@ esp_err_t process_control_start(const char *mode_id) {
     abv_reset();
     time_predict_reset();
 
+    state_lock();
+    process_state_t *s = state_get();
     s->type = type;
     s->is_running = true;
     s->is_paused = false;
     scale_update_state(s, false, 0.0f);
+    state_unlock();
     ctrl_heater_force_off();
     ctrl_heater_set_auto();
     session_note_process_running(true);
@@ -140,10 +144,12 @@ void process_control_stop(void) {
     ctrl_dose_stop();
     if (mode_get() && mode_get()->stop) mode_get()->stop();
 
+    state_lock();
     process_state_t *s = state_get();
     s->is_running = false;
     s->is_paused = false;
     scale_update_state(s, false, 0.0f);
+    state_unlock();
     session_note_process_running(false);
     if (control_config_get_adaptive_pid()) {
         (void)adaptive_pid_run_finish(adaptive_pid_global(),
