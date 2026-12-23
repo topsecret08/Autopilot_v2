@@ -22,13 +22,18 @@ static const char *TAG = "SHADOW";
 #define SHADOW_CHANNELS       4
 
 typedef enum {
-    SHADOW_MSG_TRACE = 0,
+    SHADOW_MSG_START = 0,
+    SHADOW_MSG_TRACE,
     SHADOW_MSG_LOOP,
 } shadow_msg_type_t;
 
 typedef struct {
     shadow_msg_type_t type;
     union {
+        struct {
+            char mode[24];
+            int policy;
+        } start;
         verify_trace_t trace;
         struct {
             int64_t run_id;
@@ -135,13 +140,38 @@ static void shadow_writer_task(void *arg) {
             continue;
         if (!verify_db_is_ready()) continue;
 
+        if (msg.type == SHADOW_MSG_START) {
+            // Автоматическое открытие сеанса также выполняется в писателе:
+            // heater/mode task не обращаются к SQLite даже при первом тике.
+            portENTER_CRITICAL(&s_run_mux);
+            bool start_pending = s_run_starting && s_run_id <= 0 &&
+                                 !s_run_finishing;
+            portEXIT_CRITICAL(&s_run_mux);
+            if (!start_pending) continue;
+
+            int64_t run = verify_db_start_run(msg.data.start.mode,
+                                              msg.data.start.policy);
+            portENTER_CRITICAL(&s_run_mux);
+            if (s_run_starting && s_run_id <= 0) {
+                s_run_id = run;
+                s_run_starting = false;
+            }
+            portEXIT_CRITICAL(&s_run_mux);
+            if (run > 0) ESP_LOGI(TAG, "run %lld", (long long)run);
+            continue;
+        }
+
         // Все записи verify_trace выполняются только здесь, вне задач
         // управления и safety. При заполненной очереди теряется диагностика,
         // но не задерживается контур управления.
         if (msg.type == SHADOW_MSG_TRACE) {
+            if (msg.data.trace.run_id <= 0)
+                msg.data.trace.run_id = run_id_get();
             if (msg.data.trace.run_id > 0)
                 (void)verify_db_log_trace(&msg.data.trace);
         } else if (msg.type == SHADOW_MSG_LOOP) {
+            if (msg.data.loop.run_id <= 0)
+                msg.data.loop.run_id = run_id_get();
             if (msg.data.loop.run_id > 0) {
                 (void)verify_db_log_loop(msg.data.loop.run_id,
                                          msg.data.loop.ts_ms,
@@ -168,6 +198,34 @@ esp_err_t shadow_init(void) {
         return ESP_ERR_NO_MEM;
     }
     return ESP_OK;
+}
+
+static bool shadow_request_run_async(const char *mode) {
+    if (!s_queue || !verify_db_is_ready()) return false;
+
+    portENTER_CRITICAL(&s_run_mux);
+    if (s_run_id > 0 || s_run_starting) {
+        portEXIT_CRITICAL(&s_run_mux);
+        return true;
+    }
+    if (s_run_finishing) {
+        portEXIT_CRITICAL(&s_run_mux);
+        return false;
+    }
+    s_run_starting = true;
+    portEXIT_CRITICAL(&s_run_mux);
+
+    shadow_msg_t msg = { .type = SHADOW_MSG_START };
+    strncpy(msg.data.start.mode, mode ? mode : "shadow",
+            sizeof(msg.data.start.mode) - 1);
+    msg.data.start.policy = (int)verify_get_shadow_policy();
+    if (!queue_message(&msg)) {
+        portENTER_CRITICAL(&s_run_mux);
+        if (s_run_id <= 0) s_run_starting = false;
+        portEXIT_CRITICAL(&s_run_mux);
+        return false;
+    }
+    return true;
 }
 
 bool shadow_log_event(const char *type, uint8_t priority, int64_t ts_us) {
@@ -206,7 +264,11 @@ float shadow_compute(const char *channel, float setpoint, float sensor,
     if (policy == SHADOW_OFF) return real_out;
 
     int64_t run = run_id_get();
-    if (run <= 0) return real_out;
+    if (run <= 0) {
+        if (!shadow_request_run_async("shadow")) return real_out;
+        // START уже помещён в FIFO раньше этой TRACE; писатель подставит ID.
+        run = 0;
+    }
 
     int64_t now = now_ms();
     const char *name = (channel && channel[0]) ? channel : "unnamed";
@@ -258,7 +320,7 @@ void shadow_log_adaptive(const char *channel, float setpoint, float sensor,
     if (verify_get_shadow_policy() == SHADOW_OFF) return;
 
     int64_t run = run_id_get();
-    if (run <= 0) return;
+    if (run <= 0 && !shadow_request_run_async("adaptive")) return;
 
     int64_t now = now_ms();
     const char *name = (channel && channel[0]) ? channel : "adaptive_pid";
