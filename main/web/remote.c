@@ -177,10 +177,12 @@ static bool process_start(const char *source) {
         }
 
         mode_set(m);
+        process_state_t start_snapshot;
+        state_snapshot(&start_snapshot);
         state_lock();
         process_state_t *st = state_get();
         st->type = type;
-        st->start_cube_temp = snapshot.cube_temp;
+        st->start_cube_temp = start_snapshot.cube_temp;
         st->is_paused = false;
         st->is_running = true;
         state_unlock();
