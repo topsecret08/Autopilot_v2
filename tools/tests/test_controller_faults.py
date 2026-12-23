@@ -237,10 +237,10 @@ static int emergency_logs;
 #undef events_log
 #define xSemaphoreTake(...) (++lock_depth)
 #define xSemaphoreGive(...) (--lock_depth)
-#define events_log(type, ...) do { \\
-    assert(lock_depth == 0); \\
-    ++log_calls; \\
-    if ((type) == EVENT_EMERGENCY) ++emergency_logs; \\
+#define events_log(type, ...) do { \
+    assert(lock_depth == 0); \
+    ++log_calls; \
+    if ((type) == EVENT_EMERGENCY) ++emergency_logs; \
 } while (0)
 #define vTaskDelay(ms) longjmp(next, ((ms) == 100) ? 2 : 1)
 #define esp_restart() assert(false)
