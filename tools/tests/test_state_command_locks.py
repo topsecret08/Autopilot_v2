@@ -57,6 +57,17 @@ class StateCommandLockTests(unittest.TestCase):
         stop = section(source, "static bool process_stop(", "\nbool remote_set_power_percent")
         assert_between(self, stop, "state_lock()", "state_unlock()", "st->is_running = false")
 
+    def test_pid_autotune_gain_publication_is_locked(self):
+        source = read("main/control/pid_autotune.c")
+        init = section(source, "esp_err_t pid_autotune_init(", "\nbool pid_autotune_load_gains")
+        assert_between(self, init, "state_lock()", "state_unlock()", "st->pid_tuned = true")
+
+        task = source[source.index("void pid_autotune_task("):]
+        publish_start = task.index("if (isfinite(kp)")
+        publish_end = task.index("s_done = true;", publish_start)
+        publish = task[publish_start:publish_end]
+        assert_between(self, publish, "state_lock()", "state_unlock()", "st->pid_tuned = true")
+
     def test_telegram_and_parameter_setpoint_mutations_are_locked(self):
         telegram = read("main/web/telegram_commands.c")
         pause = section(telegram, 'if (strcmp(command, "pause") == 0)', 'if (strcmp(command, "power") == 0)')

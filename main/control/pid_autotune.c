@@ -31,11 +31,13 @@ esp_err_t pid_autotune_init(void) {
 
     float kp, ki, kd;
     if (pid_autotune_load_gains(&kp, &ki, &kd)) {
+        state_lock();
         process_state_t *st = state_get();
         st->pid_kp = kp;
         st->pid_ki = ki;
         st->pid_kd = kd;
         st->pid_tuned = true;
+        state_unlock();
 
         if (control_config_get_mode() == CONTROL_MODE_PID) {
             ctrl_pid_set_tunings(kp, ki, kd);
@@ -117,11 +119,13 @@ void pid_autotune_task(void *arg) {
                 if (isfinite(kp) && isfinite(ki) && isfinite(kd) && kp > 0.0f) {
                     save_gains(kp, ki, kd);
 
+                    state_lock();
                     process_state_t *st = state_get();
                     st->pid_kp = kp;
                     st->pid_ki = ki;
                     st->pid_kd = kd;
                     st->pid_tuned = true;
+                    state_unlock();
 
                     s_done = true;
                     s_running = false;
