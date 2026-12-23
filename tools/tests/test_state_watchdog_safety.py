@@ -54,7 +54,7 @@ class StateWatchdogSafetyTests(unittest.TestCase):
     def test_alice_readiness_check_uses_snapshot(self):
         source = read("main/web/web_alice.c")
         start = source.index("static bool alice_hw_ready(")
-        end = source.index("\\n}", start)
+        end = source.index("// Webhook Алисы присылает сервис Яндекс", start)
         body = source[start:end]
         self.assertIn("state_snapshot(&snapshot)", body)
         self.assertNotIn("state_get()", body)
