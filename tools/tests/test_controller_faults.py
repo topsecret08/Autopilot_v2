@@ -229,6 +229,7 @@ static jmp_buf next;
 static int lock_depth;
 static int log_calls;
 static int emergency_logs;
+#define EVENT_INFO 0
 #define EVENT_ERROR 1
 #define EVENT_EMERGENCY 2
 #undef xSemaphoreTake
