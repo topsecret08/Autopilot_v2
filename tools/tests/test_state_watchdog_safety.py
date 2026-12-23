@@ -91,6 +91,41 @@ class StateWatchdogSafetyTests(unittest.TestCase):
         self.assertIn("memcpy(out, &s", body)
         self.assertIn("state_unlock()", body)
 
+    def test_telegram_diagnostic_readers_use_state_snapshots(self):
+        source = read("main/web/telegram_commands.c")
+        ranges = (
+            ("static void send_sensors(", "static void send_health("),
+            ("static void send_autotune_status(", "static void send_about("),
+            ("static void send_status(", "static void send_log("),
+        )
+        for start_marker, end_marker in ranges:
+            with self.subTest(reader=start_marker):
+                start = source.index(start_marker)
+                end = source.index(end_marker, start)
+                body = source[start:end]
+                self.assertIn("state_snapshot(&snapshot)", body)
+                self.assertNotIn("state_get()", body)
+
+    def test_telegram_pause_resume_updates_are_locked(self):
+        source = read("main/web/telegram_commands.c")
+        start = source.index('if (strcmp(command, "pause")')
+        end = source.index('if (strcmp(command, "power")', start)
+        body = source[start:end]
+        self.assertEqual(body.count("state_lock()"), 2)
+        self.assertEqual(body.count("state_unlock()"), 2)
+        self.assertIn("state_get()->is_paused = true", body)
+        self.assertIn("state_get()->is_paused = false", body)
+
+    def test_can_hmi_actuator_test_guard_uses_state_snapshot(self):
+        source = read("main/can_hmi.c")
+        start = source.index("static bool act_test_allowed(")
+        end = source.index("static bool act_test_level(", start)
+        body = source[start:end]
+        self.assertIn("state_snapshot(&snapshot)", body)
+        self.assertNotIn("state_get()", body)
+        for field in ("is_paused", "eq_lock_active", "flood_active"):
+            self.assertIn("snapshot." + field, body)
+
     def test_watchdog_monitor_stack_has_room_for_deferred_notices(self):
         core = read("main/main.c")
         self.assertIn('SPAWN(wd_task,            "wd",        4096,', core)
