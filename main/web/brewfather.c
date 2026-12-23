@@ -47,7 +47,8 @@ bool brewfather_is_configured(void) {
 
 esp_err_t brewfather_export_batch(const char *batch_name) {
     if (!s_cfg.enabled) return ESP_ERR_INVALID_STATE;
-    process_state_t *s = state_get();
+    process_state_t snapshot;
+    state_snapshot(&snapshot);
 
     cJSON *root = cJSON_CreateObject();
     if (!root) return ESP_ERR_NO_MEM;
@@ -58,10 +59,10 @@ esp_err_t brewfather_export_batch(const char *batch_name) {
     cJSON_AddNumberToObject(root, "batchSize", 20.0f);
 
     cJSON *stats = cJSON_CreateObject();
-    cJSON_AddNumberToObject(stats, "heads_ml", s->heads_collected_ml);
-    cJSON_AddNumberToObject(stats, "body_ml", s->body_collected_ml);
-    cJSON_AddNumberToObject(stats, "tails_ml", s->tails_collected_ml);
-    cJSON_AddNumberToObject(stats, "duration_min", s->elapsed_sec / 60);
+    cJSON_AddNumberToObject(stats, "heads_ml", snapshot.heads_collected_ml);
+    cJSON_AddNumberToObject(stats, "body_ml", snapshot.body_collected_ml);
+    cJSON_AddNumberToObject(stats, "tails_ml", snapshot.tails_collected_ml);
+    cJSON_AddNumberToObject(stats, "duration_min", snapshot.elapsed_sec / 60);
     cJSON_AddItemToObject(root, "processStats", stats);
 
     char *payload = cJSON_PrintUnformatted(root);
