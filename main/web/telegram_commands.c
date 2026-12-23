@@ -373,18 +373,18 @@ static void send_status(const char *chat) {
 }
 
 static void send_log(const char *chat) {
-    size_t count = 0;
-    event_t *events = events_get(&count);
+    event_t recent[8];
+    size_t total = 0;
+    int count = events_read_recent(recent, 8, &total);
 
     char buf[960];
-    int off = snprintf(buf, sizeof(buf), "Журнал (%u):\n", (unsigned)count);
+    int off = snprintf(buf, sizeof(buf), "Журнал (%u):\\n", (unsigned)total);
 
-    int start = (count > 8) ? (int)count - 8 : 0;
-    for (size_t i = (size_t)start; i < count && off < (int)sizeof(buf) - 1; i++) {
-        off += snprintf(buf + off, sizeof(buf) - (size_t)off, "%s: %.80s\n",
-                        events_type_name(events[i].type), events[i].msg);
+    for (int i = 0; i < count && off < (int)sizeof(buf) - 1; i++) {
+        off += snprintf(buf + off, sizeof(buf) - (size_t)off, "%s: %.80s\\n",
+                        events_type_name(recent[i].type), recent[i].msg);
     }
-    if (start == 0 && count == 0) {
+    if (count == 0) {
         snprintf(buf, sizeof(buf), "Журнал пуст.");
     }
 
