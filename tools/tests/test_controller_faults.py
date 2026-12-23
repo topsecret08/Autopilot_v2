@@ -226,7 +226,22 @@ int main(void) {
         self.run_c(["core/watchdog.c", "core/watchdog.h"], r"""
 #include <setjmp.h>
 static jmp_buf next;
-#define vTaskDelay(ms) longjmp(next,1)
+static int lock_depth;
+static int log_calls;
+static int emergency_logs;
+#define EVENT_ERROR 1
+#define EVENT_EMERGENCY 2
+#undef xSemaphoreTake
+#undef xSemaphoreGive
+#undef events_log
+#define xSemaphoreTake(...) (++lock_depth)
+#define xSemaphoreGive(...) (--lock_depth)
+#define events_log(type, ...) do { \\
+    assert(lock_depth == 0); \\
+    ++log_calls; \\
+    if ((type) == EVENT_EMERGENCY) ++emergency_logs; \\
+} while (0)
+#define vTaskDelay(ms) longjmp(next, ((ms) == 100) ? 2 : 1)
 #define esp_restart() assert(false)
 #define ESP_ERROR_CHECK(x) assert((x)==0)
 #define CONFIG_ESP_TASK_WDT_TIMEOUT_S 5
@@ -235,23 +250,27 @@ static jmp_buf next;
 #define xTaskGetCurrentTaskHandle() ((void*)1)
 typedef struct {int timeout_ms,idle_core_mask,trigger_panic;} esp_task_wdt_config_t;
 #include "watchdog.c"
-static void scan(void) { if (setjmp(next)==0) wd_task(NULL); }
+static int scan(void) {
+    int result = setjmp(next);
+    if (result == 0) wd_task(NULL);
+    return result;
+}
 int main(void) {
     ticks = UINT32_MAX-500;
     wd_init();
-    scan();
+    assert(scan() == 1);
     assert(!wd_healthy());
     const char *names[]={"safety","estop","mode","scale","exp_sens"};
     for (int i=0; i<5; ++i) assert(wd_register(names[i],5000,true));
     assert(wd_register("slow",1500,false));
     ticks += 1000;
-    scan();
+    assert(scan() == 1);
     assert(wd_healthy());
     ticks += 600;
-    scan();
+    assert(scan() == 1);
     assert(!wd_healthy());
     ticks += 1600;
-    scan();
+    assert(scan() == 1);
     wd_task_t task;
     uint32_t age;
     assert(wd_snapshot(5,&task,&age) && age==3200 && task.restarts==1);
@@ -259,6 +278,14 @@ int main(void) {
     assert(wd_healthy() && wd_max_stale_ms()==3200);
     wd_remove("estop");
     assert(!wd_healthy());
+
+    // A CRITICAL overdue task logs and begins reboot only after the registry
+    // mutex has been released. The 100 ms delay returns a distinct scan code.
+    ticks += 6000;
+    assert(scan() == 2);
+    assert(lock_depth == 0);
+    assert(emergency_logs == 1);
+    assert(log_calls >= 4);
 }
 """)
 
