@@ -31,3 +31,19 @@ TEST_CASE("event_log_limit", "[event_log]") {
         if (*p == '{') count++;
     TEST_ASSERT_EQUAL_INT(3, count);
 }
+
+TEST_CASE("events_read_recent returns a locked chronological snapshot", "[event_log]") {
+    events_init();
+    events_clear();
+
+    for (int i = 0; i < 10; i++) events_log(EVENT_INFO, "entry-%d", i);
+
+    event_t recent[3];
+    size_t total = 0;
+    int count = events_read_recent(recent, 3, &total);
+    TEST_ASSERT_EQUAL_INT(3, count);
+    TEST_ASSERT_EQUAL_UINT32(10, total);
+    TEST_ASSERT_EQUAL_STRING("entry-7", recent[0].msg);
+    TEST_ASSERT_EQUAL_STRING("entry-8", recent[1].msg);
+    TEST_ASSERT_EQUAL_STRING("entry-9", recent[2].msg);
+}

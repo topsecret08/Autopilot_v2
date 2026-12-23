@@ -37,9 +37,11 @@ static void msc_event_cb(tinyusb_msc_event_t *event) {
  * найти плату среди COM-портов. */
 static void cdc_send_info(int itf) {
     char out[192];
+    process_state_t snapshot;
+    state_snapshot(&snapshot);
     int n = snprintf(out, sizeof(out),
                      "{\"name\":\"Autopilot\",\"version\":\"%s\",\"running\":%d}\n",
-                     FW_VERSION, state_get()->is_running ? 1 : 0);
+                     FW_VERSION, snapshot.is_running ? 1 : 0);
     if (n <= 0 || n >= (int)sizeof(out)) return;
     tinyusb_cdcacm_write_queue(itf, (const uint8_t *)out, (size_t)n);
     tinyusb_cdcacm_write_flush(itf, 0);

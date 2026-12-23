@@ -489,11 +489,17 @@ static esp_err_t act_test_on(int ch)
 
 static bool act_test_allowed(void)
 {
-    return control_config_service_enabled() && hal_mcp23017_is_ready() && ctrl_safety_ok() &&
-           !estop_is_pressed() && !estop_actions_blocked() &&
-           !estop_bench_mode() && !process_control_running() &&
-           !state_get()->is_paused && !state_get()->eq_lock_active &&
-           !state_get()->flood_active && ctrl_heater_get_percent() <= 0;
+    if (!control_config_service_enabled() || !hal_mcp23017_is_ready() ||
+        !ctrl_safety_ok() || estop_is_pressed() || estop_actions_blocked() ||
+        estop_bench_mode() || process_control_running() ||
+        ctrl_heater_get_percent() > 0) {
+        return false;
+    }
+
+    process_state_t snapshot;
+    state_snapshot(&snapshot);
+    return !snapshot.is_paused && !snapshot.eq_lock_active &&
+           !snapshot.flood_active;
 }
 
 static bool act_test_level(int ch, bool high)

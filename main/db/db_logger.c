@@ -25,18 +25,19 @@ void db_logger_task(void *arg) {
     while (1) {
         WD_FEED("dblog");
         if (g_current_process_id && db_is_ready()) {
-            process_state_t *s = state_get();
-            if (s->is_running) {
+            process_state_t snapshot;
+            state_snapshot(&snapshot);
+            if (snapshot.is_running) {
                 db_measurement_t m = {
                     .process_id = g_current_process_id,
                     .ts_ms = esp_timer_get_time() / 1000,
-                    .cube_temp = s->cube_temp,
-                    .column_temp = s->column_temp,
-                    .jacket_temp = s->jacket_temp,
-                    .pressure = s->pressure_bar,
-                    .power = s->power_percent,
-                    .valve_body = s->valve_body_pct,
-                    .flow = s->flow_lpm,
+                    .cube_temp = snapshot.cube_temp,
+                    .column_temp = snapshot.column_temp,
+                    .jacket_temp = snapshot.jacket_temp,
+                    .pressure = snapshot.pressure_bar,
+                    .power = snapshot.power_percent,
+                    .valve_body = snapshot.valve_body_pct,
+                    .flow = snapshot.flow_lpm,
                 };
                 db_meas_insert(g_current_process_id, &m);
             }

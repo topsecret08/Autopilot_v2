@@ -30,7 +30,9 @@ esp_err_t session_recovery_init(void) {
 }
 
 static void snapshot_from_state(session_snapshot_t *s) {
-    process_state_t *st = state_get();
+    process_state_t state;
+    state_snapshot(&state);
+    const process_state_t *st = &state;
     memset(s, 0, sizeof(*s));
     s->magic = SESSION_MAGIC;
     s->setpoint_cube = st->target_cube_t;
@@ -100,9 +102,10 @@ void session_recovery_task(void *arg) {
     while (1) {
         WD_FEED("session");
 
-        process_state_t *st = state_get();
+        process_state_t state;
+        state_snapshot(&state);
 
-        if (st->is_running) {
+        if (state.is_running) {
             session_save_now();
         } else if (!restored_announced) {
             // Один раз сообщаем о найденном снимке: UI покажет «Продолжить?».

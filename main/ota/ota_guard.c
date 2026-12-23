@@ -29,10 +29,12 @@ static void guard_unlock(void) {
 static ota_guard_reason_t current_reason(void) {
     // Проверяем оба OTA-механизма: managed (ota_manager) и secure (secure_ota),
     // а также прямую загрузку через /api/ota. Приоритет причин не изменён.
+    process_state_t snapshot;
+    state_snapshot(&snapshot);
     return ota_guard_evaluate(s_reserved, s_web_running,
                               ota_manager_update_running() ||
                                   secure_ota_in_progress(),
-                              state_get()->is_running || session_is_running(),
+                              snapshot.is_running || session_is_running(),
                               ctrl_safety_ok(), estop_is_pressed());
 }
 

@@ -17,7 +17,13 @@ typedef struct {
 
 void        events_init(void);
 void        events_log(event_type_t t, const char *fmt, ...);
-event_t*    events_get(size_t *count);
+/** Copy up to max newest events into out, oldest first; total_count receives
+ * the number of entries currently retained in the ring. Returns copied count. */
+int         events_read_recent(event_t *out, int max, size_t *total_count);
+/**
+ * Number of event records that could not be queued for persistent SD logging.
+ */
+uint32_t    events_persist_dropped(void);
 // Читает события, появившиеся после позиции *cursor, и сдвигает курсор.
 int         events_read_after(size_t *cursor, event_t *out, int max);
 void        events_clear(void);
