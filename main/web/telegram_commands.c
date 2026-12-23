@@ -280,7 +280,9 @@ static void send_system_menu(const char *chat) {
 }
 
 static void send_sensors(const char *chat) {
-    process_state_t *s = state_get();
+    process_state_t snapshot;
+    state_snapshot(&snapshot);
+    const process_state_t *s = &snapshot;
     char buf[320];
     snprintf(buf, sizeof(buf),
              "Проверка датчиков\n"
@@ -317,7 +319,9 @@ static void send_network(const char *chat) {
 }
 
 static void send_autotune_status(const char *chat) {
-    process_state_t *s = state_get();
+    process_state_t snapshot;
+    state_snapshot(&snapshot);
+    const process_state_t *s = &snapshot;
     char buf[220];
     snprintf(buf, sizeof(buf),
              "PID-автотюн: %s\nKp %.3f / Ki %.4f / Kd %.3f\n\n"
@@ -340,7 +344,9 @@ static void send_about(const char *chat) {
 }
 
 static void send_status(const char *chat) {
-    process_state_t *s = state_get();
+    process_state_t snapshot;
+    state_snapshot(&snapshot);
+    const process_state_t *s = &snapshot;
 
     char buf[768];
     snprintf(buf, sizeof(buf),
@@ -469,19 +475,19 @@ static void handle_command(const char *chat, const char *text) {
         return;
     }
     if (strcmp(command, "pause") == 0) {
-        process_state_t *s = state_get();
-        if (!s->is_running) {
-            tg_send(chat, "Процесс не запущен.", NULL);
-        } else {
-            s->is_paused = true;
-            tg_send(chat, "Пауза.", NULL);
-        }
+        state_lock();
+        bool running = state_get()->is_running;
+        if (running) state_get()->is_paused = true;
+        state_unlock();
+        tg_send(chat, running ? "Пауза." : "Процесс не запущен.", NULL);
         return;
     }
     if (strcmp(command, "resume") == 0) {
-        process_state_t *s = state_get();
-        s->is_paused = false;
-        tg_send(chat, s->is_running ? "Продолжаю." : "Процесс не запущен.", NULL);
+        state_lock();
+        state_get()->is_paused = false;
+        bool running = state_get()->is_running;
+        state_unlock();
+        tg_send(chat, running ? "Продолжаю." : "Процесс не запущен.", NULL);
         return;
     }
     if (strcmp(command, "power") == 0) {
