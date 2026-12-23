@@ -1,7 +1,7 @@
 # C API
 
 Сгенерировано `tools/gen_api_docs.py` из комментариев в заголовках.
-Всего функций: 187.
+Всего функций: 189.
 
 Не редактируйте вручную: измените комментарий в `.h` и перегенерируйте.
 
@@ -472,6 +472,19 @@ void event_log_add(int type, const char *msg);
 Запись в журнал с уникальным типом (обёртка над events_log()).
 
 ## `main/core/events.h`
+
+```c
+int events_read_recent(event_t *out, int max, size_t *total_count);
+```
+
+Copy up to max newest events into out, oldest first; total_count receives
+the number of entries currently retained in the ring. Returns copied count.
+
+```c
+uint32_t events_persist_dropped(void);
+```
+
+Number of event records that could not be queued for persistent SD logging.
 
 ```c
 int events_read_after(size_t *cursor, event_t *out, int max);
