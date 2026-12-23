@@ -383,7 +383,9 @@ void anomaly_task(void *arg) {
     while (1) {
         WD_FEED("anomaly");
 
-        process_state_t *st = state_get();
+        process_state_t snapshot;
+        state_snapshot(&snapshot);
+        const process_state_t *st = &snapshot;
 
         int64_t now_us = esp_timer_get_time();
         float dtdt = 0;
