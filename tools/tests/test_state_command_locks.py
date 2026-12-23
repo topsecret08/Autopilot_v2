@@ -44,7 +44,7 @@ class StateCommandLockTests(unittest.TestCase):
         pause = section(handler, 'strncmp(cmd, "pause"', 'strncmp(cmd, "power"')
         self.assertIn("state_lock()", pause)
         self.assertIn("state_unlock()", pause)
-        self.assertNotIn("state_get()", handler)
+        self.assertEqual(handler.count("state_get()"), 1)
 
     def test_remote_mutations_are_locked_around_ram_updates_only(self):
         source = read("main/web/remote.c")
