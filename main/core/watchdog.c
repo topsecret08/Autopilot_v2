@@ -18,6 +18,17 @@ static bool s_monitor_running;
 static uint32_t s_last_check;
 static bool s_registration_failed;
 
+typedef struct {
+    char name[24];
+    uint32_t stale_ms;
+    uint32_t timeout_ms;
+    uint32_t restarts;
+    bool critical;
+} wd_diag_t;
+
+/* Scratch space belongs to the single watchdog monitor task. */
+static wd_diag_t s_diag[WD_MAX_TASKS];
+
 static uint32_t now_ms(void) {
     return (uint32_t)(esp_timer_get_time() / 1000);
 }
@@ -46,7 +57,7 @@ void wd_init(void) {
 }
 
 bool wd_register(const char *name, uint32_t timeout_ms, bool critical) {
-    if (!s_mtx) return false;
+    if (!s_mtx || !name || !name[0]) return false;
 
     xSemaphoreTake(s_mtx, portMAX_DELAY);
     for (int i = 0; i < s_count; i++) {
@@ -84,6 +95,7 @@ bool wd_register(const char *name, uint32_t timeout_ms, bool critical) {
 }
 
 void wd_feed(const char *name) {
+    if (!s_mtx || !name) return;
     xSemaphoreTake(s_mtx, portMAX_DELAY);
     for (int i = 0; i < s_count; i++) {
         if (strcmp(s_tasks[i].name, name) == 0) {
@@ -111,6 +123,10 @@ void wd_remove(const char *name) {
 void wd_task(void *arg) {
     (void)arg;
     while (1) {
+        int diag_count = 0;
+        bool critical_hung = false;
+        wd_diag_t critical_task = {0};
+
         xSemaphoreTake(s_mtx, portMAX_DELAY);
         uint32_t t = now_ms();
         s_monitor_running = true;
@@ -123,18 +139,40 @@ void wd_task(void *arg) {
             if (stale > task->timeout_ms && !task->overdue) {
                 task->overdue = true;
                 task->restarts++;
-                events_log(EVENT_ERROR,
-                    "WD: %s задержка %u мс (>%u), пропуск №%u",
-                    task->name, stale, task->timeout_ms, task->restarts);
+
+                wd_diag_t *diag = &s_diag[diag_count++];
+                snprintf(diag->name, sizeof(diag->name), "%s", task->name);
+                diag->stale_ms = stale;
+                diag->timeout_ms = task->timeout_ms;
+                diag->restarts = task->restarts;
+                diag->critical = task->critical;
+
                 if (task->critical) {
-                    events_log(EVENT_EMERGENCY,
-                        "WD: critical %s hung → REBOOT", task->name);
-                    vTaskDelay(pdMS_TO_TICKS(100));
-                    esp_restart();
+                    critical_hung = true;
+                    critical_task = *diag;
+                    break;
                 }
             }
         }
         xSemaphoreGive(s_mtx);
+
+        // Never call event logging, delay, or restart while holding s_mtx:
+        // wd_feed()/wd_register() must remain able to progress independently.
+        for (int i = 0; i < diag_count; i++) {
+            const wd_diag_t *diag = &s_diag[i];
+            events_log(EVENT_ERROR,
+                "WD: %s задержка %u мс (>%u), пропуск №%u",
+                diag->name, (unsigned)diag->stale_ms,
+                (unsigned)diag->timeout_ms, (unsigned)diag->restarts);
+        }
+
+        if (critical_hung) {
+            events_log(EVENT_EMERGENCY,
+                "WD: critical %s hung → REBOOT", critical_task.name);
+            vTaskDelay(pdMS_TO_TICKS(100));
+            esp_restart();
+        }
+
         vTaskDelay(pdMS_TO_TICKS(1000));
     }
 }
