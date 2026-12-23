@@ -163,6 +163,20 @@ class StateWatchdogSafetyTests(unittest.TestCase):
         self.assertIn("state_get()->is_paused = true", body)
         self.assertIn("state_get()->is_paused = false", body)
 
+    def test_mqtt_command_uses_snapshot_and_locks_lifecycle_updates(self):
+        source = read("main/web/mqtt_client.c")
+        start = source.index("static void mqtt_handle_cmd(")
+        end = source.index("static void mqtt_event_handler(", start)
+        body = source[start:end]
+        self.assertIn("state_snapshot(&snapshot)", body)
+        self.assertNotIn("process_state_t *st = state_get()", body)
+        self.assertIn("snapshot.type", body)
+        self.assertEqual(body.count("state_lock()"), 3)
+        self.assertEqual(body.count("state_unlock()"), 3)
+        for field in ("is_running = true", "is_running = false",
+                      "is_paused = false", "is_paused = true"):
+            self.assertIn("state_get()->" + field, body)
+
     def test_can_hmi_actuator_test_guard_uses_state_snapshot(self):
         source = read("main/can_hmi.c")
         start = source.index("static bool act_test_allowed(")
