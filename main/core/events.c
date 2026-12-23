@@ -7,6 +7,7 @@
 #include "esp_timer.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
 #include "freertos/semphr.h"
 #include <dirent.h>
 #include <stdarg.h>
@@ -17,39 +18,76 @@
 #include <sys/stat.h>
 #include <time.h>
 
-#define MAX_EVENTS 200
+#define MAX_EVENTS EVENTS_RING_MAX
+#define EVENTS_WRITE_QUEUE_LEN 64
+
 static LARGE_BSS_ATTR event_t ring[MAX_EVENTS];
 static size_t ring_head = 0, ring_count = 0, ring_total = 0;
 static SemaphoreHandle_t mtx;
+static QueueHandle_t s_write_queue;
+static uint32_t s_persist_dropped;
 
 void events_init(void) {
-    mtx = xSemaphoreCreateMutex();
+    if (!mtx) mtx = xSemaphoreCreateMutex();
+    if (!s_write_queue)
+        s_write_queue = xQueueCreate(EVENTS_WRITE_QUEUE_LEN, sizeof(event_t));
+    if (!mtx) return;
+
+    xSemaphoreTake(mtx, portMAX_DELAY);
     memset(ring, 0, sizeof(ring));
+    ring_head = ring_count = ring_total = 0;
+    s_persist_dropped = 0;
+    if (s_write_queue) (void)xQueueReset(s_write_queue);
+    xSemaphoreGive(mtx);
+
     events_log(EVENT_INFO, "System boot");
 }
 
 void events_log(event_type_t t, const char *fmt, ...) {
     if (!mtx) return;
-    xSemaphoreTake(mtx, portMAX_DELAY);
-    event_t *e = &ring[ring_head];
-    e->timestamp_ms = (uint32_t)(esp_timer_get_time() / 1000);
-    e->type = t;
-    va_list ap; va_start(ap, fmt);
-    vsnprintf(e->msg, sizeof(e->msg), fmt, ap);
+
+    event_t event = {0};
+    event.type = t;
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(event.msg, sizeof(event.msg), fmt ? fmt : "", ap);
     va_end(ap);
+
+    xSemaphoreTake(mtx, portMAX_DELAY);
+    event.timestamp_ms = (uint32_t)(esp_timer_get_time() / 1000);
+    ring[ring_head] = event;
     ring_head = (ring_head + 1) % MAX_EVENTS;
     if (ring_count < MAX_EVENTS) ring_count++;
     ring_total++;
-    char line[sizeof(e->msg) + 32];
-    snprintf(line, sizeof(line), "%lu,%d,%s\n", (unsigned long)e->timestamp_ms, t, e->msg);
-    sd_resilience_append(PATH_EVENTS, line);
-    ESP_LOGI("EVENT", "[%s] %s", events_type_name(t), e->msg);
+
+    // Zero-wait enqueue only. SD/console I/O belongs to events_task().
+    if (!s_write_queue || xQueueSend(s_write_queue, &event, 0) != pdPASS)
+        s_persist_dropped++;
     xSemaphoreGive(mtx);
 }
 
-event_t* events_get(size_t *count) {
-    if (count) *count = ring_count;
-    return ring;
+/* Safe snapshot of the newest entries, returned oldest-to-newest. */
+int events_read_recent(event_t *out, int max, size_t *total_count) {
+    if (total_count) *total_count = 0;
+    if (!out || max <= 0 || !mtx) return 0;
+
+    xSemaphoreTake(mtx, portMAX_DELAY);
+    size_t available = ring_count;
+    if (total_count) *total_count = available;
+    int count = available < (size_t)max ? (int)available : max;
+    size_t start = (ring_head + MAX_EVENTS - (size_t)count) % MAX_EVENTS;
+    for (int i = 0; i < count; i++)
+        out[i] = ring[(start + (size_t)i) % MAX_EVENTS];
+    xSemaphoreGive(mtx);
+    return count;
+}
+
+uint32_t events_persist_dropped(void) {
+    if (!mtx) return 0;
+    xSemaphoreTake(mtx, portMAX_DELAY);
+    uint32_t dropped = s_persist_dropped;
+    xSemaphoreGive(mtx);
+    return dropped;
 }
 
 int events_read_after(size_t *cursor, event_t *out, int max) {
@@ -72,6 +110,7 @@ int events_read_after(size_t *cursor, event_t *out, int max) {
 }
 
 void events_clear(void) {
+    if (!mtx) return;
     xSemaphoreTake(mtx, portMAX_DELAY);
     ring_head = ring_count = ring_total = 0;
     xSemaphoreGive(mtx);
@@ -168,24 +207,31 @@ const char *events_log_path(void) {
 int events_save_csv(const char *path) {
     if (!path || !mtx) return -1;
 
+    // Snapshot under the ring mutex, then perform filesystem I/O unlocked.
+    event_t *snapshot = malloc(sizeof(*snapshot) * MAX_EVENTS);
+    if (!snapshot) return -1;
+
     xSemaphoreTake(mtx, portMAX_DELAY);
+    size_t count = ring_count;
+    size_t start = (ring_head + MAX_EVENTS - ring_count) % MAX_EVENTS;
+    for (size_t i = 0; i < count; i++)
+        snapshot[i] = ring[(start + i) % MAX_EVENTS];
+    xSemaphoreGive(mtx);
+
     FILE *f = fopen(path, "w");
     if (!f) {
-        xSemaphoreGive(mtx);
+        free(snapshot);
         return -1;
     }
     fprintf(f, "timestamp_ms,type,message\n");
-    int n = 0;
-    for (size_t i = 0; i < ring_count; i++) {
-        size_t idx = (ring_head + MAX_EVENTS - ring_count + i) % MAX_EVENTS;
+    for (size_t i = 0; i < count; i++) {
         fprintf(f, "%lu,%d,%s\n",
-                (unsigned long)ring[idx].timestamp_ms, (int)ring[idx].type,
-                ring[idx].msg);
-        n++;
+                (unsigned long)snapshot[i].timestamp_ms,
+                (int)snapshot[i].type, snapshot[i].msg);
     }
     bool ok = (fclose(f) == 0);
-    xSemaphoreGive(mtx);
-    return ok ? n : -1;
+    free(snapshot);
+    return ok ? (int)count : -1;
 }
 
 int events_save_log(char *out_path, size_t cap) {
@@ -219,5 +265,19 @@ const char* events_type_name(event_type_t t) {
 
 void events_task(void *arg) {
     (void)arg;
-    while (1) vTaskDelay(pdMS_TO_TICKS(1000));
+    event_t event;
+    while (1) {
+        if (!s_write_queue) {
+            vTaskDelay(pdMS_TO_TICKS(1000));
+            continue;
+        }
+        if (xQueueReceive(s_write_queue, &event, portMAX_DELAY) != pdTRUE)
+            continue;
+
+        char line[sizeof(event.msg) + 32];
+        snprintf(line, sizeof(line), "%lu,%d,%s\n",
+                 (unsigned long)event.timestamp_ms, (int)event.type, event.msg);
+        sd_resilience_append(PATH_EVENTS, line);
+        ESP_LOGI("EVENT", "[%s] %s", events_type_name(event.type), event.msg);
+    }
 }

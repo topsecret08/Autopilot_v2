@@ -175,15 +175,9 @@ static void events_log_sink(const bus_event_t *e) {
 
 static void verify_trace_sink(const bus_event_t *e) {
     if (!e) return;
-    int64_t run = shadow_current_run();
-    if (run <= 0) return;
-    verify_trace_t tr = {0};
-    tr.run_id = run;
-    tr.ts_ms = e->ts_us / 1000;
-    snprintf(tr.channel, sizeof(tr.channel), "%s",
-             e->type ? e->type : "EVENT");
-    tr.value_real = (float)e->prio;
-    (void)verify_db_log_trace(&tr);
+    // event_bus_publish() может вызываться из safety/control. Здесь только
+    // неблокирующая передача копии события в очередь фонового писателя.
+    (void)shadow_log_event(e->type, (uint8_t)e->prio, e->ts_us);
 }
 int64_t g_current_process_id = 0;
 
@@ -439,8 +433,9 @@ void app_main(void) {
     SPAWN_PSRAM(anomaly_task, "anomaly",  STACK_ANOMALY,    PRIO_ANOMALY,      CORE_NETWORK_AI);
     SPAWN_PSRAM(autolearn_task, "autolearn", STACK_AUTOLEARN, PRIO_AUTOLEARN,  CORE_NETWORK_AI);
     SPAWN(db_logger_task,     "dblog",     4096,              PRIO_EVENTS,       CORE_NETWORK_AI);
+    SPAWN(events_task,        "events",    STACK_EVENTS,      PRIO_EVENTS,       CORE_NETWORK_AI);
     SPAWN(hal_usb_task,       "usb",       3072,              2,                 CORE_NETWORK_AI);
-    SPAWN(wd_task,            "wd",        3072,              2,                 CORE_NETWORK_AI);
+    SPAWN(wd_task,            "wd",        4096,              2,                 CORE_NETWORK_AI);
     SPAWN(ctrl_dose_task,     "doser",     4096,              PRIO_DOSER,        CORE_NETWORK_AI);
     SPAWN(ctrl_stepper_task,  "stepper",   STACK_STEPPER,     PRIO_STEPPER,      CORE_NETWORK_AI);
     SPAWN_PSRAM(remote_task, "remote",   6144,               3,                 CORE_NETWORK_AI);
@@ -463,7 +458,6 @@ void app_main(void) {
     SPAWN(ctrl_heater_task,   "heater",    3072,              PRIO_SCALE,        CORE_REALTIME_UI);
     SPAWN(valve_calib_task,   "vcalib",    STACK_VALVE_CALIB, PRIO_VALVE_CALIB,  CORE_REALTIME_UI);
     SPAWN(ctrl_valves_task,   "valves",    3072,              3,                 CORE_REALTIME_UI);
-    SPAWN(events_task,        "events",    STACK_EVENTS,      PRIO_EVENTS,       CORE_REALTIME_UI);
     SPAWN(reflux_task,        "reflux",    3072,              3,                 CORE_REALTIME_UI);
     SPAWN(hal_status_io_task, "status_io", 3072,              2,                 CORE_REALTIME_UI);
     SPAWN(session_recovery_task, "session", 3072,             2,                 CORE_REALTIME_UI);
@@ -471,8 +465,8 @@ void app_main(void) {
     log_internal_ram("После задач ядра 1");
     xEventGroupSetBits(startup_gate, BIT0);
     ESP_LOGI(TAG, "=========== System started (dual-core) ===========");
-    ESP_LOGI(TAG, "  CORE 0: web, anomaly, autolearn, dblog, usb, ota, wd, doser, remote, mqtt, telegram, lua");
-    ESP_LOGI(TAG, "  CORE 1: estop, safety, fsel, mode, ws_tel, scale, heater, vcalib, valves, events, reflux, status_io, session, sensors");
+    ESP_LOGI(TAG, "  CORE 0: web, anomaly, autolearn, dblog, events, usb, ota, wd, doser, remote, mqtt, telegram, lua");
+    ESP_LOGI(TAG, "  CORE 1: estop, safety, fsel, mode, ws_tel, scale, heater, vcalib, valves, reflux, status_io, session, sensors");
 
     vTaskDelay(pdMS_TO_TICKS(5000));
     extern void selftest_run_all(void);

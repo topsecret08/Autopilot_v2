@@ -232,6 +232,7 @@ class App(tk.Tk):
         self._pages = {}
         self._nav_buttons = {}
         self._web_panels = {}
+        self._tool_frames = {}
         root = tk.Frame(self, bg=BG)
         root.pack(fill="both", expand=True)
 
@@ -284,6 +285,10 @@ class App(tk.Tk):
                 ("device", "Устройство", "cpu"),
                 ("setup", "Настройки", "settings"),
                 ("firmware", "Прошивка", "upload"),
+            ]),
+            (t("Инструменты"), [
+                ("lua", "Lua-скрипты", "code"),
+                ("designer", "Экраны HMI", "monitor"),
             ]),
         ]
         for title, rows in items:
@@ -362,6 +367,8 @@ class App(tk.Tk):
         "device": ("Устройство", "Связь, процесс, безопасность и хранилище."),
         "setup": ("Настройки", "Сеть, интеграции и конфигурация."),
         "firmware": ("Прошивка", "Обновление контроллера по USB или Wi-Fi."),
+        "lua": ("Lua-скрипты", "Встроенный конструктор блоков Lua."),
+        "designer": ("Экраны HMI", "Конструктор экранов и аппарата HMI."),
     }
 
     def _build_pages(self) -> None:
@@ -376,6 +383,8 @@ class App(tk.Tk):
             ("events", self._build_events_page),
             ("setup", self._build_setup_page),
             ("firmware", self._build_firmware_page),
+            ("lua", self._build_lua_page),
+            ("designer", self._build_designer_page),
         ]:
             page = tk.Frame(container, bg=BG)
             page.grid(row=0, column=0, sticky="nsew")
@@ -402,6 +411,8 @@ class App(tk.Tk):
                 self._set_icon(btn, icon, size=17, color=color)
         for key, panel in getattr(self, "_web_panels", {}).items():
             panel.set_visible(key == name)
+        if name in ("lua", "designer"):
+            self._open_tool_page(name)
         if name != "events" and self.events_after:
             self.after_cancel(self.events_after)
             self.events_after = None
@@ -1137,6 +1148,7 @@ class App(tk.Tk):
                          buttons, hint: str):
         page = tk.Frame(parent, bg=BG)
         page.pack(fill="both", expand=True)
+        self._tool_frames[name] = page
         bar = tk.Frame(page, bg=BG)
         bar.pack(fill="x", pady=(0, 8))
         panel = embed.WebPanel(page, BG, on_error=lambda msg, n=name: self._tool_error(n, msg))
@@ -1148,7 +1160,7 @@ class App(tk.Tk):
         return panel
 
     def _tool_error(self, name: str, message: str) -> None:
-        frame = self._pages.get(name)
+        frame = self._tool_frames.get(name)
         if frame is None:
             return
         for child in frame.winfo_children():

@@ -226,13 +226,20 @@ int main(void) {
         self.run_c(["core/watchdog.c", "core/watchdog.h"], r"""
 #include <setjmp.h>
 static jmp_buf next;
-#define vTaskDelay(ms) longjmp(next,1)
-#define esp_restart() assert(false)
+static int wd_lock_depth;
+#define vTaskDelay(ms) do { assert(wd_lock_depth == 0); longjmp(next,1); } while (0)
+#define esp_restart() do { assert(wd_lock_depth == 0); assert(false); } while (0)
 #define ESP_ERROR_CHECK(x) assert((x)==0)
 #define CONFIG_ESP_TASK_WDT_TIMEOUT_S 5
 #define CONFIG_FREERTOS_NUMBER_OF_CORES 2
 #define esp_task_wdt_reconfigure(cfg) 0
 #define xTaskGetCurrentTaskHandle() ((void*)1)
+#undef xSemaphoreTake
+#define xSemaphoreTake(...) (++wd_lock_depth, 1)
+#undef xSemaphoreGive
+#define xSemaphoreGive(...) (--wd_lock_depth, 1)
+#undef events_log
+#define events_log(...) do { assert(wd_lock_depth == 0); } while (0)
 typedef struct {int timeout_ms,idle_core_mask,trigger_panic;} esp_task_wdt_config_t;
 #include "watchdog.c"
 static void scan(void) { if (setjmp(next)==0) wd_task(NULL); }
@@ -244,6 +251,8 @@ int main(void) {
     const char *names[]={"safety","estop","mode","scale","exp_sens"};
     for (int i=0; i<5; ++i) assert(wd_register(names[i],5000,true));
     assert(wd_register("slow",1500,false));
+    assert(!wd_register(NULL,1000,false));
+    wd_feed(NULL);
     ticks += 1000;
     scan();
     assert(wd_healthy());
@@ -259,6 +268,38 @@ int main(void) {
     assert(wd_healthy() && wd_max_stale_ms()==3200);
     wd_remove("estop");
     assert(!wd_healthy());
+    assert(wd_lock_depth == 0);
+}
+""")
+
+    def test_watchdog_reboots_after_releasing_registry_lock(self):
+        self.run_c(["core/watchdog.c", "core/watchdog.h"], r"""
+#include <setjmp.h>
+static jmp_buf reboot;
+static int wd_lock_depth;
+static bool rebooted;
+#define vTaskDelay(ms) do { assert(wd_lock_depth == 0); } while (0)
+#define esp_restart() do { assert(wd_lock_depth == 0); rebooted=true; longjmp(reboot,1); } while (0)
+#define ESP_ERROR_CHECK(x) assert((x)==0)
+#define CONFIG_ESP_TASK_WDT_TIMEOUT_S 5
+#define CONFIG_FREERTOS_NUMBER_OF_CORES 2
+#define esp_task_wdt_reconfigure(cfg) 0
+#define xTaskGetCurrentTaskHandle() ((void*)1)
+#undef xSemaphoreTake
+#define xSemaphoreTake(...) (++wd_lock_depth, 1)
+#undef xSemaphoreGive
+#define xSemaphoreGive(...) (--wd_lock_depth, 1)
+#undef events_log
+#define events_log(...) do { assert(wd_lock_depth == 0); } while (0)
+typedef struct {int timeout_ms,idle_core_mask,trigger_panic;} esp_task_wdt_config_t;
+#include "watchdog.c"
+int main(void) {
+    wd_init();
+    assert(wd_register("safety",1000,true));
+    ticks += 1001;
+    if (setjmp(reboot)==0) wd_task(NULL);
+    assert(rebooted);
+    assert(wd_lock_depth == 0);
 }
 """)
 
