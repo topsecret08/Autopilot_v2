@@ -167,6 +167,23 @@ static void log_internal_ram(const char *phase) {
              (unsigned)heap_caps_get_largest_free_block(caps));
 }
 
+/* Require the five safety/control tasks to register and feed watchdog before
+ * reporting the controller as started or running post-start self-tests. */
+#define STARTUP_READY_TIMEOUT_MS 10000U
+#define STARTUP_READY_POLL_MS      100U
+
+static bool wait_for_critical_tasks(void) {
+    const int64_t deadline_us = esp_timer_get_time() +
+        (int64_t)STARTUP_READY_TIMEOUT_MS * 1000;
+
+    do {
+        if (wd_healthy()) return true;
+        vTaskDelay(pdMS_TO_TICKS(STARTUP_READY_POLL_MS));
+    } while (esp_timer_get_time() < deadline_us);
+
+    return wd_healthy();
+}
+
 static void events_log_sink(const bus_event_t *e) {
     if (!e) return;
     events_log(EVENT_INFO, "%s: %s", e->type ? e->type : "EVENT",
@@ -464,6 +481,16 @@ void app_main(void) {
 
     log_internal_ram("После задач ядра 1");
     xEventGroupSetBits(startup_gate, BIT0);
+
+    if (!wait_for_critical_tasks()) {
+        ESP_LOGE(TAG, "Критические задачи не подтвердили готовность через watchdog");
+        events_log(EVENT_EMERGENCY,
+                   "Startup readiness timeout: safety/estop/mode/scale/exp_sens");
+        ctrl_safety_startup_failed();
+        return;
+    }
+
+    ESP_LOGI(TAG, "Критические задачи подтвердили готовность");
     ESP_LOGI(TAG, "=========== System started (dual-core) ===========");
     ESP_LOGI(TAG, "  CORE 0: web, anomaly, autolearn, dblog, events, usb, ota, wd, doser, remote, mqtt, telegram, lua");
     ESP_LOGI(TAG, "  CORE 1: estop, safety, fsel, mode, ws_tel, scale, heater, vcalib, valves, reflux, status_io, session, sensors");
