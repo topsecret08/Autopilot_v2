@@ -483,10 +483,11 @@ void app_main(void) {
     xEventGroupSetBits(startup_gate, BIT0);
 
     if (!wait_for_critical_tasks()) {
-        ESP_LOGE(TAG, "Критические задачи не подтвердили готовность через watchdog");
+        // Fail-safe outputs first; diagnostics must never delay the shutdown.
+        ctrl_safety_startup_failed();
         events_log(EVENT_EMERGENCY,
                    "Startup readiness timeout: safety/estop/mode/scale/exp_sens");
-        ctrl_safety_startup_failed();
+        ESP_LOGE(TAG, "Критические задачи не подтвердили готовность через watchdog");
         return;
     }
 
