@@ -161,6 +161,60 @@ class TestConfigurator(unittest.TestCase):
         self.assertNotIn("Локальные SD/БД контроллера", summary)
         self.assertIn("controller_local · ожидается HMI TF", summary)
 
+    def test_lua_and_hmi_editors_are_registered_in_navigation(self):
+        source = (Path(__file__).resolve().parents[1] /
+                  "configurator" / "gui.py").read_text(encoding="utf-8")
+
+        meta_start = source.index("PAGE_META = {")
+        meta_end = source.index("\\n    }", meta_start)
+        meta = source[meta_start:meta_end]
+        self.assertIn('"lua":', meta)
+        self.assertIn('"designer":', meta)
+
+        sidebar_start = source.index("def _build_sidebar(")
+        sidebar_end = source.index("def _build_topbar(", sidebar_start)
+        sidebar = source[sidebar_start:sidebar_end]
+        self.assertIn('("lua", "Lua-скрипты", "code")', sidebar)
+        self.assertIn('("designer", "Экраны HMI", "monitor")', sidebar)
+
+        pages_start = source.index("def _build_pages(")
+        pages_end = source.index("def show_page(", pages_start)
+        pages = source[pages_start:pages_end]
+        self.assertIn('("lua", self._build_lua_page)', pages)
+        self.assertIn('("designer", self._build_designer_page)', pages)
+
+    def test_editor_pages_lazy_start_their_local_servers(self):
+        source = (Path(__file__).resolve().parents[1] /
+                  "configurator" / "gui.py").read_text(encoding="utf-8")
+
+        show_start = source.index("def show_page(")
+        show_end = source.index("# ------------------------------------------------------------------", show_start)
+        show = source[show_start:show_end]
+        self.assertIn('if name in ("lua", "designer"):', show)
+        self.assertIn("self._open_tool_page(name)", show)
+
+        open_start = source.index("def _open_tool_page(")
+        open_end = source.index("@staticmethod", open_start)
+        opener = source[open_start:open_end]
+        self.assertIn("embed.start_static_server(directory)", opener)
+        self.assertIn("embed.start_designer_server()", opener)
+        self.assertIn("self.lua_panel.open(self._lua_url)", opener)
+        self.assertIn("self.designer_panel.open(self._designer_url)", opener)
+
+    def test_embedded_editor_error_is_rendered_in_its_own_page(self):
+        source = (Path(__file__).resolve().parents[1] /
+                  "configurator" / "gui.py").read_text(encoding="utf-8")
+        builder_start = source.index("def _build_tool_page(")
+        builder_end = source.index("def _tool_error(", builder_start)
+        builder = source[builder_start:builder_end]
+        self.assertIn("self._tool_frames[name] = page", builder)
+
+        error_start = source.index("def _tool_error(")
+        error_end = source.index("def _build_lua_page(", error_start)
+        error = source[error_start:error_end]
+        self.assertIn("self._tool_frames.get(name)", error)
+        self.assertIn("WebView2", error)
+
     def test_store_roundtrip(self):
         with tempfile.TemporaryDirectory() as tmp:
             old_dir, old_path = store.CONFIG_DIR, store.CONFIG_PATH
