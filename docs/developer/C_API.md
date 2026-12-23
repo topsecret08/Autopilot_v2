@@ -1283,8 +1283,8 @@ void shadow_request_run(void);
 int64_t shadow_start_run(const char *mode);
 ```
 
-Lifecycle API: вызывается из обработчиков управления/REST, не из периодического
-control loop. Создание записи сеанса обращается к SQLite.
+Lifecycle API. Вызывать из обработчиков команд, не из периодического
+control loop: создание/завершение записи сеанса обращается к SQLite.
 
 ## `main/verify/verify_db.h`
 
