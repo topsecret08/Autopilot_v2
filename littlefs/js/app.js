@@ -39,7 +39,7 @@ import './qr.js';
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
-const APP_VERSION = 'V2.3.7';
+const APP_VERSION = 'V2.3.8';
 
 const STAGE_NAMES = [
   'Ожидание', 'Нагрев', 'Стабилизация', 'Головы', 'Тело',
