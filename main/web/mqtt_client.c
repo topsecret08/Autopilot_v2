@@ -83,30 +83,37 @@ static void mqtt_handle_cmd(const char *data, int len) {
     memcpy(cmd, data, (size_t)n);
     cmd[n] = '\0';
 
-    process_state_t *st = state_get();
+    process_state_t snapshot;
+    state_snapshot(&snapshot);
 
     if (strncmp(cmd, "start", 5) == 0) {
         if (!ctrl_safety_ok()) {
             events_log(EVENT_WARNING, "MQTT start rejected: safety not OK");
             return;
         }
-        process_type_t mqtt_type = (st->type > PROCESS_IDLE) ? st->type : PROCESS_DISTILL;
+        process_type_t mqtt_type = (snapshot.type > PROCESS_IDLE) ? snapshot.type : PROCESS_DISTILL;
         char why[96];
         if (!process_control_hw_ready(mqtt_type, why, sizeof(why))) {
             events_log(EVENT_WARNING, "MQTT start rejected: %s", why);
             return;
         }
         if (!mode_get()) mode_set(mode_from_type(PROCESS_DISTILL));
-        st->is_running = true;
-        st->is_paused = false;
+        state_lock();
+        state_get()->is_running = true;
+        state_get()->is_paused = false;
+        state_unlock();
         events_log(EVENT_INFO, "MQTT: start");
     } else if (strncmp(cmd, "stop", 4) == 0) {
         ctrl_heater_force_off();
         if (mode_get() && mode_get()->stop) mode_get()->stop();
-        st->is_running = false;
+        state_lock();
+        state_get()->is_running = false;
+        state_unlock();
         events_log(EVENT_INFO, "MQTT: stop");
     } else if (strncmp(cmd, "pause", 5) == 0) {
-        st->is_paused = true;
+        state_lock();
+        state_get()->is_paused = true;
+        state_unlock();
         events_log(EVENT_INFO, "MQTT: pause");
     } else if (strncmp(cmd, "power", 5) == 0) {
         const char *arg = cmd + 5;
@@ -257,7 +264,9 @@ void mqtt_set_config(const char *uri, const char *user, const char *pass,
 void mqtt_publish_state(void) {
     if (!s_connected || !s_client) return;
 
-    process_state_t *s = state_get();
+    process_state_t snapshot;
+    state_snapshot(&snapshot);
+    const process_state_t *s = &snapshot;
     char json[256];
     snprintf(json, sizeof(json),
         "{\"type\":%d,\"stage\":%d,\"cube\":%.2f,\"col\":%.2f,"

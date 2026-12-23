@@ -15,7 +15,9 @@
 
 // Ответ для голосового помощника записывается в text, если оборудование не готово.
 static bool alice_hw_ready(char *text, size_t n) {
-    process_type_t t = state_get()->type;
+    process_state_t snapshot;
+    state_snapshot(&snapshot);
+    process_type_t t = snapshot.type;
     if (t <= PROCESS_IDLE) t = PROCESS_DISTILL;
     char why[96];
     if (process_control_hw_ready(t, why, sizeof(why))) return true;
