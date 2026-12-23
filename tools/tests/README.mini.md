@@ -19,6 +19,7 @@
 | `test_tools.py` | Тесты. |
 | `test_verify_async_safety.py` | Проверка порядка safety-эскалации и асинхронного журналирования. |
 | `test_event_logging_async.py` | Потокобезопасность EventBus и асинхронная запись журнала событий. |
+| `test_watchdog_lock_boundary.py` | Проверка границ блокировки watchdog и инициализации state mutex. |
 | `test_usb.py` | Тесты. |
 
 > Описания составлены по именам файлов и первым комментариям.
