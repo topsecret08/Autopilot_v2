@@ -155,9 +155,10 @@ static bool process_start(const char *source) {
         return false;
     }
 
-    process_state_t *st = state_get();
-    if (!st->is_running) {
-        process_type_t type = st->type;
+    process_state_t snapshot;
+    state_snapshot(&snapshot);
+    if (!snapshot.is_running) {
+        process_type_t type = snapshot.type;
         if (type <= PROCESS_IDLE || type > PROCESS_FERMENT)
             type = PROCESS_DISTILL;
 
@@ -176,18 +177,27 @@ static bool process_start(const char *source) {
         }
 
         mode_set(m);
+        process_state_t start_snapshot;
+        state_snapshot(&start_snapshot);
+        state_lock();
+        process_state_t *st = state_get();
         st->type = type;
-        st->start_cube_temp = st->cube_temp;
+        st->start_cube_temp = start_snapshot.cube_temp;
         st->is_paused = false;
         st->is_running = true;
+        state_unlock();
 
         if (db_is_ready()) {
             g_current_process_id =
                 db_process_start((uint8_t)type, "remote");
-            st->process_id = g_current_process_id;
+            state_lock();
+            state_get()->process_id = g_current_process_id;
+            state_unlock();
         }
     } else {
-        st->is_paused = false;
+        state_lock();
+        state_get()->is_paused = false;
+        state_unlock();
     }
 
     events_log(EVENT_USER_ACTION, "Remote[%s]: START",
@@ -199,9 +209,11 @@ static bool process_stop(const char *source) {
     ctrl_heater_force_off();
     if (mode_get() && mode_get()->stop) mode_get()->stop();
 
+    state_lock();
     process_state_t *st = state_get();
     st->is_running = false;
     st->is_paused = false;
+    state_unlock();
 
     events_log(EVENT_USER_ACTION, "Remote[%s]: STOP",
                source ? source : "?");
