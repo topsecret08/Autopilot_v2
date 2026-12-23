@@ -378,10 +378,10 @@ static void send_log(const char *chat) {
     int count = events_read_recent(recent, 8, &total);
 
     char buf[960];
-    int off = snprintf(buf, sizeof(buf), "Журнал (%u):\\n", (unsigned)total);
+    int off = snprintf(buf, sizeof(buf), "Журнал (%u):\n", (unsigned)total);
 
     for (int i = 0; i < count && off < (int)sizeof(buf) - 1; i++) {
-        off += snprintf(buf + off, sizeof(buf) - (size_t)off, "%s: %.80s\\n",
+        off += snprintf(buf + off, sizeof(buf) - (size_t)off, "%s: %.80s\n",
                         events_type_name(recent[i].type), recent[i].msg);
     }
     if (count == 0) {
