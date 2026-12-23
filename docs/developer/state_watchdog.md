@@ -14,7 +14,8 @@ state_get() сохраняет совместимость с существую�
 освобождения блокировки не передавайте наружу указатель на рабочее состояние.
 
 В этом изменении к snapshot-чтению переведены DB logger, OTA guard,
-BrewFather export, Alice readiness, status LED, USB discovery и Lua state API.
+anomaly detector, session recovery, remote/MQTT publication, BrewFather export,
+Alice readiness, status LED, USB discovery и Lua state API.
 Это снижает риск чтения структуры посреди обновления другим ядром, не добавляя
 mutex в периодические управляющие вычисления.
 
