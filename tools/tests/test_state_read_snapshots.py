@@ -67,7 +67,9 @@ class StateReadSnapshotTests(unittest.TestCase):
 
     def test_command_writers_are_not_migrated_as_readers(self):
         mqtt = read("main/web/mqtt_client.c")
-        self.assertIn("process_state_t *st = state_get();", mqtt)
+        self.assertNotIn("process_state_t *st = state_get();", mqtt)
+        self.assertIn("process_control_start(NULL)", mqtt)
+        self.assertIn("process_control_stop()", mqtt)
         telegram = read("main/web/telegram_commands.c")
         self.assertIn("state_get()->target_cube_t = value;", telegram)
         remote = read("main/web/remote.c")
