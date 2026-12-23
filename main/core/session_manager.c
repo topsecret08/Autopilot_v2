@@ -21,8 +21,8 @@ static void unlock(void) {
 }
 
 // Привести сохранённое состояние к фактическому состоянию процесса.
-static void sync_locked(void) {
-    process_state_t *st = state_get();
+static void sync_locked(const process_state_t *st) {
+    if (!st) return;
     if (!st->is_running) {
         s_state = SESSION_IDLE;
         return;
@@ -65,8 +65,10 @@ void session_stop(void) {
 }
 
 void session_minimize(void) {
+    process_state_t snapshot;
+    state_snapshot(&snapshot);
     lock();
-    sync_locked();
+    sync_locked(&snapshot);
     if (s_state == SESSION_RUNNING_VISIBLE) {
         s_state = SESSION_RUNNING_MINIMIZED;
     }
@@ -74,8 +76,10 @@ void session_minimize(void) {
 }
 
 void session_restore(void) {
+    process_state_t snapshot;
+    state_snapshot(&snapshot);
     lock();
-    sync_locked();
+    sync_locked(&snapshot);
     if (s_state == SESSION_RUNNING_MINIMIZED) {
         s_state = SESSION_RUNNING_VISIBLE;
     }
@@ -83,10 +87,12 @@ void session_restore(void) {
 }
 
 void session_note_process_running(bool running) {
+    process_state_t snapshot;
+    if (running) state_snapshot(&snapshot);
     lock();
     if (running) {
         if (s_state == SESSION_IDLE) s_state = SESSION_RUNNING_VISIBLE;
-        sync_locked();
+        sync_locked(&snapshot);
     } else {
         s_state = SESSION_IDLE;
     }
@@ -94,8 +100,10 @@ void session_note_process_running(bool running) {
 }
 
 session_state_t session_get_state(void) {
+    process_state_t snapshot;
+    state_snapshot(&snapshot);
     lock();
-    sync_locked();
+    sync_locked(&snapshot);
     session_state_t state = s_state;
     unlock();
     return state;
