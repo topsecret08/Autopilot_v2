@@ -219,9 +219,11 @@ static int l_millis(lua_State *l) {
 }
 
 static int l_state(lua_State *l) {
-    lua_pushinteger(l, (int)state_get()->is_running);
-    lua_pushinteger(l, (int)state_get()->is_paused);
-    lua_pushinteger(l, (int)state_get()->emergency);
+    process_state_t snapshot;
+    state_snapshot(&snapshot);
+    lua_pushinteger(l, (int)snapshot.is_running);
+    lua_pushinteger(l, (int)snapshot.is_paused);
+    lua_pushinteger(l, (int)snapshot.emergency);
     return 3;
 }
 
