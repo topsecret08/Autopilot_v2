@@ -58,6 +58,7 @@ static portMUX_TYPE s_stats_mux = portMUX_INITIALIZER_UNLOCKED;
 static bool s_armed;
 static bool s_run_starting;
 static bool s_run_finishing;
+static bool s_run_cancel_start;
 static int64_t s_run_id;
 static uint32_t s_queue_dropped;
 static shadow_rate_t s_rate[SHADOW_CHANNELS];
@@ -145,19 +146,30 @@ static void shadow_writer_task(void *arg) {
             // heater/mode task не обращаются к SQLite даже при первом тике.
             portENTER_CRITICAL(&s_run_mux);
             bool start_pending = s_run_starting && s_run_id <= 0 &&
-                                 !s_run_finishing;
+                                 !s_run_finishing && !s_run_cancel_start;
+            if (!start_pending && s_run_cancel_start) {
+                s_run_starting = false;
+                s_run_cancel_start = false;
+            }
             portEXIT_CRITICAL(&s_run_mux);
             if (!start_pending) continue;
 
             int64_t run = verify_db_start_run(msg.data.start.mode,
                                               msg.data.start.policy);
+            bool cancelled = false;
             portENTER_CRITICAL(&s_run_mux);
             if (s_run_starting && s_run_id <= 0) {
-                s_run_id = run;
+                cancelled = s_run_cancel_start;
+                s_run_id = cancelled ? 0 : run;
                 s_run_starting = false;
+                s_run_cancel_start = false;
             }
             portEXIT_CRITICAL(&s_run_mux);
-            if (run > 0) ESP_LOGI(TAG, "run %lld", (long long)run);
+            if (cancelled && run > 0) {
+                (void)verify_db_finish_run(run, "{\\"cancelled\\":true}");
+            } else if (run > 0 && !cancelled) {
+                ESP_LOGI(TAG, "run %lld", (long long)run);
+            }
             continue;
         }
 
@@ -204,9 +216,14 @@ static bool shadow_request_run_async(const char *mode) {
     if (!s_queue || !verify_db_is_ready()) return false;
 
     portENTER_CRITICAL(&s_run_mux);
-    if (s_run_id > 0 || s_run_starting) {
+    if (s_run_id > 0) {
         portEXIT_CRITICAL(&s_run_mux);
         return true;
+    }
+    if (s_run_starting) {
+        bool pending = !s_run_cancel_start;
+        portEXIT_CRITICAL(&s_run_mux);
+        return pending;
     }
     if (s_run_finishing) {
         portEXIT_CRITICAL(&s_run_mux);
@@ -374,6 +391,13 @@ int64_t shadow_start_run(const char *mode) {
 esp_err_t shadow_finish_run(const char *metrics_json) {
     portENTER_CRITICAL(&s_run_mux);
     int64_t run = s_run_id;
+    if (run <= 0 && s_run_starting && !s_run_finishing && !metrics_json) {
+        // STOP успел прийти раньше, чем фоновый писатель открыл сеанс.
+        // Отменяем ожидающий START; writer также проверит флаг после SQLite.
+        s_run_cancel_start = true;
+        portEXIT_CRITICAL(&s_run_mux);
+        return ESP_OK;
+    }
     if (run <= 0 || s_run_starting || s_run_finishing) {
         portEXIT_CRITICAL(&s_run_mux);
         return ESP_ERR_INVALID_STATE;
