@@ -32,6 +32,7 @@ without a full call-graph review.
 - Anomaly detector inputs and status LED / buzzer alarm state.
 - MQTT and remote telemetry, Telegram status messages, and Alice webhook reads.
 - BrewFather export and USB discovery response.
+- Lua `autopilot.state()` reports running/paused/emergency from one snapshot.
 
 The source regression test checks these read-only boundaries. ESP32-S3
 runtime timing and concurrency still require on-device validation.
