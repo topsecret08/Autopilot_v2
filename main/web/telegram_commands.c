@@ -280,7 +280,9 @@ static void send_system_menu(const char *chat) {
 }
 
 static void send_sensors(const char *chat) {
-    process_state_t *s = state_get();
+    process_state_t snapshot;
+    state_snapshot(&snapshot);
+    const process_state_t *s = &snapshot;
     char buf[320];
     snprintf(buf, sizeof(buf),
              "Проверка датчиков\n"
@@ -317,7 +319,9 @@ static void send_network(const char *chat) {
 }
 
 static void send_autotune_status(const char *chat) {
-    process_state_t *s = state_get();
+    process_state_t snapshot;
+    state_snapshot(&snapshot);
+    const process_state_t *s = &snapshot;
     char buf[220];
     snprintf(buf, sizeof(buf),
              "PID-автотюн: %s\nKp %.3f / Ki %.4f / Kd %.3f\n\n"
@@ -340,7 +344,9 @@ static void send_about(const char *chat) {
 }
 
 static void send_status(const char *chat) {
-    process_state_t *s = state_get();
+    process_state_t snapshot;
+    state_snapshot(&snapshot);
+    const process_state_t *s = &snapshot;
 
     char buf[768];
     snprintf(buf, sizeof(buf),
