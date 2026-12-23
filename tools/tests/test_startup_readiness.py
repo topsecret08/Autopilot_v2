@@ -44,5 +44,37 @@ class StartupReadinessTests(unittest.TestCase):
         self.assertLess(block.index("ctrl_safety_startup_failed()"), block.index("events_log("))
 
 
+    def test_safety_stays_closed_until_first_full_monitor_pass(self):
+        source = read("main/control/ctrl_safety.c")
+        self.assertIn("static volatile bool s_monitor_ready = false;", source)
+
+        init_start = source.index("void ctrl_safety_init(")
+        init_end = source.index("\\nstatic bool s_startup_failed", init_start)
+        self.assertIn("s_monitor_ready = false", source[init_start:init_end])
+
+        ok_start = source.index("bool ctrl_safety_ok(")
+        ok_end = source.index("\\nvoid ctrl_safety_trigger(", ok_start)
+        self.assertIn("s_ok && s_monitor_ready && !s_startup_failed",
+                      source[ok_start:ok_end])
+
+        reset_start = source.index("esp_err_t ctrl_safety_reset(")
+        reset_end = source.index("\\n// Кнопка E-STOP", reset_start)
+        reset_body = source[reset_start:reset_end]
+        self.assertIn("if (!s_monitor_ready)", reset_body)
+        self.assertLess(reset_body.index("if (!s_monitor_ready)"),
+                        reset_body.index("process_state_t *st = state_get()"))
+
+        task_start = source.index("void ctrl_safety_task(")
+        task_body = source[task_start:]
+        ready = task_body.index("s_monitor_ready = true")
+        first_wait = task_body.index("vTaskDelay(pdMS_TO_TICKS(SAFETY_PERIOD_MS))")
+        self.assertLess(task_body.index('WD_FEED("safety")'), ready)
+        self.assertLess(task_body.index("estop_is_pressed()"), ready)
+        self.assertLess(task_body.index("level_sensor_poll()"), ready)
+        self.assertLess(task_body.index("ctrl_finish_poll()"), ready)
+        self.assertLess(task_body.index("abv_update(cube, p_hpa)"), ready)
+        self.assertLess(ready, first_wait)
+
+
 if __name__ == "__main__":
     unittest.main()
