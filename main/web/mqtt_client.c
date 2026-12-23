@@ -257,7 +257,9 @@ void mqtt_set_config(const char *uri, const char *user, const char *pass,
 void mqtt_publish_state(void) {
     if (!s_connected || !s_client) return;
 
-    process_state_t *s = state_get();
+    process_state_t snapshot;
+    state_snapshot(&snapshot);
+    const process_state_t *s = &snapshot;
     char json[256];
     snprintf(json, sizeof(json),
         "{\"type\":%d,\"stage\":%d,\"cube\":%.2f,\"col\":%.2f,"
