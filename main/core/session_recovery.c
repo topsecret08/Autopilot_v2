@@ -30,7 +30,9 @@ esp_err_t session_recovery_init(void) {
 }
 
 static void snapshot_from_state(session_snapshot_t *s) {
-    process_state_t *st = state_get();
+    process_state_t snapshot;
+    state_snapshot(&snapshot);
+    const process_state_t *st = &snapshot;
     memset(s, 0, sizeof(*s));
     s->magic = SESSION_MAGIC;
     s->setpoint_cube = st->target_cube_t;
@@ -100,7 +102,9 @@ void session_recovery_task(void *arg) {
     while (1) {
         WD_FEED("session");
 
-        process_state_t *st = state_get();
+        process_state_t snapshot;
+        state_snapshot(&snapshot);
+        const process_state_t *st = &snapshot;
 
         if (st->is_running) {
             session_save_now();
