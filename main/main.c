@@ -435,7 +435,7 @@ void app_main(void) {
     SPAWN(db_logger_task,     "dblog",     4096,              PRIO_EVENTS,       CORE_NETWORK_AI);
     SPAWN(events_task,        "events",    STACK_EVENTS,      PRIO_EVENTS,       CORE_NETWORK_AI);
     SPAWN(hal_usb_task,       "usb",       3072,              2,                 CORE_NETWORK_AI);
-    SPAWN(wd_task,            "wd",        3072,              2,                 CORE_NETWORK_AI);
+    SPAWN(wd_task,            "wd",        4096,              2,                 CORE_NETWORK_AI);
     SPAWN(ctrl_dose_task,     "doser",     4096,              PRIO_DOSER,        CORE_NETWORK_AI);
     SPAWN(ctrl_stepper_task,  "stepper",   STACK_STEPPER,     PRIO_STEPPER,      CORE_NETWORK_AI);
     SPAWN_PSRAM(remote_task, "remote",   6144,               3,                 CORE_NETWORK_AI);
