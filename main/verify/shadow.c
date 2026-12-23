@@ -379,11 +379,18 @@ int64_t shadow_start_run(const char *mode) {
         ? verify_db_start_run(mode, (int)verify_get_shadow_policy())
         : 0;
 
+    bool cancelled = false;
     portENTER_CRITICAL(&s_run_mux);
-    s_run_id = run;
+    cancelled = s_run_cancel_start;
+    s_run_id = cancelled ? 0 : run;
     s_run_starting = false;
+    s_run_cancel_start = false;
     portEXIT_CRITICAL(&s_run_mux);
 
+    if (cancelled && run > 0) {
+        (void)verify_db_finish_run(run, "{\"cancelled\":true}");
+        return 0;
+    }
     if (run > 0) ESP_LOGI(TAG, "run %lld", (long long)run);
     return run;
 }
