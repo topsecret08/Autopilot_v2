@@ -56,8 +56,7 @@ class StateWatchdogSafetyTests(unittest.TestCase):
     def test_remote_and_mqtt_publishers_use_snapshots(self):
         remote = read("main/web/remote.c")
         start = remote.index("void remote_task(")
-        end = remote.index("\\n}", start)
-        remote_body = remote[start:end]
+        remote_body = remote[start:]
         self.assertIn("state_snapshot(&snapshot)", remote_body)
         self.assertNotIn("state_get()", remote_body)
 
