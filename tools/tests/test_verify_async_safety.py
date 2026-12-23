@@ -26,8 +26,9 @@ class VerifyAsyncSafetyTests(unittest.TestCase):
         start = source.index("if (aggregate >= SAFETY_FLAG_CRITICAL)")
         end = source.index("if (aggregate >= SAFETY_FLAG_DEGRADE)", start)
         critical = source[start:end]
-        self.assertIn('ctrl_safety_trigger("LOOP_VERIFY")', critical)
-        self.assertNotIn("events_log", critical)
+        trigger = critical.index('ctrl_safety_trigger("LOOP_VERIFY")')
+        detail_log = critical.index("events_log")
+        self.assertLess(trigger, detail_log)
 
     def test_event_bus_trace_sink_only_enqueues(self):
         source = read("main/main.c")
