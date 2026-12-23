@@ -36,10 +36,12 @@ static void msc_event_cb(tinyusb_msc_event_t *event) {
 /* Ответ на «AUTOPILOT?»: одна строка JSON. Нужен конфигуратору на ПК, чтобы
  * найти плату среди COM-портов. */
 static void cdc_send_info(int itf) {
+    process_state_t snapshot;
+    state_snapshot(&snapshot);
     char out[192];
     int n = snprintf(out, sizeof(out),
                      "{\"name\":\"Autopilot\",\"version\":\"%s\",\"running\":%d}\n",
-                     FW_VERSION, state_get()->is_running ? 1 : 0);
+                     FW_VERSION, snapshot.is_running ? 1 : 0);
     if (n <= 0 || n >= (int)sizeof(out)) return;
     tinyusb_cdcacm_write_queue(itf, (const uint8_t *)out, (size_t)n);
     tinyusb_cdcacm_write_flush(itf, 0);
