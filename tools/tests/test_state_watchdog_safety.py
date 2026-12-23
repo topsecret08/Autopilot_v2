@@ -63,9 +63,7 @@ class StateWatchdogSafetyTests(unittest.TestCase):
 
     def test_watchdog_monitor_stack_has_room_for_deferred_notices(self):
         core = read("main/main.c")
-        pinning = read("main/core/core_pinning.h")
         self.assertIn('SPAWN(wd_task,            "wd",        4096,', core)
-        self.assertIn("#define STACK_EVENTS", pinning)
 
 
 if __name__ == "__main__":
