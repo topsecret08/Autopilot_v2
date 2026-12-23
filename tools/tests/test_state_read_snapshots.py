@@ -44,6 +44,8 @@ class StateReadSnapshotTests(unittest.TestCase):
         task = remote[remote.index("void remote_task("):]
         self.assertIn("state_snapshot(&snapshot)", task)
         self.assertNotIn("state_get()", task)
+        self.assertIn('"EMERGENCY:%.*s"', task)
+        self.assertIn('(int)(sizeof(msg) - sizeof("EMERGENCY:"))', task)
 
         telegram = read("main/web/telegram_commands.c")
         checks = (
