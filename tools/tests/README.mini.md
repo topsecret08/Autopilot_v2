@@ -23,6 +23,7 @@
 | `test_startup_readiness.py` | Проверка watchdog-backed готовности обязательных задач перед System started. |
 | `test_state_read_snapshots.py` | Проверка локальных снимков в фоновых читателях состояния. |
 | `test_state_command_locks.py` | Проверка коротких блокировок для command-side переходов состояния. |
+| `test_lua_state_snapshot.py` | Проверка снимка состояния в Lua API. |
 | `test_usb.py` | Тесты. |
 
 > Описания составлены по именам файлов и первым комментариям.
