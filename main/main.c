@@ -433,6 +433,7 @@ void app_main(void) {
     SPAWN_PSRAM(anomaly_task, "anomaly",  STACK_ANOMALY,    PRIO_ANOMALY,      CORE_NETWORK_AI);
     SPAWN_PSRAM(autolearn_task, "autolearn", STACK_AUTOLEARN, PRIO_AUTOLEARN,  CORE_NETWORK_AI);
     SPAWN(db_logger_task,     "dblog",     4096,              PRIO_EVENTS,       CORE_NETWORK_AI);
+    SPAWN(events_task,        "events",    STACK_EVENTS,      PRIO_EVENTS,       CORE_NETWORK_AI);
     SPAWN(hal_usb_task,       "usb",       3072,              2,                 CORE_NETWORK_AI);
     SPAWN(wd_task,            "wd",        3072,              2,                 CORE_NETWORK_AI);
     SPAWN(ctrl_dose_task,     "doser",     4096,              PRIO_DOSER,        CORE_NETWORK_AI);
@@ -457,7 +458,6 @@ void app_main(void) {
     SPAWN(ctrl_heater_task,   "heater",    3072,              PRIO_SCALE,        CORE_REALTIME_UI);
     SPAWN(valve_calib_task,   "vcalib",    STACK_VALVE_CALIB, PRIO_VALVE_CALIB,  CORE_REALTIME_UI);
     SPAWN(ctrl_valves_task,   "valves",    3072,              3,                 CORE_REALTIME_UI);
-    SPAWN(events_task,        "events",    STACK_EVENTS,      PRIO_EVENTS,       CORE_REALTIME_UI);
     SPAWN(reflux_task,        "reflux",    3072,              3,                 CORE_REALTIME_UI);
     SPAWN(hal_status_io_task, "status_io", 3072,              2,                 CORE_REALTIME_UI);
     SPAWN(session_recovery_task, "session", 3072,             2,                 CORE_REALTIME_UI);
@@ -465,8 +465,8 @@ void app_main(void) {
     log_internal_ram("После задач ядра 1");
     xEventGroupSetBits(startup_gate, BIT0);
     ESP_LOGI(TAG, "=========== System started (dual-core) ===========");
-    ESP_LOGI(TAG, "  CORE 0: web, anomaly, autolearn, dblog, usb, ota, wd, doser, remote, mqtt, telegram, lua");
-    ESP_LOGI(TAG, "  CORE 1: estop, safety, fsel, mode, ws_tel, scale, heater, vcalib, valves, events, reflux, status_io, session, sensors");
+    ESP_LOGI(TAG, "  CORE 0: web, anomaly, autolearn, dblog, events, usb, ota, wd, doser, remote, mqtt, telegram, lua");
+    ESP_LOGI(TAG, "  CORE 1: estop, safety, fsel, mode, ws_tel, scale, heater, vcalib, valves, reflux, status_io, session, sensors");
 
     vTaskDelay(pdMS_TO_TICKS(5000));
     extern void selftest_run_all(void);
