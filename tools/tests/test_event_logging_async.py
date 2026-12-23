@@ -31,6 +31,11 @@ class EventLoggingAsyncTests(unittest.TestCase):
         self.assertNotIn("sd_resilience_append", body)
         self.assertNotIn("ESP_LOGI", body)
 
+    def test_event_writer_runs_on_background_core(self):
+        source = read("main/main.c")
+        self.assertIn('SPAWN(events_task,        "events",    STACK_EVENTS,      PRIO_EVENTS,       CORE_NETWORK_AI);', source)
+        self.assertNotIn('SPAWN(events_task,        "events",    STACK_EVENTS,      PRIO_EVENTS,       CORE_REALTIME_UI);', source)
+
     def test_persistent_io_is_owned_by_events_task(self):
         source = read("main/core/events.c")
         start = source.index("void events_task(")
