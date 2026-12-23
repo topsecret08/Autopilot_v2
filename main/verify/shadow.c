@@ -166,7 +166,7 @@ static void shadow_writer_task(void *arg) {
             }
             portEXIT_CRITICAL(&s_run_mux);
             if (cancelled && run > 0) {
-                (void)verify_db_finish_run(run, "{\\"cancelled\\":true}");
+                (void)verify_db_finish_run(run, "{\"cancelled\":true}");
             } else if (run > 0 && !cancelled) {
                 ESP_LOGI(TAG, "run %lld", (long long)run);
             }
