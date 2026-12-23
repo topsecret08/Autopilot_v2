@@ -31,6 +31,7 @@ void state_unlock(void) {
 
 void state_init(void) {
     if (!s_mtx) s_mtx = xSemaphoreCreateRecursiveMutex();
+    ESP_ERROR_CHECK(s_mtx ? ESP_OK : ESP_ERR_NO_MEM);
     nvs_open("app_state", NVS_READWRITE, &nvs);
     memset(&s, 0, sizeof(s));
     s_elapsed_frac = 0.0f;
