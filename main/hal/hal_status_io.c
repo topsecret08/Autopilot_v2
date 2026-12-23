@@ -66,8 +66,10 @@ void hal_status_io_init(void) {
 void hal_status_io_task(void *arg) {
     (void)arg;
     while (1) {
+        process_state_t snapshot;
+        state_snapshot(&snapshot);
         bool alarm = !ctrl_safety_ok() || estop_is_pressed() ||
-                     state_get()->emergency;
+                     snapshot.emergency;
         bool heating = ctrl_heater_get_percent() > 0.5f;
 
         led_write(LED_POWER_GPIO, true);

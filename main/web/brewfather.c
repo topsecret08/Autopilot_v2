@@ -47,7 +47,9 @@ bool brewfather_is_configured(void) {
 
 esp_err_t brewfather_export_batch(const char *batch_name) {
     if (!s_cfg.enabled) return ESP_ERR_INVALID_STATE;
-    process_state_t *s = state_get();
+    process_state_t snapshot;
+    state_snapshot(&snapshot);
+    const process_state_t *s = &snapshot;
 
     cJSON *root = cJSON_CreateObject();
     if (!root) return ESP_ERR_NO_MEM;
