@@ -60,6 +60,12 @@ class StateWatchdogSafetyTests(unittest.TestCase):
         self.assertIn("state_snapshot(&snapshot)", remote_body)
         self.assertNotIn("state_get()", remote_body)
 
+        start = remote.index("void remote_get_values(")
+        end = remote.index("esp_err_t remote_init(", start)
+        values_body = remote[start:end]
+        self.assertIn("state_snapshot(&snapshot)", values_body)
+        self.assertNotIn("state_get()", values_body)
+
         mqtt = read("main/web/mqtt_client.c")
         start = mqtt.index("void mqtt_publish_state(")
         end = mqtt.index("bool mqtt_is_connected(", start)
