@@ -41,6 +41,7 @@ class StartupReadinessTests(unittest.TestCase):
         self.assertIn("EVENT_EMERGENCY", block)
         self.assertIn("ctrl_safety_startup_failed()", block)
         self.assertIn("return;", block)
+        self.assertLess(block.index("ctrl_safety_startup_failed()"), block.index("events_log("))
 
 
 if __name__ == "__main__":
