@@ -17,6 +17,7 @@
 | `test_sign_firmware.py` | Тесты. |
 | `test_source_build.py` | Тесты. |
 | `test_tools.py` | Тесты. |
+| `test_verify_async_safety.py` | Проверка порядка safety-эскалации и асинхронного журналирования. |
 | `test_usb.py` | Тесты. |
 
 > Описания составлены по именам файлов и первым комментариям.
