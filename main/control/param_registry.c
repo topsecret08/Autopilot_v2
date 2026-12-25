@@ -44,8 +44,16 @@ static void  p_reflux_set(float v) { reflux_set_ratio(v); }
 static float p_power_get(void) { return ctrl_heater_get_percent(); }
 static void  p_power_set(float v) { (void)safety_gate_submit("web_power", v); }
 
-static float p_setpoint_get(void) { return state_get()->target_cube_t; }
-static void  p_setpoint_set(float v) { state_get()->target_cube_t = v; }
+static float p_setpoint_get(void) {
+    process_state_t snapshot;
+    state_snapshot(&snapshot);
+    return snapshot.target_cube_t;
+}
+static void p_setpoint_set(float v) {
+    state_lock();
+    state_get()->target_cube_t = v;
+    state_unlock();
+}
 
 static float p_boost_power_get(void) { return control_config_get_boost_power_pct(); }
 static void  p_boost_power_set(float v) { (void)control_config_set_boost_power_pct(v); }

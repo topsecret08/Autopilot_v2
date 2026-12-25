@@ -50,6 +50,8 @@ static const char *TAG = "safety";
 // Сколько времени без протока допускается при включённом нагреве.
 
 static volatile bool s_ok = true;
+// Heartbeat only proves the task is scheduled; require its first full safety scan.
+static volatile bool s_monitor_ready = false;
 
 /* edge-детекторы для уведомлений, чтобы не спамить Telegram */
 static bool s_level_low_last = false;
@@ -77,6 +79,7 @@ const char *ctrl_safety_reset_error(void) { return s_reset_error; }
 void ctrl_safety_init(void) {
     ctrl_overflow_init();
     s_ok = true;
+    s_monitor_ready = false;
     s_level_low_last = false;
     s_run_done_notified = false;
     s_dry_run_latched = false;
@@ -93,7 +96,7 @@ void ctrl_safety_startup_failed(void) {
     ctrl_safety_trigger("TASK_START_FAILED");
 }
 
-bool ctrl_safety_ok(void) { return s_ok && !s_startup_failed; }
+bool ctrl_safety_ok(void) { return s_ok && s_monitor_ready && !s_startup_failed; }
 
 void ctrl_safety_trigger(const char *reason) {
     if (!s_ok) {
@@ -143,6 +146,7 @@ void ctrl_safety_trigger(const char *reason) {
 
 esp_err_t ctrl_safety_reset(void) {
     if (s_startup_failed) return reset_refused("Не запущены задачи контроллера");
+    if (!s_monitor_ready) return reset_refused("Safety monitor не выполнил первую проверку");
     process_state_t *st = state_get();
     if (st->is_running || ctrl_heater_get_percent() > 0.0f)
         return reset_refused("stop the process and cut heating first");
@@ -206,7 +210,7 @@ void ctrl_safety_task(void *arg) {
     while (1) {
         WD_FEED("safety");
         if (hal_mcp23017_faulted()) {
-            if (ctrl_safety_ok()) ctrl_safety_trigger("MCP23017_IO");
+            if (s_ok) ctrl_safety_trigger("MCP23017_IO");
             hal_mcp23017_retry_off();
         }
         const bool relay_configured =
@@ -214,10 +218,9 @@ void ctrl_safety_task(void *arg) {
             hw_has_device(HW_DEV_WATER_VALVE) ||
             hw_has_device(HW_DEV_STIRRER) ||
             hw_has_device(HW_DEV_VACUUM_PUMP);
-        if (relay_configured && hal_relay_faulted() && ctrl_safety_ok())
+        if (relay_configured && hal_relay_faulted() && s_ok)
             ctrl_safety_trigger("GROVE_RELAY_IO");
-        if (hw_has_device(HW_DEV_VALVES) && ctrl_valves_faulted() &&
-            ctrl_safety_ok())
+        if (hw_has_device(HW_DEV_VALVES) && ctrl_valves_faulted() && s_ok)
             ctrl_safety_trigger("PCA9685_IO");
         hal_ext_watchdog_kick();
 #if !defined(CONFIG_SAFETY_RELAY_ENABLE) || CONFIG_SAFETY_RELAY_ENABLE
@@ -464,6 +467,9 @@ void ctrl_safety_task(void *arg) {
             state_get()->abv_estimate_valid = abv_get_estimate_valid();
         }
 
+        // The heartbeat above is intentionally earlier; publish readiness only
+        // after this iteration has checked E-STOP, sensors and output interlocks.
+        s_monitor_ready = true;
         vTaskDelay(pdMS_TO_TICKS(SAFETY_PERIOD_MS));
     }
 }

@@ -15,7 +15,9 @@
 
 // Ответ для голосового помощника записывается в text, если оборудование не готово.
 static bool alice_hw_ready(char *text, size_t n) {
-    process_type_t t = state_get()->type;
+    process_state_t snapshot;
+    state_snapshot(&snapshot);
+    process_type_t t = snapshot.type;
     if (t <= PROCESS_IDLE) t = PROCESS_DISTILL;
     char why[96];
     if (process_control_hw_ready(t, why, sizeof(why))) return true;
@@ -91,8 +93,10 @@ static esp_err_t h_alice(httpd_req_t *r) {
             events_log(EVENT_USER_ACTION, "Alice: stop");
             snprintf(text, sizeof(text), "Останавливаю");
         } else if (strstr(c, "температура")) {
+            process_state_t snapshot;
+            state_snapshot(&snapshot);
             snprintf(text, sizeof(text), "Температура куба %.1f градусов",
-                     state_get()->cube_temp);
+                     snapshot.cube_temp);
         } else {
             snprintf(text, sizeof(text), "Не понял команду");
         }
