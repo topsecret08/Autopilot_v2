@@ -2,7 +2,6 @@
 #include "control/safety_gate.h"
 #include "event_bus.h"
 #include "verify/shadow.h"
-#include "verify/verify_db.h"
 #include "esp_timer.h"
 
 static uint32_t s_last_aggregate;
@@ -28,17 +27,12 @@ void lv_escalate(const lv_result_t *r) {
         .msg = "loop verification",
         .ts_us = esp_timer_get_time(),
     };
-    event_bus_publish(&ev);
+    // Сначала исполняем safety gate: при CRITICAL он немедленно снимает
+    // выходы. Наблюдатели и диагностическая очередь идут только после этого.
     (void)safety_gate_submit_flags(r->aggregate, detail);
-
-    // Запись в SQLite — после эскалации, чтобы медленная SD не задерживала
-    // аварийную реакцию.
-    int64_t run = shadow_current_run();
-    if (run > 0) {
-        (void)verify_db_log_loop(run, esp_timer_get_time() / 1000,
-                                 r->aggregate, detail,
-                                 r->latency_e2e_us);
-    }
+    event_bus_publish(&ev);
+    (void)shadow_log_loop(esp_timer_get_time() / 1000,
+                          r->aggregate, detail, r->latency_e2e_us);
 }
 
 void lv_tick(int64_t sensor_us,

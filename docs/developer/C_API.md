@@ -1,7 +1,7 @@
 # C API
 
 Сгенерировано `tools/gen_api_docs.py` из комментариев в заголовках.
-Всего функций: 183.
+Всего функций: 187.
 
 Не редактируйте вручную: измените комментарий в `.h` и перегенерируйте.
 
@@ -1230,6 +1230,24 @@ step_value — амплитуда ступеньки уставки.
 ## `main/verify/shadow.h`
 
 ```c
+bool shadow_log_event(const char *type, uint8_t priority, int64_t ts_us);
+```
+
+Неблокирующая передача события Event Bus в очередь shadow_wr.
+
+```c
+bool shadow_log_loop(int64_t ts_ms, uint32_t aggregate, uint32_t flags, uint32_t latency_us);
+```
+
+Неблокирующая передача результата loop_verify в очередь shadow_wr.
+
+```c
+uint32_t shadow_queue_dropped(void);
+```
+
+Число диагностических записей, отброшенных из-за переполнения очереди.
+
+```c
 float shadow_compute(const char *channel, float setpoint, float sensor, float real_out, shadow_fn_t complex_fn);
 ```
 
@@ -1259,6 +1277,13 @@ void shadow_request_run(void);
 ```
 
 Ручной запуск / один шаг / отмена.
+
+```c
+int64_t shadow_start_run(const char *mode);
+```
+
+Lifecycle API. Вызывать из обработчиков команд, не из периодического
+control loop: создание/завершение записи сеанса обращается к SQLite.
 
 ## `main/verify/verify_db.h`
 

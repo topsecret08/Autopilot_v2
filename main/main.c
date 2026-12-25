@@ -175,15 +175,9 @@ static void events_log_sink(const bus_event_t *e) {
 
 static void verify_trace_sink(const bus_event_t *e) {
     if (!e) return;
-    int64_t run = shadow_current_run();
-    if (run <= 0) return;
-    verify_trace_t tr = {0};
-    tr.run_id = run;
-    tr.ts_ms = e->ts_us / 1000;
-    snprintf(tr.channel, sizeof(tr.channel), "%s",
-             e->type ? e->type : "EVENT");
-    tr.value_real = (float)e->prio;
-    (void)verify_db_log_trace(&tr);
+    // event_bus_publish() может вызываться из safety/control. Здесь только
+    // неблокирующая передача копии события в очередь фонового писателя.
+    (void)shadow_log_event(e->type, (uint8_t)e->prio, e->ts_us);
 }
 int64_t g_current_process_id = 0;
 
