@@ -31,16 +31,7 @@ static void json_escape_append(char *dst, size_t max, size_t *off, const char *s
 /* Копирует последние `limit` событий кольца events.c в buf, соблюдая
  * порядок по времени (старые → новые). Возвращает число копий. */
 static int copy_recent(event_t *buf, int max) {
-    size_t total = 0;
-    event_t *ring = events_get(&total);
-    if (!ring || total == 0 || max <= 0) return 0;
-
-    int n = (total < (size_t)max) ? (int)total : max;
-    /* кольцо: events.c хранит голову отдельно, поэтому порядок
-     * гарантируем через events_read_after() по курсору. */
-    size_t cursor = (total > (size_t)n) ? (total - (size_t)n) : 0;
-    int got = events_read_after(&cursor, buf, n);
-    return got;
+    return events_read_recent(buf, max, NULL);
 }
 
 const char *event_log_dump_json(int limit) {
