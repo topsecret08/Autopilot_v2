@@ -37,3 +37,5 @@ state_snapshot() даёт согласованную копию относите
 Task names are copied into the monitor's fixed-size diagnostic buffer with a
 bounded byte copy and an explicit trailing NUL. The monitor owns this scratch
 buffer and performs all logging only after releasing the registry mutex.
+Registration also stores names in the same fixed-size registry field, so the
+monitor never needs to copy an unbounded caller string into diagnostics.
